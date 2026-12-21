@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
-import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
+import { formatDuration, formatKm, formatKm2, formatPhone } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
   ACTIVITY_CATEGORIES,
@@ -536,7 +536,7 @@ export function MeView({
             </div>
             <div>
               <span className="mb-1 block text-[12px] font-bold text-slate-700">연락처</span>
-              <div className="field cursor-default bg-slate-50 font-mono text-slate-700">{member.phone}</div>
+              <div className="field cursor-default bg-slate-50 font-mono text-slate-700">{formatPhone(member.phone)}</div>
             </div>
           </div>
           {infoErr && (
