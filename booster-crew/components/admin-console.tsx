@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatKm } from "@/lib/format";
-import { formatKoreanDate } from "@/lib/kst";
+import { formatKstDateTime, formatKoreanDate } from "@/lib/kst";
 import {
   CREW_PLANS,
   SUBSCRIPTION_EVENT_LABEL,
@@ -484,7 +484,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                 </span>
                 {e.note && <span className="text-slate-500">— {e.note}</span>}
                 <span className="ml-auto text-[11px] text-slate-500">
-                  {new Date(e.createdAt).toLocaleString("ko-KR")}
+                  {formatKstDateTime(e.createdAt)}
                 </span>
               </li>
             ))}

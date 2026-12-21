@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
-import { formatKoreanDate } from "@/lib/kst";
+import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
   ACTIVITY_CATEGORIES,
   CATEGORY_EMOJI,
@@ -251,7 +251,7 @@ export function MeView({
               </div>
               <div className="mt-0.5 truncate text-[11px] text-slate-400">
                 {garmin.connected
-                  ? `연결 ${garmin.connectedAt ? new Date(garmin.connectedAt).toLocaleDateString("ko-KR") : ""} · ID ${garmin.garminUserId?.slice(0, 8)}…`
+                  ? `연결 ${garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : ""} · ID ${garmin.garminUserId?.slice(0, 8)}…`
                   : "가민 커넥트 OAuth 승인만 하면 자동으로 연결됩니다."}
               </div>
             </div>

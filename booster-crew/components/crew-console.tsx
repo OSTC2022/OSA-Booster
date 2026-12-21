@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import { formatKm, formatPhone } from "@/lib/format";
-import { formatKoreanDate } from "@/lib/kst";
+import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
   CREW_PLANS,
   SUBSCRIPTION_EVENT_LABEL,
@@ -393,7 +393,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             <ul className="space-y-1 text-[11px] text-slate-400">
               {events.slice(0, 6).map((e) => (
                 <li key={e.id}>
-                  · {new Date(e.createdAt).toLocaleString("ko-KR")} —{" "}
+                  · {formatKstDateTime(e.createdAt)} —{" "}
                   {SUBSCRIPTION_EVENT_LABEL[e.eventType] ?? e.eventType}
                   {e.note ? ` (${e.note})` : ""}
                 </li>
@@ -759,7 +759,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                       <span className="ml-1 text-[10px] font-normal text-slate-500">{m.runCount}회</span>
                     </td>
                     <td className="py-2.5 text-slate-400">
-                      {new Date(m.joinedAt).toLocaleDateString("ko-KR")}
+                      {formatKoreanDate(isoToKstDateKey(m.joinedAt))}
                     </td>
                   </tr>
                 ))
