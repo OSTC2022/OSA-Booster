@@ -31,6 +31,7 @@ export function RoomPostAdminActions({
   const isNotice = (localCategory ?? category) === "notice";
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const openedAtRef = useRef(0);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -44,7 +45,11 @@ export function RoomPostAdminActions({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
-    const onViewport = () => close();
+    const onViewport = () => {
+      // 메뉴를 연 직후의 스크롤(버튼 자동 스크롤 등)로 바로 닫히지 않게 잠시 무시
+      if (Date.now() - openedAtRef.current < 500) return;
+      close();
+    };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onViewport, true);
@@ -79,6 +84,7 @@ export function RoomPostAdminActions({
       const top =
         rect.bottom + 6 + MENU_H > window.innerHeight ? Math.max(8, rect.top - MENU_H - 6) : rect.bottom + 6;
       setPos({ top, left });
+      openedAtRef.current = Date.now();
     }
     setOpen(true);
   }
