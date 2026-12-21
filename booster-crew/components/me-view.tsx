@@ -82,6 +82,12 @@ type Props = {
   };
   /** 무소속·승인 대기 — 기록/가민/수동입력 숨김 */
   crewless?: boolean;
+  /**
+   * 가민 과거 기록 불러오기(백필) UI 노출 스위치.
+   *  · 기본 false — 연동 완료 화면은 컴팩트 카드 한 장만 보여 준다.
+   *  · 가민 Enterprise Access 전환 후 환경변수 CREWHUB_GARMIN_BACKFILL_UI=1 로 다시 켤 수 있다.
+   */
+  garminBackfillEnabled?: boolean;
 };
 
 /**
@@ -104,6 +110,7 @@ export function MeView({
   marathons,
   pb,
   crewless = false,
+  garminBackfillEnabled = false,
 }: Props) {
   const router = useRouter();
   const [date, setDate] = useState(today);
@@ -232,7 +239,7 @@ export function MeView({
           }`}
         >
           {banner.status === "connected"
-            ? banner.bf && banner.bf !== "accepted"
+            ? garminBackfillEnabled && banner.bf && banner.bf !== "accepted"
               ? `⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다. 최근 90일 과거 기록 불러오기: ${garminBackfillStatusInfo(banner.bf)?.title ?? banner.bf}`
               : "⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
             : banner.status === "disconnected"
@@ -298,6 +305,36 @@ export function MeView({
       {!crewless && (
         <>
           {/* 가민 연동 */}
+          {garmin.connected && !garminBackfillEnabled ? (
+            /* 연동 완료 — 컴팩트 카드 한 장 (긴 설명·과거 기록 불러오기·제한 안내는 기본 숨김) */
+            <section
+              className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3"
+              data-testid="garmin-section"
+              data-garmin-state="connected"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2 text-[13.5px] font-extrabold text-slate-900">
+                  <span
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500"
+                    aria-hidden="true"
+                  />
+                  <span className="whitespace-nowrap">가민 연동 중</span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="garmin-disconnect-button"
+                  className="btn-danger shrink-0 !px-3 !py-1.5 !text-[12px]"
+                  onClick={onDisconnectGarmin}
+                  disabled={garminBusy}
+                >
+                  {garminBusy ? "해제 중…" : "연동 해제"}
+                </button>
+              </div>
+              <p className="mt-1 whitespace-nowrap text-[11px] leading-snug text-slate-500">
+                연결 {garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : "-"} · 이후 러닝 자동 반영
+              </p>
+            </section>
+          ) : (
           <section className="panel p-5" data-testid="garmin-section">
             <h2 className="text-[15px] font-extrabold text-slate-900">⌚ 가민 자동 연동</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
@@ -343,7 +380,7 @@ export function MeView({
               )}
             </div>
 
-            {garmin.connected && (
+            {garmin.connected && garminBackfillEnabled && (
               <>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
                   <div className="min-w-0">
@@ -379,6 +416,7 @@ export function MeView({
               </>
             )}
           </section>
+          )}
 
           {/* VDOT 자동 산출 & 훈련 페이스 기준표 */}
           <section className="panel p-5" data-testid="vdot-card">

@@ -99,6 +99,8 @@ export default async function MePage({
     );
   }
 
+  // 가민 과거 기록 불러오기(백필) UI — 기본 비노출. Enterprise Access 전환 시 CREWHUB_GARMIN_BACKFILL_UI=1 로 노출.
+  const garminBackfillEnabled = process.env.CREWHUB_GARMIN_BACKFILL_UI === "1";
   const db = getDb();
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
@@ -260,6 +262,7 @@ export default async function MePage({
       }}
       records={(myLogsRes.data as CrewMileageLogRow[]) ?? []}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "", bf: sp.bf ?? "" } : null}
+      garminBackfillEnabled={garminBackfillEnabled}
       vdot={vdot}
       marathons={marathons}
       pb={{
