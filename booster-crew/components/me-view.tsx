@@ -157,7 +157,7 @@ export function MeView({
   }
 
   async function onDisconnectGarmin() {
-    if (!window.confirm("크루허브 가민 자동 연동을 해제할까요?\n(원스텝 쪽 가민 연동은 그대로 유지됩니다.)")) {
+    if (!window.confirm("크루허브 가민 자동 연동을 해제할까요?\n(다른 서비스에 연결된 가민 연동은 그대로 유지됩니다.)")) {
       return;
     }
     setGarminBusy(true);

@@ -25,7 +25,7 @@ export default function TermsPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">제1조 (목적)</h2>
           <p className="mt-1.5">
-            이 약관은 원스텝 트레이닝 센터(이하 &ldquo;운영자&rdquo;)가 제공하는 전국 러닝 크루 커뮤니티 서비스
+            이 약관은 크루허브(CrewHub, 이하 &ldquo;운영자&rdquo;)가 제공하는 전국 러닝 크루 커뮤니티 서비스
             크루허브(CrewHub)와 관련하여 회원의 가입, 서비스 이용, 크루 운영, 게시물 관리 및 책임 사항을 정하는 것을
             목적으로 합니다.
           </p>
@@ -143,9 +143,8 @@ export default function TermsPage() {
             본 약관은 대한민국 법률에 따라 해석되며, 서비스 이용 관련 문의는 아래 연락처로 보내 주세요.
           </p>
           <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
-            <div className="font-extrabold text-slate-800">운영: 원스텝 트레이닝 센터 · CrewHub</div>
+            <div className="font-extrabold text-slate-800">CrewHub</div>
             <div className="mt-1 text-slate-600">이메일: <a href="mailto:allakj@naver.com" className="font-bold text-blue-700 hover:underline">allakj@naver.com</a></div>
-            <div className="mt-0.5 text-slate-600">주소: 경기도 오산시 오산로 393 (3층)</div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
         </article>

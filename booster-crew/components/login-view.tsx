@@ -774,7 +774,7 @@ export function LoginView({
                 <input
                   id="signup-address"
                   className="field"
-                  placeholder="예) 경기도 오산시 오산로 393"
+                  placeholder="예) 서울특별시 송파구 올림픽로 123"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   autoComplete="street-address"

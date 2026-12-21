@@ -219,7 +219,7 @@ export function buildPasswordResetEmail(input: {
           <tr>
             <td style="padding:22px 28px 28px;">
               <div style="border-top:1px solid #e2e8f0;padding-top:16px;font-size:12px;line-height:1.8;color:#94a3b8;">
-                문의가 필요하시면 크루허브 운영팀(원스텝 트레이닝 센터) 또는 소속 크루장에게 연락해 주세요.<br />
+                문의가 필요하시면 크루허브 운영팀 또는 소속 크루장에게 연락해 주세요.<br />
                 <a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a>
               </div>
             </td>
@@ -248,7 +248,7 @@ export function buildPasswordResetEmail(input: {
     "",
     "본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 비밀번호는 변경되지 않습니다.",
     "",
-    "문의: 크루허브 운영팀(원스텝 트레이닝 센터) 또는 소속 크루장",
+    "문의: 크루허브 운영팀 또는 소속 크루장",
     site,
   ]
     .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
@@ -325,7 +325,7 @@ export function buildEmailVerificationEmail(input: {
             </td>
           </tr>
           <tr><td style="padding:18px 28px 26px;"><p style="margin:0;font-size:12.5px;line-height:1.8;color:#64748b;">본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 인증번호는 타인과 공유하지 마세요.</p></td></tr>
-          <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;"><a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a> · 운영: 원스텝 트레이닝 센터</td></tr>
+          <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;"><a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a> · 운영: CrewHub</td></tr>
         </table>
       </td>
     </tr>

@@ -120,7 +120,7 @@ export default function PrivacyPage() {
             <li>가민 연동은 회원이 직접 OAuth 승인을 완료한 경우에만 개시되며, 연동 해제(/me)를 통해 언제든 중단할 수 있습니다.</li>
             <li>크루 마일리지·랭킹·이번 달/오늘 누적 거리는 <b className="text-slate-800">가민 연동 설정 일시(connected_at) 이후 시작된 기록</b>만 집계합니다.</li>
             <li>연동 전 과거 기록 및 참고 데이터는 VDOT 산출·훈련 추천에만 활용될 수 있으며, 마일리지 집계에는 포함하지 않습니다.</li>
-            <li>연동 해제 시 크루허브의 가민 연동 정보(토큰)는 삭제되며, 원스텝(onesteptc.com)의 가민 연동은 별도로 유지됩니다.</li>
+            <li>연동 해제 시 크루허브의 가민 연동 정보(토큰)는 삭제되며, 다른 서비스에 연결된 가민 연동은 별도로 유지됩니다.</li>
           </ul>
         </article>
 
@@ -153,9 +153,8 @@ export default function PrivacyPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">10. 개인정보 보호책임자 및 문의처</h2>
           <div className="mt-2 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
-            <div className="font-extrabold text-slate-800">운영: 원스텝 트레이닝 센터 · CrewHub</div>
+            <div className="font-extrabold text-slate-800">CrewHub</div>
             <div className="mt-1 text-slate-600">개인정보 관련 문의: <a href="mailto:allakj@naver.com" className="font-bold text-blue-700 hover:underline">allakj@naver.com</a></div>
-            <div className="mt-0.5 text-slate-600">주소: 경기도 오산시 오산로 393 (3층)</div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
           <p className="mt-2 text-[11.5px] text-slate-500">

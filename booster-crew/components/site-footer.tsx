@@ -20,7 +20,6 @@ export function SiteFooter() {
           >
             ✉️ 운영 문의 · allakj@naver.com
           </a>
-          <p className="mt-2 text-[11px] text-slate-400">운영: 원스텝 트레이닝 센터 · 경기도 오산시 오산로 393 (3층)</p>
         </div>
 
         <div>
