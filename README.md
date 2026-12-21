@@ -56,7 +56,8 @@ Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포�
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://cxzaargwfdmwlljhvcel.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | canter official publishable key |
-| `SUPABASE_SERVICE_ROLE_KEY` | canter official secret key (서버 전용) |
+| `SUPABASE_SERVICE_ROLE_KEY` | canter official secret key (서버 전용). 앞/뒤를 나눠 보관할 때는 뒷부분을 넣고 `SUPABASE_SERVICE_ROLE_KEY_PREFIX` 에 앞부분을 넣는다 |
+| `SUPABASE_SERVICE_ROLE_KEY_PREFIX` | (선택) `SUPABASE_SERVICE_ROLE_KEY` 와 합쳐질 키 앞부분 (`sb_secret_...`) |
 | `NEXT_PUBLIC_SITE_URL` | `https://osa-booster.vercel.app` |
 | `ONESTEP_GARMIN_CONNECT_URL` | `https://onesteptc.com/api/garmin/connect` (기본값 내장) |
 
