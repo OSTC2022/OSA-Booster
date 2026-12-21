@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { MemberNameButton } from "@/components/member-profile-modal";
 import {
   categoryBadgeClass,
   formatKstDateTime,
@@ -209,7 +210,11 @@ export function PostDetail({
         </h1>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-400">
-          <span className="font-bold text-slate-200">{author?.name ?? "크루원"}</span>
+          {author ? (
+            <MemberNameButton memberId={author.id} name={author.name} className="font-bold text-slate-100" />
+          ) : (
+            <span className="font-bold text-slate-200">크루원</span>
+          )}
           {author && author.crew_role !== "member" && (
             <span className="rounded-full bg-ember-500/15 px-2 py-0.5 text-[10px] font-bold text-ember-300">
               운영진
@@ -251,7 +256,7 @@ export function PostDetail({
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {rsvps.map((r) => (
                     <span key={r.memberId} className="chip text-emerald-100">
-                      🏃 {r.memberName}
+                      🏃 <MemberNameButton memberId={r.memberId} name={r.memberName} className="font-bold text-emerald-100" />
                     </span>
                   ))}
                 </div>
@@ -355,7 +360,11 @@ export function PostDetail({
                 <li key={c.id} className="py-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[12px]">
-                      <span className="font-bold text-white">{c.authorName}</span>
+                      {c.authorId ? (
+                        <MemberNameButton memberId={c.authorId} name={c.authorName} className="font-bold text-white" />
+                      ) : (
+                        <span className="font-bold text-white">{c.authorName}</span>
+                      )}
                       <span className="text-slate-500">{formatKstShort(c.createdAt)}</span>
                     </div>
                     {canDelete && (

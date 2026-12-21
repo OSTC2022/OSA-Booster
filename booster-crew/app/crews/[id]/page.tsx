@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
+import { MemberNameButton } from "@/components/member-profile-modal";
+import { getSession } from "@/lib/auth";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getCrewRoomPreview } from "@/lib/room-data";
 import { categoryBadgeClass, formatKstShort, roomCategoryMeta } from "@/lib/room";
@@ -33,12 +35,14 @@ export default async function CrewPage({
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
+  const session = await getSession();
+  const isRoomMember = Boolean(session && session.member.crew_id === crew.id);
 
   const [teams, members, logs, roomPreview] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
-    getCrewRoomPreview(crew.id),
+    isRoomMember ? getCrewRoomPreview(crew.id) : Promise.resolve([]),
   ]);
 
   const stat = buildCrewStats({
@@ -149,7 +153,14 @@ export default async function CrewPage({
             크루방 들어가기 →
           </Link>
         </div>
-        {roomPreview.length > 0 ? (
+        {!isRoomMember ? (
+          <p className="mt-3 rounded-xl border border-white/10 bg-white/3 px-3.5 py-3 text-[12px] text-slate-300">
+            🔒 크루방은 <b className="text-white">{crew.name}</b> 크루원 전용 공간입니다.{" "}
+            <Link href={`/login?next=${encodeURIComponent(`/crews/${crew.id}/room`)}`} className="font-bold text-ember-300 hover:underline">
+              로그인 · 크루 합류 후 이용 →
+            </Link>
+          </p>
+        ) : roomPreview.length > 0 ? (
           <ul className="mt-3 divide-y divide-white/6">
             {roomPreview.map((p) => {
               const meta = roomCategoryMeta(p.category);
@@ -264,7 +275,7 @@ export default async function CrewPage({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-white">
-                        <span className="truncate">{m.member.name}</span>
+                        <MemberNameButton memberId={m.member.id} name={m.member.name} className="min-w-0 truncate font-bold text-white" />
                         {team && (
                           <span
                             className="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
@@ -327,7 +338,11 @@ export default async function CrewPage({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                        <span className="font-bold text-white">{member?.name ?? "크루원"}</span>
+                        {member ? (
+                          <MemberNameButton memberId={member.id} name={member.name} className="font-bold text-white" />
+                        ) : (
+                          <span className="font-bold text-white">크루원</span>
+                        )}
                         {team && (
                           <span className="text-[11px]" style={{ color: team.color }}>
                             {team.name}

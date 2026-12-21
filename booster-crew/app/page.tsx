@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AutoRefresh } from "@/components/auto-refresh";
+import { MemberNameButton } from "@/components/member-profile-modal";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { diffDateKeys, formatKoreanDate, formatShortDate, todayKstDateKey } from "@/lib/kst";
@@ -358,7 +359,11 @@ export default async function HomePage() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]">
-                            <span className="font-bold text-white">{member?.name ?? "크루원"}</span>
+                            {member ? (
+                              <MemberNameButton memberId={member.id} name={member.name} className="font-bold text-white" />
+                            ) : (
+                              <span className="font-bold text-white">크루원</span>
+                            )}
                             {crew && (
                               <span className="text-[11px]" style={{ color: crew.color }}>
                                 {crew.name}
@@ -415,7 +420,7 @@ export default async function HomePage() {
                         <RankBadge rank={i + 1} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-bold text-white">
-                            {stat.member.name}
+                            <MemberNameButton memberId={stat.member.id} name={stat.member.name} className="max-w-full truncate font-bold text-white" />
                           </div>
                           <div className="text-[11px]" style={{ color: crew?.color ?? "#94a3b8" }}>
                             {crew?.name ?? "크루"} · {stat.runCount}회

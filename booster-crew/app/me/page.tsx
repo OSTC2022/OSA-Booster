@@ -94,6 +94,13 @@ export default async function MePage({
       }}
       records={(myLogsRes.data as CrewMileageLogRow[]) ?? []}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "" } : null}
+      profile={{
+        bio: member.bio ?? "",
+        pb5k: member.pb_5k ?? "",
+        pb10k: member.pb_10k ?? "",
+        pbHalf: member.pb_half ?? "",
+        pbFull: member.pb_full ?? "",
+      }}
     />
   );
 }

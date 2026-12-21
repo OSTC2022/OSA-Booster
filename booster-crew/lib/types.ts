@@ -72,6 +72,11 @@ export type CrewMemberRow = {
   platform_role: "member" | "admin";
   session_token: string | null;
   garmin_link_token: string;
+  bio?: string | null;
+  pb_5k?: string | null;
+  pb_10k?: string | null;
+  pb_half?: string | null;
+  pb_full?: string | null;
   created_at: string;
   updated_at: string;
 };

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PostDetail } from "@/components/post-detail";
+import Link from "next/link";
+
 import { getSession, isCrewAdmin } from "@/lib/auth";
 import { getCrewPostDetail } from "@/lib/room-data";
 import { getDb } from "@/lib/supabase";
@@ -25,6 +27,30 @@ export default async function RoomPostPage({
   if (!detail || detail.post.crew_id !== crew.id) notFound();
 
   const session = await getSession();
+  if (!session || session.member.crew_id !== crew.id) {
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="text-lg font-extrabold text-white">🔒 크루원 전용 공간입니다</h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
+          <b className="text-slate-200">{crew.name}</b> 크루방 글은 이 크루의 크루원만 볼 수 있습니다.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {session ? (
+            <Link href={`/crews/${crew.id}`} className="btn-ghost">
+              크루 페이지로
+            </Link>
+          ) : (
+            <Link href={`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/${postId}`)}`} className="btn-primary">
+              로그인 / 크루 합류
+            </Link>
+          )}
+          <Link href="/lounge" className="btn-ghost">
+            🏟️ 전체 광장 가기 →
+          </Link>
+        </div>
+      </div>
+    );
+  }
   const viewer = session
     ? {
         memberId: session.member.id,

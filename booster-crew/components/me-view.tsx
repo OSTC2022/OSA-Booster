@@ -41,6 +41,7 @@ type Props = {
   summary: { totalKm: number; runCount: number; rank: number | null; memberCount: number };
   records: CrewMileageLogRow[];
   banner: { status: string; reason: string } | null;
+  profile: { bio: string; pb5k: string; pb10k: string; pbHalf: string; pbFull: string };
 };
 
 export function MeView({
@@ -53,6 +54,7 @@ export function MeView({
   summary,
   records,
   banner,
+  profile,
 }: Props) {
   const router = useRouter();
   const [date, setDate] = useState(today);
@@ -66,6 +68,38 @@ export function MeView({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [garminBusy, setGarminBusy] = useState(false);
+  const [bio, setBio] = useState(profile.bio ?? "");
+  const [pb5k, setPb5k] = useState(profile.pb5k ?? "");
+  const [pb10k, setPb10k] = useState(profile.pb10k ?? "");
+  const [pbHalf, setPbHalf] = useState(profile.pbHalf ?? "");
+  const [pbFull, setPbFull] = useState(profile.pbFull ?? "");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [profileErr, setProfileErr] = useState<string | null>(null);
+
+  async function onSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileBusy(true);
+    setProfileErr(null);
+    setProfileMsg(null);
+    try {
+      const res = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio, pb5k, pb10k, pbHalf, pbFull }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "프로필을 저장하지 못했습니다.");
+      }
+      setProfileMsg("프로필을 저장했습니다. 이제 이름을 누르면 다른 크루원에게 이 프로필이 보입니다.");
+      router.refresh();
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : "오류가 발생했습니다.");
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   const allowedCategories = ACTIVITY_CATEGORIES.filter(
     (c) => !season || season.rules.allowedTypes.includes(c),
@@ -221,6 +255,72 @@ export function MeView({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 내 프로필 (다른 크루원에게 보이는 카드) */}
+      <section className="panel p-5">
+        <h2 className="text-[15px] font-extrabold text-white">
+          🙋 내 프로필{" "}
+          <span className="text-[11px] font-semibold text-slate-400">
+            — 크루원이 내 이름을 누르면 이 프로필이 보입니다
+          </span>
+        </h2>
+        <form onSubmit={onSaveProfile} className="mt-3 space-y-3">
+          <div>
+            <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-300">
+              한 줄 소개
+            </label>
+            <input
+              id="prof-bio"
+              className="field"
+              maxLength={200}
+              placeholder="예) 오산천 10K 매일 뛰어요!"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label htmlFor="prof-pb5k" className="mb-1 block text-[12px] font-bold text-slate-300">
+                PB 5K
+              </label>
+              <input id="prof-pb5k" className="field" maxLength={20} placeholder="예) 19:30" value={pb5k} onChange={(e) => setPb5k(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="prof-pb10k" className="mb-1 block text-[12px] font-bold text-slate-300">
+                PB 10K
+              </label>
+              <input id="prof-pb10k" className="field" maxLength={20} placeholder="예) 41:20" value={pb10k} onChange={(e) => setPb10k(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="prof-pbhalf" className="mb-1 block text-[12px] font-bold text-slate-300">
+                PB 하프
+              </label>
+              <input id="prof-pbhalf" className="field" maxLength={20} placeholder="예) 1:32:10" value={pbHalf} onChange={(e) => setPbHalf(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="prof-pbfull" className="mb-1 block text-[12px] font-bold text-slate-300">
+                PB 풀코스
+              </label>
+              <input id="prof-pbfull" className="field" maxLength={20} placeholder="예) 3:15:00" value={pbFull} onChange={(e) => setPbFull(e.target.value)} />
+            </div>
+          </div>
+          {profileErr && (
+            <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">
+              {profileErr}
+            </div>
+          )}
+          {profileMsg && (
+            <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
+              {profileMsg}
+            </div>
+          )}
+          <div className="flex justify-end">
+            <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={profileBusy}>
+              {profileBusy ? "저장 중…" : "프로필 저장"}
+            </button>
+          </div>
+        </form>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">

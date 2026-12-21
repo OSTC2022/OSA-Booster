@@ -37,6 +37,34 @@ export default async function CrewRoomPage({
   const session = await getSession();
   const isMember = Boolean(session && session.member.crew_id === crew.id);
 
+  if (!isMember) {
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="text-lg font-extrabold text-white">🔒 크루원 전용 공간입니다</h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
+          <b className="text-slate-200">{crew.name}</b> 크루방은 이 크루의 크루원만 볼 수 있습니다.
+          {session
+            ? " 초대 코드로 이 크루에 합류하면 공지·정기런·훈련인증 글을 보고 참석할 수 있어요."
+            : " 로그인 후 크루원만 이용할 수 있어요."}
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {session ? (
+            <Link href={`/crews/${crew.id}`} className="btn-ghost">
+              크루 페이지로
+            </Link>
+          ) : (
+            <Link href={`/login?next=${encodeURIComponent(`/crews/${crew.id}/room`)}`} className="btn-primary">
+              로그인 / 크루 합류
+            </Link>
+          )}
+          <Link href="/lounge" className="btn-ghost">
+            🏟️ 전체 광장 가기 →
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const posts = await getCrewRoomPosts({ crewId: crew.id, category, q });
   const base = `/crews/${crew.id}/room`;
   const qs = q ? `q=${encodeURIComponent(q)}` : "";

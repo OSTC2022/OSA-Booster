@@ -33,6 +33,9 @@ export async function SiteHeader() {
           <Link href="/" className="rounded-lg px-2.5 py-1.5 hover:bg-white/8 hover:text-white">
             대항전
           </Link>
+          <Link href="/lounge" className="rounded-lg px-2.5 py-1.5 hover:bg-white/8 hover:text-white">
+            광장
+          </Link>
           {member ? (
             <>
               <Link href="/me" className="rounded-lg px-2.5 py-1.5 hover:bg-white/8 hover:text-white">
