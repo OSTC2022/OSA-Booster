@@ -1151,8 +1151,11 @@ function LandingFooter() {
         <div>
           <CrewHubLogo href="/" tone="default" className="shrink-0" />
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
-            CrewHub — 전국 러닝 크루가 모이는 크루 커뮤니티
+            전국 러닝 크루가 모이는 크루허브 — 가민 자동 연동·크루방·광장·훈련표·대회 일정
           </p>
+          <a href="mailto:allakj@naver.com" className="mt-2 inline-flex text-[12px] font-bold text-slate-500 hover:text-blue-700">
+            ✉️ 운영 문의 · allakj@naver.com
+          </a>
         </div>
         <nav
           className="flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-semibold text-slate-500"
@@ -1175,6 +1178,12 @@ function LandingFooter() {
           </Link>
           <Link href="/board" className="transition hover:text-brand-700">
             대항전 보드
+          </Link>
+          <Link href="/terms" className="transition hover:text-brand-700">
+            이용약관
+          </Link>
+          <Link href="/privacy" className="transition hover:text-brand-700">
+            개인정보처리방침
           </Link>
           <Link href="/login?tab=login" className="transition hover:text-brand-700">
             로그인

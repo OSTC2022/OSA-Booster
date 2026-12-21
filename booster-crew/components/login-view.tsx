@@ -72,6 +72,7 @@ export function LoginView({
   const [pbFull, setPbFull] = useState("");
   const genderRef = useRef<HTMLInputElement>(null);
   const [rememberSignup] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
 
   const [inviteCode, setInviteCode] = useState(initialCode);
   const [lookup, setLookup] = useState<LookupCrew | null>(null);
@@ -215,6 +216,10 @@ export function LoginView({
     }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("이메일 형식을 확인해 주세요.");
+      return;
+    }
+    if (!agreeTerms) {
+      setError("[필수] 이용약관 및 개인정보처리방침에 동의해 주세요.");
       return;
     }
     if (mode === "join" && normalizeCode(inviteCode).length < 4) {
@@ -821,6 +826,37 @@ export function LoginView({
                 <b className="text-slate-900">홈·광장</b>에서 전국 크루를 검색하고 가입 신청하거나, 필요한 때 새 크루를 개설하면 됩니다.
               </div>
             ) : null}
+
+            <label className="flex items-start gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                data-testid="signup-agree-terms"
+                checked={agreeTerms}
+                onChange={(e) => setAgreeTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+              />
+              <span>
+                <b className="text-slate-900">[필수]</b>{" "}
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-blue-700 underline underline-offset-2"
+                >
+                  이용약관
+                </a>{" "}
+                및{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-blue-700 underline underline-offset-2"
+                >
+                  개인정보처리방침
+                </a>
+                에 동의합니다
+              </span>
+            </label>
 
             <button id="signup-submit" type="submit" className="btn-primary w-full" disabled={busy}>
               {busy

@@ -39,20 +39,21 @@ export const metadata: Metadata = {
   // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
   icons: {
     icon: [
-      { url: "/crewhub-icon.svg?v=3", type: "image/svg+xml", sizes: "any" },
-      { url: "/favicon.ico?v=3", sizes: "any" },
+      { url: "/crewhub-icon.svg?v=4", type: "image/svg+xml", sizes: "any" },
+      { url: "/crewhub-logo.png?v=4", type: "image/png", sizes: "any" },
+      { url: "/favicon.ico?v=4", sizes: "any" },
     ],
-    shortcut: [{ url: "/favicon.ico?v=3", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=3", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/favicon.ico?v=4", sizes: "any" }],
+    apple: [{ url: "/apple-icon.png?v=4", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: SITE_URL,
-    siteName: "크루허브 CrewHub",
+    siteName: "CrewHub",
     locale: "ko_KR",
     type: "website",
-    images: [{ url: "/brand/crewhub-og.png", width: 1200, height: 630, alt: "크루허브 CrewHub" }],
+    images: [{ url: "/brand/crewhub-og.png", width: 1200, height: 630, alt: "CrewHub — 전국 러닝 크루가 모이는 크루허브" }],
   },
   twitter: {
     card: "summary_large_image",
