@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 
 import { isEmailLike, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { normalizeFeaturedPb } from "@/lib/pb";
+import { normalizeFeaturedPb, normalizePbDetails } from "@/lib/pb";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +42,10 @@ export async function POST(request: Request) {
   if (has("pbHalf")) update.pb_half = str(body.pbHalf).slice(0, 20) || null;
   if (has("pbFull")) update.pb_full = str(body.pbFull).slice(0, 20) || null;
   if (has("featuredPb")) update.featured_pb = normalizeFeaturedPb(body.featuredPb);
+  if (has("pbDetails")) {
+    // PB 달성 대회 정보 — 종목별 { race, date } (둘 다 비어 있으면 해당 종목 제거)
+    update.pb_details = normalizePbDetails(body.pbDetails);
+  }
 
   if (has("avatarUrl")) {
     const rawAvatar = body.avatarUrl;

@@ -32,15 +32,18 @@ export default async function CrewPage({
 }) {
   const { id } = await params;
   const db = getDb();
-  const { data: crewData } = await db.from("crews").select("*").eq("id", id).maybeSingle();
+  // 크루 · 대표 시즌 · 세션을 병렬로 조회
+  const [{ data: crewData }, current, session] = await Promise.all([
+    db.from("crews").select("*").eq("id", id).maybeSingle(),
+    getCurrentSeason(),
+    getSession(),
+  ]);
   if (!crewData) notFound();
   const crew = crewData as CrewRow;
 
-  const current = await getCurrentSeason();
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
-  const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${id}`)}`);
   if (isPendingCrewMember(session)) redirect("/home");
   const isRoomMember = Boolean(session && session.member.crew_id === crew.id && (session.member.join_status ?? "approved") === "approved");

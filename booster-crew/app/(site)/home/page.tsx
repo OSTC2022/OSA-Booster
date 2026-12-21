@@ -9,20 +9,21 @@ import { CrewlessHome } from "@/components/crewless-home";
 import { HomeDualCarousel } from "@/components/home-dual-carousel";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
+import { PbFlipCard } from "@/components/pb-flip-card";
 import { IconTrophy } from "@/components/crewhub-icons";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
-import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
+import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
 import { formatKm } from "@/lib/format";
 import { getMyJoinApplications } from "@/lib/join-requests";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
-import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
+import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb, normalizePbDetails, pbDetailFor, type PbDetail } from "@/lib/pb";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
-import type { CrewGarminConnectionRow } from "@/lib/types";
+import type { CrewGarminConnectionRow, CrewMemberRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "홈" };
@@ -55,12 +56,20 @@ export default async function HomePage({
   const today = todayKstDateKey();
   const monthStart = `${today.slice(0, 7)}-01`;
   const pending = (crew.approval_status ?? "approved") !== "approved";
+  const featuredPb = normalizeFeaturedPb(member.featured_pb);
+  const myFeaturedPbValue = featuredPbValue(featuredPb, {
+    pb5k: member.pb_5k,
+    pb10k: member.pb_10k,
+    pbHalf: member.pb_half,
+    pbFull: member.pb_full,
+  });
 
-  const [current, teams, directory, members, todayLogsRes, monthLogsRes, garminRes] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, featuredOfficialRes, vdotSource] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
-    getMembersByCrew(crew.id),
+    // 구성원 수·이름만 필요 — 아바타 URL 등 무거운 필드는 내려받지 않는다
+    db.from("crew_members").select("id, name, crew_role").eq("crew_id", crew.id).eq("join_status", "approved").order("created_at", { ascending: true }),
     db
       .from("crew_mileage_logs")
       .select("credited_km")
@@ -79,7 +88,23 @@ export default async function HomePage({
       .select("garmin_user_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
+    // 대표 PB 달성 대회 정보가 비어 있으면 공식기록에 등록된 해당 종목 최고 기록을 참고로 채운다
+    db
+      .from("crew_official_records")
+      .select("race_name, race_date")
+      .eq("member_id", member.id)
+      .eq("distance", featuredPb)
+      .eq("status", "active")
+      .order("record_seconds", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    // 가민 실제 러닝 데이터 기준 VDOT — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
+    loadVdotGarminLogs(db, member),
   ]);
+  const members = ((membersRes.data as { id: string; name: string; crew_role: string }[] | null) ?? []) as Pick<
+    CrewMemberRow,
+    "id" | "name" | "crew_role"
+  >[];
 
   const team = teams.find((t) => t.id === member.team_id) ?? null;
   const todayLogs = (todayLogsRes.data as { credited_km: number | string }[]) ?? [];
@@ -87,19 +112,13 @@ export default async function HomePage({
   const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
   const monthLogs = (monthLogsRes.data as { credited_km: number | string }[]) ?? [];
   const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
-  const featuredPb = normalizeFeaturedPb(member.featured_pb);
-  const myFeaturedPbValue = featuredPbValue(featuredPb, {
-    pb5k: member.pb_5k,
-    pb10k: member.pb_10k,
-    pbHalf: member.pb_half,
-    pbFull: member.pb_full,
-  });
+  let featuredPbDetail: PbDetail | null = pbDetailFor(normalizePbDetails(member.pb_details), featuredPb);
+  if (!featuredPbDetail) {
+    const off = featuredOfficialRes.data as { race_name: string; race_date: string | null } | null;
+    if (off?.race_name) featuredPbDetail = { race: off.race_name, date: off.race_date ?? null };
+  }
   const garminConn = (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
   const garminConnected = Boolean(garminConn);
-  // 가민 실제 러닝 데이터 기준 VDOT — 연동 시점(connected_at) 제한 없이 기존 가민 기록을 그대로 활용
-  const vdotSource = await loadVdotGarminLogs(db, member, {
-    crewGarminUserId: garminConn?.garmin_user_id ?? null,
-  });
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
 
@@ -236,9 +255,14 @@ export default async function HomePage({
               <div className="min-w-0 flex-1">
                 <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CREW</div>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <h1 className="min-w-0 truncate text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[26px]">
+                  <Link
+                    href={`/crews/${crew.id}/room`}
+                    data-testid="home-my-crew-name-link"
+                    title="우리 크루방으로 이동"
+                    className="min-w-0 max-w-full truncate text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[26px]"
+                  >
                     {crew.name}
-                  </h1>
+                  </Link>
                   {team && (
                     <span
                       className="rounded-full px-2.5 py-1 text-[11px] font-bold"
@@ -315,9 +339,14 @@ export default async function HomePage({
               <div className="min-w-0 flex-1">
                 <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CARD</div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[24px]">
+                  <Link
+                    href="/ranking"
+                    data-testid="home-my-name-link"
+                    title="개인전 공식기록 랭킹으로 이동"
+                    className="text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[24px]"
+                  >
                     {member.name}
-                  </h2>
+                  </Link>
                   {roleLabel && (
                     <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-bold text-blue-700">
                       {roleLabel}
@@ -354,21 +383,13 @@ export default async function HomePage({
               </div>
             </div>
 
-            <div
-              data-testid="home-featured-pb"
-              className="mt-4 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.75)]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold tracking-wide text-blue-50">
-                  🏅 대표 PB · {featuredPbLabel(featuredPb).toUpperCase()}
-                </span>
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono text-[26px] leading-none font-extrabold tracking-tight sm:text-[30px]">
-                  {myFeaturedPbValue ?? "-"}
-                </span>
-                <span className="text-[11.5px] font-bold text-blue-50">{featuredPbLabel(featuredPb)}</span>
-              </div>
+            <div className="mt-4">
+              <PbFlipCard
+                testId="home-featured-pb"
+                label={featuredPbLabel(featuredPb)}
+                value={myFeaturedPbValue}
+                detail={featuredPbDetail}
+              />
             </div>
 
             <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">

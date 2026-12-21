@@ -46,17 +46,20 @@ export default async function CrewConsolePage({
   }
 
   const db = getDb();
-  const current = await getCurrentSeason();
+  // 시즌 · 팀 · 멤버 · 가민 연동 · 가입 신청 · 크루 디렉토리를 한 번에 병렬 조회
+  const [current, teams, members, connsRes, pendingJoinRequests, directory] = await Promise.all([
+    getCurrentSeason(),
+    getTeamsByCrew(crew.id),
+    getMembersByCrew(crew.id),
+    db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+    getPendingJoinRequests(crew.id),
+    getCrewDirectory(),
+  ]);
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
-
-  const [teams, members, seasonLogs, connsRes] = await Promise.all([
-    getTeamsByCrew(crew.id),
-    getMembersByCrew(crew.id),
-    season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
-    db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
-  ]);
+  // getCrewDirectory 가 같은 시즌을 이미 불러왔으면 캐시에서 즉시 반환된다
+  const seasonLogs = season ? await getSeasonLogs(season, crew.id) : ([] as CrewMileageLogRow[]);
 
   const garminMemberIds = new Set(
     ((connsRes.data as Pick<CrewGarminConnectionRow, "member_id">[]) ?? []).map((c) => c.member_id),
@@ -65,10 +68,6 @@ export default async function CrewConsolePage({
   const memberStats = buildMemberStats({ members, logs: seasonLogs });
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
   const siteUrl = resolveSiteUrl();
-  const [pendingJoinRequests, directory] = await Promise.all([
-    getPendingJoinRequests(crew.id),
-    getCrewDirectory(),
-  ]);
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
 
   return (

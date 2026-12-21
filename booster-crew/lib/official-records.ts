@@ -1,8 +1,10 @@
 /**
  * 크루허브 공식기록 개인 랭킹 — 클라이언트·서버 공용 순수 헬퍼
- *  · 종목(Full · Half · 10K · 5K) · 연령대(10대~50대 이상) · 기록 시간 파싱/표시
+ *  · 종목(Full · Half · 10K · 5K) · 연령대(10대~50대 이상) · 성별 · 지역 · 기록 시간 파싱/표시
  *  · 생년월일 앞 6자리(YYMMDD) + 주민등록번호 뒷자리 1자리(성별)로 KST 기준 만 나이를 계산한다.
  */
+
+import { PROVINCE_NAMES } from "@/lib/regions";
 
 export type OfficialDistanceId = "full" | "half" | "10k" | "5k";
 
@@ -81,6 +83,77 @@ export function ageGroupLabel(id: string | null | undefined): string {
       return "미입력";
   }
 }
+
+/* ── 성별 필터 ──────────────────────────────────────────────
+ * 주민등록번호 뒷자리 1자리(gender_digit): 1·3 남성 / 2·4 여성 */
+export type GenderTabId = "all" | "male" | "female";
+export type MemberGender = "male" | "female";
+
+export const GENDER_TABS: ReadonlyArray<{ id: GenderTabId; label: string }> = [
+  { id: "all", label: "전체" },
+  { id: "male", label: "남성" },
+  { id: "female", label: "여성" },
+];
+
+export function normalizeGenderTab(value: unknown): GenderTabId {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "male" || raw === "m" || raw === "남성" || raw === "남") return "male";
+  if (raw === "female" || raw === "f" || raw === "여성" || raw === "여") return "female";
+  return "all";
+}
+
+export function genderTabLabel(id: string | null | undefined): string {
+  return id === "male" ? "남성" : id === "female" ? "여성" : "전체";
+}
+
+export function genderFromDigit(genderDigit: string | null | undefined): MemberGender | null {
+  const g = String(genderDigit ?? "").trim();
+  if (g === "1" || g === "3") return "male";
+  if (g === "2" || g === "4") return "female";
+  return null;
+}
+
+/* ── 지역(활동 지역 시/도) 필터 ─────────────────────────────────
+ * 소속 크루의 대표 활동 지역 + 추가 활동 지역 기준 */
+export const PROVINCE_SHORT_LABELS: Record<string, string> = {
+  서울특별시: "서울",
+  부산광역시: "부산",
+  대구광역시: "대구",
+  인천광역시: "인천",
+  광주광역시: "광주",
+  대전광역시: "대전",
+  울산광역시: "울산",
+  세종특별자치시: "세종",
+  경기도: "경기",
+  강원특별자치도: "강원",
+  충청북도: "충북",
+  충청남도: "충남",
+  전북특별자치도: "전북",
+  전라남도: "전남",
+  경상북도: "경북",
+  경상남도: "경남",
+  제주특별자치도: "제주",
+};
+
+export function provinceShortLabel(province: string | null | undefined): string {
+  const name = String(province ?? "").trim();
+  return PROVINCE_SHORT_LABELS[name] ?? name.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, "");
+}
+
+/** 지역 필터 값 정규화 — "all" 또는 17개 시/도 전체 이름(짧은 이름도 허용: "경기" → "경기도") */
+export const REGION_FILTER_ALL = "all";
+
+export function normalizeRegionFilter(value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "all" || raw === "전체") return REGION_FILTER_ALL;
+  if (PROVINCE_NAMES.includes(raw)) return raw;
+  const byShort = PROVINCE_NAMES.find((name) => provinceShortLabel(name) === raw);
+  return byShort ?? REGION_FILTER_ALL;
+}
+
+export const REGION_FILTER_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  ...PROVINCE_NAMES.map((name) => ({ id: name, label: provinceShortLabel(name) })),
+];
 
 function validYmd(y: number, m: number, d: number): boolean {
   if (m < 1 || m > 12 || d < 1 || d > 31) return false;

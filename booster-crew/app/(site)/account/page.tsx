@@ -6,6 +6,7 @@ import { MyJoinApplications } from "@/components/my-join-applications";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getMembersByCrew } from "@/lib/data";
 import { getMyJoinApplications } from "@/lib/join-requests";
+import { normalizePbDetails } from "@/lib/pb";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "프로필 · 기본정보 수정" };
@@ -72,6 +73,7 @@ export default async function AccountPage() {
           pbHalf: member.pb_half ?? "",
           pbFull: member.pb_full ?? "",
           featuredPb: member.featured_pb ?? "full",
+          pbDetails: normalizePbDetails(member.pb_details),
         }}
         account={{
           username: member.username ?? "",

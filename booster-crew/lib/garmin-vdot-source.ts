@@ -85,9 +85,13 @@ function logKey(log: GarminTrainingLog): string {
 }
 
 async function findOneStepMemberIds(db: SupabaseClient, member: CrewMemberLite): Promise<string[]> {
-  const ids = new Set<string>();
   const email = String(member.email ?? "").trim();
-  if (email) {
+  const phoneDigits = normalizeDigits(member.phone);
+
+  // 이메일(profiles → members) · 이름+전화번호(members) 매칭을 병렬로 조회
+  const byEmailP = (async () => {
+    const out: string[] = [];
+    if (!email) return out;
     const { data: profiles, error: profileError } = await db
       .from("profiles")
       .select("id, email")
@@ -95,28 +99,28 @@ async function findOneStepMemberIds(db: SupabaseClient, member: CrewMemberLite):
       .limit(5);
     if (profileError) {
       console.warn("[vdot-source] profiles lookup failed", profileError.message);
-    } else {
-      const profileIds = ((profiles as { id: string }[]) ?? []).map((p) => p.id).filter(Boolean);
-      if (profileIds.length > 0) {
-        const { data: members, error: memberError } = await db
-          .from("members")
-          .select("id, user_id, auth_user_id")
-          .or(`user_id.in.(${profileIds.join(",")}),auth_user_id.in.(${profileIds.join(",")})`)
-          .limit(20);
-        if (memberError) {
-          console.warn("[vdot-source] members lookup failed", memberError.message);
-        } else {
-          for (const row of (members as { id: string }[]) ?? []) {
-            if (row.id) ids.add(row.id);
-          }
-        }
-      }
+      return out;
     }
-  }
+    const profileIds = ((profiles as { id: string }[]) ?? []).map((p) => p.id).filter(Boolean);
+    if (profileIds.length === 0) return out;
+    const { data: members, error: memberError } = await db
+      .from("members")
+      .select("id, user_id, auth_user_id")
+      .or(`user_id.in.(${profileIds.join(",")}),auth_user_id.in.(${profileIds.join(",")})`)
+      .limit(20);
+    if (memberError) {
+      console.warn("[vdot-source] members lookup failed", memberError.message);
+      return out;
+    }
+    for (const row of (members as { id: string }[]) ?? []) {
+      if (row.id) out.push(row.id);
+    }
+    return out;
+  })();
 
-  // 이메일이 없거나 일치하는 원스텝 회원이 없으면 이름 + 전화번호(숫자만 비교)로 보조 매칭
-  const phoneDigits = normalizeDigits(member.phone);
-  if (ids.size === 0 && phoneDigits.length >= 10 && member.name) {
+  const byPhoneP = (async () => {
+    const out: string[] = [];
+    if (!(phoneDigits.length >= 10 && member.name)) return out;
     const { data: candidates, error } = await db
       .from("members")
       .select("id, name, phone")
@@ -125,12 +129,17 @@ async function findOneStepMemberIds(db: SupabaseClient, member: CrewMemberLite):
       .limit(30);
     if (error) {
       console.warn("[vdot-source] members phone lookup failed", error.message);
-    } else {
-      for (const row of (candidates as { id: string; phone: string | null }[]) ?? []) {
-        if (normalizeDigits(row.phone) === phoneDigits) ids.add(row.id);
-      }
+      return out;
     }
-  }
+    for (const row of (candidates as { id: string; phone: string | null }[]) ?? []) {
+      if (normalizeDigits(row.phone) === phoneDigits) out.push(row.id);
+    }
+    return out;
+  })();
+
+  const [emailIds, phoneIds] = await Promise.all([byEmailP, byPhoneP]);
+  // 이메일 매칭이 있으면 그 결과를, 없을 때만 이름+전화번호 보조 매칭을 사용한다
+  const ids = new Set<string>(emailIds.length > 0 ? emailIds : phoneIds);
   return Array.from(ids);
 }
 
@@ -147,19 +156,28 @@ export async function loadVdotGarminLogs(
   const garminUserIds = new Set<string>();
   if (options.crewGarminUserId) garminUserIds.add(options.crewGarminUserId.trim());
 
-  const oneStepMemberIds = await findOneStepMemberIds(db, member);
-  if (oneStepMemberIds.length > 0) {
-    const { data: conns, error: connError } = await db
-      .from("garmin_connections")
-      .select("member_id, garmin_user_id")
-      .in("member_id", oneStepMemberIds);
-    if (connError) {
-      console.warn("[vdot-source] garmin_connections lookup failed", connError.message);
-    } else {
-      for (const row of (conns as { garmin_user_id: string | null }[]) ?? []) {
-        if (row.garmin_user_id) garminUserIds.add(row.garmin_user_id);
-      }
-    }
+  // 1단계 — 서로 독립적인 조회를 병렬로: 원스텝 회원 매칭 · 크루 가민 연동 · 크루 마일리지 로그
+  const crewConnP: PromiseLike<{ data: unknown; error: unknown }> = options.crewGarminUserId
+    ? Promise.resolve({ data: null, error: null })
+    : db.from("crew_garmin_connections").select("garmin_user_id").eq("member_id", member.id).maybeSingle();
+  const crewLogsP = db
+    .from("crew_mileage_logs")
+    .select("activity_date, distance_km, duration_seconds, activity_type")
+    .eq("member_id", member.id)
+    .eq("source", "garmin")
+    .order("activity_date", { ascending: false })
+    .limit(300);
+  const oneStepIdsP = findOneStepMemberIds(db, member);
+
+  const [crewConnRes, crewLogsRes, oneStepMemberIds] = await Promise.all([
+    crewConnP,
+    crewLogsP,
+    oneStepIdsP,
+  ]);
+
+  if (!options.crewGarminUserId) {
+    const connRow = (crewConnRes.data as { garmin_user_id: string | null } | null) ?? null;
+    if (connRow?.garmin_user_id) garminUserIds.add(connRow.garmin_user_id.trim());
   }
 
   const logs: GarminTrainingLog[] = [];
@@ -183,9 +201,26 @@ export async function loadVdotGarminLogs(
     logs.push(normalized);
   }
 
+  // 2단계 — 원스텝 가민 연동의 garmin_user_id 보강 (원스텝 회원이 있을 때만)
+  if (oneStepMemberIds.length > 0) {
+    const { data: conns, error: connError } = await db
+      .from("garmin_connections")
+      .select("member_id, garmin_user_id")
+      .in("member_id", oneStepMemberIds);
+    if (connError) {
+      console.warn("[vdot-source] garmin_connections lookup failed", connError.message);
+    } else {
+      for (const row of (conns as { garmin_user_id: string | null }[]) ?? []) {
+        if (row.garmin_user_id) garminUserIds.add(row.garmin_user_id);
+      }
+    }
+  }
+
   const garminIds = Array.from(garminUserIds);
-  // 1) 원스텝 garmin_activities — 가민 웹훅으로 적재된 실제 가민 활동 (연동 시점 무관)
-  if (garminIds.length > 0 || oneStepMemberIds.length > 0) {
+
+  // 3단계 — garmin_activities · running_league_mileage_logs 병렬 조회 (crew_mileage_logs 는 이미 받아 둠)
+  const garminP = (async () => {
+    if (garminIds.length === 0 && oneStepMemberIds.length === 0) return;
     const filters: string[] = [];
     if (garminIds.length > 0) filters.push(`garmin_user_id.in.(${garminIds.join(",")})`);
     if (oneStepMemberIds.length > 0) filters.push(`member_id.in.(${oneStepMemberIds.join(",")})`);
@@ -197,45 +232,22 @@ export async function loadVdotGarminLogs(
       .limit(500);
     if (error) {
       console.warn("[vdot-source] garmin_activities lookup failed", error.message);
-    } else {
-      for (const row of (data as GarminActivityRow[]) ?? []) {
-        const date = isoToKstDateKey(row.start_time_utc);
-        if (!date) continue;
-        pushLog({
-          activity_date: date,
-          distance_km: Number(row.distance_meters ?? 0) / 1000,
-          duration_seconds: row.duration_seconds,
-          activity_type: row.activity_type,
-        });
-      }
+      return;
     }
-  }
-
-  // 2) crew_mileage_logs 중 가민 기록(연동 전 훈련 분석용 mileage_counted=false 포함)
-  {
-    const { data, error } = await db
-      .from("crew_mileage_logs")
-      .select("activity_date, distance_km, duration_seconds, activity_type")
-      .eq("member_id", member.id)
-      .eq("source", "garmin")
-      .order("activity_date", { ascending: false })
-      .limit(300);
-    if (error) {
-      console.warn("[vdot-source] crew_mileage_logs lookup failed", error.message);
-    } else {
-      for (const row of (data as CrewGarminLogRow[]) ?? []) {
-        pushLog({
-          activity_date: row.activity_date,
-          distance_km: row.distance_km,
-          duration_seconds: row.duration_seconds,
-          activity_type: row.activity_type,
-        });
-      }
+    for (const row of (data as GarminActivityRow[]) ?? []) {
+      const date = isoToKstDateKey(row.start_time_utc);
+      if (!date) continue;
+      pushLog({
+        activity_date: date,
+        distance_km: Number(row.distance_meters ?? 0) / 1000,
+        duration_seconds: row.duration_seconds,
+        activity_type: row.activity_type,
+      });
     }
-  }
+  })();
 
-  // 3) 원스텝 이겨라 마일리지 중 가민에서 가져온 기록(시간·거리 포함)
-  if (oneStepMemberIds.length > 0) {
+  const leagueP = (async () => {
+    if (oneStepMemberIds.length === 0) return;
     const { data, error } = await db
       .from("running_league_mileage_logs")
       .select("logged_at, distance_km, duration, activity_type, external_activity_id, notes")
@@ -246,17 +258,33 @@ export async function loadVdotGarminLogs(
       .limit(300);
     if (error) {
       console.warn("[vdot-source] running_league_mileage_logs lookup failed", error.message);
-    } else {
-      for (const row of (data as OneStepMileageRow[]) ?? []) {
-        const sec = parseDurationText(row.duration);
-        if (!sec) continue;
-        pushLog({
-          activity_date: row.logged_at,
-          distance_km: row.distance_km,
-          duration_seconds: sec,
-          activity_type: activityTypeFromNotes(row.notes, row.activity_type),
-        });
-      }
+      return;
+    }
+    for (const row of (data as OneStepMileageRow[]) ?? []) {
+      const sec = parseDurationText(row.duration);
+      if (!sec) continue;
+      pushLog({
+        activity_date: row.logged_at,
+        distance_km: row.distance_km,
+        duration_seconds: sec,
+        activity_type: activityTypeFromNotes(row.notes, row.activity_type),
+      });
+    }
+  })();
+
+  await Promise.all([garminP, leagueP]);
+
+  // 2) crew_mileage_logs 중 가민 기록(연동 전 훈련 분석용 mileage_counted=false 포함)
+  if (crewLogsRes.error) {
+    console.warn("[vdot-source] crew_mileage_logs lookup failed", (crewLogsRes.error as { message?: string }).message ?? "");
+  } else {
+    for (const row of (crewLogsRes.data as CrewGarminLogRow[]) ?? []) {
+      pushLog({
+        activity_date: row.activity_date,
+        distance_km: row.distance_km,
+        duration_seconds: row.duration_seconds,
+        activity_type: row.activity_type,
+      });
     }
   }
 
@@ -264,7 +292,7 @@ export async function loadVdotGarminLogs(
 
   return {
     logs,
-    viaCrew: Boolean(options.crewGarminUserId),
+    viaCrew: Boolean(options.crewGarminUserId) || garminIds.length > 0,
     viaOneStep: oneStepMemberIds.length > 0,
     oneStepMemberId: oneStepMemberIds[0] ?? null,
     garminUserIds: garminIds,

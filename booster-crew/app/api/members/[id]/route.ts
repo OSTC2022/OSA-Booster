@@ -1,7 +1,7 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentSeason } from "@/lib/data";
 import { normalizeExtraRegions } from "@/lib/regions";
-import { normalizeFeaturedPb } from "@/lib/pb";
+import { normalizeFeaturedPb, normalizePbDetails, FEATURED_PB_KEYS } from "@/lib/pb";
 import { categoryLabel } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
 import { todayKstDateKey } from "@/lib/kst";
@@ -25,6 +25,7 @@ type ProfileMember = Pick<
   | "pb_half"
   | "pb_full"
   | "featured_pb"
+  | "pb_details"
   | "created_at"
 >;
 
@@ -48,13 +49,13 @@ export async function GET(
   const db = getDb();
   const { data: memberData } = await db
     .from("crew_members")
-    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, created_at")
+    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, created_at")
     .eq("id", id)
     .maybeSingle();
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
   const member = memberData as ProfileMember;
 
-  const [crewRes, garminRes, logsRes, season] = await Promise.all([
+  const [crewRes, garminRes, logsRes, season, officialRes] = await Promise.all([
     member.crew_id
       ? db
           .from("crews")
@@ -70,6 +71,13 @@ export async function GET(
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false }),
     getCurrentSeason(),
+    // 대표 PB 달성 대회 정보가 비어 있으면 공식기록에 등록된 해당 종목 최고 기록을 참고로 채운다
+    db
+      .from("crew_official_records")
+      .select("distance, race_name, race_date, record_seconds")
+      .eq("member_id", member.id)
+      .eq("status", "active")
+      .order("record_seconds", { ascending: true }),
   ]);
 
   const crewRow = (crewRes.data as
@@ -149,6 +157,17 @@ export async function GET(
     memo: l.memo,
   }));
 
+  // PB 달성 대회 정보 (pb_details) + 공식기록 폴백
+  const pbDetails = normalizePbDetails(member.pb_details);
+  const officialRows = (officialRes.data as { distance: string; race_name: string; race_date: string | null }[] | null) ?? [];
+  for (const key of FEATURED_PB_KEYS) {
+    if (pbDetails[key]?.race || pbDetails[key]?.date) continue;
+    const hit = officialRows.find((o) => o.distance === key);
+    if (hit?.race_name) {
+      pbDetails[key] = { race: hit.race_name, date: hit.race_date ?? null };
+    }
+  }
+
   return jsonOk({
     profile: {
       id: member.id,
@@ -178,6 +197,7 @@ export async function GET(
         pbFull: member.pb_full ?? null,
       },
       featuredPb: normalizeFeaturedPb(member.featured_pb),
+      pbDetails,
       stats: {
         seasonName: season?.season.name ?? null,
         seasonKm: round2(seasonKm),

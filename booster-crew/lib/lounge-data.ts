@@ -130,11 +130,14 @@ export async function getLoungeBoardPosts(input: {
 }): Promise<LoungeBoardData> {
   const db = getDb();
   const pageSize = Math.min(50, Math.max(1, input.pageSize ?? LOUNGE_PAGE_SIZE));
-  const { data: postsData } = await db
+  // 글 목록과 작성자 조회를 병렬로 시작
+  const postsP = db
     .from("crew_lounge_posts")
-    .select("*")
+    .select("id, author_id, category, title, content, pinned, pin_order, images, view_count, created_at, updated_at")
     .order("pinned", { ascending: false })
     .order("created_at", { ascending: false });
+  const authorP = getAuthorLookup();
+  const [{ data: postsData }, authorOf] = await Promise.all([postsP, authorP]);
   const rawPosts = ((postsData ?? []) as RawLoungePostRow[]).slice().sort(compareLoungePosts);
   const ids = rawPosts.map((p) => p.id);
   const [{ data: commentsData }, { data: likesData }] = ids.length
@@ -151,7 +154,6 @@ export async function getLoungeBoardPosts(input: {
   for (const r of (likesData as { post_id: string }[]) ?? []) {
     likeCount.set(r.post_id, (likeCount.get(r.post_id) ?? 0) + 1);
   }
-  const authorOf = await getAuthorLookup();
 
   let list: LoungePostSummary[] = rawPosts.map((p) => ({
     id: p.id,
@@ -215,7 +217,13 @@ export async function getLoungePosts(input: {
 
 export async function getLoungePostDetail(postId: string): Promise<LoungePostDetailData | null> {
   const db = getDb();
-  const { data: postData } = await db.from("crew_lounge_posts").select("*").eq("id", postId).maybeSingle();
+  // 글·댓글·좋아요·작성자 조회를 한 번에 병렬로
+  const [{ data: postData }, { data: commentsData }, { data: likesData }, authorOf] = await Promise.all([
+    db.from("crew_lounge_posts").select("*").eq("id", postId).maybeSingle(),
+    db.from("crew_lounge_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
+    db.from("crew_lounge_likes").select("member_id").eq("post_id", postId),
+    getAuthorLookup(),
+  ]);
   if (!postData) return null;
   const row = postData as RawLoungePostRow;
   const post: LoungePostDetailData["post"] = {
@@ -231,11 +239,6 @@ export async function getLoungePostDetail(postId: string): Promise<LoungePostDet
     created_at: row.created_at,
     updated_at: row.updated_at ?? row.created_at,
   };
-  const [{ data: commentsData }, { data: likesData }] = await Promise.all([
-    db.from("crew_lounge_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
-    db.from("crew_lounge_likes").select("member_id").eq("post_id", postId),
-  ]);
-  const authorOf = await getAuthorLookup();
   const comments = (
     (commentsData as { id: string; author_id: string | null; content: string; created_at: string }[]) ?? []
   ).map((c) => {

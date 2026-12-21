@@ -311,7 +311,7 @@ export function CrewIntroModal({
                 </div>
                 <h2
                   id="crew-intro-title"
-                  className={`mt-1.5 pr-8 text-[24px] leading-tight font-extrabold tracking-tight text-slate-900 ${entry.fontClass}`}
+                  className={`mt-1.5 pr-8 pb-1 text-[24px] leading-snug font-extrabold tracking-tight text-slate-900 ${entry.fontClass}`}
                 >
                   {entry.name}
                 </h2>

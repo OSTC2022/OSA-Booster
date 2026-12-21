@@ -1,4 +1,4 @@
-/** 회원 대표 PB(featured_pb) 공용 헬퍼 */
+/** 회원 대표 PB(featured_pb) · PB 달성 대회 정보(pb_details) 공용 헬퍼 */
 
 export type FeaturedPbKey = "5k" | "10k" | "half" | "full";
 
@@ -36,4 +36,57 @@ export function featuredPbValue(
     id === "5k" ? pbs.pb5k : id === "10k" ? pbs.pb10k : id === "half" ? pbs.pbHalf : pbs.pbFull;
   const trimmed = (value ?? "").trim();
   return trimmed || null;
+}
+
+/** PB 달성 대회 1건 — 대회명·달성 일시(YYYY-MM-DD) 모두 선택 */
+export type PbDetail = { race: string | null; date: string | null };
+/** 종목별 PB 달성 대회 정보 — pb_details JSONB 구조와 동일 */
+export type PbDetails = Partial<Record<FeaturedPbKey, PbDetail>>;
+
+export const FEATURED_PB_KEYS: FeaturedPbKey[] = ["5k", "10k", "half", "full"];
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** crew_members.pb_details(JSONB/JSON 문자열)를 안전하게 정규화 — 비어 있는 종목은 제거 */
+export function normalizePbDetails(value: unknown): PbDetails {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const rec = raw as Record<string, unknown>;
+  const out: PbDetails = {};
+  for (const key of FEATURED_PB_KEYS) {
+    const item = rec[key];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const detail = item as Record<string, unknown>;
+    const race = String(detail.race ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80);
+    const dateRaw = String(detail.date ?? "").trim();
+    const date = DATE_RE.test(dateRaw) ? dateRaw : null;
+    if (!race && !date) continue;
+    out[key] = { race: race || null, date };
+  }
+  return out;
+}
+
+/** 대표 PB 종목의 달성 대회 정보를 반환 (비어 있으면 null) */
+export function pbDetailFor(details: PbDetails | null | undefined, key: string | null | undefined): PbDetail | null {
+  const id = normalizeFeaturedPb(key);
+  const detail = details?.[id];
+  if (!detail || (!detail.race && !detail.date)) return null;
+  return { race: detail.race ?? null, date: detail.date ?? null };
+}
+
+/** "2026-04-12" → "2026.04.12" */
+export function formatPbDate(date: string | null | undefined): string | null {
+  if (!date) return null;
+  const m = DATE_RE.exec(date.trim());
+  return m ? date.trim().replace(/-/g, ".") : date.trim();
 }

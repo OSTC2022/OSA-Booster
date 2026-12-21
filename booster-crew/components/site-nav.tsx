@@ -126,6 +126,7 @@ export function SiteNav({
             <Link
               key={l.href}
               href={l.href}
+              prefetch
               className={linkClass(l.href)}
               onClick={() => {
                 setMobileOpen(false);
@@ -332,6 +333,7 @@ export function SiteNav({
                 <Link
                   key={l.href}
                   href={l.href}
+                  prefetch
                   onClick={closeMobileSoon}
                   className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
                     isActivePath(pathname, l.href)

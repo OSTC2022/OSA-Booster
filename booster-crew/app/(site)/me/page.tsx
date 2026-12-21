@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 
 import { MeView, type MyMarathonItem } from "@/components/me-view";
 import { getSession, isApprovedMember, isPendingCrewMember } from "@/lib/auth";
-import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
+import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
-import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
+import type { CrewGarminConnectionRow, CrewMemberRow, CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "내 기록" };
@@ -105,9 +105,15 @@ export default async function MePage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
-  const [teams, members, seasonLogs, connRes, myLogsRes, signupsRes] = await Promise.all([
+  const [teams, membersRes, seasonLogs, connRes, myLogsRes, signupsRes, vdotSource] = await Promise.all([
     getTeamsByCrew(crew.id),
-    getMembersByCrew(crew.id),
+    // 랭킹 계산에 필요한 최소 컬럼만 — 아바타 URL 등 무거운 필드 제외
+    db
+      .from("crew_members")
+      .select("id, crew_id, name, team_id")
+      .eq("crew_id", crew.id)
+      .eq("join_status", "approved")
+      .order("created_at", { ascending: true }),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
     db
       .from("crew_garmin_connections")
@@ -116,7 +122,7 @@ export default async function MePage({
       .maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("*")
+      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -127,27 +133,46 @@ export default async function MePage({
       .eq("member_id", member.id)
       .order("created_at", { ascending: false })
       .limit(50),
+    // VDOT·훈련 페이스 — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
+    loadVdotGarminLogs(db, member),
   ]);
+  const members = (membersRes.data as CrewMemberRow[] | null) ?? [];
 
   const conn = (connRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at" | "permissions"> | null) ?? null;
+  const signups = (signupsRes.data as SignupRow[]) ?? [];
+  const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
+
+  // 가민 백필 상태 · 대회 일정을 병렬 조회
+  const [bfResult, eventResult] = await Promise.all([
+    conn?.garmin_user_id
+      ? db
+          .from("garmin_backfill_log")
+          .select("status, message, requested_at")
+          .eq("garmin_user_id", conn.garmin_user_id)
+          .eq("summary_type", "activities")
+          .order("requested_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    eventIds.length > 0
+      ? db
+          .from("crew_shared_marathons")
+          .select("id, title, event_date, location_label, region, status, detail_url, homepage_url, registration_url")
+          .in("id", eventIds)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
   // 과거 가민 기록 불러오기(백필) 최근 요청 상태 — garmin_backfill_log 의 최신 행
   let garminBackfill: { status: string; message: string | null; requestedAt: string | null } | null = null;
   if (conn?.garmin_user_id) {
-    const { data: bfRow, error: bfError } = await db
-      .from("garmin_backfill_log")
-      .select("status, message, requested_at")
-      .eq("garmin_user_id", conn.garmin_user_id)
-      .eq("summary_type", "activities")
-      .order("requested_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const bfError = bfResult.error as { code?: string; message?: string } | null;
+    const bfRow = bfResult.data as { status: string; message: string | null; requested_at: string | null } | null;
     if (bfError) {
       if (bfError.code !== "42P01" && bfError.code !== "PGRST205") {
         console.warn("[me] garmin_backfill_log lookup failed", bfError.message);
       }
     } else if (bfRow) {
-      const row = bfRow as { status: string; message: string | null; requested_at: string | null };
-      garminBackfill = { status: row.status, message: row.message, requestedAt: row.requested_at };
+      garminBackfill = { status: bfRow.status, message: bfRow.message, requestedAt: bfRow.requested_at };
     }
   }
   const team = teams.find((t) => t.id === member.team_id) ?? null;
@@ -155,23 +180,9 @@ export default async function MePage({
   const myStat = memberStats.find((s) => s.member.id === member.id);
   const myRank = memberStats.findIndex((s) => s.member.id === member.id) + 1;
   const rules = season ? resolveRules(season, entry) : null;
-
-  // VDOT·훈련 페이스는 연동 시점(connected_at) 제한 없이 기존 가민 러닝 기록을 그대로 활용한다.
-  const vdotSource = await loadVdotGarminLogs(db, member, {
-    crewGarminUserId: conn?.garmin_user_id ?? null,
-  });
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
 
-  const signups = (signupsRes.data as SignupRow[]) ?? [];
-  const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
-  let eventRows: SharedEventRow[] = [];
-  if (eventIds.length > 0) {
-    const { data } = await db
-      .from("crew_shared_marathons")
-      .select("id, title, event_date, location_label, region, status, detail_url, homepage_url, registration_url")
-      .in("id", eventIds);
-    eventRows = (data as SharedEventRow[]) ?? [];
-  }
+  const eventRows = (eventResult.data as SharedEventRow[] | null) ?? [];
   const eventMap = new Map(eventRows.map((e) => [e.id, e]));
   const marathons: MyMarathonItem[] = signups
     .map((s) => {

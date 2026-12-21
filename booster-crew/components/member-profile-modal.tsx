@@ -4,8 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberAvatar } from "@/components/member-avatar";
+import { PbFlipCard } from "@/components/pb-flip-card";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
-import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
+import {
+  FEATURED_PB_OPTIONS,
+  featuredPbLabel,
+  featuredPbValue,
+  normalizeFeaturedPb,
+  normalizePbDetails,
+  pbDetailFor,
+  type PbDetails,
+} from "@/lib/pb";
 import { formatKstShort } from "@/lib/room";
 
 type Profile = {
@@ -31,6 +40,8 @@ type Profile = {
   instagramHandle?: string | null;
   pbs: { pb5k: string | null; pb10k: string | null; pbHalf: string | null; pbFull: string | null };
   featuredPb?: string | null;
+  /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} — 대표 PB 카드 3D 플립 뒷면 */
+  pbDetails?: PbDetails | null;
   stats: {
     seasonName: string | null;
     seasonKm: number;
@@ -107,6 +118,8 @@ export function MemberNameButton({
 
   const featuredKey = profile ? normalizeFeaturedPb(profile.featuredPb) : "full";
   const featuredVal = profile ? featuredPbValue(featuredKey, profile.pbs) : null;
+  const pbDetails = profile ? normalizePbDetails(profile.pbDetails) : {};
+  const featuredDetail = pbDetailFor(pbDetails, featuredKey);
   const otherPbs = profile
     ? FEATURED_PB_OPTIONS.filter((o) => o.id !== featuredKey).map((o) => ({
         key: o.id,
@@ -119,6 +132,7 @@ export function MemberNameButton({
               : o.id === "half"
                 ? profile.pbs.pbHalf
                 : profile.pbs.pbFull,
+        detail: pbDetailFor(pbDetails, o.id),
       }))
     : [];
 
@@ -285,30 +299,28 @@ export function MemberNameButton({
                   </a>
                 ) : null}
 
-                {/* 대표 PB 하이라이트 */}
-                <div
-                  data-testid="member-profile-featured-pb"
-                  className="rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.75)]"
-                >
-                  <div className="text-[11px] font-extrabold tracking-wide text-blue-50">
-                    🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
-                  </div>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-mono text-[28px] leading-none font-extrabold tracking-tight">
-                      {featuredVal ?? "-"}
-                    </span>
-                    <span className="text-[11.5px] font-bold text-blue-50">{featuredPbLabel(featuredKey)}</span>
-                  </div>
-                </div>
+                {/* 대표 PB 하이라이트 — 누르면 3D 플립으로 달성 대회명·일시 표시 */}
+                <PbFlipCard
+                  testId="member-profile-featured-pb"
+                  label={featuredPbLabel(featuredKey)}
+                  value={featuredVal}
+                  detail={featuredDetail}
+                  heightClass="h-[100px]"
+                />
 
                 {/* 나머지 PB */}
                 <div className="grid grid-cols-3 gap-2">
                   {otherPbs.map((pb) => (
-                    <div key={pb.key} className="panel-soft px-2 py-2.5 text-center">
+                    <div key={pb.key} data-testid={`member-profile-pb-${pb.key}`} className="panel-soft px-2 py-2.5 text-center">
                       <div className="text-[10px] font-bold text-slate-500">PB {pb.label}</div>
                       <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">
                         {pb.value || "-"}
                       </div>
+                      {pb.detail?.race ? (
+                        <div className="mt-0.5 truncate text-[9.5px] font-semibold text-slate-400" title={pb.detail.race}>
+                          🏁 {pb.detail.race}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -383,7 +395,7 @@ export function MemberNameButton({
                 </div>
 
                 <p className="text-center text-[10px] text-slate-500">
-                  프로필(한 줄 소개·PB·대표 PB)은 본인이 [내 기록]에서 수정할 수 있습니다.
+                  프로필(한 줄 소개·PB·대회 정보·대표 PB)은 본인이 계정 설정(/account)에서 수정할 수 있습니다.
                 </p>
               </div>
             )}

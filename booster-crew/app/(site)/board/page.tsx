@@ -170,31 +170,32 @@ export default async function BoardPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/board");
   if (isPendingCrewMember(session)) redirect("/home");
-  const directory = await getCrewDirectory();
+  const [directory, current] = await Promise.all([getCrewDirectory(), getCurrentSeason()]);
   const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
   const modalViewer = {
     loggedIn: Boolean(session),
     myCrewId: session?.crew?.id ?? null,
     memberStatus: session?.member.join_status ?? "approved",
   };
-  const current = await getCurrentSeason();
   const season = current?.season ?? null;
   const phase: SeasonPhase | null = current?.phase ?? null;
   const entries = current?.entries ?? [];
 
-  const [{ data: crewsData }, { data: membersData }] = await Promise.all([
+  // 크루·멤버·시즌 기록·운영자 순위조정·지난 시즌을 한 번에 병렬 조회
+  const [{ data: crewsData }, { data: membersData }, logs, adjustments, endedSeasons] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved").order("created_at", { ascending: true }),
+    season ? getSeasonLogs(season) : Promise.resolve([] as CrewMileageLogRow[]),
+    season ? getBattleAdjustments(season.id) : Promise.resolve(new Map()),
+    getEndedSeasons(),
   ]);
   const crews = ((crewsData as CrewRow[]) ?? []).filter(
     (c) => (c.approval_status ?? "approved") === "approved",
   );
   const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
-  const logs = season ? await getSeasonLogs(season) : [];
 
   const crewStats = buildCrewStats({ crews, entries, members, logs });
   // 운영자 사이드바 설정 — 순위 제외(숨김) / 순위 조정
-  const adjustments = season ? await getBattleAdjustments(season.id) : new Map();
   const ranked: PodiumEntry[] = orderByAdjustments(
     rankCrewStats(crewStats).map((r) => r.stat),
     adjustments,
@@ -234,7 +235,6 @@ export default async function BoardPage() {
   // 지난 시즌 챔피언(디펜딩 챔피언) — 새 시즌이 진행 중이거나 시작 전일 때 상단에 노출
   // · 가장 최근에 끝난 시즌부터 거슬러 올라가며, 실제 기록(1위 총 거리 > 0)이 있는 시즌을 찾는다.
   let defending: { season: CrewSeasonRow; ranked: PodiumEntry[] } | null = null;
-  const endedSeasons = await getEndedSeasons();
   if (season && phase !== "ended") {
     for (const previous of endedSeasons) {
       if (previous.id === season.id) continue;

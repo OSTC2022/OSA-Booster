@@ -85,29 +85,49 @@ export function LoungeDetail({
   }
 
   async function toggleLike() {
+    // 낙관적 반영 — 서버 응답을 기다리지 않고 추천 하트가 즉시 바뀐다
+    const next = !liked;
+    const prevCount = likeCount;
+    setLiked(next);
+    setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
     setError(null);
-    setBusy("like");
     try {
       const data = await api(`/api/lounge/posts/${post.id}/like`, "POST");
       setLiked(Boolean(data.liked));
       setLikeCount(Number(data.likeCount ?? 0));
     } catch (err) {
+      setLiked(!next);
+      setLikeCount(prevCount);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
-      setBusy(null);
     }
   }
 
   async function submitComment(e: React.FormEvent) {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    const content = commentText.trim();
+    if (!content) return;
     setError(null);
+    // 낙관적 반영 — 입력한 댓글이 즉시 목록에 보이고 입력창을 바로 비운다
+    const tempId = `tmp-${Date.now()}`;
+    const tempComment: CommentView = {
+      id: tempId,
+      authorId: viewer.memberId,
+      authorName: "크루원",
+      authorCrewName: null,
+      authorCrewColor: null,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    setComments((prev) => [...prev, tempComment]);
+    setCommentText("");
     setBusy("comment");
     try {
-      const data = await api(`/api/lounge/posts/${post.id}/comments`, "POST", { content: commentText });
-      setComments((prev) => [...prev, data.comment as CommentView]);
-      setCommentText("");
+      const data = await api(`/api/lounge/posts/${post.id}/comments`, "POST", { content });
+      const c = data.comment as CommentView;
+      setComments((prev) => prev.map((x) => (x.id === tempId ? c : x)));
     } catch (err) {
+      setComments((prev) => prev.filter((x) => x.id !== tempId));
+      setCommentText(content);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
     } finally {
       setBusy(null);
@@ -126,15 +146,16 @@ export function LoungeDetail({
   }
 
   async function togglePin() {
+    const next = !pinned;
+    setPinned(next); // 즉시 반영
     setError(null);
-    setBusy("pin");
     try {
-      const data = await api(`/api/lounge/posts/${post.id}`, "PATCH", { pinned: !pinned });
+      const data = await api(`/api/lounge/posts/${post.id}`, "PATCH", { pinned: next });
       setPinned(Boolean(data.pinned));
+      router.refresh();
     } catch (err) {
+      setPinned(!next);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
-      setBusy(null);
     }
   }
 

@@ -123,6 +123,8 @@ export type CrewMemberRow = {
   pb_full?: string | null;
   /** 대표 PB 종목 (5k | 10k | half | full) — 내 카드·공개 프로필 상단에 크게 표시 */
   featured_pb?: string | null;
+  /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} — 대표 PB 카드 3D 플립 뒷면 */
+  pb_details?: unknown;
   created_at: string;
   updated_at: string;
 };

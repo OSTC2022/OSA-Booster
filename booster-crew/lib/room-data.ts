@@ -10,7 +10,12 @@ import type {
 
 export async function getCrewMemberMap(crewId: string): Promise<Map<string, CrewMemberRow>> {
   const db = getDb();
-  const { data } = await db.from("crew_members").select("*").eq("crew_id", crewId).eq("join_status", "approved");
+  // 작성자 표시에 필요한 최소 컬럼만 조회
+  const { data } = await db
+    .from("crew_members")
+    .select("id, crew_id, name, crew_role, avatar_url")
+    .eq("crew_id", crewId)
+    .eq("join_status", "approved");
   const rows = (data as CrewMemberRow[]) ?? [];
   return new Map(rows.map((m) => [m.id, m]));
 }
@@ -32,14 +37,16 @@ export async function getCrewRoomPosts(input: {
     db.from("crew_post_comments").select("post_id").eq("crew_id", crewId),
   ]);
   const postIds = ((postsData as CrewPostRow[]) ?? []).map((p) => p.id);
-  const [{ data: likesData }, { data: rsvpsData }] = postIds.length
-    ? await Promise.all([
-        db.from("crew_post_likes").select("post_id").in("post_id", postIds),
-        db.from("crew_meetup_rsvps").select("post_id").in("post_id", postIds),
-      ])
-    : [{ data: [] }, { data: [] }];
-
-  const members = await getCrewMemberMap(crewId);
+  // 좋아요 · 참석 · 작성자 조회를 병렬로
+  const [{ data: likesData }, { data: rsvpsData }, members] = await Promise.all([
+    postIds.length
+      ? db.from("crew_post_likes").select("post_id").in("post_id", postIds)
+      : Promise.resolve({ data: [] }),
+    postIds.length
+      ? db.from("crew_meetup_rsvps").select("post_id").in("post_id", postIds)
+      : Promise.resolve({ data: [] }),
+    getCrewMemberMap(crewId),
+  ]);
   const commentCount = new Map<string, number>();
   for (const row of (commentsData as { post_id: string }[]) ?? []) {
     commentCount.set(row.post_id, (commentCount.get(row.post_id) ?? 0) + 1);
@@ -102,12 +109,12 @@ export async function getCrewPostDetail(postId: string): Promise<{
   const post = postData as CrewPostRow;
   post.images = parseImageUrls(post.images);
   post.pin_order = Number(post.pin_order ?? 0);
-  const members = await getCrewMemberMap(post.crew_id);
 
-  const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }] = await Promise.all([
+  const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }, members] = await Promise.all([
     db.from("crew_post_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
     db.from("crew_post_likes").select("member_id").eq("post_id", postId),
     db.from("crew_meetup_rsvps").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
+    getCrewMemberMap(post.crew_id),
   ]);
 
   const authorRow = post.author_id ? members.get(post.author_id) ?? null : null;

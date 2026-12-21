@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
+import { cache } from "react";
 
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
@@ -103,16 +104,25 @@ export async function endCurrentSession(): Promise<void> {
 
 async function loadMemberAndCrew(memberId: string): Promise<SessionContext | null> {
   const db = getDb();
-  const { data: member } = await db.from("crew_members").select("*").eq("id", memberId).maybeSingle();
-  if (!member) return null;
-  const row = member as CrewMemberRow;
+  // 한 번의 쿼리로 회원 + 소속 크루를 함께 읽는다 (FK crew_members.crew_id → crews.id)
+  const { data } = await db
+    .from("crew_members")
+    .select("*, crews!crew_members_crew_id_fkey(*)")
+    .eq("id", memberId)
+    .maybeSingle();
+  if (!data) return null;
+  const { crews, ...memberFields } = data as CrewMemberRow & { crews?: CrewRow | CrewRow[] | null };
+  const row = memberFields as CrewMemberRow;
   if (!row.crew_id) return { member: row, crew: null };
-  const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
-  return { member: row, crew: (crew as CrewRow | null) ?? null };
+  const crewRow = Array.isArray(crews) ? (crews[0] ?? null) : (crews ?? null);
+  return { member: row, crew: (crewRow as CrewRow | null) ?? null };
 }
 
-/** 현재 로그인한 크루원과 소속 크루 — crew_sessions(다중 기기) + 레거시 session_token 모두 인정 */
-export async function getSession(): Promise<SessionContext | null> {
+/**
+ * 현재 로그인한 크루원과 소속 크루 — crew_sessions(다중 기기) + 레거시 session_token 모두 인정.
+ * · React cache()로 같은 요청 안에서 레이아웃 헤더·페이지가 공유한다 (중복 조회 방지).
+ */
+export const getSession = cache(async (): Promise<SessionContext | null> => {
   try {
     const jar = await cookies();
     const token = jar.get(SESSION_COOKIE)?.value?.trim();
@@ -134,16 +144,20 @@ export async function getSession(): Promise<SessionContext | null> {
         await db.from("crew_sessions").delete().eq("token", token);
         return null;
       }
-      // 슬라이딩 연장 (1시간에 한 번만 갱신)
+      // 슬라이딩 연장 (1시간에 한 번만 갱신) — 응답을 막지 않도록 비동기로 보낸다
       const lastSeenMs = session.last_seen_at ? new Date(session.last_seen_at).getTime() : 0;
       if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs > SESSION_TOUCH_INTERVAL_MS) {
-        await db
+        void db
           .from("crew_sessions")
           .update({
             last_seen_at: new Date(nowMs).toISOString(),
             expires_at: new Date(nowMs + SESSION_MAX_AGE * 1000).toISOString(),
           })
-          .eq("token", token);
+          .eq("token", token)
+          .then(
+            () => undefined,
+            () => undefined,
+          );
       }
       return loadMemberAndCrew(session.member_id);
     }
@@ -181,7 +195,7 @@ export async function getSession(): Promise<SessionContext | null> {
   } catch {
     return null;
   }
-}
+});
 
 export function isCrewAdmin(member: CrewMemberRow | null | undefined): boolean {
   return Boolean(member && (member.crew_role === "owner" || member.crew_role === "manager"));

@@ -84,42 +84,68 @@ export function PostDetail({
   }
 
   async function toggleLike() {
+    // 낙관적 반영 — 서버 응답을 기다리지 않고 하트가 즉시 바뀐다
+    const next = !liked;
+    const prevCount = likeCount;
+    setLiked(next);
+    setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
     setError(null);
-    setBusy("like");
     try {
       const data = await api(`/api/room/posts/${post.id}/like`, "POST");
       setLiked(Boolean(data.liked));
       setLikeCount(Number(data.likeCount ?? 0));
     } catch (err) {
+      setLiked(!next);
+      setLikeCount(prevCount);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
-      setBusy(null);
     }
   }
 
   async function toggleRsvp() {
+    if (!viewer.memberId) return;
+    const myId = viewer.memberId;
+    const wasJoined = joined;
+    const prevRsvps = rsvps;
+    // 낙관적 반영 — 참석/취소가 즉시 보인다
+    if (wasJoined) {
+      setRsvps((prev) => prev.filter((r) => r.memberId !== myId));
+    } else {
+      setRsvps((prev) =>
+        prev.some((r) => r.memberId === myId)
+          ? prev
+          : [
+              ...prev,
+              {
+                memberId: myId,
+                memberName: viewer.name ?? "크루원",
+                createdAt: new Date().toISOString(),
+              },
+            ],
+      );
+    }
     setError(null);
     setBusy("rsvp");
     try {
       const data = await api(`/api/room/posts/${post.id}/rsvp`, "POST");
       const nowJoined = Boolean(data.joined);
-      if (nowJoined && viewer.memberId) {
+      if (nowJoined && !wasJoined) {
         setRsvps((prev) =>
-          prev.some((r) => r.memberId === viewer.memberId)
+          prev.some((r) => r.memberId === myId)
             ? prev
             : [
                 ...prev,
                 {
-                  memberId: viewer.memberId as string,
+                  memberId: myId,
                   memberName: String(data.memberName ?? viewer.name ?? "크루원"),
                   createdAt: new Date().toISOString(),
                 },
               ],
         );
-      } else if (!nowJoined && viewer.memberId) {
-        setRsvps((prev) => prev.filter((r) => r.memberId !== viewer.memberId));
+      } else if (!nowJoined && wasJoined) {
+        setRsvps((prev) => prev.filter((r) => r.memberId !== myId));
       }
     } catch (err) {
+      setRsvps(prevRsvps);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
     } finally {
       setBusy(null);
@@ -128,15 +154,28 @@ export function PostDetail({
 
   async function submitComment(e: React.FormEvent) {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    const content = commentText.trim();
+    if (!content) return;
     setError(null);
+    // 낙관적 반영 — 입력한 댓글이 즉시 목록에 보이고 입력창을 바로 비운다
+    const tempId = `tmp-${Date.now()}`;
+    const tempComment: CommentView = {
+      id: tempId,
+      authorId: viewer.memberId,
+      authorName: viewer.name ?? "크루원",
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    setComments((prev) => [...prev, tempComment]);
+    setCommentText("");
     setBusy("comment");
     try {
-      const data = await api(`/api/room/posts/${post.id}/comments`, "POST", { content: commentText });
+      const data = await api(`/api/room/posts/${post.id}/comments`, "POST", { content });
       const c = data.comment as CommentView;
-      setComments((prev) => [...prev, c]);
-      setCommentText("");
+      setComments((prev) => prev.map((x) => (x.id === tempId ? c : x)));
     } catch (err) {
+      setComments((prev) => prev.filter((x) => x.id !== tempId));
+      setCommentText(content);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
     } finally {
       setBusy(null);
@@ -155,30 +194,29 @@ export function PostDetail({
   }
 
   async function togglePin() {
+    const next = !pinned;
+    setPinned(next); // 즉시 반영
     setError(null);
-    setBusy("pin");
     try {
-      const data = await api(`/api/room/posts/${post.id}`, "PATCH", { pinned: !pinned });
+      const data = await api(`/api/room/posts/${post.id}`, "PATCH", { pinned: next });
       setPinned(Boolean(data.pinned));
+      router.refresh();
     } catch (err) {
+      setPinned(!next);
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
-      setBusy(null);
     }
   }
 
   async function toggleNotice() {
+    const next = category === "notice" ? "training" : "notice";
+    setNoticeOverride(next === "notice"); // 즉시 반영
     setError(null);
-    setBusy("notice");
     try {
-      const next = category === "notice" ? "training" : "notice";
       await api(`/api/room/posts/${post.id}`, "PATCH", { category: next });
-      setNoticeOverride(next === "notice");
       router.refresh();
     } catch (err) {
+      setNoticeOverride(category === "notice");
       setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
-    } finally {
-      setBusy(null);
     }
   }
 

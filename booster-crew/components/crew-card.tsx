@@ -139,7 +139,7 @@ export function CrewCard({
           <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={54} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <div className={`min-w-0 flex-1 truncate text-[16.5px] font-extrabold text-slate-900 group-hover:text-blue-600 ${e.fontClass}`}>
+              <div className={`min-w-0 flex-1 truncate py-0.5 text-[16.5px] leading-snug font-extrabold text-slate-900 group-hover:text-blue-600 ${e.fontClass}`}>
                 {e.name}
               </div>
               <span

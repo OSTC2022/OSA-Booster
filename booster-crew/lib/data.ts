@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { formatKstDateTime, todayKstDateKey } from "@/lib/kst";
 import { seasonDateKeys, seasonPhase, seasonWindow, type SeasonPhase } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
@@ -30,22 +32,24 @@ export async function syncSeasonStates(force = false): Promise<void> {
   try {
     const db = getDb();
     const iso = new Date(now).toISOString();
-    await db
-      .from("crew_seasons")
-      .update({ status: "active", activated_at: iso, updated_at: iso })
-      .eq("status", "scheduled")
-      .lte("starts_at", iso)
-      .gt("ends_at", iso);
-    await db
-      .from("crew_seasons")
-      .update({ status: "ended", ended_at: iso, updated_at: iso })
-      .eq("status", "active")
-      .lte("ends_at", iso);
-    await db
-      .from("crew_seasons")
-      .update({ status: "ended", ended_at: iso, updated_at: iso })
-      .eq("status", "scheduled")
-      .lte("ends_at", iso);
+    await Promise.all([
+      db
+        .from("crew_seasons")
+        .update({ status: "active", activated_at: iso, updated_at: iso })
+        .eq("status", "scheduled")
+        .lte("starts_at", iso)
+        .gt("ends_at", iso),
+      db
+        .from("crew_seasons")
+        .update({ status: "ended", ended_at: iso, updated_at: iso })
+        .eq("status", "active")
+        .lte("ends_at", iso),
+      db
+        .from("crew_seasons")
+        .update({ status: "ended", ended_at: iso, updated_at: iso })
+        .eq("status", "scheduled")
+        .lte("ends_at", iso),
+    ]);
   } catch (error) {
     console.error("[data] syncSeasonStates", error instanceof Error ? error.message : error);
   }
@@ -83,7 +87,7 @@ export async function listSeasons(): Promise<CrewSeasonRow[]> {
  *  2) 없으면 가장 가까운 예정(scheduled) 시즌
  *  3) 없으면 가장 최근에 끝난(ended) 시즌
  */
-export async function getCurrentSeason(): Promise<CurrentSeason | null> {
+export const getCurrentSeason = cache(async (): Promise<CurrentSeason | null> => {
   await syncSeasonStates();
   const db = getDb();
   const { data: seasons, error } = await db
@@ -104,7 +108,7 @@ export async function getCurrentSeason(): Promise<CurrentSeason | null> {
   const season = active ?? scheduled ?? ended ?? rows[0];
   const entries = await entriesForSeason(season.id);
   return { season, entries, phase: seasonPhase(season, now) };
-}
+});
 
 /** 가장 최근에 끝난 시즌 (currentSeasonId 와 다른 시즌만 — 새 시즌의 '지난 시즌 챔피언' 배너용) */
 export async function getLatestEndedSeason(excludeSeasonId?: string): Promise<CrewSeasonRow | null> {
@@ -154,7 +158,7 @@ export async function getSeasonById(id: string): Promise<CrewSeasonRow | null> {
  *  · 시즌 기간(KST 날짜 범위) 안의 activity_date 이고, 시즌이 열려 있던 동안(created_at ∈ [starts_at, ends_at])
  *    들어온 기록만 인정한다 → 시작 전·종료 후에 쌓인 기록은 랭킹에 합산되지 않는다.
  */
-export async function getSeasonLogs(
+export const getSeasonLogs = cache(async function getSeasonLogs(
   season: CrewSeasonRow,
   crewId?: string,
 ): Promise<CrewMileageLogRow[]> {
@@ -182,7 +186,7 @@ export async function getSeasonLogs(
     return [];
   }
   return (data as CrewMileageLogRow[]) ?? [];
-}
+});
 
 export async function getTeamsByCrew(crewId: string): Promise<CrewTeamRow[]> {
   const db = getDb();

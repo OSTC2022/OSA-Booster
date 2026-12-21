@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import {
   cardBorderClass,
   cardFontClass,
@@ -145,7 +147,7 @@ function round1(value: number): number {
 }
 
 /** 광장 크루 탐색용 — 지역·활성 점수·이번 시즌 기록을 포함한 크루 목록 (점수 높은 순) */
-export async function getCrewDirectory(): Promise<CrewDirectoryData> {
+export const getCrewDirectory = cache(async function getCrewDirectory(): Promise<CrewDirectoryData> {
   const empty: CrewDirectoryData = {
     entries: [],
     seasonName: null,
@@ -157,13 +159,14 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
     const cutoff = new Date(Date.now() - SCORE_WINDOW_DAYS * 86_400_000).toISOString();
     const cutoffDay = cutoff.slice(0, 10);
 
-    const [crewsRes, membersRes, logsRes, postsRes, rsvpsRes, loungeRes] = await Promise.all([
+    const [crewsRes, membersRes, logsRes, postsRes, rsvpsRes, loungeRes, current] = await Promise.all([
       db.from("crews").select("*").order("created_at", { ascending: true }),
       db.from("crew_members").select("id, crew_id, pb_full").eq("join_status", "approved"),
       db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date").eq("mileage_counted", true),
       db.from("crew_posts").select("id, crew_id, created_at"),
       db.from("crew_meetup_rsvps").select("post_id, created_at").gte("created_at", cutoff),
       db.from("crew_lounge_posts").select("author_id, created_at").gte("created_at", cutoff),
+      getCurrentSeason().catch(() => null),
     ]);
 
     const crews = ((crewsRes.data as CrewRow[]) ?? []).filter(
@@ -220,12 +223,11 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
       if (cid) rsvpsByCrew.set(cid, (rsvpsByCrew.get(cid) ?? 0) + 1);
     }
 
-    // 이번 시즌(진행 중이거나 종료된 대표 시즌) 기록
+    // 이번 시즌(진행 중이거나 종료된 대표 시즌) 기록 — 크루 목록 조회와 병렬로 가져온다
     let seasonName: string | null = null;
     let seasonCrewCount = 0;
     const seasonByCrew = new Map<string, { totalKm: number; avgPerMemberKm: number; rank: number }>();
     try {
-      const current = await getCurrentSeason();
       if (current && current.phase !== "scheduled") {
         seasonName = current.season.name;
         const seasonLogs = await getSeasonLogs(current.season);
@@ -333,4 +335,4 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
     console.error("[crew-directory] getCrewDirectory", error instanceof Error ? error.message : error);
     return empty;
   }
-}
+});

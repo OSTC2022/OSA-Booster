@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ImageUploader } from "@/components/image-uploader";
 import { OFFICIAL_DISTANCES, type OfficialDistanceId } from "@/lib/official-records";
@@ -16,7 +16,7 @@ type Props = {
   defaultDistance?: OfficialDistanceId;
   /** 마이 카드(/account)에 등록된 종목별 PB 기록 — [마이 카드 불러오기] 버튼으로 즉시 채움 */
   myCardPb?: Partial<Record<OfficialDistanceId, string | null>>;
-  /** 이미 공식 랭킹에 등록한 활성 기록 수 — 1건 이상이면 등록 폼을 접어 두고 버튼으로 펼친다 */
+  /** 이미 공식 랭킹에 등록한 활성 기록 수 — 열린 등록 창 헤더에 표시 */
   recordCount?: number;
 };
 
@@ -32,7 +32,8 @@ export function OfficialRecordForm({
 }: Props) {
   const router = useRouter();
   const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
-  const [formOpen, setFormOpen] = useState(recordCount === 0);
+  // 기본은 항상 닫힘 — 상단 제목 옆 [+ 기록 등록] 버튼(crewhub:open-official-record 이벤트)을 눌렀을 때만 하단에 열린다
+  const [formOpen, setFormOpen] = useState(false);
   const [time, setTime] = useState("");
   const [raceName, setRaceName] = useState("");
   const [raceDate, setRaceDate] = useState("");
@@ -40,6 +41,20 @@ export function OfficialRecordForm({
   const [proofImages, setProofImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    const open = () => {
+      setFormOpen(true);
+      setMessage(null);
+      window.setTimeout(() => {
+        document
+          .getElementById("official-record-form-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    };
+    window.addEventListener("crewhub:open-official-record", open);
+    return () => window.removeEventListener("crewhub:open-official-record", open);
+  }, []);
 
   const timePlaceholder =
     distance === "full" || distance === "half" ? "예: 2:34:56" : "예: 38:12";
@@ -101,10 +116,21 @@ export function OfficialRecordForm({
     }
   }
 
+  if (!formOpen) return null;
+
   if (!loggedIn) {
     return (
-      <section className="panel p-5" data-testid="official-record-blocked">
-        <h2 className="text-[15px] font-extrabold text-slate-900">🏅 공식 기록 등록</h2>
+      <section
+        id="official-record-form-section"
+        className="panel scroll-mt-20 p-5"
+        data-testid="official-record-blocked"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🏅 공식 기록 등록</h2>
+          <button type="button" className="btn-ghost !px-3 !py-1.5 !text-[12px]" onClick={() => setFormOpen(false)}>
+            접기
+          </button>
+        </div>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">
           공식 기록을 등록하려면 먼저 로그인해 주세요. <b className="text-slate-800">승인된 크루에 소속된 회원</b>만
           등록할 수 있습니다.
@@ -118,8 +144,17 @@ export function OfficialRecordForm({
 
   if (!canRegister) {
     return (
-      <section className="panel border-amber-200 p-5" data-testid="official-record-blocked">
-        <h2 className="text-[15px] font-extrabold text-slate-900">🏅 공식 기록 등록</h2>
+      <section
+        id="official-record-form-section"
+        className="panel scroll-mt-20 border-amber-200 p-5"
+        data-testid="official-record-blocked"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🏅 공식 기록 등록</h2>
+          <button type="button" className="btn-ghost !px-3 !py-1.5 !text-[12px]" onClick={() => setFormOpen(false)}>
+            접기
+          </button>
+        </div>
         <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-amber-800">
           승인된 크루에 소속된 회원만 공식 기록을 등록할 수 있습니다.
           {blockReason ? <span className="mt-0.5 block font-normal text-amber-700">{blockReason}</span> : null}
@@ -136,44 +171,34 @@ export function OfficialRecordForm({
     );
   }
 
-  if (!formOpen) {
-    return (
-      <section
-        className="panel flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5"
-        data-testid="official-record-collapsed"
-      >
-        <div className="min-w-0">
-          <h2 className="text-[14px] font-extrabold text-slate-900">
-            🏅 내 공식기록 {recordCount}건 등록됨
-          </h2>
-          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
-            대회 기록을 추가로 등록해 공식 랭킹에 반영해 보세요. 공식 마라톤 대회 기록만 인정됩니다.
-          </p>
-        </div>
-        <button
-          type="button"
-          data-testid="official-record-add-btn"
-          onClick={() => {
-            setFormOpen(true);
-            setMessage(null);
-          }}
-          className="btn-primary shrink-0 !px-4 !py-2 !text-[12.5px]"
-        >
-          ＋ 공식 기록 추가 등록
-        </button>
-      </section>
-    );
-  }
-
   return (
-    <section className="panel p-5" data-testid="official-record-form">
+    <section
+      id="official-record-form-section"
+      className="panel scroll-mt-20 p-5"
+      data-testid="official-record-form"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-extrabold text-slate-900">🏅 공식 기록 등록</h2>
-        {crewName ? (
-          <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
-            {crewName} 크루원으로 등록
-          </span>
-        ) : null}
+        <h2 className="text-[15px] font-extrabold text-slate-900">
+          🏅 공식 기록 등록
+          {recordCount > 0 ? (
+            <span className="ml-2 text-[11px] font-bold text-slate-500">내 공식기록 {recordCount}건 등록됨</span>
+          ) : null}
+        </h2>
+        <div className="flex items-center gap-1.5">
+          {crewName ? (
+            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
+              {crewName} 크루원으로 등록
+            </span>
+          ) : null}
+          <button
+            type="button"
+            data-testid="official-record-close-btn"
+            className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+            onClick={() => setFormOpen(false)}
+          >
+            접기
+          </button>
+        </div>
       </div>
       <form onSubmit={submit} className="mt-3 grid gap-2.5 sm:grid-cols-2">
         <label className="block text-[11.5px] font-bold text-slate-600">

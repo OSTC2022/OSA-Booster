@@ -1246,7 +1246,7 @@ export function CrewChallengeBoard({
               <h1 className="text-[19px] font-extrabold tracking-tight text-slate-900 sm:text-[22px]">
                 🔥 크루 챌린지
               </h1>
-              <AutoRefresh intervalMs={15000} />
+              <AutoRefresh intervalMs={30000} />
             </div>
             <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-600">
               크루원끼리 마일리지로 겨루는 내부 챌린지! 크루장·운영진이 방식(개인전·팀전)과 기간·목표 거리·인정

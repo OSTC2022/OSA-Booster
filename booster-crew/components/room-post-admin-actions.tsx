@@ -1,9 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-/** 크루방 게시글 관리 버튼 — 크루장·운영진 전용 (상단 고정/해제 · 공지 전환 · 삭제) */
+/**
+ * 크루방 게시글 관리 — 크루장·운영진 전용
+ * 각 글 카드 우측 상단 끝의 점 세개(⋯) 버튼 → 드롭다운 메뉴에서
+ * 상단 고정/해제 · 공지 전환/해제 · 삭제를 고른다. (버튼이 즉시 낙관적 반영)
+ */
 export function RoomPostAdminActions({
   postId,
   pinned,
@@ -16,14 +20,68 @@ export function RoomPostAdminActions({
   testIdPrefix?: string;
 }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [busy, setBusy] = useState<"pin" | "notice" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 서버 refresh가 끝나기 전에도 버튼 라벨이 즉시 바뀌도록 낙관적 로컬 값을 우선 사용한다.
-  // null이면 서버 prop을 그대로 쓰고, refresh로 서버 prop이 갱신되면 같은 값으로 자연스럽게 합쳐진다.
   const [localPinned, setLocalPinned] = useState<boolean | null>(null);
   const [localCategory, setLocalCategory] = useState<string | null>(null);
   const isPinned = localPinned ?? pinned;
   const isNotice = (localCategory ?? category) === "notice";
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent | MouseEvent) => {
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    const onViewport = () => close();
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onViewport, true);
+    window.addEventListener("resize", onViewport);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onViewport, true);
+      window.removeEventListener("resize", onViewport);
+    };
+  }, [open, close]);
+
+  // 에러 토스트 자동 숨김
+  useEffect(() => {
+    if (!error) return;
+    const t = window.setTimeout(() => setError(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [error]);
+
+  function toggleMenu(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const MENU_W = 168;
+      const MENU_H = 164;
+      const left = Math.min(Math.max(8, rect.right - MENU_W), window.innerWidth - MENU_W - 8);
+      const top =
+        rect.bottom + 6 + MENU_H > window.innerHeight ? Math.max(8, rect.top - MENU_H - 6) : rect.bottom + 6;
+      setPos({ top, left });
+    }
+    setOpen(true);
+  }
 
   async function request(url: string, method: string, body?: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -40,13 +98,17 @@ export function RoomPostAdminActions({
 
   async function togglePin() {
     if (busy) return;
+    const prev = localPinned;
+    const next = !isPinned;
+    setLocalPinned(next); // 즉시 반영
+    setOpen(false);
     setBusy("pin");
     setError(null);
     try {
-      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: !isPinned });
-      setLocalPinned(!isPinned);
+      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: next });
       router.refresh();
     } catch (err) {
+      setLocalPinned(prev);
       setError(err instanceof Error ? err.message : "상단 고정을 변경하지 못했습니다.");
     } finally {
       setBusy(null);
@@ -55,14 +117,17 @@ export function RoomPostAdminActions({
 
   async function toggleNotice() {
     if (busy) return;
+    const prev = localCategory;
+    const nextCategory = isNotice ? "training" : "notice";
+    setLocalCategory(nextCategory); // 즉시 반영
+    setOpen(false);
     setBusy("notice");
     setError(null);
     try {
-      const nextCategory = isNotice ? "training" : "notice";
       await request(`/api/room/posts/${postId}`, "PATCH", { category: nextCategory });
-      setLocalCategory(nextCategory);
       router.refresh();
     } catch (err) {
+      setLocalCategory(prev);
       setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
     } finally {
       setBusy(null);
@@ -71,6 +136,7 @@ export function RoomPostAdminActions({
 
   async function deletePost() {
     if (busy) return;
+    setOpen(false);
     if (!window.confirm("이 글을 삭제할까요? 댓글도 함께 삭제됩니다.")) return;
     setBusy("delete");
     setError(null);
@@ -85,57 +151,93 @@ export function RoomPostAdminActions({
   }
 
   return (
-    <div className="flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
-      <div className="flex flex-wrap items-center justify-end gap-1" role="group" aria-label="게시글 관리">
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-pin-${postId}`}
-          disabled={busy != null}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void togglePin();
-          }}
-          className={`rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition disabled:opacity-40 ${
-            pinned
-              ? "border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200"
-              : "border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-300 hover:bg-amber-100"
-          }`}
+    <span
+      className="relative inline-flex shrink-0"
+      onClick={(e) => e.stopPropagation()}
+      data-testid={`${testIdPrefix}-wrap-${postId}`}
+    >
+      <button
+        ref={btnRef}
+        type="button"
+        data-testid={`${testIdPrefix}-menu-${postId}`}
+        aria-label="게시글 관리 메뉴"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={busy === "delete"}
+        onClick={toggleMenu}
+        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border text-[15px] leading-none font-extrabold transition-colors ${
+          open
+            ? "border-blue-300 bg-blue-50 text-blue-700"
+            : "border-transparent text-slate-400 hover:border-sky-200 hover:bg-sky-50 hover:text-slate-700"
+        } disabled:opacity-40`}
+      >
+        {busy ? "…" : "⋯"}
+      </button>
+
+      {open && pos ? (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="게시글 관리"
+          data-testid={`${testIdPrefix}-dropdown-${postId}`}
+          style={{ top: pos.top, left: pos.left }}
+          className="fixed z-[80] w-[168px] overflow-hidden rounded-xl border border-sky-100 bg-white p-1 shadow-[0_18px_38px_-16px_rgba(15,23,42,0.35)]"
         >
-          {busy === "pin" ? "…" : isPinned ? "📌 고정 해제" : "📌 상단 고정"}
-        </button>
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-notice-${postId}`}
-          disabled={busy != null}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void toggleNotice();
-          }}
-          className={`rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition disabled:opacity-40 ${
-            isNotice
-              ? "border-red-300 bg-red-100 text-red-700 hover:bg-red-200"
-              : "border-red-200 bg-red-50 text-red-600 hover:border-red-300 hover:bg-red-100"
-          }`}
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={`${testIdPrefix}-pin-${postId}`}
+            disabled={busy != null}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void togglePin();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800 disabled:opacity-40"
+          >
+            📌 {isPinned ? "상단 고정 해제" : "상단 고정"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={`${testIdPrefix}-notice-${postId}`}
+            disabled={busy != null}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void toggleNotice();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+          >
+            📢 {isNotice ? "공지 해제" : "공지 전환"}
+          </button>
+          <div className="my-1 h-px bg-sky-50" />
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={`${testIdPrefix}-delete-${postId}`}
+            disabled={busy != null}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void deletePost();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-40"
+          >
+            🗑️ 삭제
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <span
+          role="alert"
+          data-testid={`${testIdPrefix}-error-${postId}`}
+          className="fixed bottom-5 left-1/2 z-[90] -translate-x-1/2 rounded-xl bg-rose-600 px-4 py-2 text-[12px] font-bold text-white shadow-lg"
         >
-          {busy === "notice" ? "…" : isNotice ? "📢 공지 해제" : "📢 공지 전환"}
-        </button>
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-delete-${postId}`}
-          disabled={busy != null}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void deletePost();
-          }}
-          className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10.5px] font-extrabold text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 disabled:opacity-40"
-        >
-          {busy === "delete" ? "…" : "🗑️ 삭제"}
-        </button>
-      </div>
-      {error ? <span className="text-[10px] font-semibold text-red-600">{error}</span> : null}
-    </div>
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }

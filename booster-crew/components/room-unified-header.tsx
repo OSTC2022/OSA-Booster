@@ -52,7 +52,9 @@ export function RoomUnifiedHeader({
             <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className={`min-w-0 truncate text-[21px] font-extrabold tracking-tight text-slate-900 sm:text-[25px] ${e.fontClass}`}>
+                <h1
+                  className={`min-w-0 max-w-full overflow-visible pr-1.5 pb-1.5 leading-snug break-words text-[21px] font-extrabold tracking-tight text-slate-900 sm:text-[25px] ${e.fontClass}`}
+                >
                   {e.name} 크루방
                 </h1>
                 <span className="rounded-full border border-sky-100 bg-white/85 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">

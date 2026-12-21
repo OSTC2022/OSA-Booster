@@ -9,7 +9,7 @@ import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { MemberAvatar } from "@/components/member-avatar";
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import { formatPhone } from "@/lib/format";
-import { FEATURED_PB_OPTIONS, normalizeFeaturedPb, type FeaturedPbKey } from "@/lib/pb";
+import { FEATURED_PB_OPTIONS, normalizeFeaturedPb, normalizePbDetails, type FeaturedPbKey, type PbDetails } from "@/lib/pb";
 
 type Props = {
   member: {
@@ -34,6 +34,8 @@ type Props = {
     pbHalf: string;
     pbFull: string;
     featuredPb?: string;
+    /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} */
+    pbDetails?: PbDetails;
   };
   account: { username: string; hasPassword: boolean };
   crewless?: boolean;
@@ -67,6 +69,7 @@ export function AccountView({
   const [pbHalf, setPbHalf] = useState(profile.pbHalf ?? "");
   const [pbFull, setPbFull] = useState(profile.pbFull ?? "");
   const [featuredPb, setFeaturedPb] = useState<FeaturedPbKey>(normalizeFeaturedPb(profile.featuredPb));
+  const [pbDetails, setPbDetails] = useState<PbDetails>(() => normalizePbDetails(profile.pbDetails));
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
@@ -120,6 +123,13 @@ export function AccountView({
     }
   }
 
+  function updatePbDetail(key: FeaturedPbKey, field: "race" | "date", value: string) {
+    setPbDetails((prev) => {
+      const current = prev[key] ?? { race: null, date: null };
+      return { ...prev, [key]: { ...current, [field]: value } };
+    });
+  }
+
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     setProfileBusy(true);
@@ -129,13 +139,14 @@ export function AccountView({
       const res = await fetch("/api/me/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, instagramHandle, pb5k, pb10k, pbHalf, pbFull, featuredPb }),
+        body: JSON.stringify({ bio, instagramHandle, pb5k, pb10k, pbHalf, pbFull, featuredPb, pbDetails }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "프로필을 저장하지 못했습니다.");
       }
       setInstagramHandle(normalizeInstagramHandle(instagramHandle));
+      setPbDetails((prev) => normalizePbDetails(prev));
       setProfileMsg("프로필과 대표 PB를 저장했습니다. 내 카드·공개 프로필에 바로 반영됩니다.");
       router.refresh();
     } catch (err) {
@@ -515,6 +526,39 @@ export function AccountView({
                 );
               })}
             </div>
+          </div>
+          <div className="rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-3" data-testid="pb-details-section">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[12px] font-extrabold text-slate-800">🏁 PB 달성 대회 정보 <span className="font-normal text-slate-400">(선택)</span></span>
+              <span className="text-[10.5px] text-slate-500">홈 내 카드·공개 프로필의 대표 PB 카드를 누르면 뒤집히며 표시됩니다</span>
+            </div>
+            <div className="mt-2.5 space-y-2">
+              {FEATURED_PB_OPTIONS.map((opt) => (
+                <div key={opt.id} className="grid gap-1.5 sm:grid-cols-[72px_1fr_170px] sm:items-center sm:gap-2">
+                  <span className="text-[11.5px] font-extrabold text-slate-600">PB {opt.label}</span>
+                  <input
+                    className="field !py-2"
+                    maxLength={80}
+                    placeholder="달성 대회명 (예: 2026 서울 국제마라톤)"
+                    value={pbDetails[opt.id]?.race ?? ""}
+                    onChange={(e) => updatePbDetail(opt.id, "race", e.target.value)}
+                    data-testid={`pb-detail-race-${opt.id}`}
+                    aria-label={`PB ${opt.label} 달성 대회명`}
+                  />
+                  <input
+                    type="date"
+                    className="field !py-2"
+                    value={pbDetails[opt.id]?.date ?? ""}
+                    onChange={(e) => updatePbDetail(opt.id, "date", e.target.value)}
+                    data-testid={`pb-detail-date-${opt.id}`}
+                    aria-label={`PB ${opt.label} 달성 일시`}
+                  />
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+              대회명·날짜 모두 비워 두면 “달성 대회 정보 미입력”으로 표시됩니다. 공식기록 랭킹에 해당 종목 기록을 등록해 두었다면 자동으로 참고해 채워집니다.
+            </p>
           </div>
           {profileErr && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
