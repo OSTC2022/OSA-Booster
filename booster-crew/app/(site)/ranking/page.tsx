@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { OfficialRecordDelete } from "@/components/official-record-delete";
 import { OfficialRecordForm } from "@/components/official-record-form";
+import { ProofImageLink } from "@/components/proof-image-link";
 import { getSession, isApprovedMember, isPlatformAdmin, isPendingCrewMember } from "@/lib/auth";
 import { isoToKstDateKey } from "@/lib/kst";
 import {
@@ -131,6 +132,16 @@ export default async function RankingPage({
         canRegister={canRegister}
         blockReason={blockReason}
         crewName={crew?.name ?? null}
+        myCardPb={
+          member
+            ? {
+                full: member.pb_full ?? null,
+                half: member.pb_half ?? null,
+                "10k": member.pb_10k ?? null,
+                "5k": member.pb_5k ?? null,
+              }
+            : undefined
+        }
       />
 
       {/* 종목 탭 */}
@@ -237,18 +248,29 @@ export default async function RankingPage({
                     </td>
                     <td className="max-w-[220px] px-2 py-2.5">
                       <div className="truncate font-semibold text-slate-800">{r.raceName}</div>
-                      {r.proofUrl ? (
-                        <a
-                          href={r.proofUrl}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          className="text-[10.5px] font-bold text-blue-600 underline"
-                        >
-                          기록 증빙 보기
-                        </a>
-                      ) : r.raceDate ? (
-                        <div className="text-[10.5px] text-slate-400">대회일 {formatDateKey(r.raceDate)}</div>
-                      ) : null}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {r.proofUrl ? (
+                          <a
+                            href={r.proofUrl}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            data-testid={`ranking-proof-url-${r.id}`}
+                            className="text-[10.5px] font-bold text-blue-600 underline"
+                          >
+                            🔗 기록 확인
+                          </a>
+                        ) : null}
+                        {r.proofImageUrl ? (
+                          <ProofImageLink
+                            url={r.proofImageUrl}
+                            testId={`ranking-proof-image-${r.id}`}
+                            label="🖼️ 기록증"
+                          />
+                        ) : null}
+                        {!r.proofUrl && !r.proofImageUrl && r.raceDate ? (
+                          <div className="text-[10.5px] text-slate-400">대회일 {formatDateKey(r.raceDate)}</div>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-2 py-2.5 text-center">
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">

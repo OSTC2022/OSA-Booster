@@ -2,6 +2,8 @@ import { diffDateKeys, formatKoreanDate, isDateKey, todayKstDateKey } from "@/li
 import { round2 } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
 import type {
+  CrewChallengeAdjustmentRow,
+  CrewChallengeEventRow,
   CrewChallengeMode,
   CrewChallengeRow,
   CrewChallengeScope,
@@ -11,8 +13,9 @@ import type {
 
 /**
  * 크루방 내부 마일리지 챌린지 (원스텝 "이겨라" 마일리지 챌린지 벤치마킹)
- *  · 크루장·운영진이 룰(제목·개인전/팀전·기간·목표 km·인정 최소 거리·인정 종목·보상 문구)을 정해 시작/종료
+ *  · 크루장·운영진이 룰(제목·설명/보상·개인전/팀전·기간·목표 km·인정 최소 거리·인정 종목)을 정해 시작/종료
  *  · 집계는 crew_mileage_logs(mileage_counted = true) 중 챌린지 기간·룰에 맞는 기록을 자동 합산
+ *  · 핸디캡(+km)·패널티(-km) 보정(개인/팀)과 깜짝 이벤트·선물을 크루장·운영진이 부여
  *  · 개인전 = 멤버별 순위·거리·횟수·진행률 / 팀전 = 팀 합계·1인 평균·기여 순위
  */
 
@@ -23,12 +26,12 @@ export const CHALLENGE_MODE_LABEL: Record<CrewChallengeMode, string> = {
 
 export const CHALLENGE_SCOPE_LABEL: Record<CrewChallengeScope, string> = {
   all: "전체 (야외·트레드밀·트레일·트랙)",
-  outdoor: "실외만 (트레드밀 제외)",
+  outdoor: "실외 러닝 (트레드밀 제외)",
 };
 
 export const CHALLENGE_SCOPE_SHORT: Record<CrewChallengeScope, string> = {
   all: "전체 종목",
-  outdoor: "실외만",
+  outdoor: "실외 러닝 (트레드밀 제외)",
 };
 
 /** 인정 최소 거리 선택지 (km) — 직접 숫자 입력도 허용 */
@@ -41,6 +44,8 @@ export type ChallengeInput = {
   endDate: string;
   targetKm: number;
   minDistanceKm: number;
+  /** 하루 개인 최대 인정 거리(km) — null = 무제한 */
+  dailyMaxKm: number | null;
   scope: CrewChallengeScope;
   rewardText: string;
 };
@@ -88,9 +93,22 @@ export function parseChallengeInput(
     return { ok: false, error: "인정 최소 거리(km)는 0 이상의 숫자로 입력해 주세요." };
   }
 
+  const dailyRaw = body.dailyMaxKm;
+  let dailyMaxKm: number | null = null;
+  if (dailyRaw !== "" && dailyRaw !== null && dailyRaw !== undefined) {
+    const n = Number(dailyRaw);
+    if (!Number.isFinite(n) || n <= 0 || n > 1000) {
+      return {
+        ok: false,
+        error: "하루 개인 최대 인정 거리(km)는 0보다 큰 숫자로 입력하거나, 비워 두면 무제한입니다.",
+      };
+    }
+    dailyMaxKm = Math.round(n * 100) / 100;
+  }
+
   const scopeRaw = String(body.scope ?? "all").trim();
   if (scopeRaw !== "all" && scopeRaw !== "outdoor") {
-    return { ok: false, error: "인정 종목은 전체 또는 실외만 중에서 선택해 주세요." };
+    return { ok: false, error: "인정 종목은 전체 또는 실외 러닝 중에서 선택해 주세요." };
   }
   const scope: CrewChallengeScope = scopeRaw;
 
@@ -105,6 +123,7 @@ export function parseChallengeInput(
       endDate,
       targetKm: Math.round(targetKm * 100) / 100,
       minDistanceKm: Math.round(minDistanceKm * 100) / 100,
+      dailyMaxKm,
       scope,
       rewardText,
     },
@@ -138,6 +157,8 @@ export type ChallengeMemberStanding = {
   teamColor: string | null;
   totalKm: number;
   runCount: number;
+  /** 적용된 핸디캡(+)/패널티(-) 합계(km) — 0이면 표시하지 않음 */
+  adjustmentKm: number;
   /** 목표 거리 대비 진행률(%). 개인전 = 1인 목표, 팀전 = 팀 목표(멤버는 팀 진행률) */
   progressPct: number;
   /** 0km 이면 null */
@@ -148,13 +169,46 @@ export type ChallengeTeamStanding = {
   teamId: string;
   name: string;
   color: string;
+  description: string | null;
   totalKm: number;
   avgPerMemberKm: number;
   memberCount: number;
   runCount: number;
+  /** 팀에 반영된 보정 합계(팀 보정 + 팀원 개인 보정) */
+  adjustmentKm: number;
   progressPct: number;
   rank: number | null;
   contributors: ChallengeMemberStanding[];
+};
+
+export type ChallengeAdjustmentView = {
+  id: string;
+  targetType: "member" | "team";
+  targetId: string | null;
+  targetName: string;
+  teamId: string | null;
+  teamName: string | null;
+  km: number;
+  reason: string | null;
+  createdByName: string | null;
+  createdAtLabel: string;
+  revoked: boolean;
+  revokedAtLabel: string | null;
+};
+
+export type ChallengeEventView = {
+  id: string;
+  challengeId: string;
+  kind: "event" | "gift";
+  title: string;
+  description: string | null;
+  /** 특정 날짜(선택, YYYY-MM-DD) */
+  eventDate: string | null;
+  /** true = 해당 날짜 하루 개인 최대 인정 거리 상한 해제 */
+  unlockDailyLimit: boolean;
+  isActive: boolean;
+  createdAtLabel: string;
+  endedAtLabel: string | null;
 };
 
 export type ChallengeWinner = {
@@ -175,8 +229,12 @@ export type ChallengeBoard = {
   endDate: string;
   targetKm: number;
   minDistanceKm: number;
+  /** 하루 개인 최대 인정 거리(km) — null = 무제한 */
+  dailyMaxKm: number | null;
   scope: CrewChallengeScope;
   rewardText: string | null;
+  /** 일일 상한 해제(깜짝 이벤트)가 적용된 날짜 목록 (YYYY-MM-DD) */
+  unlockedDates: string[];
   periodLabel: string;
   dayLabel: string;
   periodPct: number;
@@ -190,6 +248,8 @@ export type ChallengeBoard = {
   winner: ChallengeWinner;
   endedAtLabel: string | null;
   createdAt: string;
+  /** 핸디캡/패널티 보정 이력 (취소된 항목 포함, revoked=true 로 구분) */
+  adjustments: ChallengeAdjustmentView[];
 };
 
 type ChallengeMemberLite = {
@@ -217,6 +277,9 @@ export function buildChallengeBoard(input: {
   members: ChallengeMemberLite[];
   teams: CrewTeamRow[];
   logs: ChallengeLogLite[];
+  adjustments?: CrewChallengeAdjustmentRow[];
+  /** 깜짝 이벤트(일일 상한 해제) 판별용 — 활성 이벤트만 반영 */
+  events?: CrewChallengeEventRow[];
   today?: string;
 }): ChallengeBoard {
   const { challenge } = input;
@@ -225,25 +288,76 @@ export function buildChallengeBoard(input: {
   const endDate = String(challenge.end_date).slice(0, 10);
   const targetKm = Number(challenge.target_km ?? 0);
   const minDistanceKm = Number(challenge.min_distance_km ?? 0);
+  const dailyCapRaw = challenge.daily_max_km;
+  const dailyMaxKm =
+    dailyCapRaw === null || dailyCapRaw === undefined || String(dailyCapRaw) === ""
+      ? null
+      : Number(dailyCapRaw) > 0
+        ? Number(dailyCapRaw)
+        : null;
   const scope = challenge.activity_scope === "outdoor" ? "outdoor" : "all";
   const mode: CrewChallengeMode = challenge.mode === "team" ? "team" : "individual";
 
   const teamById = new Map(input.teams.map((t) => [t.id, t]));
   const memberById = new Map(input.members.map((m) => [m.id, m]));
-  const memberTeamId = new Map<string, string | null>();
-  for (const m of input.members) memberTeamId.set(m.id, m.team_id ?? null);
 
-  const kmByMember = new Map<string, number>();
+  // 특정 날짜 일일 상한 해제(깜짝 이벤트, 활성 상태만)
+  const unlockedDates = new Set<string>();
+  for (const ev of input.events ?? []) {
+    if (ev.challenge_id !== challenge.id) continue;
+    if (!ev.is_active) continue;
+    if (!ev.unlock_daily_limit) continue;
+    const d = ev.event_date ? String(ev.event_date).slice(0, 10) : "";
+    if (isDateKey(d)) unlockedDates.add(d);
+  }
+
+  // KST 날짜별로 회원의 인정 거리를 합산 → daily_max_km 상한 적용(해제 날짜 제외)
+  const dayKey = (memberId: string, date: string) => `${memberId}|${date}`;
+  const kmByMemberDate = new Map<string, number>();
   const runsByMember = new Map<string, number>();
   for (const log of input.logs) {
-    if (!isChallengeLogEligible(log, { start_date: startDate, end_date: endDate, min_distance_km: minDistanceKm, activity_scope: scope })) {
+    if (
+      !isChallengeLogEligible(log, {
+        start_date: startDate,
+        end_date: endDate,
+        min_distance_km: minDistanceKm,
+        activity_scope: scope,
+      })
+    ) {
       continue;
     }
     if (!memberById.has(log.member_id)) continue;
     const km = Number(log.credited_km ?? 0);
     if (!Number.isFinite(km) || km <= 0) continue;
-    kmByMember.set(log.member_id, (kmByMember.get(log.member_id) ?? 0) + km);
+    const date = String(log.activity_date ?? "").slice(0, 10);
+    const key = dayKey(log.member_id, date);
+    kmByMemberDate.set(key, (kmByMemberDate.get(key) ?? 0) + km);
     runsByMember.set(log.member_id, (runsByMember.get(log.member_id) ?? 0) + 1);
+  }
+  const kmByMember = new Map<string, number>();
+  for (const [key, rawDayKm] of kmByMemberDate.entries()) {
+    const sep = key.indexOf("|");
+    const memberId = key.slice(0, sep);
+    const date = key.slice(sep + 1);
+    const dayKm = dailyMaxKm !== null && !unlockedDates.has(date) ? Math.min(rawDayKm, dailyMaxKm) : rawDayKm;
+    kmByMember.set(memberId, (kmByMember.get(memberId) ?? 0) + dayKm);
+  }
+
+  // 핸디캡(+km) / 패널티(-km) — 취소(revoked_at) 되지 않은 보정만 반영
+  const allAdjustments = (input.adjustments ?? []).filter((a) => a.challenge_id === challenge.id);
+  const memberAdjustment = new Map<string, number>();
+  const teamAdjustment = new Map<string, number>();
+  for (const adj of allAdjustments) {
+    if (adj.revoked_at) continue;
+    const km = Number(adj.km ?? 0);
+    if (!Number.isFinite(km) || km === 0) continue;
+    if (adj.target_type === "member" && adj.member_id) {
+      if (!memberById.has(adj.member_id)) continue;
+      memberAdjustment.set(adj.member_id, (memberAdjustment.get(adj.member_id) ?? 0) + km);
+    } else if (adj.target_type === "team" && adj.team_id && mode === "team") {
+      if (!teamById.has(adj.team_id)) continue;
+      teamAdjustment.set(adj.team_id, (teamAdjustment.get(adj.team_id) ?? 0) + km);
+    }
   }
 
   function progressPct(totalKm: number, target: number): number {
@@ -252,7 +366,9 @@ export function buildChallengeBoard(input: {
   }
 
   const baseRows: ChallengeMemberStanding[] = input.members.map((m) => {
-    const totalKm = round2(kmByMember.get(m.id) ?? 0);
+    const logKm = kmByMember.get(m.id) ?? 0;
+    const adjKm = round2(memberAdjustment.get(m.id) ?? 0);
+    const totalKm = round2(Math.max(0, logKm + adjKm));
     const teamId = m.team_id ?? null;
     const team = teamId ? teamById.get(teamId) ?? null : null;
     return {
@@ -265,6 +381,7 @@ export function buildChallengeBoard(input: {
       teamColor: team?.color ?? null,
       totalKm,
       runCount: runsByMember.get(m.id) ?? 0,
+      adjustmentKm: adjKm,
       progressPct: 0,
       rank: null,
     };
@@ -279,16 +396,21 @@ export function buildChallengeBoard(input: {
   if (mode === "team") {
     const teamRows: ChallengeTeamStanding[] = input.teams.map((team) => {
       const members = baseRows.filter((row) => row.teamId === team.id);
-      const totalKm = round2(members.reduce((sum, row) => sum + row.totalKm, 0));
+      const memberKmSum = members.reduce((sum, row) => sum + row.totalKm, 0);
+      const memberAdjSum = members.reduce((sum, row) => sum + row.adjustmentKm, 0);
+      const teamAdj = teamAdjustment.get(team.id) ?? 0;
+      const totalKm = round2(Math.max(0, memberKmSum + teamAdj));
       const runCount = members.reduce((sum, row) => sum + row.runCount, 0);
       return {
         teamId: team.id,
         name: team.name,
         color: team.color,
+        description: team.description?.trim() ? team.description.trim() : null,
         totalKm,
         avgPerMemberKm: members.length > 0 ? round2(totalKm / members.length) : 0,
         memberCount: members.length,
         runCount,
+        adjustmentKm: round2(memberAdjSum + teamAdj),
         progressPct: progressPct(totalKm, targetKm),
         rank: null,
         contributors: members,
@@ -365,6 +487,30 @@ export function buildChallengeBoard(input: {
     dayLabel = left <= 0 ? "D-DAY" : `D-${left}`;
   }
 
+  const adjustments: ChallengeAdjustmentView[] = allAdjustments
+    .slice()
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .map((adj) => {
+      const member = adj.member_id ? memberById.get(adj.member_id) ?? null : null;
+      const team = adj.team_id ? teamById.get(adj.team_id) ?? null : null;
+      const creator = adj.created_by ? memberById.get(adj.created_by) ?? null : null;
+      const teamId = adj.target_type === "team" ? adj.team_id ?? null : member?.team_id ?? null;
+      return {
+        id: adj.id,
+        targetType: adj.target_type,
+        targetId: adj.target_type === "team" ? adj.team_id : adj.member_id,
+        targetName: adj.target_type === "team" ? team?.name ?? "팀" : member?.name ?? "크루원",
+        teamId,
+        teamName: teamId ? teamById.get(teamId)?.name ?? null : null,
+        km: Number(adj.km ?? 0),
+        reason: adj.reason?.trim() ? adj.reason.trim() : null,
+        createdByName: creator?.name ?? null,
+        createdAtLabel: formatKoreanDate(String(adj.created_at).slice(0, 10)),
+        revoked: Boolean(adj.revoked_at),
+        revokedAtLabel: adj.revoked_at ? formatKoreanDate(String(adj.revoked_at).slice(0, 10)) : null,
+      };
+    });
+
   return {
     id: challenge.id,
     crewId: challenge.crew_id,
@@ -375,8 +521,10 @@ export function buildChallengeBoard(input: {
     endDate,
     targetKm,
     minDistanceKm,
+    dailyMaxKm,
     scope,
     rewardText: challenge.reward_text?.trim() ? challenge.reward_text.trim() : null,
+    unlockedDates: Array.from(unlockedDates).sort(),
     periodLabel: `${formatKoreanDate(startDate)} ~ ${formatKoreanDate(endDate)}`,
     dayLabel,
     periodPct,
@@ -390,6 +538,22 @@ export function buildChallengeBoard(input: {
     winner,
     endedAtLabel: challenge.ended_at ? formatKoreanDate(String(challenge.ended_at).slice(0, 10)) : null,
     createdAt: challenge.created_at,
+    adjustments,
+  };
+}
+
+export function toChallengeEventView(row: CrewChallengeEventRow): ChallengeEventView {
+  return {
+    id: row.id,
+    challengeId: row.challenge_id,
+    kind: row.kind === "gift" ? "gift" : "event",
+    title: row.title,
+    description: row.description?.trim() ? row.description.trim() : null,
+    eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+    unlockDailyLimit: Boolean(row.unlock_daily_limit),
+    isActive: Boolean(row.is_active),
+    createdAtLabel: formatKoreanDate(String(row.created_at).slice(0, 10)),
+    endedAtLabel: row.ended_at ? formatKoreanDate(String(row.ended_at).slice(0, 10)) : null,
   };
 }
 
@@ -428,4 +592,36 @@ export async function getChallengeSourceLogs(crewId: string): Promise<ChallengeL
     return [];
   }
   return (data as ChallengeLogLite[]) ?? [];
+}
+
+/** 크루의 챌린지 깜짝 이벤트·선물 (최신순) */
+export async function getChallengeEventsByCrew(crewId: string): Promise<CrewChallengeEventRow[]> {
+  const db = getDb();
+  const { data, error } = await db
+    .from("crew_challenge_events")
+    .select("*")
+    .eq("crew_id", crewId)
+    .order("created_at", { ascending: false });
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") return [];
+    console.error("[challenges] getChallengeEventsByCrew", error.message);
+    return [];
+  }
+  return (data as CrewChallengeEventRow[]) ?? [];
+}
+
+/** 크루의 챌린지 핸디캡/패널티 보정 (최신순, 취소 이력 포함) */
+export async function getChallengeAdjustmentsByCrew(crewId: string): Promise<CrewChallengeAdjustmentRow[]> {
+  const db = getDb();
+  const { data, error } = await db
+    .from("crew_challenge_adjustments")
+    .select("*")
+    .eq("crew_id", crewId)
+    .order("created_at", { ascending: false });
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") return [];
+    console.error("[challenges] getChallengeAdjustmentsByCrew", error.message);
+    return [];
+  }
+  return (data as CrewChallengeAdjustmentRow[]) ?? [];
 }

@@ -10,6 +10,7 @@ import { InstagramBadge } from "@/components/instagram-link";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { IconX } from "@/components/crewhub-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
+import { regionEntryLabel, type CrewRegionEntry } from "@/lib/regions";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -44,13 +45,22 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   const [selected, setSelected] = useState<CrewDirectoryEntry | null>(null);
 
   const counts = new Map<string, number>();
-  for (const e of data.entries) counts.set(e.region, (counts.get(e.region) ?? 0) + 1);
+  for (const e of data.entries) {
+    const provinces = new Set<string>([e.region, ...(e.extraRegions ?? []).map((r) => r.region)]);
+    for (const prov of provinces) counts.set(prov, (counts.get(prov) ?? 0) + 1);
+  }
 
   const q = query.trim().toLowerCase();
   const tokens = q.split(/\s+/).filter(Boolean);
   const filtered = sortEntries(
     data.entries.filter((e) => {
-      if (region !== "전체" && e.region !== region) return false;
+      if (
+        region !== "전체" &&
+        e.region !== region &&
+        !(e.extraRegions ?? []).some((r) => r.region === region)
+      ) {
+        return false;
+      }
       if (tokens.length === 0) return true;
       const hay = [
         e.name,
@@ -58,6 +68,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
         e.region,
         e.regionCity ?? "",
         e.mainSpot ?? "",
+        ...(e.extraRegions ?? []).flatMap((r) => [r.region, r.regionCity ?? "", r.mainSpot ?? ""]),
         e.description ?? "",
         e.regularRunInfo ?? "",
       ]
@@ -229,7 +240,15 @@ export function CrewIntroModal({
   if (typeof document === "undefined") return null;
 
   const infoRows: { label: string; value: string }[] = [];
-  if (entry.mainSpot) infoRows.push({ label: "메인 활동 장소", value: entry.mainSpot });
+  const allRegions: CrewRegionEntry[] = [
+    { region: entry.region, regionCity: entry.regionCity, mainSpot: entry.mainSpot },
+    ...(entry.extraRegions ?? []),
+  ];
+  if (allRegions.length > 1) {
+    infoRows.push({ label: "활동 지역", value: allRegions.map(regionEntryLabel).join(" / ") });
+  } else if (entry.mainSpot) {
+    infoRows.push({ label: "메인 활동 장소", value: entry.mainSpot });
+  }
   if (entry.regularRunInfo) infoRows.push({ label: "정기런 안내", value: entry.regularRunInfo });
 
   return createPortal(
@@ -262,9 +281,22 @@ export function CrewIntroModal({
               <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={72} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-slate-800">
+                  <span
+                    data-testid="crew-intro-region"
+                    className="rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-slate-800"
+                  >
                     📍 {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
                   </span>
+                  {(entry.extraRegions ?? []).map((r, idx) => (
+                    <span
+                      key={`${r.region}-${r.regionCity ?? idx}`}
+                      data-testid={`crew-intro-extra-region-${idx}`}
+                      className="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                      title={regionEntryLabel(r)}
+                    >
+                      📍 {r.regionCity ? `${r.region} ${r.regionCity}` : r.region}
+                    </span>
+                  ))}
                   <span
                     className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700"
                     title={`최근 ${windowDays}일 활동 기준`}

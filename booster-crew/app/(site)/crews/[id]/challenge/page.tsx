@@ -4,8 +4,15 @@ import { notFound, redirect } from "next/navigation";
 
 import { CrewChallengeBoard } from "@/components/crew-challenge-board";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
-import { buildChallengeBoard, getChallengeSourceLogs, getChallengesByCrew } from "@/lib/challenges";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import {
+  buildChallengeBoard,
+  getChallengeAdjustmentsByCrew,
+  getChallengeEventsByCrew,
+  getChallengeSourceLogs,
+  getChallengesByCrew,
+  toChallengeEventView,
+} from "@/lib/challenges";
 import { getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { getDb } from "@/lib/supabase";
@@ -52,17 +59,19 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
     );
   }
 
-  const [members, teams, challenges, logs] = await Promise.all([
+  const [members, teams, challenges, logs, events, adjustments] = await Promise.all([
     getMembersByCrew(crew.id),
     getTeamsByCrew(crew.id),
     getChallengesByCrew(crew.id),
     getChallengeSourceLogs(crew.id),
+    getChallengeEventsByCrew(crew.id),
+    getChallengeAdjustmentsByCrew(crew.id),
   ]);
   const today = todayKstDateKey();
   const boards = challenges.map((challenge) =>
-    buildChallengeBoard({ challenge, members, teams, logs, today }),
+    buildChallengeBoard({ challenge, members, teams, logs, adjustments, events, today }),
   );
-  const canManage = isCrewAdmin(session.member);
+  const canManage = isCrewAdmin(session.member) || isPlatformAdmin(session.member);
 
   return (
     <div className="space-y-5">
@@ -73,10 +82,12 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
         canManage={canManage}
         today={today}
         boards={boards}
+        events={events.map(toChallengeEventView)}
         teams={teams.map((t) => ({
           id: t.id,
           name: t.name,
           color: t.color,
+          description: t.description ?? null,
           memberCount: members.filter((m) => m.team_id === t.id).length,
         }))}
         members={members.map((m) => ({

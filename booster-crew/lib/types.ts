@@ -30,6 +30,8 @@ export type CrewRow = {
   cancel_at_period_end: boolean;
   created_at: string;
   updated_at: string;
+  /** 추가 활동 지역 [{region, regionCity, mainSpot}] — 대표 활동 지역은 region/region_city/main_spot */
+  extra_regions?: unknown;
 };
 
 export type CrewSubscriptionEventRow = {
@@ -83,6 +85,8 @@ export type CrewTeamRow = {
   crew_id: string;
   name: string;
   color: string;
+  /** 팀 상세 설명 (팀 상세 카드 모달·팀명 수정에서 편집) */
+  description?: string | null;
   sort_order: number;
   created_at: string;
 };
@@ -331,6 +335,7 @@ export type CrewOfficialRecordRow = {
   race_name: string;
   race_date: string | null;
   proof_url: string | null;
+  proof_image_url: string | null;
   age_group: string | null;
   status: "active" | "deleted";
   delete_reason: string | null;
@@ -376,6 +381,8 @@ export type CrewChallengeRow = {
   end_date: string;
   target_km: number | string;
   min_distance_km: number | string;
+  /** 하루 개인 최대 인정 거리(km) — null/undefined = 무제한 */
+  daily_max_km?: number | string | null;
   activity_scope: CrewChallengeScope;
   reward_text: string | null;
   status: CrewChallengeStatus;
@@ -384,4 +391,38 @@ export type CrewChallengeRow = {
   ended_at: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type CrewChallengeEventRow = {
+  id: string;
+  challenge_id: string;
+  crew_id: string;
+  kind: "event" | "gift";
+  title: string;
+  description: string | null;
+  /** 특정 날짜(선택) */
+  event_date: string | null;
+  /** true = event_date 당일 하루 개인 최대 인정 거리 상한 해제 */
+  unlock_daily_limit: boolean;
+  is_active: boolean;
+  created_by: string | null;
+  ended_by: string | null;
+  ended_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewChallengeAdjustmentRow = {
+  id: string;
+  challenge_id: string;
+  crew_id: string;
+  target_type: "member" | "team";
+  member_id: string | null;
+  team_id: string | null;
+  km: number | string;
+  reason: string | null;
+  created_by: string | null;
+  revoked_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
 };

@@ -8,7 +8,7 @@ import {
   CARD_FONT_STYLES,
   canUseCardStyles,
 } from "@/lib/card-styles";
-import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
+import { isValidProvince, isValidProvinceCity, MAX_EXTRA_REGIONS } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +63,44 @@ export async function POST(request: Request) {
   }
   if (has("mainSpot")) {
     update.main_spot = str(body.mainSpot).slice(0, 60) || null;
+  }
+
+  // 추가 활동 지역 — 대표 지역 아래에 최대 MAX_EXTRA_REGIONS개 (총 5개) [{region, regionCity, mainSpot}]
+  if (has("extraRegions")) {
+    let raw: unknown = body.extraRegions;
+    if (typeof raw === "string") {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        return jsonError("추가 활동 지역 형식을 확인해 주세요.");
+      }
+    }
+    if (!Array.isArray(raw)) return jsonError("추가 활동 지역 형식을 확인해 주세요.");
+    if (raw.length > MAX_EXTRA_REGIONS) {
+      return jsonError(`추가 활동 지역은 최대 ${MAX_EXTRA_REGIONS}개까지 등록할 수 있습니다.`);
+    }
+    const primaryProvince = String(update.region ?? crew.region ?? "").trim();
+    const primaryCity = String(
+      update.region_city !== undefined ? update.region_city ?? "" : crew.region_city ?? "",
+    ).trim();
+    const seen = new Set<string>([`${primaryProvince}|${primaryCity}`]);
+    const cleaned: { region: string; regionCity: string | null; mainSpot: string | null }[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") return jsonError("추가 활동 지역 형식을 확인해 주세요.");
+      const rec = item as Record<string, unknown>;
+      const province = String(rec.region ?? "").trim();
+      const city = String(rec.regionCity ?? "").trim();
+      const spot = String(rec.mainSpot ?? "").trim().slice(0, 60);
+      if (!isValidProvince(province)) return jsonError("추가 활동 지역의 시/도를 선택해 주세요.");
+      if (city && !isValidProvinceCity(province, city)) {
+        return jsonError("추가 활동 지역의 시/군/구를 선택해 주세요.");
+      }
+      const key = `${province}|${city}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleaned.push({ region: province, regionCity: city || null, mainSpot: spot || null });
+    }
+    update.extra_regions = cleaned;
   }
 
   if (has("description")) {

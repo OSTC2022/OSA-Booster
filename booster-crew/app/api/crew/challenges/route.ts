@@ -1,8 +1,14 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { getSession, isApprovedMember, isCrewAdmin, isPlatformAdmin } from "@/lib/auth";
 import { parseChallengeInput } from "@/lib/challenges";
+import { isDateKey } from "@/lib/kst";
 import { getDb } from "@/lib/supabase";
-import type { CrewChallengeRow, CrewRow } from "@/lib/types";
+import type {
+  CrewChallengeAdjustmentRow,
+  CrewChallengeEventRow,
+  CrewChallengeRow,
+  CrewRow,
+} from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +33,8 @@ async function resolveCrew(crewId: string): Promise<CrewRow | null> {
  *  · update  : 진행 중인 챌린지 규칙 수정              — 크루장·운영진 전용
  *  · end     : 진행 중인 챌린지 종료([종료])            — 크루장·운영진 전용
  *  · delete  : 챌린지 삭제                             — 크루장·운영진 전용
+ *  · createEvent / updateEvent / endEvent : 깜짝 이벤트·깜짝 선물(특정 날짜 일일 상한 해제 포함)
+ *  · addAdjustment / cancelAdjustment    : 핸디캡(+km) / 패널티(-km) 보정 부여·취소
  */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
@@ -72,6 +80,7 @@ export async function POST(request: Request) {
           end_date: v.endDate,
           target_km: v.targetKm,
           min_distance_km: v.minDistanceKm,
+          daily_max_km: v.dailyMaxKm,
           activity_scope: v.scope,
           reward_text: v.rewardText || null,
           status: "active",
@@ -117,6 +126,7 @@ export async function POST(request: Request) {
           end_date: v.endDate,
           target_km: v.targetKm,
           min_distance_km: v.minDistanceKm,
+          daily_max_km: v.dailyMaxKm,
           activity_scope: v.scope,
           reward_text: v.rewardText || null,
           updated_at: nowIso,
@@ -179,6 +189,200 @@ export async function POST(request: Request) {
         return jsonError("챌린지를 삭제하지 못했습니다.", 500);
       }
       return jsonOk({ deleted: true });
+    }
+
+    case "createEvent":
+    case "updateEvent": {
+      const isUpdate = action === "updateEvent";
+      let challengeId = str(body.challengeId);
+      const eventId = str(body.eventId);
+      if (isUpdate) {
+        if (!eventId) return jsonError("이벤트를 선택해 주세요.");
+        const { data: ev } = await db
+          .from("crew_challenge_events")
+          .select("id, challenge_id")
+          .eq("id", eventId)
+          .eq("crew_id", crewId)
+          .maybeSingle();
+        if (!ev) return jsonError("이벤트를 찾을 수 없습니다.", 404);
+        challengeId = String((ev as { challenge_id: string }).challenge_id);
+      } else if (!challengeId) {
+        return jsonError("챌린지를 선택해 주세요.");
+      }
+      const { data: ch } = await db
+        .from("crew_challenges")
+        .select("id")
+        .eq("id", challengeId)
+        .eq("crew_id", crewId)
+        .maybeSingle();
+      if (!ch) return jsonError("챌린지를 찾을 수 없습니다.", 404);
+
+      const kindRaw = str(body.kind) || "event";
+      if (kindRaw !== "event" && kindRaw !== "gift") return jsonError("이벤트 종류를 확인해 주세요.");
+      const title = str(body.title).trim().replace(/\s+/g, " ");
+      if (!title) return jsonError("이벤트 제목을 입력해 주세요.");
+      if (title.length > 60) return jsonError("이벤트 제목은 60자 이하로 입력해 주세요.");
+      const description = str(body.description).trim().slice(0, 200) || null;
+      const eventDateRaw = str(body.eventDate).slice(0, 10);
+      let eventDate: string | null = null;
+      if (eventDateRaw) {
+        if (!isDateKey(eventDateRaw)) return jsonError("이벤트 날짜를 올바르게 선택해 주세요.");
+        eventDate = eventDateRaw;
+      }
+      const unlockDailyLimit = body.unlockDailyLimit === true;
+      if (unlockDailyLimit && !eventDate) {
+        return jsonError("일일 최대 거리 제한 해제 이벤트는 날짜를 선택해 주세요.");
+      }
+
+      if (isUpdate) {
+        const { data, error } = await db
+          .from("crew_challenge_events")
+          .update({
+            kind: kindRaw,
+            title,
+            description,
+            event_date: eventDate,
+            unlock_daily_limit: unlockDailyLimit,
+            updated_at: nowIso,
+          })
+          .eq("id", eventId)
+          .eq("crew_id", crewId)
+          .select("*")
+          .single();
+        if (error || !data) {
+          console.error("[challenges] updateEvent", error?.message);
+          return jsonError("이벤트를 수정하지 못했습니다.", 500);
+        }
+        return jsonOk({ event: data as CrewChallengeEventRow });
+      }
+      const { data, error } = await db
+        .from("crew_challenge_events")
+        .insert({
+          challenge_id: challengeId,
+          crew_id: crewId,
+          kind: kindRaw,
+          title,
+          description,
+          event_date: eventDate,
+          unlock_daily_limit: unlockDailyLimit,
+          is_active: true,
+          created_by: member.id,
+        })
+        .select("*")
+        .single();
+      if (error || !data) {
+        console.error("[challenges] createEvent", error?.message);
+        return jsonError("이벤트를 등록하지 못했습니다.", 500);
+      }
+      return jsonOk({ event: data as CrewChallengeEventRow });
+    }
+
+    case "endEvent": {
+      const eventId = str(body.eventId);
+      if (!eventId) return jsonError("이벤트를 선택해 주세요.");
+      const { data, error } = await db
+        .from("crew_challenge_events")
+        .update({ is_active: false, ended_at: nowIso, ended_by: member.id, updated_at: nowIso })
+        .eq("id", eventId)
+        .eq("crew_id", crewId)
+        .eq("is_active", true)
+        .select("*")
+        .maybeSingle();
+      if (error) {
+        console.error("[challenges] endEvent", error.message);
+        return jsonError("이벤트를 종료하지 못했습니다.", 500);
+      }
+      if (!data) return jsonError("이미 종료되었거나 찾을 수 없는 이벤트입니다.", 404);
+      return jsonOk({ event: data as CrewChallengeEventRow });
+    }
+
+    case "addAdjustment": {
+      const challengeId = str(body.challengeId);
+      if (!challengeId) return jsonError("챌린지를 선택해 주세요.");
+      const { data: chData } = await db
+        .from("crew_challenges")
+        .select("id, mode")
+        .eq("id", challengeId)
+        .eq("crew_id", crewId)
+        .maybeSingle();
+      const ch = chData as { id: string; mode: string } | null;
+      if (!ch) return jsonError("챌린지를 찾을 수 없습니다.", 404);
+
+      const targetType = str(body.targetType);
+      if (targetType !== "member" && targetType !== "team") {
+        return jsonError("보정 대상을 개인 또는 팀으로 선택해 주세요.");
+      }
+      const targetId = str(body.targetId);
+      if (!targetId) return jsonError("보정할 대상을 선택해 주세요.");
+      const kmNum = Number(body.km);
+      if (!Number.isFinite(kmNum) || kmNum === 0) {
+        return jsonError("가감 km 를 0이 아닌 숫자로 입력해 주세요. (양수 = 핸디캡, 음수 = 패널티)");
+      }
+      if (Math.abs(kmNum) > 1000) return jsonError("보정 km 는 ±1000km 이내로 입력해 주세요.");
+      const km = Math.round(kmNum * 100) / 100;
+      const reason = str(body.reason).trim().slice(0, 120) || null;
+
+      let memberId: string | null = null;
+      let teamId: string | null = null;
+      if (targetType === "member") {
+        const { data: targetMember } = await db
+          .from("crew_members")
+          .select("id")
+          .eq("id", targetId)
+          .eq("crew_id", crewId)
+          .maybeSingle();
+        if (!targetMember) return jsonError("대상 크루원을 찾을 수 없습니다.", 404);
+        memberId = targetId;
+      } else {
+        if (ch.mode !== "team") return jsonError("팀 보정은 팀전 챌린지에서만 부여할 수 있습니다.", 400);
+        const { data: targetTeam } = await db
+          .from("crew_teams")
+          .select("id")
+          .eq("id", targetId)
+          .eq("crew_id", crewId)
+          .maybeSingle();
+        if (!targetTeam) return jsonError("대상 팀을 찾을 수 없습니다.", 404);
+        teamId = targetId;
+      }
+
+      const { data, error } = await db
+        .from("crew_challenge_adjustments")
+        .insert({
+          challenge_id: challengeId,
+          crew_id: crewId,
+          target_type: targetType,
+          member_id: memberId,
+          team_id: teamId,
+          km,
+          reason,
+          created_by: member.id,
+        })
+        .select("*")
+        .single();
+      if (error || !data) {
+        console.error("[challenges] addAdjustment", error?.message);
+        return jsonError("핸디캡/패널티를 부여하지 못했습니다.", 500);
+      }
+      return jsonOk({ adjustment: data as CrewChallengeAdjustmentRow });
+    }
+
+    case "cancelAdjustment": {
+      const adjustmentId = str(body.adjustmentId);
+      if (!adjustmentId) return jsonError("보정 항목을 선택해 주세요.");
+      const { data, error } = await db
+        .from("crew_challenge_adjustments")
+        .update({ revoked_at: nowIso, revoked_by: member.id })
+        .eq("id", adjustmentId)
+        .eq("crew_id", crewId)
+        .is("revoked_at", null)
+        .select("*")
+        .maybeSingle();
+      if (error) {
+        console.error("[challenges] cancelAdjustment", error.message);
+        return jsonError("보정을 취소하지 못했습니다.", 500);
+      }
+      if (!data) return jsonError("이미 취소되었거나 찾을 수 없는 보정입니다.", 404);
+      return jsonOk({ adjustment: data as CrewChallengeAdjustmentRow });
     }
 
     default:

@@ -1,5 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentSeason } from "@/lib/data";
+import { normalizeExtraRegions } from "@/lib/regions";
 import { normalizeFeaturedPb } from "@/lib/pb";
 import { categoryLabel } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
@@ -57,7 +58,7 @@ export async function GET(
     member.crew_id
       ? db
           .from("crews")
-          .select("id, name, color, tagline, region, region_city, avatar_url")
+          .select("id, name, color, tagline, region, region_city, main_spot, extra_regions, avatar_url")
           .eq("id", member.crew_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
@@ -72,7 +73,7 @@ export async function GET(
   ]);
 
   const crewRow = (crewRes.data as
-    | Pick<CrewRow, "id" | "name" | "color" | "tagline" | "region" | "region_city" | "avatar_url">
+    | Pick<CrewRow, "id" | "name" | "color" | "tagline" | "region" | "region_city" | "main_spot" | "extra_regions" | "avatar_url">
     | null) ?? null;
   const crew = crewRow
     ? {
@@ -82,6 +83,8 @@ export async function GET(
         tagline: crewRow.tagline ?? null,
         region: crewRow.region ?? null,
         regionCity: crewRow.region_city ?? null,
+        mainSpot: crewRow.main_spot ?? null,
+        extraRegions: normalizeExtraRegions(crewRow.extra_regions),
         avatarUrl: crewRow.avatar_url ?? null,
       }
     : null;

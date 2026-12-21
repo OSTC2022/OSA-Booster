@@ -65,6 +65,17 @@ export async function POST(request: Request) {
   if (proofUrl && !isSafeHttpUrl(proofUrl)) {
     return jsonError("기록 증빙 링크는 http:// 또는 https:// 주소로 입력해 주세요.");
   }
+  const proofImageUrl = str(body.proofImageUrl);
+  if (proofImageUrl) {
+    const okUpload = proofImageUrl.length <= 600 && isSafeHttpUrl(proofImageUrl);
+    const okData = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(proofImageUrl) && proofImageUrl.length <= 600_000;
+    if (!okUpload && !okData) {
+      return jsonError("대회 기록증 사진 주소를 확인해 주세요. (이미지 업로드 후 다시 시도해 주세요)");
+    }
+  }
+  if (!proofUrl && !proofImageUrl) {
+    return jsonError("증빙 링크 또는 대회 기록증 사진 중 하나 이상 첨부해 주세요.");
+  }
 
   const db = getDb();
   // 같은 회원이 같은 종목·대회·기록을 중복 등록하지 못하게 한다
@@ -91,6 +102,7 @@ export async function POST(request: Request) {
       race_name: raceName,
       race_date: raceDate,
       proof_url: proofUrl || null,
+      proof_image_url: proofImageUrl || null,
       age_group: ageInfo?.id ?? null,
     })
     .select("*")

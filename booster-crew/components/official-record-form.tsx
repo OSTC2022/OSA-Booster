@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ImageUploader } from "@/components/image-uploader";
 import { OFFICIAL_DISTANCES, type OfficialDistanceId } from "@/lib/official-records";
 
 type Props = {
@@ -13,32 +14,70 @@ type Props = {
   crewName: string | null;
   /** 현재 보고 있는 종목 탭을 기본 선택값으로 */
   defaultDistance?: OfficialDistanceId;
+  /** 마이 카드(/account)에 등록된 종목별 PB 기록 — [마이 카드 불러오기] 버튼으로 즉시 채움 */
+  myCardPb?: Partial<Record<OfficialDistanceId, string | null>>;
 };
 
 /** 공식기록 개인 랭킹 등록 폼 — 승인된 소속 크루가 있는 로그인 회원만 사용 */
-export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewName, defaultDistance = "full" }: Props) {
+export function OfficialRecordForm({
+  loggedIn,
+  canRegister,
+  blockReason,
+  crewName,
+  defaultDistance = "full",
+  myCardPb,
+}: Props) {
   const router = useRouter();
   const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
   const [time, setTime] = useState("");
   const [raceName, setRaceName] = useState("");
   const [raceDate, setRaceDate] = useState("");
   const [proofUrl, setProofUrl] = useState("");
+  const [proofImages, setProofImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const timePlaceholder =
     distance === "full" || distance === "half" ? "예: 2:34:56" : "예: 38:12";
+  const distanceMeta = OFFICIAL_DISTANCES.find((d) => d.id === distance) ?? OFFICIAL_DISTANCES[0];
+
+  function loadFromMyCard() {
+    const pb = (myCardPb?.[distance] ?? "").trim();
+    if (!pb) {
+      setMessage({
+        type: "err",
+        text: "마이 카드에 등록된 해당 종목 기록이 없습니다. 마이 카드(/account)에서 PB를 먼저 입력해 주세요.",
+      });
+      return;
+    }
+    setTime(pb);
+    setMessage({
+      type: "ok",
+      text: `마이 카드의 ${distanceMeta.label} PB 기록(${pb})을 불러왔습니다.`,
+    });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!proofUrl.trim() && proofImages.length === 0) {
+      setMessage({ type: "err", text: "증빙 링크 또는 대회 기록증 사진 중 하나 이상 첨부해 주세요." });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
       const res = await fetch("/api/official-records", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ distance, time, raceName, raceDate: raceDate || null, proofUrl: proofUrl || null }),
+        body: JSON.stringify({
+          distance,
+          time,
+          raceName,
+          raceDate: raceDate || null,
+          proofUrl: proofUrl || null,
+          proofImageUrl: proofImages[0] ?? null,
+        }),
       });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || json.ok !== true) {
@@ -49,6 +88,7 @@ export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewNam
       setRaceName("");
       setRaceDate("");
       setProofUrl("");
+      setProofImages([]);
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
@@ -118,9 +158,22 @@ export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewNam
             ))}
           </select>
         </label>
-        <label className="block text-[11.5px] font-bold text-slate-600">
-          공식 기록 시간
+        <div className="block text-[11.5px] font-bold text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="official-record-time" className="block">
+              공식 기록 시간
+            </label>
+            <button
+              type="button"
+              data-testid="official-record-load-pb"
+              onClick={loadFromMyCard}
+              className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[10.5px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-50"
+            >
+              🪪 마이 카드 불러오기
+            </button>
+          </div>
           <input
+            id="official-record-time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
             placeholder={timePlaceholder}
@@ -128,7 +181,7 @@ export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewNam
             data-testid="official-record-time"
             className="field mt-1 !py-2 font-mono"
           />
-        </label>
+        </div>
         <label className="block text-[11.5px] font-bold text-slate-600 sm:col-span-2">
           대회명
           <input
@@ -150,7 +203,7 @@ export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewNam
           />
         </label>
         <label className="block text-[11.5px] font-bold text-slate-600">
-          기록 증빙 링크 (선택)
+          기록 증빙 링크 (선택 · URL)
           <input
             value={proofUrl}
             onChange={(e) => setProofUrl(e.target.value)}
@@ -159,6 +212,15 @@ export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewNam
             className="field mt-1 !py-2"
           />
         </label>
+        <div className="sm:col-span-2" data-testid="official-record-proof-image">
+          <div className="mb-1 text-[11.5px] font-bold text-slate-600">
+            대회 기록증 사진 첨부 (선택 · 1장)
+          </div>
+          <ImageUploader value={proofImages} onChange={setProofImages} max={1} />
+          <p className="mt-1 text-[11px] text-slate-400">
+            증빙 링크(URL) 또는 대회 기록증 사진 중 <b className="text-slate-600">하나 이상</b> 첨부해 주세요.
+          </p>
+        </div>
         <div className="sm:col-span-2">
           {message && (
             <div

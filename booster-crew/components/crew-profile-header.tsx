@@ -21,7 +21,7 @@ export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirecto
               {e.name}
             </h1>
             <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-              📍 {e.regionCity ? `${e.region} ${e.regionCity}` : e.region}
+              📍 {e.regionCity ? `${e.region} ${e.regionCity}` : e.region}{(e.extraRegions ?? []).length > 0 ? ` 외 ${e.extraRegions.length}곳` : ""}
             </span>
             <span
               className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-extrabold text-blue-700"

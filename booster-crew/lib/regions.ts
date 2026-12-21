@@ -167,3 +167,83 @@ export function regionLabel(region: string | null | undefined, regionCity?: stri
   const city = String(regionCity ?? "").trim();
   return city ? `${province} ${city}` : province;
 }
+
+/** 크루 활동 지역 1건 (대표 또는 추가) */
+export type CrewRegionEntry = {
+  region: string;
+  regionCity: string | null;
+  mainSpot: string | null;
+};
+
+/** 대표 1개 + 추가 활동 지역 최대 4개 = 총 5개까지 */
+export const MAX_EXTRA_REGIONS = 4;
+
+/** crews.extra_regions(JSONB/JSON 문자열)를 안전하게 정규화 */
+export function normalizeExtraRegions(value: unknown): CrewRegionEntry[] {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(raw)) return [];
+  const out: CrewRegionEntry[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= MAX_EXTRA_REGIONS) break;
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const province = normalizeProvince(rec.region);
+    if (!isValidProvince(rec.region)) continue;
+    const cityRaw = String(rec.regionCity ?? "").trim();
+    const city = cityRaw && isValidProvinceCity(province, cityRaw) ? cityRaw : null;
+    const spotRaw = String(rec.mainSpot ?? "").trim().slice(0, 60);
+    const spot = spotRaw || null;
+    const key = `${province}|${city ?? ""}|${spot ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ region: province, regionCity: city, mainSpot: spot });
+  }
+  return out;
+}
+
+/** 대표 활동 지역 + 추가 활동 지역을 합친 전체 목록 (중복 제거) */
+export function crewRegionEntries(crew: {
+  region?: unknown;
+  region_city?: string | null;
+  main_spot?: string | null;
+  extra_regions?: unknown;
+}): CrewRegionEntry[] {
+  const primaryRegion = normalizeProvince(crew.region);
+  const primaryCityRaw = String(crew.region_city ?? "").trim();
+  const primaryCity = primaryCityRaw && isValidProvinceCity(primaryRegion, primaryCityRaw) ? primaryCityRaw : null;
+  const primarySpot = String(crew.main_spot ?? "").trim().slice(0, 60) || null;
+  const entries: CrewRegionEntry[] = [
+    { region: primaryRegion, regionCity: primaryCity, mainSpot: primarySpot },
+  ];
+  const seen = new Set<string>([`${primaryRegion}|${primaryCity ?? ""}`]);
+  for (const extra of normalizeExtraRegions(crew.extra_regions)) {
+    const key = `${extra.region}|${extra.regionCity ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(extra);
+    if (entries.length >= MAX_EXTRA_REGIONS + 1) break;
+  }
+  return entries;
+}
+
+/** 표시용 — "경기도 오산시 · 오산종합운동장" */
+export function regionEntryLabel(entry: CrewRegionEntry): string {
+  const base = regionLabel(entry.region, entry.regionCity);
+  return entry.mainSpot ? `${base} · ${entry.mainSpot}` : base;
+}
+
+/** 크루가 해당 시/도(대표 또는 추가 활동 지역)에 속하는지 */
+export function crewHasProvince(
+  crew: { region?: unknown; region_city?: string | null; main_spot?: string | null; extra_regions?: unknown },
+  province: string,
+): boolean {
+  return crewRegionEntries(crew).some((e) => e.region === province);
+}

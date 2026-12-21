@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { ProofImageLink } from "@/components/proof-image-link";
 import { officialDistanceLabel } from "@/lib/official-records";
 import {
   COUPON_CONDITIONS,
@@ -41,6 +42,8 @@ type OverviewRecord = {
   timeLabel: string;
   raceName: string;
   raceDateLabel: string;
+  proofUrl: string | null;
+  proofImageUrl: string | null;
   ageGroup: string;
   status: "active" | "deleted";
   deleteReason: string | null;
@@ -697,6 +700,28 @@ export function AdminSidebar() {
                                 <div className="mt-0.5 truncate text-[11px] text-slate-500">
                                   {r.raceName} · 등록 {fmtDate(r.createdAt)}
                                 </div>
+                                {r.proofUrl || r.proofImageUrl ? (
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    {r.proofUrl ? (
+                                      <a
+                                        href={r.proofUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer nofollow"
+                                        data-testid={`sidebar-proof-url-${r.id}`}
+                                        className="text-[10.5px] font-bold text-blue-600 underline"
+                                      >
+                                        🔗 기록 확인
+                                      </a>
+                                    ) : null}
+                                    {r.proofImageUrl ? (
+                                      <ProofImageLink
+                                        url={r.proofImageUrl}
+                                        testId={`sidebar-proof-image-${r.id}`}
+                                        label="🖼️ 기록증"
+                                      />
+                                    ) : null}
+                                  </div>
+                                ) : null}
                                 {r.status === "deleted" && (
                                   <div className="mt-1 text-[11px] font-semibold text-red-600">
                                     삭제됨 · 사유: {r.deleteReason || "-"}

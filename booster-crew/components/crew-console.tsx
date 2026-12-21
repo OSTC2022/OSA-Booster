@@ -23,7 +23,7 @@ import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD, CREW_PLANS, getPlan } from "@/lib/plans";
-import { PROVINCES, citiesOfProvince, normalizeProvince, regionLabel } from "@/lib/regions";
+import { MAX_EXTRA_REGIONS, PROVINCES, citiesOfProvince, normalizeProvince, regionLabel, type CrewRegionEntry } from "@/lib/regions";
 import { ACTIVITY_CATEGORIES, CATEGORY_LABELS } from "@/lib/rules";
 import type { CrewApprovalStatus, CrewPlan, CrewSubscriptionStatus } from "@/lib/types";
 
@@ -40,6 +40,7 @@ type Props = {
     region: string;
     regionCity: string;
     mainSpot: string;
+    extraRegions?: CrewRegionEntry[];
     approvalStatus: CrewApprovalStatus;
     description: string;
     regularRunInfo: string;
@@ -124,6 +125,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
   const [region, setRegion] = useState(normalizeProvince(crew.region));
   const [regionCity, setRegionCity] = useState(crew.regionCity);
   const [mainSpot, setMainSpot] = useState(crew.mainSpot);
+  const [extraRegions, setExtraRegions] = useState<CrewRegionEntry[]>(crew.extraRegions ?? []);
   const [description, setDescription] = useState(crew.description ?? "");
   const [regularRunInfo, setRegularRunInfo] = useState(crew.regularRunInfo ?? "");
   const [instagramHandle, setInstagramHandle] = useState(crew.instagramHandle ?? "");
@@ -547,7 +549,22 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
               void run(
                 "settings",
                 "/api/crew/settings",
-                { name, tagline, color, region, regionCity, mainSpot, description, regularRunInfo, instagramHandle },
+                {
+                  name,
+                  tagline,
+                  color,
+                  region,
+                  regionCity,
+                  mainSpot,
+                  extraRegions: extraRegions.map((r) => ({
+                    region: r.region,
+                    regionCity: r.regionCity ?? "",
+                    mainSpot: r.mainSpot ?? "",
+                  })),
+                  description,
+                  regularRunInfo,
+                  instagramHandle,
+                },
                 "크루 정보를 저장했습니다.",
               ).then(() => setInstagramHandle(normalizeInstagramHandle(instagramHandle)));
             }}
@@ -609,6 +626,107 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             />
           </div>
         </div>
+        <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3" data-testid="crew-extra-regions">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[12px] font-extrabold text-slate-800">추가 활동 지역 (선택)</div>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                크루가 여러 지역에서 활동한다면 최대 {MAX_EXTRA_REGIONS}곳까지 추가할 수 있어요. 대표 지역과 함께 크루
+                카드·크루 소개·광장 지역 필터와 검색에 모두 반영됩니다.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="crew-extra-region-add"
+              className="btn-ghost !px-3 !py-1.5 !text-[11.5px]"
+              disabled={extraRegions.length >= MAX_EXTRA_REGIONS}
+              onClick={() =>
+                setExtraRegions((cur) =>
+                  cur.length >= MAX_EXTRA_REGIONS
+                    ? cur
+                    : [...cur, { region: PROVINCES[0].name, regionCity: "", mainSpot: "" }],
+                )
+              }
+            >
+              ＋ 활동 지역 추가 ({extraRegions.length}/{MAX_EXTRA_REGIONS})
+            </button>
+          </div>
+          {extraRegions.length > 0 ? (
+            <div className="mt-2.5 space-y-2">
+              {extraRegions.map((r, i) => {
+                const cities = citiesOfProvince(r.region);
+                return (
+                  <div
+                    key={i}
+                    data-testid={`crew-extra-region-row-${i}`}
+                    className="grid gap-2 sm:grid-cols-[1fr_1fr_1.2fr_auto]"
+                  >
+                    <select
+                      data-testid={`crew-extra-region-province-${i}`}
+                      aria-label={`추가 활동 지역 ${i + 1} 시/도`}
+                      className="field !py-1.5 !text-[12px]"
+                      value={r.region}
+                      onChange={(e) => {
+                        const nextRegion = e.target.value;
+                        setExtraRegions((cur) =>
+                          cur.map((x, xi) =>
+                            xi === i ? { ...x, region: nextRegion, regionCity: "" } : x,
+                          ),
+                        );
+                      }}
+                    >
+                      {PROVINCES.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      data-testid={`crew-extra-region-city-${i}`}
+                      aria-label={`추가 활동 지역 ${i + 1} 시/군/구`}
+                      className="field !py-1.5 !text-[12px]"
+                      value={r.regionCity ?? ""}
+                      onChange={(e) =>
+                        setExtraRegions((cur) =>
+                          cur.map((x, xi) => (xi === i ? { ...x, regionCity: e.target.value } : x)),
+                        )
+                      }
+                    >
+                      <option value="">시/군/구 선택</option>
+                      {cities.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      data-testid={`crew-extra-region-spot-${i}`}
+                      aria-label={`추가 활동 지역 ${i + 1} 메인 활동 장소`}
+                      className="field !py-1.5 !text-[12px]"
+                      placeholder="메인 활동 장소 (선택 · 예: 동탄 호수공원)"
+                      value={r.mainSpot ?? ""}
+                      maxLength={60}
+                      onChange={(e) =>
+                        setExtraRegions((cur) =>
+                          cur.map((x, xi) => (xi === i ? { ...x, mainSpot: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      data-testid={`crew-extra-region-remove-${i}`}
+                      className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+                      onClick={() => setExtraRegions((cur) => cur.filter((_, xi) => xi !== i))}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
         <div className="mt-3">
           <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-run">
             정기런 안내
@@ -690,7 +808,10 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             <div className="mb-1.5 text-[10.5px] font-bold tracking-wide text-slate-500">미리보기</div>
             <div className={`crew-card ${cardBorderClass(cardBorder)} p-4`}>
               <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-500">
-                <span>📍 {regionLabel(region, regionCity)}</span>
+                <span>
+                  📍 {regionLabel(region, regionCity)}
+                  {extraRegions.length > 0 ? ` 외 ${extraRegions.length}곳` : ""}
+                </span>
                 <span className="text-blue-700">⚡ 활성 점수</span>
               </div>
               <div className={`mt-2 truncate text-[18px] font-extrabold text-slate-900 ${cardFontClass(cardFont)}`}>

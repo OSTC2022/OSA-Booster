@@ -7,6 +7,7 @@ import {
 } from "@/lib/card-styles";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
+import { normalizeExtraRegions, type CrewRegionEntry } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
 import { buildCrewStats } from "@/lib/stats";
 import type { CrewSeasonEntryRow, CrewRow } from "@/lib/types";
@@ -49,6 +50,8 @@ export type CrewDirectoryEntry = {
   region: string;
   regionCity: string | null;
   mainSpot: string | null;
+  /** 추가 활동 지역 (대표 활동 지역 제외) */
+  extraRegions: CrewRegionEntry[];
   description: string | null;
   regularRunInfo: string | null;
   borderStyle: string;
@@ -266,6 +269,17 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
       const fontStyle = normalizeFontStyle(crew.card_font_style);
       const monthlyKm = round1(monthlyKmByCrew.get(crew.id) ?? 0);
       const totalKm = totalKmByCrew.get(crew.id) ?? 0;
+      const regionNorm = normalizeRegion(crew.region);
+      const regionCityRaw = crew.region_city ?? null;
+      const mainSpotRaw = crew.main_spot ?? null;
+      const extraRegions = normalizeExtraRegions(crew.extra_regions).filter(
+        (e) =>
+          !(
+            e.region === regionNorm &&
+            (e.regionCity ?? null) === (regionCityRaw ?? null) &&
+            (e.mainSpot ?? null) === (mainSpotRaw ?? null)
+          ),
+      );
       return {
         id: crew.id,
         name: crew.name,
@@ -273,9 +287,10 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
         color: crew.color,
         avatarUrl: crew.avatar_url ?? null,
         instagramHandle: crew.instagram_handle ?? null,
-        region: normalizeRegion(crew.region),
-        regionCity: crew.region_city ?? null,
-        mainSpot: crew.main_spot ?? null,
+        region: regionNorm,
+        regionCity: regionCityRaw,
+        mainSpot: mainSpotRaw,
+        extraRegions,
         description: crew.description ?? null,
         regularRunInfo: crew.regular_run_info ?? null,
         borderStyle,

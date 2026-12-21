@@ -19,6 +19,7 @@ export type OfficialRecordView = {
   raceDate: string | null;
   raceDateLabel: string;
   proofUrl: string | null;
+  proofImageUrl: string | null;
   ageGroupId: string | null;
   ageGroup: string;
   age: number | null;
@@ -75,6 +76,7 @@ export async function loadOfficialRecords(options: { includeDeleted?: boolean; l
       raceDate: r.race_date,
       raceDateLabel: r.race_date ? formatShortDate(r.race_date) : "-",
       proofUrl: r.proof_url,
+      proofImageUrl: r.proof_image_url ?? null,
       ageGroupId: ageInfo?.id ?? null,
       ageGroup: ageInfo?.label ?? ageGroupLabel(r.age_group),
       age: ageInfo?.age ?? null,

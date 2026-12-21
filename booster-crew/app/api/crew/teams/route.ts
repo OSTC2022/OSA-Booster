@@ -52,6 +52,10 @@ export async function POST(request: Request) {
 
     const patch: Record<string, unknown> = { name };
     if (color) patch.color = color;
+    if (body.description !== undefined) {
+      const desc = str(body.description).trim().slice(0, 200);
+      patch.description = desc || null;
+    }
     const { data, error } = await db
       .from("crew_teams")
       .update(patch)
@@ -102,12 +106,14 @@ export async function POST(request: Request) {
   const teams = (existingTeams as { id: string; name: string }[]) ?? [];
   if (teams.some((t) => t.name === name)) return jsonError("같은 이름의 팀이 이미 있습니다.", 409);
 
+  const description = str(body.description).trim().slice(0, 200) || null;
   const { data, error } = await db
     .from("crew_teams")
     .insert({
       crew_id: crew.id,
       name,
       color,
+      description,
       sort_order: teams.length + 1,
     })
     .select("*")

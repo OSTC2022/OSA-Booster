@@ -18,6 +18,8 @@ type Profile = {
     tagline?: string | null;
     region?: string | null;
     regionCity?: string | null;
+    mainSpot?: string | null;
+    extraRegions?: { region: string; regionCity: string | null; mainSpot: string | null }[];
     avatarUrl?: string | null;
   } | null;
   team: { name: string; color: string } | null;
@@ -246,6 +248,9 @@ export function MemberNameButton({
                         {profile.crew.region ? (
                           <p className="mt-0.5 text-[10.5px] font-bold text-slate-400">
                             📍 {profile.crew.regionCity ? `${profile.crew.region} ${profile.crew.regionCity}` : profile.crew.region}
+                            {(profile.crew.extraRegions ?? []).length > 0
+                              ? ` 외 ${(profile.crew.extraRegions ?? []).length}곳`
+                              : ""}
                           </p>
                         ) : null}
                       </div>

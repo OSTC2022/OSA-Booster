@@ -178,7 +178,9 @@ export function CrewCard({
 
         <div className="mt-3 flex items-center gap-3 border-t border-sky-100 pt-3 text-[11.5px] text-slate-500">
           <span>
-            📍 {e.regionCity ?? e.region} · 최근 {windowDays}일 <b className="text-slate-800">{formatKm(e.recentKm)}km</b>
+            📍 {e.regionCity ?? e.region}
+            {(e.extraRegions ?? []).length > 0 ? ` 외 ${e.extraRegions.length}곳` : ""} · 최근 {windowDays}일{" "}
+            <b className="text-slate-800">{formatKm(e.recentKm)}km</b>
           </span>
           <IconArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600" />
         </div>

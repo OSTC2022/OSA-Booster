@@ -7,6 +7,7 @@ import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
 import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
+import { normalizeExtraRegions } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getPendingJoinRequests } from "@/lib/join-requests";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
@@ -85,6 +86,7 @@ export default async function CrewConsolePage({
         region: crew.region,
         regionCity: crew.region_city ?? "",
         mainSpot: crew.main_spot ?? "",
+        extraRegions: normalizeExtraRegions(crew.extra_regions),
         approvalStatus: crew.approval_status ?? "approved",
         description: crew.description ?? "",
         regularRunInfo: crew.regular_run_info ?? "",
