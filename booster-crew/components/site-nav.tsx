@@ -202,7 +202,7 @@ export function SiteNav({
                       role="menuitem"
                       href="/account"
                       data-testid="header-menu-account"
-                      onClick={() => setProfileOpen(false)}
+                      onClick={() => window.setTimeout(() => setProfileOpen(false), 0)}
                       className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
                     >
                       ⚙️ 프로필 · 기본정보 수정
@@ -211,7 +211,7 @@ export function SiteNav({
                       role="menuitem"
                       href="/me"
                       data-testid="header-menu-me"
-                      onClick={() => setProfileOpen(false)}
+                      onClick={() => window.setTimeout(() => setProfileOpen(false), 0)}
                       className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
                     >
                       🏃 내 기록
