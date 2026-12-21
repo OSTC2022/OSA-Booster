@@ -125,6 +125,8 @@ export default async function RankingPage({
 
       {/* 등록 폼 / 안내 */}
       <OfficialRecordForm
+        key={distance}
+        defaultDistance={distance}
         loggedIn={Boolean(member)}
         canRegister={canRegister}
         blockReason={blockReason}

@@ -44,6 +44,8 @@ export type CrewDirectoryEntry = {
   color: string;
   /** 크루 대표 사진 URL/data URL (없으면 색상+이니셜 아바타) */
   avatarUrl: string | null;
+  /** 크루 공개 인스타그램 아이디(@ 제외 handle) — 선택/공개 */
+  instagramHandle: string | null;
   region: string;
   regionCity: string | null;
   mainSpot: string | null;
@@ -270,6 +272,7 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
         tagline: crew.tagline,
         color: crew.color,
         avatarUrl: crew.avatar_url ?? null,
+        instagramHandle: crew.instagram_handle ?? null,
         region: normalizeRegion(crew.region),
         regionCity: crew.region_city ?? null,
         mainSpot: crew.main_spot ?? null,

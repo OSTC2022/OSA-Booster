@@ -7,6 +7,7 @@ import { MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
 import { HomeDualCarousel } from "@/components/home-dual-carousel";
+import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { IconTrophy } from "@/components/crewhub-icons";
 import { getSession, isApprovedMember } from "@/lib/auth";
@@ -19,6 +20,7 @@ import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb"
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { getDb } from "@/lib/supabase";
+import { computeVdotTrainingSummary, type GarminTrainingLog } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +55,7 @@ export default async function HomePage({
   const monthStart = `${today.slice(0, 7)}-01`;
   const pending = (crew.approval_status ?? "approved") !== "approved";
 
-  const [current, teams, directory, members, todayLogsRes, monthLogsRes, garminRes] = await Promise.all([
+  const [current, teams, directory, members, todayLogsRes, monthLogsRes, garminRes, garminLogsRes] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -76,6 +78,13 @@ export default async function HomePage({
       .select("garmin_user_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
+    db
+      .from("crew_mileage_logs")
+      .select("activity_date, distance_km, duration_seconds, activity_type")
+      .eq("member_id", member.id)
+      .eq("source", "garmin")
+      .order("activity_date", { ascending: false })
+      .limit(300),
   ]);
 
   const team = teams.find((t) => t.id === member.team_id) ?? null;
@@ -92,6 +101,12 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
   const garminConnected = Boolean(garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null);
+  // 가민 실제 러닝 데이터 기준 VDOT (최근 90일 · 3km 이상 야외 러닝) — MY CARD 하단 컴팩트 표시
+  const vdot = computeVdotTrainingSummary({
+    garminLogs: (garminLogsRes.data as GarminTrainingLog[]) ?? [],
+    today,
+  });
+  const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
 
   const season = current?.season ?? null;
   const phase = current?.phase ?? null;
@@ -248,20 +263,19 @@ export default async function HomePage({
                   안녕하세요, <b className="font-bold text-slate-900">{member.name}</b>님
                   {team ? ` · 내 팀 ${team.name}` : " · 내 팀 미배정"}
                 </p>
+                {crew.instagram_handle ? (
+                  <div className="mt-1.5">
+                    <InstagramBadge handle={crew.instagram_handle} testId="home-my-crew-instagram" stopPropagation />
+                  </div>
+                ) : null}
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="panel-soft px-3 py-2.5">
                 <div className="text-[10.5px] font-bold text-slate-500">크루원</div>
                 <div className="mt-0.5 text-[17px] font-extrabold text-slate-900">
                   {myEntry?.memberCount ?? members.length}명
-                </div>
-              </div>
-              <div className="panel-soft px-3 py-2.5">
-                <div className="text-[10.5px] font-bold text-slate-500">이번 달 크루</div>
-                <div className="mt-0.5 text-[17px] font-extrabold text-blue-600">
-                  {formatKm(myEntry?.monthlyKm ?? 0)}km
                 </div>
               </div>
               <div className="panel-soft px-3 py-2.5">
@@ -394,6 +408,57 @@ export default async function HomePage({
                     : "오늘은 아직 기록이 없어요"}
               </div>
             </div>
+
+            {/* 가민 실제 러닝 데이터 기준 내 VDOT — MY CARD 하단 컴팩트 박스 */}
+            {vdot ? (
+              <Link
+                href="/me"
+                data-testid="home-vdot-card"
+                className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:bg-blue-50"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-blue-700">
+                    📐 내 VDOT{" "}
+                    <span className="font-semibold text-blue-500">· 가민 최근 90일 실제 러닝 기준</span>
+                  </span>
+                  <span className="shrink-0 text-[10.5px] font-bold text-blue-600">훈련 페이스 →</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1.5">
+                  <div className="flex items-baseline gap-1.5">
+                    <span
+                      data-testid="home-vdot-value"
+                      className="font-mono text-[26px] leading-none font-extrabold tracking-tight text-blue-700"
+                    >
+                      {vdot.vdotLabel}
+                    </span>
+                    <span className="text-[11.5px] font-extrabold text-blue-600">VDOT · {vdot.level}</span>
+                  </div>
+                  {vdotEzones.map((z) => (
+                    <span
+                      key={z.key}
+                      data-testid={`home-vdot-zone-${z.key}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-white px-2 py-0.5 text-[10.5px] font-bold text-slate-700"
+                    >
+                      <span className="font-extrabold text-blue-600">{z.key}</span>
+                      <span className="font-mono">
+                        {z.fastPace} ~ {z.slowPace}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </Link>
+            ) : (
+              <Link
+                href="/me"
+                data-testid="home-vdot-empty"
+                className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 transition-colors hover:bg-sky-50"
+              >
+                <span className="text-[11.5px] font-bold text-slate-600">
+                  ⌚ 가민 연동 시 최근 러닝 기준 VDOT 자동 계산
+                </span>
+                <span className="shrink-0 text-[10.5px] font-bold text-blue-600">/me →</span>
+              </Link>
+            )}
           </div>
         </article>
         }

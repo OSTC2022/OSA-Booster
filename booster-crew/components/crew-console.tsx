@@ -19,7 +19,7 @@ import {
   normalizeBorderStyle,
   normalizeFontStyle,
 } from "@/lib/card-styles";
-import { CREW_DESCRIPTION_MAX } from "@/lib/account";
+import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD, CREW_PLANS, getPlan } from "@/lib/plans";
@@ -43,6 +43,7 @@ type Props = {
     approvalStatus: CrewApprovalStatus;
     description: string;
     regularRunInfo: string;
+    instagramHandle?: string;
     cardBorderStyle: string;
     cardFontStyle: string;
     plan: CrewPlan;
@@ -125,6 +126,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
   const [mainSpot, setMainSpot] = useState(crew.mainSpot);
   const [description, setDescription] = useState(crew.description ?? "");
   const [regularRunInfo, setRegularRunInfo] = useState(crew.regularRunInfo ?? "");
+  const [instagramHandle, setInstagramHandle] = useState(crew.instagramHandle ?? "");
   const cityOptions = citiesOfProvince(region);
   const [cardBorder, setCardBorder] = useState(normalizeBorderStyle(crew.cardBorderStyle));
   const [cardFont, setCardFont] = useState(normalizeFontStyle(crew.cardFontStyle));
@@ -541,14 +543,14 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             type="button"
             className="btn-primary"
             disabled={busyKey === "settings"}
-            onClick={() =>
-              run(
+            onClick={() => {
+              void run(
                 "settings",
                 "/api/crew/settings",
-                { name, tagline, color, region, regionCity, mainSpot, description, regularRunInfo },
+                { name, tagline, color, region, regionCity, mainSpot, description, regularRunInfo, instagramHandle },
                 "크루 정보를 저장했습니다.",
-              )
-            }
+              ).then(() => setInstagramHandle(normalizeInstagramHandle(instagramHandle)));
+            }}
           >
             {busyKey === "settings" ? "저장 중…" : "정보 저장"}
           </button>
@@ -619,6 +621,29 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             onChange={(e) => setRegularRunInfo(e.target.value)}
             maxLength={120}
           />
+        </div>
+        <div className="mt-3">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-instagram">
+            인스타그램 <span className="font-normal text-slate-400">(선택/공개)</span>
+          </label>
+          <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
+            <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3.5 text-[15px] font-extrabold text-blue-600">
+              @
+            </span>
+            <input
+              id="crew-edit-instagram"
+              className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
+              maxLength={80}
+              placeholder="아이디만 입력 (예: boostercrew)"
+              value={instagramHandle}
+              onChange={(e) => setInstagramHandle(e.target.value)}
+              data-testid="crew-instagram"
+            />
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            앞의 @는 자동으로 붙습니다. 크루 카드·크루 소개 모달·크루방 상단 카드에 @아이디로 표시되고, 누르면
+            인스타그램으로 바로 연결됩니다. 비워 두면 표시되지 않습니다.
+          </p>
         </div>
         <div className="mt-3">
           <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-desc">

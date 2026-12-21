@@ -4,6 +4,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
+import { InstagramBadge } from "@/components/instagram-link";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
 /**
@@ -80,6 +81,9 @@ export function RoomUnifiedHeader({
                   <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                 </div>
                 {e.sub3Count > 0 ? <Sub3Badge count={e.sub3Count} compact /> : null}
+                {e.instagramHandle ? (
+                  <InstagramBadge handle={e.instagramHandle} testId="room-header-instagram" stopPropagation />
+                ) : null}
               </div>
             </div>
           </div>

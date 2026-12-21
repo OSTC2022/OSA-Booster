@@ -12,6 +12,8 @@ export type CrewRow = {
   color: string;
   /** 크루 대표 사진 (https URL 또는 data:image URL) — null 이면 색상+이니셜 아바타 */
   avatar_url?: string | null;
+  /** 크루 공개 인스타그램 아이디(@ 제외 순수 handle, 선택/공개) */
+  instagram_handle?: string | null;
   invite_code: string;
   region: string;
   region_city: string | null;

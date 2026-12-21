@@ -3,6 +3,7 @@
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { IconArrowRight } from "@/components/crewhub-icons";
+import { InstagramBadge } from "@/components/instagram-link";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -93,7 +94,7 @@ export function CrewBadgePills({ badges, max }: { badges: CrewBadge[]; max?: num
   );
 }
 
-/** 인스타 프로필 숫자 스탯 — 크루원 / 이번 달 (Sub-3는 배지로 한 번만 표시) */
+/** 프로필 숫자 스탯 — 크루원 (이번 달 누적은 아래 게이지로 한 번만 표시) */
 export function CrewStatsRow({ entry: e, size = "md" }: { entry: CrewDirectoryEntry; size?: "sm" | "md" | "lg" }) {
   const num = size === "lg" ? "text-[18px]" : size === "sm" ? "text-[13px]" : "text-[15px]";
   const lab = size === "lg" ? "text-[11px]" : "text-[10px]";
@@ -102,10 +103,6 @@ export function CrewStatsRow({ entry: e, size = "md" }: { entry: CrewDirectoryEn
       <div className="flex flex-col leading-tight">
         <span className={`${num} font-extrabold tabular-nums text-slate-900`}>{e.memberCount}명</span>
         <span className={`${lab} font-bold text-slate-400`}>크루원</span>
-      </div>
-      <div className="flex flex-col leading-tight">
-        <span className={`${num} font-extrabold tabular-nums text-blue-600`}>{formatKm(e.monthlyKm)}km</span>
-        <span className={`${lab} font-bold text-slate-400`}>이번 달</span>
       </div>
     </div>
   );
@@ -156,6 +153,16 @@ export function CrewCard({
             <div className="mt-1.5">
               <CrewStatsRow entry={e} size="sm" />
             </div>
+            {e.instagramHandle ? (
+              <div className="mt-1.5">
+                <InstagramBadge
+                  handle={e.instagramHandle}
+                  testId={`crew-card-instagram-${e.id}`}
+                  stopPropagation
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
+                />
+              </div>
+            ) : null}
           </div>
         </div>
 

@@ -88,6 +88,7 @@ export default async function CrewConsolePage({
         approvalStatus: crew.approval_status ?? "approved",
         description: crew.description ?? "",
         regularRunInfo: crew.regular_run_info ?? "",
+        instagramHandle: crew.instagram_handle ?? "",
         cardBorderStyle: crew.card_border_style,
         cardFontStyle: crew.card_font_style,
         plan: crew.plan,

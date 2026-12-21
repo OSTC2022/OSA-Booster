@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewCard, CrewStatsRow, MonthlyMileageGauge } from "@/components/crew-card";
+import { InstagramBadge } from "@/components/instagram-link";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { IconX } from "@/components/crewhub-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
@@ -289,6 +290,9 @@ export function CrewIntroModal({
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
               <CrewStatsRow entry={entry} size="lg" />
+              {entry.instagramHandle ? (
+                <InstagramBadge handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
+              ) : null}
             </div>
 
             {/* Sub-3 프리미엄 하이라이트 */}

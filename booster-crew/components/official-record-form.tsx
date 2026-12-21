@@ -11,12 +11,14 @@ type Props = {
   canRegister: boolean;
   blockReason: string | null;
   crewName: string | null;
+  /** 현재 보고 있는 종목 탭을 기본 선택값으로 */
+  defaultDistance?: OfficialDistanceId;
 };
 
 /** 공식기록 개인 랭킹 등록 폼 — 승인된 소속 크루가 있는 로그인 회원만 사용 */
-export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewName }: Props) {
+export function OfficialRecordForm({ loggedIn, canRegister, blockReason, crewName, defaultDistance = "full" }: Props) {
   const router = useRouter();
-  const [distance, setDistance] = useState<OfficialDistanceId>("full");
+  const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
   const [time, setTime] = useState("");
   const [raceName, setRaceName] = useState("");
   const [raceDate, setRaceDate] = useState("");

@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isCrewAdmin } from "@/lib/auth";
-import { CREW_DESCRIPTION_MAX } from "@/lib/account";
+import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
 import {
   CARD_BORDER_STYLES,
   CARD_FONT_STYLES,
@@ -74,6 +74,14 @@ export async function POST(request: Request) {
   }
   if (has("regularRunInfo")) {
     update.regular_run_info = str(body.regularRunInfo).slice(0, 120) || null;
+  }
+  if (has("instagramHandle")) {
+    const rawIg = str(body.instagramHandle);
+    const handle = normalizeInstagramHandle(rawIg);
+    if (rawIg && !handle) {
+      return jsonError("인스타그램 아이디는 영문·숫자·.·_ 만 입력해 주세요. (예: kyosiq)");
+    }
+    update.instagram_handle = handle || null;
   }
   // 크루 대표 사진 — https 이미지 URL 또는 브라우저에서 리사이즈한 data:image URL (최대 600KB)
   if (has("avatarUrl")) {

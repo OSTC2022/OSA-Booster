@@ -215,8 +215,8 @@ export function AdminSidebar() {
       if (!res.ok || json.ok !== true) {
         throw new Error(json.error ?? "요청을 처리하지 못했습니다.");
       }
-      setMessage({ type: "ok", text: okText });
       await load();
+      setMessage({ type: "ok", text: okText });
       router.refresh();
       return true;
     } catch (err) {
