@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isCrewAdmin } from "@/lib/auth";
+import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostCommentRow, CrewPostRow } from "@/lib/types";
 
@@ -16,6 +16,7 @@ export async function POST(
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member } = auth.session;
+  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const db = getDb();
   const { data: postData } = await db.from("crew_posts").select("*").eq("id", id).maybeSingle();
@@ -58,6 +59,7 @@ export async function DELETE(
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member } = auth.session;
+  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const commentId = (request.nextUrl.searchParams.get("commentId") ?? "").trim();
   if (!commentId) return jsonError("삭제할 댓글을 찾을 수 없습니다.");

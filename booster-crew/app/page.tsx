@@ -80,6 +80,7 @@ async function loadLiveSummary(): Promise<LiveSummary> {
       db
         .from("crew_members")
         .select("id, crew_id, name, team_id")
+        .eq("join_status", "approved")
         .order("created_at", { ascending: true }),
     ]);
     const crews = ((crewsData as CrewRow[]) ?? []).filter(

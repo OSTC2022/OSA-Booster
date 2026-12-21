@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { CrewIntroModal } from "@/components/crew-directory";
+import { CrewCard } from "@/components/crew-card";
+import { CrewIntroModal, type CrewDirectoryViewer } from "@/components/crew-directory";
 import { IconArrowRight } from "@/components/crewhub-icons";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
@@ -15,6 +16,7 @@ export function HomeCrewDirectory({
   seasonCrewCount,
   windowDays,
   isCrewAdmin,
+  viewer,
 }: {
   entries: CrewDirectoryEntry[];
   myCrewId: string;
@@ -22,6 +24,7 @@ export function HomeCrewDirectory({
   seasonCrewCount: number;
   windowDays: number;
   isCrewAdmin: boolean;
+  viewer?: CrewDirectoryViewer;
 }) {
   const [region, setRegion] = useState<string>("전체");
   const [selected, setSelected] = useState<CrewDirectoryEntry | null>(null);
@@ -84,28 +87,7 @@ export function HomeCrewDirectory({
       ) : (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              onClick={() => setSelected(e)}
-              className={`crew-card ${e.borderClass} group relative overflow-hidden p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(37,99,235,0.4)]`}
-            >
-              <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.color }} />
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-700">📍 {e.regionCity ?? e.region}</span>
-                <span>크루원 {e.memberCount}명</span>
-              </div>
-              <div
-                className={`mt-2 truncate text-[17px] font-extrabold text-slate-900 group-hover:text-blue-600 ${e.fontClass}`}
-              >
-                {e.name}
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-[12.5px] text-slate-500">{e.tagline ?? "러닝 크루"}</p>
-              <div className="mt-3 flex items-center justify-end border-t border-sky-100 pt-2.5 text-[11.5px] font-bold text-blue-600">
-                크루 소개 보기
-                <IconArrowRight className="ml-1 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </div>
-            </button>
+            <CrewCard key={e.id} entry={e} windowDays={windowDays} onSelect={setSelected} />
           ))}
         </div>
       )}
@@ -116,6 +98,7 @@ export function HomeCrewDirectory({
           seasonName={seasonName}
           seasonCrewCount={seasonCrewCount}
           windowDays={windowDays}
+          viewer={viewer}
           onClose={() => setSelected(null)}
         />
       )}

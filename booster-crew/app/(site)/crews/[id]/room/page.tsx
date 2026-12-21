@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { CopyButton } from "@/components/copy-button";
+import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
+import { getCrewDirectory } from "@/lib/crew-directory";
+import { getPendingJoinRequestCount } from "@/lib/join-requests";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import {
   ROOM_CATEGORIES,
@@ -37,7 +40,30 @@ export default async function CrewRoomPage({
   const category = isRoomCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   const session = await getSession();
-  const isMember = Boolean(session && session.member.crew_id === crew.id);
+  const isMember = Boolean(session && session.member.crew_id === crew.id && isApprovedMember(session.member));
+  const isPendingApplicant = Boolean(session && session.member.crew_id === crew.id && !isApprovedMember(session.member));
+
+  if (isPendingApplicant && session) {
+    const pendingStatus = session.member.join_status === "rejected" ? "거절" : "승인 대기";
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center" data-testid="crew-pending-notice">
+        <h1 className="text-lg font-extrabold text-slate-900">⏳ {crew.name} 가입 {pendingStatus} 중입니다</h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-500">
+          {pendingStatus === "승인 대기"
+            ? "크루장 또는 운영진이 가입을 승인하면 크루방·주간 훈련표·대회 일정을 이용할 수 있어요. 승인되면 바로 들어올 수 있습니다."
+            : "이번 크루 가입이 거절되었어요. 다른 크루 코드로 새로 가입 신청해 보세요."}
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Link href="/home" className="btn-primary">
+            내 가입 신청 현황 보기
+          </Link>
+          <Link href="/lounge" className="btn-ghost">
+            🏟️ 전체 광장 가기 →
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!isMember) {
     return (
@@ -67,13 +93,30 @@ export default async function CrewRoomPage({
     );
   }
 
-  const posts = await getCrewRoomPosts({ crewId: crew.id, category, q });
+  const canManage = isCrewAdmin(session?.member);
+  const [posts, directory, pendingJoinCount] = await Promise.all([
+    getCrewRoomPosts({ crewId: crew.id, category, q }),
+    getCrewDirectory(),
+    canManage ? getPendingJoinRequestCount(crew.id) : Promise.resolve(0),
+  ]);
+  const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
   const base = `/crews/${crew.id}/room`;
   const qs = q ? `q=${encodeURIComponent(q)}` : "";
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="board" canManage={isCrewAdmin(session?.member)} />
+      <CrewRoomTabs crewId={crew.id} active="board" canManage={canManage} />
+      {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
+      {canManage && pendingJoinCount > 0 ? (
+        <Link
+          href="/crew#join-requests"
+          data-testid="room-pending-join-banner"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-bold text-amber-800 transition hover:bg-amber-100"
+        >
+          <span>⏳ 가입 신청 {pendingJoinCount}명이 승인을 기다리고 있어요.</span>
+          <span className="shrink-0 text-blue-700">가입 신청 관리 →</span>
+        </Link>
+      ) : null}
       {sp.welcome && (
         <section className="panel relative overflow-hidden border-emerald-200 p-5 sm:p-6">
           <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-emerald-100 blur-3xl" />

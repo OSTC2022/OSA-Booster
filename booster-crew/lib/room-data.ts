@@ -9,7 +9,7 @@ import type {
 
 export async function getCrewMemberMap(crewId: string): Promise<Map<string, CrewMemberRow>> {
   const db = getDb();
-  const { data } = await db.from("crew_members").select("*").eq("crew_id", crewId);
+  const { data } = await db.from("crew_members").select("*").eq("crew_id", crewId).eq("join_status", "approved");
   const rows = (data as CrewMemberRow[]) ?? [];
   return new Map(rows.map((m) => [m.id, m]));
 }

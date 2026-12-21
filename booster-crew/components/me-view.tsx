@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
+import { CrewModal } from "@/components/crew-modal";
 import { formatDuration, formatKm, formatKm2, formatPhone } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
@@ -52,6 +53,10 @@ type Props = {
   banner: { status: string; reason: string } | null;
   profile: { bio: string; pb5k: string; pb10k: string; pbHalf: string; pbFull: string };
   account: { username: string; hasPassword: boolean };
+  /** 무소속·승인 대기 회원 화면 — 기록/가민/수동입력 숨김 */
+  crewless?: boolean;
+  /** 나 말고 다른 정식 크루원 수 (크루장 탈퇴 안내) */
+  otherMemberCount?: number;
 };
 
 export function MeView({
@@ -67,6 +72,8 @@ export function MeView({
   banner,
   profile,
   account,
+  crewless = false,
+  otherMemberCount = 0,
 }: Props) {
   const router = useRouter();
   const [date, setDate] = useState(today);
@@ -88,6 +95,27 @@ export function MeView({
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leaveErr, setLeaveErr] = useState<string | null>(null);
+
+  async function confirmLeaveCrew() {
+    setLeaveBusy(true);
+    setLeaveErr(null);
+    try {
+      const res = await fetch("/api/crew/leave", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "크루를 나가지 못했습니다.");
+      }
+      setLeaveOpen(false);
+      router.push("/home");
+      router.refresh();
+    } catch (err) {
+      setLeaveErr(err instanceof Error ? err.message : "크루를 나가지 못했습니다.");
+      setLeaveBusy(false);
+    }
+  }
   const [accUsername, setAccUsername] = useState(account.username);
   const [accPassword, setAccPassword] = useState("");
   const [accPassword2, setAccPassword2] = useState("");
@@ -350,6 +378,74 @@ export function MeView({
           </div>
         </div>
       </section>
+
+      {/* 크루 나가기 — 확인 모달 */}
+      {!crewless && (
+        <section className="panel flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" data-testid="leave-crew-section">
+          <div>
+            <h2 className="text-[14px] font-extrabold text-slate-900">🚪 크루 나가기</h2>
+            <p className="mt-0.5 text-[12px] text-slate-500">
+              크루를 나가면 무소속 회원이 되어 광장·홈에서 다른 크루를 찾아 가입 신청할 수 있어요.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="leave-crew-btn"
+            onClick={() => {
+              setLeaveErr(null);
+              setLeaveOpen(true);
+            }}
+            className="shrink-0 rounded-xl border border-rose-200 bg-white px-4 py-2 text-[12.5px] font-bold text-rose-600 transition hover:bg-rose-50"
+          >
+            크루 나가기
+          </button>
+        </section>
+      )}
+
+      <CrewModal
+        open={leaveOpen}
+        onOpenChange={(open) => {
+          if (!leaveBusy) setLeaveOpen(open);
+        }}
+        maxWidthClass="max-w-md"
+        title="🚪 정말 크루를 나가시겠어요?"
+        description={`${crew.name}에서 나가면 크루방·훈련표·대회 일정을 볼 수 없게 됩니다.`}
+      >
+        <div className="space-y-3" data-testid="leave-crew-modal">
+          {member.crewRole === "owner" ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
+              {otherMemberCount > 0
+                ? "먼저 다른 크루원에게 크루장을 위임한 뒤 나갈 수 있습니다."
+                : "혼자 남은 크루장입니다. 나가면 이 크루의 데이터가 정리됩니다."}
+            </p>
+          ) : null}
+          {leaveErr ? (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-rose-600" data-testid="leave-crew-error">
+              {leaveErr}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              data-testid="leave-crew-cancel"
+              disabled={leaveBusy}
+              onClick={() => setLeaveOpen(false)}
+              className="btn-ghost !py-2 !text-[12.5px]"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              data-testid="leave-crew-confirm"
+              disabled={leaveBusy}
+              onClick={() => void confirmLeaveCrew()}
+              className="rounded-xl bg-rose-500 px-4 py-2 text-[12.5px] font-extrabold text-white transition hover:bg-rose-600 disabled:opacity-50"
+            >
+              {leaveBusy ? "나가는 중…" : "크루 나가기"}
+            </button>
+          </div>
+        </div>
+      </CrewModal>
 
       {/* 로그인 계정 — 레거시 회원도 여기서 아이디·비밀번호를 등록한다 */}
       <section id="account" className="panel p-5">
@@ -621,6 +717,8 @@ export function MeView({
         </form>
       </section>
 
+      {!crewless && (
+      <>
       <div className="grid gap-4 lg:grid-cols-2">
         {/* 가민 연동 */}
         <section className="panel p-5">
@@ -852,6 +950,8 @@ export function MeView({
           </ul>
         )}
       </section>
+      </>
+      )}
 
     </div>
   );

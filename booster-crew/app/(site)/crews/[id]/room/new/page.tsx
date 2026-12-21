@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { PostForm } from "@/components/post-form";
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { isRoomCategory } from "@/lib/room";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -27,7 +27,7 @@ export default async function RoomPostNewPage({
 
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/new`)}`);
-  if (session.member.crew_id !== crew.id) {
+  if (session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">이 크루의 크루원만 글을 쓸 수 있습니다</h1>

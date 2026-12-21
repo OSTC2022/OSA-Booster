@@ -36,13 +36,13 @@ export function LoginView({
   initialCode,
   nextPath,
   initialTab = "login",
-  initialMode = "join",
+  initialMode = "solo",
   notice = "",
 }: {
   initialCode: string;
   nextPath: string;
   initialTab?: "login" | "signup";
-  initialMode?: "join" | "create";
+  initialMode?: "solo" | "join" | "create";
   notice?: string;
 }) {
   const router = useRouter();
@@ -56,7 +56,7 @@ export function LoginView({
   const [remember, setRemember] = useState(true);
 
   // ── 회원가입 탭 ────────────────────────────────────────────
-  const [mode, setMode] = useState<"join" | "create">(initialMode);
+  const [mode, setMode] = useState<"solo" | "join" | "create">(initialMode);
   const [signupUsername, setSignupUsername] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
   const [signupPassword2, setSignupPassword2] = useState("");
@@ -256,7 +256,7 @@ export function LoginView({
       if (mode === "join") {
         payload.inviteCode = normalizeCode(inviteCode);
         payload.teamId = teamId || null;
-      } else {
+      } else if (mode === "create") {
         payload.crewName = crewName;
         payload.region = region;
         payload.regionCity = regionCity;
@@ -419,7 +419,18 @@ export function LoginView({
         </div>
       ) : (
         <div className="relative mt-5">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-sky-100/70 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-sky-100/70 p-1">
+            <button
+              type="button"
+              id="signup-mode-solo"
+              onClick={() => {
+                setMode("solo");
+                setError(null);
+              }}
+              className={`${tabClass(mode === "solo")} !text-[12px]`}
+            >
+              크루 없이 시작
+            </button>
             <button
               type="button"
               id="signup-mode-join"
@@ -427,9 +438,9 @@ export function LoginView({
                 setMode("join");
                 setError(null);
               }}
-              className={tabClass(mode === "join")}
+              className={`${tabClass(mode === "join")} !text-[12px]`}
             >
-              크루 코드로 합류
+              코드로 가입 신청
             </button>
             <button
               type="button"
@@ -438,7 +449,7 @@ export function LoginView({
                 setMode("create");
                 setError(null);
               }}
-              className={tabClass(mode === "create")}
+              className={`${tabClass(mode === "create")} !text-[12px]`}
             >
               새 크루 개설
             </button>
@@ -648,7 +659,7 @@ export function LoginView({
                     </button>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-400">
-                    새 크루는 첫 신청자 포함 10명이 이 코드로 모이면 자동으로 정식 승인됩니다.
+                    크루 코드로 가입 신청하면 크루장·운영진의 승인 후 정식 크루원이 됩니다. (승인 전까지는 승인 대기)
                   </p>
                 </div>
 
@@ -804,14 +815,23 @@ export function LoginView({
               </div>
             )}
 
+            {mode === "solo" ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
+                <b className="text-blue-700">크루 없이 먼저 시작하기</b> — 크루 코드가 없어도 바로 가입할 수 있어요. 가입 후{" "}
+                <b className="text-slate-900">홈·광장</b>에서 전국 크루를 검색하고 가입 신청하거나, 필요한 때 새 크루를 개설하면 됩니다.
+              </div>
+            ) : null}
+
             <button id="signup-submit" type="submit" className="btn-primary w-full" disabled={busy}>
               {busy
                 ? "가입 중…"
-                : mode === "join"
-                  ? lookup
-                    ? `${lookup.crew.name}에 합류하고 시작하기`
-                    : "회원가입하고 크루에 합류하기"
-                  : "회원가입하고 새 크루 개설하기"}
+                : mode === "solo"
+                  ? "회원가입하고 크루허브 시작하기"
+                  : mode === "join"
+                    ? lookup
+                      ? `${lookup.crew.name}에 가입 신청하기`
+                      : "회원가입하고 크루에 가입 신청하기"
+                    : "회원가입하고 새 크루 개설하기"}
             </button>
             <p className="text-center text-[11px] leading-relaxed text-slate-500">
               가입하면 바로 <b className="text-slate-700">크루허브 메인 홈</b>으로 이동합니다. 비밀번호는 암호화해

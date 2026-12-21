@@ -1,7 +1,6 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
-import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow, CrewTeamRow } from "@/lib/types";
 
@@ -49,7 +48,6 @@ export async function POST(request: Request) {
     if (team) validTeamId = (team as CrewTeamRow).id;
   }
 
-  const token = createSessionToken();
   const now = new Date().toISOString();
   const { data: created, error } = await db
     .from("crew_members")
@@ -59,7 +57,7 @@ export async function POST(request: Request) {
       phone,
       team_id: validTeamId,
       crew_role: "member",
-      session_token: token,
+      join_status: "pending",
       updated_at: now,
     })
     .select("*")
@@ -68,37 +66,17 @@ export async function POST(request: Request) {
     return jsonError(error?.message ?? "크루 합류에 실패했습니다.", 500);
   }
 
-  // 개설 승인 게이트 — 첫 신청자 포함 10명 도달 시 자동 승인
-  let approvedNow = false;
-  if (crew.approval_status === "pending") {
-    const { count } = await db
-      .from("crew_members")
-      .select("id", { count: "exact", head: true })
-      .eq("crew_id", crew.id);
-    if ((count ?? 0) >= CREW_APPROVAL_THRESHOLD) {
-      const { error: approveError } = await db
-        .from("crews")
-        .update({ approval_status: "approved", updated_at: new Date().toISOString() })
-        .eq("id", crew.id)
-        .eq("approval_status", "pending");
-      if (!approveError) {
-        approvedNow = true;
-        await db.from("crew_subscription_events").insert({
-          crew_id: crew.id,
-          event_type: "status_changed",
-          plan: crew.plan,
-          note: `크루원 ${count}명 도달 — 개설 자동 승인`,
-        });
-      }
-    }
-  }
+  // 가입 승인제 — 코드로 신청한 크루원은 크루장·운영진 승인 후 정식 합류
+  const approvedNow = false;
 
   const response = jsonOk({
     member: { id: (created as CrewMemberRow).id, name },
     crew: { id: crew.id, name: crew.name },
     approvedNow,
-    redirect: approvedNow ? `/crews/${crew.id}/room?welcome=1` : `/crews/${crew.id}/room?welcome=1`,
+    pending: true,
+    redirect: "/home?pending=1",
   });
+  const token = await issueSession((created as CrewMemberRow).id, true);
   setSessionCookie(response, token);
   return response;
 }

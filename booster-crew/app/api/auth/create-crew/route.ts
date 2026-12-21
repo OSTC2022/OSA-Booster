@@ -1,7 +1,7 @@
 import { randomInt } from "crypto";
 
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
@@ -94,7 +94,6 @@ export async function POST(request: Request) {
   }
   const crew = crewData as CrewRow;
 
-  const token = createSessionToken();
   const { data: memberData, error: memberError } = await db
     .from("crew_members")
     .insert({
@@ -102,7 +101,6 @@ export async function POST(request: Request) {
       name,
       phone,
       crew_role: "owner",
-      session_token: token,
     })
     .select("id")
     .single();
@@ -123,6 +121,7 @@ export async function POST(request: Request) {
     member: { id: memberData.id, name },
     redirect: "/crew?created=1",
   });
+  const token = await issueSession(memberData.id, true);
   setSessionCookie(response, token);
   return response;
 }

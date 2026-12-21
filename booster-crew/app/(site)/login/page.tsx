@@ -26,7 +26,12 @@ export default async function LoginPage({
   if (session) redirect(nextPath || "/home");
 
   const initialCode = (sp.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  const initialMode: "join" | "create" = sp.mode === "create" || sp.tab === "create" ? "create" : "join";
+  const initialMode: "solo" | "join" | "create" =
+    sp.mode === "create" || sp.tab === "create"
+      ? "create"
+      : sp.mode === "join" || sp.tab === "join" || initialCode
+        ? "join"
+        : "solo";
   const initialTab: "login" | "signup" =
     sp.tab === "login" ? "login" : sp.tab === "signup" || sp.tab === "create" || sp.tab === "join" || initialCode
       ? "signup"

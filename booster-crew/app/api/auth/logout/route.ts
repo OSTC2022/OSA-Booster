@@ -1,18 +1,11 @@
 import { jsonOk } from "@/lib/api";
-import { clearSessionCookie, getSession } from "@/lib/auth";
-import { getDb } from "@/lib/supabase";
+import { clearSessionCookie, endCurrentSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST() {
-  const session = await getSession();
-  if (session) {
-    const db = getDb();
-    await db
-      .from("crew_members")
-      .update({ session_token: null })
-      .eq("id", session.member.id);
-  }
+  // 현재 기기의 세션만 종료 (다른 기기의 로그인 유지)
+  await endCurrentSession();
   const response = jsonOk();
   clearSessionCookie(response);
   return response;

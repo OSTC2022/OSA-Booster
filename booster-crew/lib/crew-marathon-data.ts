@@ -86,6 +86,7 @@ export async function loadMarathonBundle(crew: CrewRow, viewer: CrewMemberRow): 
       .from("crew_members")
       .select("id, name, crew_role")
       .eq("crew_id", crew.id)
+      .eq("join_status", "approved")
       .order("created_at", { ascending: true }),
   ]);
   if (eventsRes.error) console.error("[crew-marathon] load events", eventsRes.error.message);
@@ -390,6 +391,7 @@ export async function staffAddMarathonSignup(
     .select("id")
     .eq("id", memberId)
     .eq("crew_id", crewId)
+    .eq("join_status", "approved")
     .maybeSingle();
   if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
 

@@ -200,6 +200,7 @@ export async function getMembersByCrew(crewId: string): Promise<CrewMemberRow[]>
     .from("crew_members")
     .select("*")
     .eq("crew_id", crewId)
+    .eq("join_status", "approved")
     .order("created_at", { ascending: true });
   return (data as CrewMemberRow[]) ?? [];
 }

@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { getSession } from "@/lib/auth";
+import { getSession, isApprovedMember } from "@/lib/auth";
 import { isCrewManager } from "@/lib/crew-training-data";
 import {
   deleteMarathonEvent,
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 async function requireCrewSession(crewId: string) {
   const session = await getSession();
   if (!session) return { error: jsonError("로그인이 필요합니다.", 401) } as const;
-  if (!crewId || session.member.crew_id !== crewId || session.crew.id !== crewId) {
+  if (!crewId || session.member.crew_id !== crewId || session.crew?.id !== crewId || !isApprovedMember(session.member)) {
     return { error: jsonError("이 크루의 크루원만 이용할 수 있습니다.", 403) } as const;
   }
   return { session, crew: session.crew, member: session.member } as const;

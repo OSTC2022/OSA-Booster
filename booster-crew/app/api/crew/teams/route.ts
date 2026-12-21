@@ -10,6 +10,7 @@ export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member, crew } = auth.session;
+  if (!crew) return jsonError("소속 크루가 없습니다.", 403);
   if (!isCrewAdmin(member)) return jsonError("크루장만 팀을 만들 수 있습니다.", 403);
 
   const body = await readJsonBody(request);

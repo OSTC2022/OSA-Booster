@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { CrewTrainingBoard } from "@/components/crew-training-board";
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { loadTrainingWeekBundle } from "@/lib/crew-training-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -20,7 +20,7 @@ export default async function CrewTrainingPage({ params }: { params: Promise<{ i
   const crew = crewData as CrewRow;
 
   const session = await getSession();
-  if (!session || session.member.crew_id !== crew.id) {
+  if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">🔒 크루원 전용 공간입니다</h1>

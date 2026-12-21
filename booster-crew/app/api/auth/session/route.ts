@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow } from "@/lib/types";
@@ -29,12 +29,7 @@ export async function POST(request: Request) {
   }
 
   const member = data as CrewMemberRow;
-  const token = createSessionToken();
-  const { error: updateError } = await db
-    .from("crew_members")
-    .update({ session_token: token, updated_at: new Date().toISOString() })
-    .eq("id", member.id);
-  if (updateError) return jsonError("로그인 중 오류가 발생했습니다.", 500);
+  const token = await issueSession(member.id, remember);
 
   const response = jsonOk({
     needsOnboarding: false,

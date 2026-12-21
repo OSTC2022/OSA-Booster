@@ -126,6 +126,7 @@ export async function loadTrainingWeekBundle(
       .from("crew_members")
       .select("id, name, crew_role")
       .eq("crew_id", crew.id)
+      .eq("join_status", "approved")
       .order("created_at", { ascending: true }),
     // 직전 작성 주 — 이번 주 시작일 이전의 가장 최근 훈련일
     db
@@ -477,6 +478,7 @@ export async function staffAddTrainingSignup(
     .select("id")
     .eq("id", memberId)
     .eq("crew_id", crewId)
+    .eq("join_status", "approved")
     .maybeSingle();
   if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
 

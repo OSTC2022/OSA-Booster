@@ -1,4 +1,5 @@
 import { jsonError, jsonOk, requireSession } from "@/lib/api";
+import { isApprovedMember } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostRow } from "@/lib/types";
 
@@ -13,6 +14,7 @@ export async function POST(
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member } = auth.session;
+  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const db = getDb();
   const { data: postData } = await db.from("crew_posts").select("id, crew_id").eq("id", id).maybeSingle();

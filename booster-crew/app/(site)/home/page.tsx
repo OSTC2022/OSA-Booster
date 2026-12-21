@@ -3,12 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CopyButton } from "@/components/copy-button";
+import { CrewlessHome } from "@/components/crewless-home";
 import { HomeCrewDirectory } from "@/components/home-crew-directory";
 import { IconChat, IconTrophy, IconWatch } from "@/components/crewhub-icons";
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { formatKm } from "@/lib/format";
+import { getMyJoinApplications } from "@/lib/join-requests";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -27,6 +29,20 @@ export default async function HomePage({
   const session = await getSession();
   if (!session) redirect("/login?next=/home");
   const { member, crew } = session;
+
+  const myJoin = await getMyJoinApplications(member, crew);
+  if (!crew || !isApprovedMember(member)) {
+    const directory = await getCrewDirectory();
+    return (
+      <CrewlessHome
+        memberName={member.name}
+        memberStatus={member.join_status ?? "approved"}
+        pendingCrewName={crew?.name ?? null}
+        applications={myJoin.applications}
+        directory={directory}
+      />
+    );
+  }
 
   const db = getDb();
   const today = todayKstDateKey();
@@ -335,6 +351,7 @@ export default async function HomePage({
           seasonCrewCount={directory.seasonCrewCount}
           windowDays={directory.windowDays}
           isCrewAdmin={isCrewAdmin(member)}
+          viewer={{ loggedIn: true, myCrewId: crew.id, memberStatus: member.join_status ?? "approved" }}
         />
       </section>
     </div>

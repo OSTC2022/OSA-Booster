@@ -3,8 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { CrewProfileHeader } from "@/components/crew-profile-header";
+import { JoinRequestsPanel } from "@/components/join-requests-panel";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
+import { getPendingJoinRequests } from "@/lib/join-requests";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { getDb } from "@/lib/supabase";
@@ -21,14 +25,16 @@ export default async function CrewConsolePage({
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/crew");
-  const { member, crew } = session;
+  const { member } = session;
+  const crew = session.crew;
+  if (!crew) redirect("/home");
 
-  if (!isCrewAdmin(member)) {
+  if (!isCrewAdmin(member) || !isApprovedMember(member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장만 볼 수 있습니다</h1>
+        <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장·운영진만 볼 수 있습니다</h1>
         <p className="mt-2 text-[13px] text-slate-500">
-          {crew.name}의 크루장·매니저에게 권한을 요청하세요.
+          {crew.name}의 크루장·운영진에게 권한을 요청하세요.
         </p>
         <Link href="/me" className="btn-primary mt-5">
           내 기록으로 돌아가기
@@ -57,14 +63,23 @@ export default async function CrewConsolePage({
   const memberStats = buildMemberStats({ members, logs: seasonLogs });
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
   const siteUrl = resolveSiteUrl();
+  const [pendingJoinRequests, directory] = await Promise.all([
+    getPendingJoinRequests(crew.id),
+    getCrewDirectory(),
+  ]);
+  const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
 
   return (
-    <CrewConsole
+    <div className="space-y-5">
+      {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
+      <JoinRequestsPanel requests={pendingJoinRequests} />
+      <CrewConsole
       crew={{
         id: crew.id,
         name: crew.name,
         tagline: crew.tagline ?? "",
         color: crew.color,
+        avatarUrl: crew.avatar_url ?? "",
         inviteCode: crew.invite_code,
         region: crew.region,
         regionCity: crew.region_city ?? "",
@@ -135,5 +150,6 @@ export default async function CrewConsolePage({
       viewerId={member.id}
       viewerRole={member.crew_role}
     />
+    </div>
   );
 }

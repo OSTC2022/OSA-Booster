@@ -6,6 +6,7 @@ import {
   normalizeRegion,
 } from "@/lib/card-styles";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
+import { todayKstDateKey } from "@/lib/kst";
 import { getDb } from "@/lib/supabase";
 import { buildCrewStats } from "@/lib/stats";
 import type { CrewSeasonEntryRow, CrewRow } from "@/lib/types";
@@ -28,11 +29,21 @@ export type CrewScoreBreakdown = {
   rsvps: number;
 };
 
+export type CrewBadge = {
+  id: string;
+  icon: string;
+  label: string;
+  hint: string;
+  tone: "blue" | "sky" | "amber" | "emerald" | "violet" | "rose";
+};
+
 export type CrewDirectoryEntry = {
   id: string;
   name: string;
   tagline: string | null;
   color: string;
+  /** 크루 대표 사진 URL/data URL (없으면 색상+이니셜 아바타) */
+  avatarUrl: string | null;
   region: string;
   regionCity: string | null;
   mainSpot: string | null;
@@ -52,7 +63,70 @@ export type CrewDirectoryEntry = {
   seasonTotalKm: number | null;
   seasonAvgPerMemberKm: number | null;
   seasonRank: number | null;
+  /** 이번 달(Asia/Seoul YYYY-MM) 크루원 누적 마일리지 */
+  monthlyKm: number;
+  /** 이번 달 누적 마일리지 목표 구간 (100→300→500→1000→2000→5000→10000 자동 스케일업) */
+  monthlyTargetKm: number;
+  /** 풀코스 PB 3시간 미만(Sub-3) 크루원 수 */
+  sub3Count: number;
+  /** 자동 부여 크루 목표 달성 뱃지 */
+  badges: CrewBadge[];
 };
+
+const MONTHLY_KM_MILESTONES = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
+
+/** 이번 달 누적 마일리지에 맞는 목표 구간 — 다음 마일스톤으로 자동 스케일업 */
+export function monthlyKmTarget(km: number): number {
+  const value = Math.max(0, km);
+  for (const m of MONTHLY_KM_MILESTONES) {
+    if (value <= m) return m;
+  }
+  return Math.ceil(value / 5000) * 5000;
+}
+
+/** 풀코스 PB 문자열을 분(minute)으로 변환 — "02:55:00", "2:55:00", "2:55", "2시간 55분" 등 */
+export function parseFullPbMinutes(raw: string | null | undefined): number | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  const hms = text.match(/^(\d{1,2})\s*[:시간]\s*(\d{1,2})\s*(?:[:분]\s*(\d{1,2})(?:\.\d+)?\s*초?)?/);
+  if (hms) {
+    const h = Number(hms[1]);
+    const m = Number(hms[2]);
+    const s = Number(hms[3] ?? 0);
+    if (m >= 60) return null;
+    return h * 60 + m + s / 60;
+  }
+  return null;
+}
+
+function computeCrewBadges(entry: {
+  memberCount: number;
+  totalKm: number;
+  recentPostCount: number;
+  recentRsvpCount: number;
+  regularRunInfo: string | null;
+}): CrewBadge[] {
+  const badges: CrewBadge[] = [];
+  if (entry.memberCount >= 1) {
+    badges.push({ id: "official", icon: "🏅", label: "정식 크루", hint: "승인된 크루허브 크루", tone: "blue" });
+  }
+  if (entry.totalKm >= 100) {
+    badges.push({ id: "km100", icon: "⚡", label: "누적 100km", hint: "크루 누적 100km 이상", tone: "sky" });
+  }
+  if (entry.totalKm >= 500) {
+    badges.push({ id: "km500", icon: "🔥", label: "누적 500km", hint: "크루 누적 500km 이상", tone: "amber" });
+  }
+  if (entry.totalKm >= 1000) {
+    badges.push({ id: "km1000", icon: "🚀", label: "누적 1,000km", hint: "크루 누적 1,000km 이상", tone: "violet" });
+  }
+  if (entry.recentPostCount >= 5) {
+    badges.push({ id: "talk", icon: "💬", label: "소통 활발", hint: "최근 28일 글 5개 이상", tone: "emerald" });
+  }
+  if (entry.recentRsvpCount >= 3 || entry.regularRunInfo) {
+    badges.push({ id: "regular", icon: "🏃", label: "정기런 크루", hint: "정기런을 꾸준히 달리는 크루", tone: "rose" });
+  }
+  return badges;
+}
 
 export type CrewDirectoryData = {
   entries: CrewDirectoryEntry[];
@@ -80,11 +154,8 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
 
     const [crewsRes, membersRes, logsRes, postsRes, rsvpsRes, loungeRes] = await Promise.all([
       db.from("crews").select("*").order("created_at", { ascending: true }),
-      db.from("crew_members").select("id, crew_id"),
-      db
-        .from("crew_mileage_logs")
-        .select("crew_id, credited_km, activity_date")
-        .gte("activity_date", cutoffDay),
+      db.from("crew_members").select("id, crew_id, pb_full").eq("join_status", "approved"),
+      db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date"),
       db.from("crew_posts").select("id, crew_id, created_at"),
       db.from("crew_meetup_rsvps").select("post_id, created_at").gte("created_at", cutoff),
       db.from("crew_lounge_posts").select("author_id, created_at").gte("created_at", cutoff),
@@ -93,26 +164,42 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
     const crews = ((crewsRes.data as CrewRow[]) ?? []).filter(
       (c) => (c.approval_status ?? "approved") === "approved",
     );
-    const members = (membersRes.data as { id: string; crew_id: string }[]) ?? [];
-    const recentLogs =
+    const members = (membersRes.data as { id: string; crew_id: string; pb_full: string | null }[]) ?? [];
+    const allLogs =
       (logsRes.data as { crew_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
     const posts =
       (postsRes.data as { id: string; crew_id: string; created_at: string }[]) ?? [];
     const rsvps = (rsvpsRes.data as { post_id: string; created_at: string }[]) ?? [];
     const loungePosts = (loungeRes.data as { author_id: string | null; created_at: string }[]) ?? [];
 
+    const todayKey = todayKstDateKey();
+    const monthKey = todayKey.slice(0, 7);
     const crewOfMember = new Map(members.map((m) => [m.id, m.crew_id]));
     const crewOfPost = new Map(posts.map((p) => [p.id, p.crew_id]));
 
     const memberCountByCrew = new Map<string, number>();
+    const sub3ByCrew = new Map<string, number>();
     for (const m of members) {
       memberCountByCrew.set(m.crew_id, (memberCountByCrew.get(m.crew_id) ?? 0) + 1);
+      const pbMin = parseFullPbMinutes(m.pb_full);
+      if (pbMin !== null && pbMin > 0 && pbMin < 180) {
+        sub3ByCrew.set(m.crew_id, (sub3ByCrew.get(m.crew_id) ?? 0) + 1);
+      }
     }
     const runsByCrew = new Map<string, number>();
     const kmByCrew = new Map<string, number>();
-    for (const log of recentLogs) {
-      runsByCrew.set(log.crew_id, (runsByCrew.get(log.crew_id) ?? 0) + 1);
-      kmByCrew.set(log.crew_id, (kmByCrew.get(log.crew_id) ?? 0) + Number(log.credited_km ?? 0));
+    const monthlyKmByCrew = new Map<string, number>();
+    const totalKmByCrew = new Map<string, number>();
+    for (const log of allLogs) {
+      const km = Number(log.credited_km ?? 0);
+      totalKmByCrew.set(log.crew_id, (totalKmByCrew.get(log.crew_id) ?? 0) + km);
+      if ((log.activity_date ?? "") >= cutoffDay) {
+        runsByCrew.set(log.crew_id, (runsByCrew.get(log.crew_id) ?? 0) + 1);
+        kmByCrew.set(log.crew_id, (kmByCrew.get(log.crew_id) ?? 0) + km);
+      }
+      if ((log.activity_date ?? "").slice(0, 7) === monthKey) {
+        monthlyKmByCrew.set(log.crew_id, (monthlyKmByCrew.get(log.crew_id) ?? 0) + km);
+      }
     }
     const postsByCrew = new Map<string, number>();
     for (const p of posts) {
@@ -175,11 +262,14 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
       const season = seasonByCrew.get(crew.id) ?? null;
       const borderStyle = normalizeBorderStyle(crew.card_border_style);
       const fontStyle = normalizeFontStyle(crew.card_font_style);
+      const monthlyKm = round1(monthlyKmByCrew.get(crew.id) ?? 0);
+      const totalKm = totalKmByCrew.get(crew.id) ?? 0;
       return {
         id: crew.id,
         name: crew.name,
         tagline: crew.tagline,
         color: crew.color,
+        avatarUrl: crew.avatar_url ?? null,
         region: normalizeRegion(crew.region),
         regionCity: crew.region_city ?? null,
         mainSpot: crew.main_spot ?? null,
@@ -199,6 +289,16 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
         seasonTotalKm: season ? season.totalKm : null,
         seasonAvgPerMemberKm: season ? season.avgPerMemberKm : null,
         seasonRank: season ? season.rank : null,
+        monthlyKm,
+        monthlyTargetKm: monthlyKmTarget(monthlyKm),
+        sub3Count: sub3ByCrew.get(crew.id) ?? 0,
+        badges: computeCrewBadges({
+          memberCount,
+          totalKm,
+          recentPostCount,
+          recentRsvpCount,
+          regularRunInfo: crew.regular_run_info ?? null,
+        }),
       };
     });
 

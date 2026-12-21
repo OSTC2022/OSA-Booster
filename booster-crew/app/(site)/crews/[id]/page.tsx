@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
+import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { getSession } from "@/lib/auth";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
+import { getCrewDirectory } from "@/lib/crew-directory";
 import { regionLabel } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getCrewRoomPreview } from "@/lib/room-data";
@@ -39,14 +41,16 @@ export default async function CrewPage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
   const session = await getSession();
-  const isRoomMember = Boolean(session && session.member.crew_id === crew.id);
+  const isRoomMember = Boolean(session && session.member.crew_id === crew.id && (session.member.join_status ?? "approved") === "approved");
 
-  const [teams, members, logs, roomPreview] = await Promise.all([
+  const [teams, members, logs, roomPreview, directory] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
     isRoomMember ? getCrewRoomPreview(crew.id) : Promise.resolve([]),
+    getCrewDirectory(),
   ]);
+  const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
 
   const stat = buildCrewStats({
     crews: [crew],
@@ -64,6 +68,7 @@ export default async function CrewPage({
 
   return (
     <div className="space-y-5">
+      {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
       {/* Crew hero */}
       <section className="panel relative overflow-hidden p-5 sm:p-7">
         <div

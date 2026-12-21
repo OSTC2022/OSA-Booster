@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CrewDirectory } from "@/components/crew-directory";
-import { getSession } from "@/lib/auth";
+import { LoungeBoard } from "@/components/lounge-board";
+import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
-import { LOUNGE_CATEGORIES, isLoungeCategory, loungeBadgeClass, loungeCategoryMeta } from "@/lib/lounge";
-import { getLoungePosts } from "@/lib/lounge-data";
-import { formatKstShort } from "@/lib/room";
+import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
+import { getLoungeBoardPosts } from "@/lib/lounge-data";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루허브 광장" };
@@ -14,16 +14,17 @@ export const metadata: Metadata = { title: "크루허브 광장" };
 export default async function LoungePage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; q?: string; tab?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; tab?: string; page?: string }>;
 }) {
   const sp = await searchParams;
   const tab: "crews" | "feed" = sp.tab === "feed" ? "feed" : "crews";
   const category = isLoungeCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const session = await getSession();
-  const [directory, posts] = await Promise.all([
+  const [directory, board] = await Promise.all([
     tab === "crews" ? getCrewDirectory() : Promise.resolve(null),
-    tab === "feed" ? getLoungePosts({ category, q }) : Promise.resolve([]),
+    tab === "feed" ? getLoungeBoardPosts({ category, q, page }) : Promise.resolve(null),
   ]);
   const qs = q ? `q=${encodeURIComponent(q)}` : "";
 
@@ -80,13 +81,22 @@ export default async function LoungePage({
       </section>
 
       {tab === "crews" && directory ? (
-        <CrewDirectory data={directory} />
+        <CrewDirectory
+          data={directory}
+          viewer={{
+            loggedIn: Boolean(session),
+            myCrewId: session?.crew?.id ?? null,
+            memberStatus: session?.member.join_status ?? "approved",
+          }}
+        />
       ) : (
         <>
           <section className="space-y-3">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="게시판 카테고리">
               <Link
                 href={`/lounge?tab=feed${qs ? `&${qs}` : ""}`}
+                aria-current={!category ? "page" : undefined}
+                data-testid="lounge-cat-all"
                 className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
                   !category
                     ? "border-blue-500 bg-blue-50 text-blue-700"
@@ -99,6 +109,8 @@ export default async function LoungePage({
                 <Link
                   key={c.id}
                   href={`/lounge?tab=feed&category=${c.id}${q ? `&${qs}` : ""}`}
+                  aria-current={category === c.id ? "page" : undefined}
+                  data-testid={`lounge-cat-${c.id}`}
                   className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
                     category === c.id
                       ? "border-blue-500 bg-blue-50 text-blue-700"
@@ -116,74 +128,29 @@ export default async function LoungePage({
               <input
                 name="q"
                 defaultValue={q}
+                data-testid="lounge-search-input"
                 className="field"
                 placeholder="제목·내용·작성자·크루명으로 검색"
                 aria-label="광장 검색"
               />
-              <button type="submit" className="btn-ghost shrink-0">
+              <button type="submit" data-testid="lounge-search-btn" className="btn-ghost shrink-0">
                 검색
               </button>
             </form>
           </section>
 
-          <section className="space-y-2.5">
-            {posts.length === 0 ? (
-              <div className="panel p-10 text-center">
-                <p className="text-[15px] font-bold text-slate-900">
-                  {q ? "검색 결과가 없습니다." : "아직 광장에 글이 없습니다."}
-                </p>
-                <p className="mt-1 text-[13px] text-slate-500">
-                  첫 글을 남겨 다른 크루 러너들과 교류를 시작해 보세요.
-                </p>
-                {session && (
-                  <Link href="/lounge/new" className="btn-primary mt-4">
-                    ✏️ 첫 글 쓰기
-                  </Link>
-                )}
-              </div>
-            ) : (
-              posts.map((post) => {
-                const meta = loungeCategoryMeta(post.category);
-                return (
-                  <Link
-                    key={post.id}
-                    href={`/lounge/${post.id}`}
-                    className="panel block p-4 transition-colors hover:border-sky-200 sm:p-5"
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                      {post.pinned && (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">📌 고정</span>
-                      )}
-                      <span className={`rounded-full border px-2 py-0.5 ${loungeBadgeClass(post.category)}`}>
-                        {meta.icon} {meta.label}
-                      </span>
-                    </div>
-                    <h2 className="mt-2 text-[16px] font-extrabold text-slate-900 sm:text-[17px]">{post.title}</h2>
-                    {post.content && (
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{post.content}</p>
-                    )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                      <span className="font-semibold text-slate-800">{post.author.name}</span>
-                      {post.author.crewName && (
-                        <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                          style={{
-                            background: `${post.author.crewColor ?? "#2563eb"}22`,
-                            color: post.author.crewColor ?? "#2563eb",
-                          }}
-                        >
-                          {post.author.crewName}
-                        </span>
-                      )}
-                      <span>{formatKstShort(post.created_at)}</span>
-                      <span>💬 {post.commentCount}</span>
-                      <span>❤️ {post.likeCount}</span>
-                    </div>
-                  </Link>
-                );
-              })
-            )}
-          </section>
+          {board ? (
+            <LoungeBoard
+              key={`${category ?? "all"}-${q}-${board.page}`}
+              initialData={board}
+              category={category}
+              q={q}
+              viewer={{
+                memberId: session?.member.id ?? null,
+                isPlatformAdmin: Boolean(session && isPlatformAdmin(session.member)),
+              }}
+            />
+          ) : null}
         </>
       )}
     </div>

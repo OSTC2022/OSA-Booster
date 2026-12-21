@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PostDetail } from "@/components/post-detail";
 import Link from "next/link";
 
-import { getSession, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { getCrewPostDetail } from "@/lib/room-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -27,7 +27,7 @@ export default async function RoomPostPage({
   if (!detail || detail.post.crew_id !== crew.id) notFound();
 
   const session = await getSession();
-  if (!session || session.member.crew_id !== crew.id) {
+  if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">🔒 크루원 전용 공간입니다</h1>

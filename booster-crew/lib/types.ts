@@ -10,6 +10,8 @@ export type CrewRow = {
   owner_member_id?: string | null;
   tagline: string | null;
   color: string;
+  /** 크루 대표 사진 (https URL 또는 data:image URL) — null 이면 색상+이니셜 아바타 */
+  avatar_url?: string | null;
   invite_code: string;
   region: string;
   region_city: string | null;
@@ -95,6 +97,8 @@ export type CrewMemberRow = {
   password_hash?: string | null;
   team_id: string | null;
   crew_role: CrewRole;
+  /** 가입 승인 상태 — pending(승인 대기) / approved(정식 크루원) / rejected(거절) */
+  join_status?: "pending" | "approved" | "rejected";
   platform_role: "member" | "admin";
   session_token: string | null;
   garmin_link_token: string;

@@ -4,12 +4,20 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { IconArrowRight, IconX } from "@/components/crewhub-icons";
+import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewCard, CREW_BADGE_TONES, CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { IconX } from "@/components/crewhub-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
-import { formatKm } from "@/lib/format";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";
+import { formatKm } from "@/lib/format";
 
 type SortKey = "score" | "members" | "km";
+
+export type CrewDirectoryViewer = {
+  loggedIn: boolean;
+  myCrewId: string | null;
+  memberStatus?: string;
+};
 
 const SORT_OPTIONS: { id: SortKey; label: string }[] = [
   { id: "score", label: "활성 점수순" },
@@ -27,24 +35,34 @@ function sortEntries(entries: CrewDirectoryEntry[], sort: SortKey): CrewDirector
   });
 }
 
-function ScoreBadge({ score }: { score: number }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-extrabold text-blue-700">
-      ⚡ 활성 {score}
-    </span>
-  );
-}
-
-export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
+export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewer?: CrewDirectoryViewer }) {
   const [region, setRegion] = useState<RegionFilter>("전체");
   const [sort, setSort] = useState<SortKey>("score");
+  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CrewDirectoryEntry | null>(null);
 
   const counts = new Map<string, number>();
   for (const e of data.entries) counts.set(e.region, (counts.get(e.region) ?? 0) + 1);
 
+  const q = query.trim().toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
   const filtered = sortEntries(
-    data.entries.filter((e) => region === "전체" || e.region === region),
+    data.entries.filter((e) => {
+      if (region !== "전체" && e.region !== region) return false;
+      if (tokens.length === 0) return true;
+      const hay = [
+        e.name,
+        e.tagline ?? "",
+        e.region,
+        e.regionCity ?? "",
+        e.mainSpot ?? "",
+        e.description ?? "",
+        e.regularRunInfo ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    }),
     sort,
   );
 
@@ -57,8 +75,7 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
             🏟️ 지역별 인기 크루
           </h2>
           <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-500">
-            최근 {data.windowDays}일 러닝·게시글·정기런 참석과 크루 규모를{" "}
-            <b className="text-slate-700">활성 점수</b>로 환산했어요. 카드를 누르면 크루 소개가 열립니다.
+            카드를 누르면 크루 소개가 열립니다. 이번 달 마일리지와 뱃지, Sub-3 주자까지 한눈에 확인해 보세요.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -80,8 +97,41 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
         </div>
       </div>
 
+      {/* 크루 검색 — 크루명·지역(시/도·시/군/구)·메인 활동 장소·소개 키워드 실시간 검색 */}
+      <div className="relative mt-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-400" aria-hidden="true">
+              🔎
+            </span>
+            <input
+              type="search"
+              data-testid="crew-search"
+              aria-label="크루 검색"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="크루명 · 지역(시/도·시/군/구) · 메인 활동 장소 · 소개로 검색"
+              className="field !pl-9 !py-2 !text-[13px]"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="검색어 지우기"
+                onClick={() => setQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-slate-400 hover:bg-sky-50 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+          <span className="shrink-0 text-[11.5px] font-bold text-slate-500" data-testid="crew-search-count">
+            {q || region !== "전체" ? `검색 결과 ${filtered.length}개` : `전체 ${data.entries.length}개 크루`}
+          </span>
+        </div>
+      </div>
+
       {/* 지역 필터 칩 — 크루가 있는 지역만 간단히 */}
-      <div className="relative mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="지역 선택">
+      <div className="relative mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="지역 선택">
         {(["전체", ...REGION_FILTERS.filter((r) => r !== "전체" && (counts.get(r) ?? 0) > 0)] as RegionFilter[]).map((r) => {
           const active = region === r;
           const count = r === "전체" ? data.entries.length : (counts.get(r) ?? 0);
@@ -108,47 +158,31 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
       {filtered.length === 0 ? (
         <div className="relative mt-5 rounded-2xl border border-dashed border-sky-200 p-8 text-center">
           <p className="text-[14px] font-bold text-slate-900">
-            {region === "전체" ? "아직 등록된 크루가 없습니다." : `${region} 지역의 크루가 아직 없습니다.`}
+            {q
+              ? `'${query.trim()}' 검색 결과가 없습니다.`
+              : region === "전체"
+                ? "아직 등록된 크루가 없습니다."
+                : `${region} 지역의 크루가 아직 없습니다.`}
           </p>
           <p className="mt-1 text-[12px] text-slate-500">
-            새 크루는 무료로 시작할 수 있어요.{" "}
-            <Link href="/login?tab=signup&mode=create" className="font-bold text-blue-600 hover:underline">
-              새 크루 개설하기 →
-            </Link>
+            {q ? (
+              <button type="button" onClick={() => setQuery("")} className="font-bold text-blue-600 hover:underline">
+                검색어 지우고 전체 크루 보기 →
+              </button>
+            ) : (
+              <>
+                새 크루는 무료로 시작할 수 있어요.{" "}
+                <Link href="/login?tab=signup&mode=create" className="font-bold text-blue-600 hover:underline">
+                  새 크루 개설하기 →
+                </Link>
+              </>
+            )}
           </p>
         </div>
       ) : (
         <div className="relative mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              onClick={() => setSelected(e)}
-              className={`crew-card ${e.borderClass} group relative overflow-hidden p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(37,99,235,0.4)]`}
-            >
-              <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.color }} />
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-slate-700">
-                  📍 {e.regionCity ?? e.region}
-                </span>
-                <ScoreBadge score={e.score} />
-              </div>
-              <div className={`mt-2.5 truncate text-[17px] font-extrabold text-slate-900 group-hover:text-blue-600 ${e.fontClass}`}>
-                {e.name}
-              </div>
-              <div className="mt-0.5 line-clamp-1 text-[12px] text-slate-500">
-                {e.tagline ?? "러닝 크루"}
-              </div>
-              <div className="mt-3 flex items-center gap-3 border-t border-sky-100 pt-3 text-[11.5px] text-slate-500">
-                <span>
-                  크루원 <b className="text-slate-800">{e.memberCount}명</b>
-                </span>
-                <span>
-                  최근 {data.windowDays}일 <b className="text-slate-800">{formatKm(e.recentKm)}km</b>
-                </span>
-                <IconArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600" />
-              </div>
-            </button>
+            <CrewCard key={e.id} entry={e} windowDays={data.windowDays} onSelect={setSelected} />
           ))}
         </div>
       )}
@@ -159,6 +193,7 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
           seasonName={data.seasonName}
           seasonCrewCount={data.seasonCrewCount}
           windowDays={data.windowDays}
+          viewer={viewer}
           onClose={() => setSelected(null)}
         />
       )}
@@ -171,12 +206,14 @@ export function CrewIntroModal({
   seasonName,
   seasonCrewCount,
   windowDays,
+  viewer,
   onClose,
 }: {
   entry: CrewDirectoryEntry;
   seasonName: string | null;
   seasonCrewCount: number;
   windowDays: number;
+  viewer?: CrewDirectoryViewer;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -189,12 +226,17 @@ export function CrewIntroModal({
 
   if (typeof document === "undefined") return null;
 
+  const infoRows: { label: string; value: string }[] = [];
+  if (entry.mainSpot) infoRows.push({ label: "메인 활동 장소", value: entry.mainSpot });
+  if (entry.regularRunInfo) infoRows.push({ label: "정기런 안내", value: entry.regularRunInfo });
+
   return createPortal(
     <div
       className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="crew-intro-title"
+      data-testid="crew-intro-modal"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -211,66 +253,112 @@ export function CrewIntroModal({
 
         <div className={`crew-card ${entry.borderClass} overflow-hidden !rounded-3xl`}>
           <div
-            className="relative px-5 pt-5 pb-5 sm:px-6"
-            style={{ background: `linear-gradient(135deg, ${entry.color}40 0%, transparent 62%)` }}
+            className="relative px-5 pt-5 pb-4 sm:px-6"
+            style={{ background: `linear-gradient(135deg, ${entry.color}3d 0%, #eff6ff 55%, #ffffff 100%)` }}
           >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-slate-800">
-                📍 {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
-              </span>
-              <ScoreBadge score={entry.score} />
-              {entry.seasonRank !== null && (
-                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-700">
-                  이번 시즌 {entry.seasonRank}위
-                </span>
-              )}
+            <div className="flex items-center gap-3.5">
+              <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={72} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-slate-800">
+                    📍 {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
+                  </span>
+                  <span
+                    className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700"
+                    title={`최근 ${windowDays}일 활동 기준`}
+                  >
+                    ⚡ 활성 {entry.score}
+                  </span>
+                  {entry.seasonRank !== null && (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-700">
+                      이번 시즌 {entry.seasonRank}위
+                    </span>
+                  )}
+                </div>
+                <h2
+                  id="crew-intro-title"
+                  className={`mt-1.5 pr-8 text-[24px] leading-tight font-extrabold tracking-tight text-slate-900 ${entry.fontClass}`}
+                >
+                  {entry.name}
+                </h2>
+              </div>
             </div>
-            <h2
-              id="crew-intro-title"
-              className={`mt-3 pr-8 text-[24px] leading-tight font-extrabold tracking-tight text-slate-900 ${entry.fontClass}`}
-            >
-              {entry.name}
-            </h2>
             <p className="mt-1 text-[13px] font-semibold text-slate-700">
-              {entry.tagline ?? "러닝 크루"}
+              {entry.tagline ?? "같이 달리는 사람들"}
             </p>
-            <p className={`mt-3 text-[13.5px] leading-[1.8] whitespace-pre-line text-slate-800 ${entry.fontClass}`}>
-              {entry.description ?? "아직 크루 소개글이 등록되지 않았습니다. 크루 페이지에서 더 많은 정보를 확인해 보세요."}
-            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-3">
+              <CrewStatsRow entry={entry} size="lg" />
+              {entry.sub3Count > 0 ? <Sub3Badge count={entry.sub3Count} compact /> : null}
+            </div>
+
+            {/* Sub-3 프리미엄 하이라이트 */}
+            {entry.sub3Count > 0 ? (
+              <div
+                data-testid="crew-sub3-banner"
+                className="mt-3 flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-3.5 py-2.5 text-white shadow-[0_10px_24px_-12px_rgba(249,115,22,0.85)]"
+              >
+                <span className="text-[20px] leading-none" aria-hidden="true">
+                  🔥
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-extrabold leading-tight">Sub-3 주자 {entry.sub3Count}명 보유</div>
+                  <div className="mt-0.5 text-[11px] font-semibold text-white/90">
+                    풀코스 3시간 이내, 함께 달리는 레이서가 있는 크루
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* 이번 달 누적 마일리지 게이지 */}
+            <div className="mt-3 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3">
+              <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} large />
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 border-t border-sky-100 p-4 sm:p-5">
-            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
-              <div className="text-[10px] font-bold text-slate-500">메인 활동 장소</div>
-              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
-                {entry.mainSpot ?? "미등록"}
+          <div className="space-y-3 border-t border-sky-100 px-5 py-4 sm:px-6">
+            <p className={`text-[13.5px] leading-[1.75] whitespace-pre-line text-slate-700 ${entry.fontClass}`}>
+              {entry.description ?? "아직 소개글이 없어요. 함께 달리다 보면 채워질 거예요."}
+            </p>
+
+            {entry.badges.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5" data-testid="crew-badges">
+                {entry.badges.map((b) => (
+                  <span
+                    key={b.id}
+                    title={b.hint}
+                    data-testid={`crew-badge-${b.id}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${CREW_BADGE_TONES[b.tone]}`}
+                  >
+                    {b.icon} {b.label}
+                  </span>
+                ))}
               </div>
-            </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
-              <div className="text-[10px] font-bold text-slate-500">정기런 안내</div>
-              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
-                {entry.regularRunInfo ?? "미등록"}
+            ) : null}
+
+            {infoRows.length > 0 ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {infoRows.map((row) => (
+                  <div key={row.label} className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2.5">
+                    <div className="text-[10px] font-bold text-slate-500">{row.label}</div>
+                    <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">{row.value}</div>
+                  </div>
+                ))}
               </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-sky-50/70 px-3.5 py-2.5 text-[12px] text-slate-600">
+              <span>
+                크루원 <b className="text-slate-900">{entry.memberCount}명</b>
+              </span>
+              <span>
+                최근 {windowDays}일 <b className="text-slate-900">{formatKm(entry.recentKm)}km</b> · 러닝{" "}
+                <b className="text-slate-900">{entry.recentRunCount}회</b>
+              </span>
             </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
-              <div className="text-[10px] font-bold text-slate-500">크루 규모</div>
-              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">크루원 {entry.memberCount}명</div>
-            </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
-              <div className="text-[10px] font-bold text-slate-500">최근 {windowDays}일 활동</div>
-              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
-                러닝 {entry.recentRunCount}회 · {formatKm(entry.recentKm)}km
-              </div>
-            </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
-              <div className="text-[10px] font-bold text-slate-500">게시글 · 정기런 참석</div>
-              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
-                글 {entry.recentPostCount}개 · 참석 {entry.recentRsvpCount}건
-              </div>
-            </div>
-            {entry.seasonTotalKm !== null && (
-              <div className="col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
-                <div className="text-[10px] font-bold text-blue-600">
+
+            {entry.seasonTotalKm !== null ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+                <div className="text-[10.5px] font-bold text-blue-600">
                   {seasonName ?? "이번 시즌"} · 참전 {seasonCrewCount}개 크루
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-[12.5px] font-bold text-slate-900">
@@ -278,34 +366,94 @@ export function CrewIntroModal({
                     총 누적 <b className="text-blue-600">{formatKm(entry.seasonTotalKm)}km</b>
                   </span>
                   <span>1인 평균 {formatKm(entry.seasonAvgPerMemberKm ?? 0)}km</span>
-                  {entry.seasonRank !== null && <span>{entry.seasonRank}위</span>}
+                  {entry.seasonRank !== null ? <span>{entry.seasonRank}위</span> : null}
                 </div>
               </div>
+            ) : null}
+          </div>
+
+          <div className="border-t border-sky-100 px-5 py-4 sm:px-6">
+            {viewer?.loggedIn && viewer.myCrewId === entry.id ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-center text-[12.5px] font-extrabold text-blue-700">
+                ✅ 내 크루입니다
+              </div>
+            ) : viewer?.loggedIn ? (
+              <CrewApplyBox entryId={entry.id} crewName={entry.name} canApply={(viewer.memberStatus ?? "approved") === "approved"} />
+            ) : (
+              <>
+                <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
+                    로그인 · 회원가입
+                  </Link>
+                  <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
+                    크루 페이지 보기 →
+                  </Link>
+                </div>
+              </>
             )}
-          </div>
-
-          <div className="border-t border-sky-100 px-4 py-3 text-[11.5px] text-slate-500 sm:px-5">
-            <span className="font-bold text-slate-700">활성 점수 {entry.score}점</span> · 최근 {windowDays}일 활동 기준
-          </div>
-
-          <div className="border-t border-sky-100 px-4 py-4 sm:px-5">
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
-              <b className="text-blue-700">입단 안내</b> — 크루장에게 <b className="text-slate-900">크루 코드</b>를 전달받아
-              입장할 수 있습니다. 회원가입(또는 로그인)하면서 받은 크루 코드를 입력하면 이 크루의 크루방으로 바로
-              들어갑니다. (크루 코드는 해당 크루 안에서만 확인할 수 있습니다)
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
-                로그인 · 회원가입
-              </Link>
-              <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-                크루 페이지 보기 →
-              </Link>
-            </div>
           </div>
         </div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** 크루 소개 모달 하단 — 로그인한 회원이 바로 가입 신청 (크루장·운영진 승인 대기) */
+function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewName: string; canApply: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  async function apply() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/crew/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crewId: entryId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "가입 신청을 보내지 못했습니다.");
+      }
+      setMsg({ type: "ok", text: `${crewName}에 가입 신청을 보냈어요! 크루장·운영진 승인을 기다려 주세요.` });
+    } catch (err) {
+      setMsg({ type: "err", text: err instanceof Error ? err.message : "가입 신청을 보내지 못했습니다." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className="text-[12px] text-slate-500">가입 신청을 보내면 크루장·운영진이 확인 후 승인해 드려요.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {msg?.type === "ok" ? (
+          <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] font-bold text-emerald-700" data-testid="crew-apply-message">
+            ✅ {msg.text}
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid={`crew-apply-btn-${entryId}`}
+            disabled={busy || !canApply}
+            onClick={() => void apply()}
+            className="btn-primary flex-1 !py-2.5 !text-[13px]"
+          >
+            {busy ? "신청 중…" : canApply ? "🙋 이 크루에 가입 신청하기" : "가입 승인 후 신청 가능"}
+          </button>
+        )}
+        <Link href={`/crews/${entryId}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
+          크루 페이지 보기 →
+        </Link>
+      </div>
+      {msg?.type === "err" ? (
+        <p className="mt-2 text-[12px] font-semibold text-rose-600" data-testid="crew-apply-message">
+          {msg.text}
+        </p>
+      ) : null}
+    </div>
   );
 }

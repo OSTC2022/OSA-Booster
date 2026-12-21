@@ -15,7 +15,7 @@ export default async function HallPage() {
   const db = getDb();
   const [{ data: crewsData }, { data: membersData }] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, team_id"),
+    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved"),
   ]);
   const crews = ((crewsData as CrewRow[]) ?? []).filter(
     (c) => (c.approval_status ?? "approved") === "approved",

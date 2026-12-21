@@ -11,7 +11,7 @@ import {
   usernameRuleText,
 } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
@@ -74,7 +74,8 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const username = normalizeUsername(body.username);
   const password = typeof body.password === "string" ? body.password : "";
-  const mode = str(body.mode) === "create" ? "create" : "join";
+  const rawMode = str(body.mode);
+  const mode = rawMode === "create" ? "create" : rawMode === "solo" || rawMode === "none" ? "solo" : "join";
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));
   const remember = body.remember !== false;
@@ -111,9 +112,49 @@ export async function POST(request: Request) {
     if (takenEmail) return jsonError("이미 사용 중인 이메일입니다. 다른 이메일을 입력해 주세요.", 409);
   }
 
-  const token = createSessionToken();
   const now = new Date().toISOString();
   const passwordHash = hashPassword(password);
+
+  // 크루 없이 먼저 시작하기 — 무소속 회원(crew_id NULL), 가입 즉시 정식 계정
+  if (mode === "solo") {
+    const { data: created, error } = await db
+      .from("crew_members")
+      .insert({
+        crew_id: null,
+        name,
+        phone,
+        email,
+        birth_date6: p.birthDate6,
+        gender_digit: p.genderDigit,
+        address: p.address,
+        pb_5k: p.pb5k,
+        pb_10k: p.pb10k,
+        pb_half: p.pbHalf,
+        pb_full: p.pbFull,
+        username,
+        password_hash: passwordHash,
+        crew_role: "member",
+        join_status: "approved",
+        updated_at: now,
+      })
+      .select("id")
+      .single();
+    if (error || !created) {
+      if (error?.code === "23505") {
+        return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
+      }
+      return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
+    }
+    const response = jsonOk({
+      member: { id: created.id, name },
+      crew: null,
+      crewless: true,
+      redirect: "/home?welcome=1",
+    });
+    const token = await issueSession(created.id, remember);
+    setSessionCookie(response, token, remember);
+    return response;
+  }
 
   if (mode === "join") {
     const inviteCode = str(body.inviteCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -157,7 +198,7 @@ export async function POST(request: Request) {
         password_hash: passwordHash,
         team_id: validTeamId,
         crew_role: "member",
-        session_token: token,
+        join_status: "pending",
         updated_at: now,
       })
       .select("id")
@@ -169,39 +210,18 @@ export async function POST(request: Request) {
       return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
     }
 
-    // 개설 승인 게이트 — 첫 신청자 포함 10명 이상이 되는 순간 자동 승인
-    let approvalStatus = crew.approval_status ?? "approved";
-    let approvedNow = false;
-    if (approvalStatus === "pending") {
-      const { count } = await db
-        .from("crew_members")
-        .select("id", { count: "exact", head: true })
-        .eq("crew_id", crew.id);
-      if ((count ?? 0) >= CREW_APPROVAL_THRESHOLD) {
-        const { error: approveError } = await db
-          .from("crews")
-          .update({ approval_status: "approved", updated_at: new Date().toISOString() })
-          .eq("id", crew.id)
-          .eq("approval_status", "pending");
-        if (!approveError) {
-          approvalStatus = "approved";
-          approvedNow = true;
-          await db.from("crew_subscription_events").insert({
-            crew_id: crew.id,
-            event_type: "status_changed",
-            plan: crew.plan,
-            note: `크루원 ${count}명 도달 — 개설 자동 승인`,
-          });
-        }
-      }
-    }
+    // 가입 승인제 — 코드로 신청하면 크루장·운영진 승인 전까지 '승인 대기(pending)'
+    const approvalStatus = crew.approval_status ?? "approved";
+    const approvedNow = false;
 
     const response = jsonOk({
       member: { id: created.id, name },
       crew: { id: crew.id, name: crew.name, approvalStatus },
       approvedNow,
-      redirect: approvedNow ? "/home?approved=1" : "/home",
+      pending: true,
+      redirect: "/home?pending=1",
     });
+    const token = await issueSession(created.id, remember);
     setSessionCookie(response, token, remember);
     return response;
   }
@@ -275,7 +295,6 @@ export async function POST(request: Request) {
       username,
       password_hash: passwordHash,
       crew_role: "owner",
-      session_token: token,
       updated_at: now,
     })
     .select("id")
@@ -305,6 +324,7 @@ export async function POST(request: Request) {
     },
     redirect: "/home?welcome=1",
   });
+  const token = await issueSession(created.id, remember);
   setSessionCookie(response, token, remember);
   return response;
 }

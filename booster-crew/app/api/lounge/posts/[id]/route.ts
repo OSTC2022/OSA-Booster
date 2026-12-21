@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isPlatformAdmin } from "@/lib/auth";
-import { isLoungeCategory } from "@/lib/lounge";
+import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { isLoungeCategory, type LoungeCategory } from "@/lib/lounge";
+import { getLoungePostDetail } from "@/lib/lounge-data";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +11,38 @@ export const dynamic = "force-dynamic";
 type LoungePostRow = {
   id: string;
   author_id: string | null;
-  category: "joint_run" | "race" | "tips" | "gear" | "free";
+  category: LoungeCategory;
   title: string;
   content: string;
   pinned: boolean;
 };
+
+/** 광장 글 상세 (모달용) — 본문·댓글·좋아요·조회수(+1) */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const detail = await getLoungePostDetail(id);
+  if (!detail) return jsonError("글을 찾을 수 없습니다.", 404);
+
+  const db = getDb();
+  const nextViewCount = detail.post.view_count + 1;
+  await db.from("crew_lounge_posts").update({ view_count: nextViewCount }).eq("id", id);
+
+  const session = await getSession();
+  return jsonOk({
+    post: { ...detail.post, view_count: nextViewCount },
+    author: detail.author,
+    comments: detail.comments,
+    likeCount: detail.likeCount,
+    likedByMe: Boolean(session && detail.likedMemberIds.includes(session.member.id)),
+    viewer: {
+      memberId: session?.member.id ?? null,
+      isPlatformAdmin: Boolean(session && isPlatformAdmin(session.member)),
+    },
+  });
+}
 
 /** 광장 글 수정 — 작성자 본인 또는 플랫폼 관리자. 고정은 플랫폼 관리자만 */
 export async function PATCH(

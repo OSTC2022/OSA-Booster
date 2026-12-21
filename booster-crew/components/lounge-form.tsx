@@ -23,7 +23,7 @@ export function LoungeForm({
 }) {
   const router = useRouter();
   const [category, setCategory] = useState(
-    initial?.category ?? (initialCategory && isLoungeCategory(initialCategory) ? initialCategory : "free"),
+    initial?.category ?? (initialCategory && isLoungeCategory(initialCategory) ? initialCategory : "question"),
   );
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState(initial?.content ?? "");

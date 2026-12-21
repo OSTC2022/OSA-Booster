@@ -21,6 +21,7 @@ export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member, crew } = auth.session;
+  if (!crew) return jsonError("소속 크루가 없습니다.", 403);
   if (!isCrewAdmin(member)) return jsonError("크루장만 크루 정보를 바꿀 수 있습니다.", 403);
 
   const body = (await readJsonBody(request)) as Record<string, unknown>;
@@ -71,6 +72,19 @@ export async function POST(request: Request) {
   }
   if (has("regularRunInfo")) {
     update.regular_run_info = str(body.regularRunInfo).slice(0, 120) || null;
+  }
+  // 크루 대표 사진 — https 이미지 URL 또는 브라우저에서 리사이즈한 data:image URL (최대 600KB)
+  if (has("avatarUrl")) {
+    const raw = str(body.avatarUrl).trim();
+    if (!raw) {
+      update.avatar_url = null;
+    } else if (raw.length <= 500 && /^https?:\/\/[^\s]+$/i.test(raw)) {
+      update.avatar_url = raw;
+    } else if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw) && raw.length <= 600_000) {
+      update.avatar_url = raw;
+    } else {
+      return jsonError("대표 사진은 이미지 파일(600KB 이하) 또는 http(s) 이미지 주소로 설정해 주세요.");
+    }
   }
 
   // 구독 전용 — 크루 소개 카드 꾸미기

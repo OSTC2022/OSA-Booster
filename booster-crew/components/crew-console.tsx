@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
+import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewModal } from "@/components/crew-modal";
 import {
   CARD_BORDER_STYLES,
@@ -31,6 +32,7 @@ type Props = {
     name: string;
     tagline: string;
     color: string;
+    avatarUrl: string;
     inviteCode: string;
     region: string;
     regionCity: string;
@@ -90,6 +92,36 @@ type Props = {
 
 const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
+function readSquareAvatar(file: File, size: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("이미지를 처리하지 못했습니다.");
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = (img.naturalHeight - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.86));
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("이미지를 읽지 못했습니다."));
+    };
+    img.src = url;
+  });
+}
+
 export function CrewConsole({ crew, siteUrl, teams, members, season, entry, justCreated = false, viewerId, viewerRole }: Props) {
   const router = useRouter();
   const isOwner = viewerRole === "owner";
@@ -109,6 +141,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
   const [name, setName] = useState(crew.name);
   const [tagline, setTagline] = useState(crew.tagline);
   const [color, setColor] = useState(crew.color);
+  const [avatarUrl, setAvatarUrl] = useState(crew.avatarUrl ?? "");
   const [region, setRegion] = useState(normalizeProvince(crew.region));
   const [regionCity, setRegionCity] = useState(crew.regionCity);
   const [mainSpot, setMainSpot] = useState(crew.mainSpot);
@@ -167,6 +200,28 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  /** 대표 사진 업로드 — 브라우저에서 256px 정사각형 JPEG 로 리사이즈 후 바로 저장 */
+  async function handleAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMessage({ type: "err", text: "이미지 파일(png·jpg·webp)만 올릴 수 있어요." });
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setMessage({ type: "err", text: "8MB 이하 이미지를 올려 주세요." });
+      return;
+    }
+    try {
+      const dataUrl = await readSquareAvatar(file, 256);
+      setAvatarUrl(dataUrl);
+      await run("avatar", "/api/crew/settings", { avatarUrl: dataUrl }, "크루 대표 사진을 저장했습니다.");
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "사진을 처리하지 못했습니다." });
     }
   }
 
@@ -401,6 +456,62 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
               </div>
             </div>
             <CopyButton value={crew.inviteCode} label="코드 복사" />
+          </div>
+          {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
+          <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={56} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[12px] font-extrabold text-slate-800">크루 대표 사진</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">크루장·운영진이 등록·변경할 수 있어요 · 카드 상단 원형 프로필</div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
+                    📷 사진 업로드
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      data-testid="crew-avatar-file"
+                      onChange={(e) => {
+                        void handleAvatarFile(e);
+                      }}
+                    />
+                  </label>
+                  <input
+                    data-testid="crew-avatar-url"
+                    className="field !w-auto min-w-[170px] flex-1 !py-1.5 !text-[11.5px]"
+                    placeholder={avatarUrl.startsWith("data:") ? "사진 업로드됨 · 바꿀 이미지 주소(https://…)" : "또는 이미지 주소(https://…)"}
+                    value={avatarUrl.startsWith("data:") ? "" : avatarUrl}
+                    onChange={(e) => setAvatarUrl(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    data-testid="crew-avatar-save"
+                    disabled={busyKey === "avatar"}
+                    onClick={() =>
+                      run("avatar", "/api/crew/settings", { avatarUrl }, "크루 대표 사진을 저장했습니다.")
+                    }
+                    className="btn-primary !px-3 !py-1.5 !text-[11.5px]"
+                  >
+                    {busyKey === "avatar" ? "저장 중…" : "주소 적용"}
+                  </button>
+                  {avatarUrl ? (
+                    <button
+                      type="button"
+                      data-testid="crew-avatar-clear"
+                      disabled={busyKey === "avatar"}
+                      onClick={() => {
+                        setAvatarUrl("");
+                        void run("avatar", "/api/crew/settings", { avatarUrl: "" }, "크루 대표 사진을 삭제했습니다.");
+                      }}
+                      className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+                    >
+                      삭제
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
           </div>
           <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
             <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>

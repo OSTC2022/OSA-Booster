@@ -169,7 +169,7 @@ export default async function BoardPage() {
 
   const [{ data: crewsData }, { data: membersData }] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, team_id").order("created_at", { ascending: true }),
+    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved").order("created_at", { ascending: true }),
   ]);
   const crews = ((crewsData as CrewRow[]) ?? []).filter(
     (c) => (c.approval_status ?? "approved") === "approved",

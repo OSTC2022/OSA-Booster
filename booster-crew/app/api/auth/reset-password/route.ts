@@ -60,6 +60,8 @@ export async function POST(request: Request) {
     .update({ password_hash: hashPassword(password), session_token: null, updated_at: nowIso })
     .eq("id", row.member_id);
   if (memberError) return jsonError("비밀번호를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
+  // 비밀번호 재설정 시 모든 기기의 기존 로그인 세션을 끊는다
+  await db.from("crew_sessions").delete().eq("member_id", row.member_id);
 
   const { error: tokenError } = await db
     .from("crew_password_reset_tokens")

@@ -7,17 +7,22 @@ import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
 export const SESSION_COOKIE = "crew_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 60; // 60일 (로그인 상태 유지)
+const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000; // 슬라이딩 갱신 최소 간격(1시간)
 
 export type SessionContext = {
   member: CrewMemberRow;
-  crew: CrewRow;
+  /** 소속 크루 — NULL 이면 무소속 회원(크루 없이 가입·광장·홈 이용) */
+  crew: CrewRow | null;
 };
 
 export function createSessionToken(): string {
   return randomBytes(24).toString("hex");
 }
 
-/** 로그인 상태 유지(remember=true)면 60일 쿠키, 아니면 브라우저를 닫으면 끊기는 세션 쿠키 */
+/**
+ * 로그인 상태 유지(remember=true)면 60일 쿠키, 아니면 브라우저를 닫으면 끊기는 세션 쿠키.
+ * HttpOnly · SameSite=Lax · Secure(production https) · Path=/.
+ */
 export function setSessionCookie(response: NextResponse, token: string, remember = true): void {
   const options: Parameters<NextResponse["cookies"]["set"]>[2] = {
     httpOnly: true,
@@ -39,27 +44,140 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
-/** 현재 로그인한 크루원과 소속 크루 */
-export async function getSession(): Promise<SessionContext | null> {
+type SessionRow = {
+  token: string;
+  member_id: string;
+  last_seen_at: string | null;
+  expires_at: string;
+};
+
+/**
+ * 새 로그인 세션 발급 — crew_sessions 에 토큰 행을 추가한다.
+ *  · 다른 기기·브라우저의 기존 세션을 덮어쓰지 않는다(다중 로그인 유지).
+ *  · 만료는 60일이며 사용할 때마다 슬라이딩 연장된다.
+ *  · 세션 테이블을 쓸 수 없을 때만 예전 방식(crew_members.session_token)으로 폴백한다.
+ */
+export async function issueSession(memberId: string, remember = true): Promise<string> {
+  const token = createSessionToken();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const expiresIso = new Date(now.getTime() + SESSION_MAX_AGE * 1000).toISOString();
+  try {
+    const db = getDb();
+    const { error } = await db.from("crew_sessions").insert({
+      token,
+      member_id: memberId,
+      remember,
+      last_seen_at: nowIso,
+      expires_at: expiresIso,
+    });
+    if (!error) return token;
+    console.error("[auth] issueSession insert", error.message);
+  } catch (error) {
+    console.error("[auth] issueSession", error instanceof Error ? error.message : error);
+  }
+  // 폴백: 예전 단일 토큰 컬럼
+  try {
+    const db = getDb();
+    await db.from("crew_members").update({ session_token: token, updated_at: nowIso }).eq("id", memberId);
+  } catch {
+    // 무시 — 쿠키는 내려가지만 세션이 비어 있을 수 있음
+  }
+  return token;
+}
+
+/** 현재 쿠키의 세션을 종료한다 (다른 기기 세션은 유지) */
+export async function endCurrentSession(): Promise<void> {
   try {
     const jar = await cookies();
     const token = jar.get(SESSION_COOKIE)?.value;
+    if (!token) return;
+    const db = getDb();
+    await db.from("crew_sessions").delete().eq("token", token);
+    // 레거시 폴백 토큰이었다면 그 컬럼도 비운다
+    await db.from("crew_members").update({ session_token: null }).eq("session_token", token);
+  } catch (error) {
+    console.error("[auth] endCurrentSession", error instanceof Error ? error.message : error);
+  }
+}
+
+async function loadMemberAndCrew(memberId: string): Promise<SessionContext | null> {
+  const db = getDb();
+  const { data: member } = await db.from("crew_members").select("*").eq("id", memberId).maybeSingle();
+  if (!member) return null;
+  const row = member as CrewMemberRow;
+  if (!row.crew_id) return { member: row, crew: null };
+  const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
+  return { member: row, crew: (crew as CrewRow | null) ?? null };
+}
+
+/** 현재 로그인한 크루원과 소속 크루 — crew_sessions(다중 기기) + 레거시 session_token 모두 인정 */
+export async function getSession(): Promise<SessionContext | null> {
+  try {
+    const jar = await cookies();
+    const token = jar.get(SESSION_COOKIE)?.value?.trim();
     if (!token) return null;
     const db = getDb();
-    const { data: member, error } = await db
-      .from("crew_members")
-      .select("*")
-      .eq("session_token", token)
+
+    // 1) 새 세션 테이블
+    const { data: sessionData, error: sessionError } = await db
+      .from("crew_sessions")
+      .select("token, member_id, last_seen_at, expires_at")
+      .eq("token", token)
       .maybeSingle();
-    if (error || !member) return null;
-    const row = member as CrewMemberRow;
-    const { data: crew } = await db
-      .from("crews")
-      .select("*")
-      .eq("id", row.crew_id)
-      .maybeSingle();
-    if (!crew) return null;
-    return { member: row, crew: crew as CrewRow };
+
+    if (!sessionError && sessionData) {
+      const session = sessionData as SessionRow;
+      const expiresMs = new Date(session.expires_at).getTime();
+      const nowMs = Date.now();
+      if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+        await db.from("crew_sessions").delete().eq("token", token);
+        return null;
+      }
+      // 슬라이딩 연장 (1시간에 한 번만 갱신)
+      const lastSeenMs = session.last_seen_at ? new Date(session.last_seen_at).getTime() : 0;
+      if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs > SESSION_TOUCH_INTERVAL_MS) {
+        await db
+          .from("crew_sessions")
+          .update({
+            last_seen_at: new Date(nowMs).toISOString(),
+            expires_at: new Date(nowMs + SESSION_MAX_AGE * 1000).toISOString(),
+          })
+          .eq("token", token);
+      }
+      return loadMemberAndCrew(session.member_id);
+    }
+
+    if (sessionError) {
+      // 세션 테이블이 아직 없을 때 → 레거시 컬럼만 확인
+      const { data: legacy } = await db.from("crew_members").select("*").eq("session_token", token).maybeSingle();
+      if (!legacy) return null;
+      const row = legacy as CrewMemberRow;
+      if (!row.crew_id) return { member: row, crew: null };
+      const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
+      return { member: row, crew: (crew as CrewRow | null) ?? null };
+    }
+
+    // 2) 레거시 쿠키(crew_members.session_token) → 세션 테이블로 승격
+    const { data: legacy } = await db.from("crew_members").select("*").eq("session_token", token).maybeSingle();
+    if (!legacy) return null;
+    const row = legacy as CrewMemberRow;
+    const now = new Date();
+    await db
+      .from("crew_sessions")
+      .upsert(
+        {
+          token,
+          member_id: row.id,
+          remember: true,
+          last_seen_at: now.toISOString(),
+          expires_at: new Date(now.getTime() + SESSION_MAX_AGE * 1000).toISOString(),
+        },
+        { onConflict: "token", ignoreDuplicates: true },
+      );
+    if (!row.crew_id) return { member: row, crew: null };
+    const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
+    return { member: row, crew: (crew as CrewRow | null) ?? null };
   } catch {
     return null;
   }
@@ -71,4 +189,9 @@ export function isCrewAdmin(member: CrewMemberRow | null | undefined): boolean {
 
 export function isPlatformAdmin(member: CrewMemberRow | null | undefined): boolean {
   return Boolean(member && member.platform_role === "admin");
+}
+
+/** 가입 승인까지 끝난 정식 크루원인가 (pending/rejected 는 크루 내부 접근 불가) */
+export function isApprovedMember(member: CrewMemberRow | null | undefined): boolean {
+  return Boolean(member && (member.join_status ?? "approved") === "approved");
 }

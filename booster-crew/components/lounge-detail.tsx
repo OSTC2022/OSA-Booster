@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { MemberNameButton } from "@/components/member-profile-modal";
-import { loungeBadgeClass, loungeCategoryMeta } from "@/lib/lounge";
+import { loungeBadgeClass, loungeCategoryMeta, type LoungeCategory } from "@/lib/lounge";
 import { formatKstDateTime, formatKstShort } from "@/lib/room";
 
 type CommentView = {
@@ -22,7 +22,7 @@ type Props = {
   post: {
     id: string;
     author_id: string | null;
-    category: "joint_run" | "race" | "tips" | "gear" | "free";
+    category: LoungeCategory;
     title: string;
     content: string;
     pinned: boolean;
