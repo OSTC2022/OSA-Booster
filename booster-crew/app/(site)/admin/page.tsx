@@ -6,6 +6,7 @@ import { AdminConsole } from "@/components/admin-console";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { resetPasswordUrl, siteUrlFromEnv } from "@/lib/password-reset";
+import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { seasonPhase, seasonWindow, toKstLocalInput } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
 import type {
@@ -187,6 +188,7 @@ export default async function AdminPage() {
   });
 
   const siteUrl = siteUrlFromEnv();
+  const betaInstantCrewApproval = await getBetaInstantCrewApproval();
   const resetRequests = resetTokens
     .filter((t) => Boolean(t.token_plain))
     .map((t) => {
@@ -230,6 +232,7 @@ export default async function AdminPage() {
     <AdminConsole
       crewRows={crewRows}
       memberRows={memberRows}
+      betaInstantCrewApproval={betaInstantCrewApproval}
       myCrewId={session.member.crew_id}
       seasons={seasonRows}
       resetRequests={resetRequests}

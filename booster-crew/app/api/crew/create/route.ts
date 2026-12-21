@@ -1,4 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
   }
   if (!found) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
+  // 베타 모드 ON → 개설 즉시 정식 승인 / OFF → 첫 신청자 포함 10명 도달까지 pending
+  const betaInstant = await getBetaInstantCrewApproval();
   const { data: crewData, error: crewError } = await db
     .from("crews")
     .insert({
@@ -61,7 +64,7 @@ export async function POST(request: Request) {
       plan: "basic",
       subscription_status: "active",
       trial_ends_at: null,
-      approval_status: "pending",
+      approval_status: betaInstant ? "approved" : "pending",
     })
     .select("*")
     .single();
@@ -84,7 +87,9 @@ export async function POST(request: Request) {
     crew_id: crew.id,
     event_type: "created_trial",
     plan: "basic",
-    note: "베이직(무료) 플랜으로 크루 개설",
+    note: betaInstant
+      ? "베이직(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인"
+      : "베이직(무료) 플랜으로 크루 개설 · 첫 신청자 포함 10명 도달 시 자동 승인",
   });
   return jsonOk({ crew: { id: crew.id, name: crew.name, inviteCode: crew.invite_code }, redirect: "/crew?created=1" });
 }

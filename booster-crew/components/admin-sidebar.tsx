@@ -79,6 +79,7 @@ type Overview = {
   records: OverviewRecord[];
   products: OverviewProduct[];
   couponRules: ShopCouponRules;
+  betaInstantCrewApproval: boolean;
 };
 
 type ProductForm = {
@@ -386,6 +387,59 @@ export function AdminSidebar() {
               <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-4">
                 {loading && !data ? (
                   <p className="py-10 text-center text-[13px] text-slate-500">불러오는 중…</p>
+                ) : null}
+
+                {/* ── 0. 플랫폼 설정: 베타 모드(새 크루 개설 즉시 승인) ON/OFF ── */}
+                {data ? (
+                  <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3" data-testid="sidebar-beta-mode">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-extrabold text-slate-900">🧪 베타 모드</div>
+                        <div className="text-[10.5px] leading-relaxed text-slate-500">
+                          새 크루 10명 대기 없이 즉시 개설·승인
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={data.betaInstantCrewApproval}
+                        aria-label="베타 모드 전환"
+                        data-testid="sidebar-beta-toggle"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void post(
+                            "/api/admin/settings",
+                            { action: "setBetaMode", enabled: !data.betaInstantCrewApproval },
+                            !data.betaInstantCrewApproval
+                              ? "베타 모드를 ON으로 바꿨습니다. 새 크루는 개설 즉시 정식 승인됩니다."
+                              : "베타 모드를 OFF로 바꿨습니다. 새 크루는 10명이 모일 때까지 개설 승인 대기합니다.",
+                          )
+                        }
+                        className={`inline-flex h-7 w-14 shrink-0 items-center rounded-full px-1 text-[11px] font-extrabold transition-colors ${
+                          data.betaInstantCrewApproval ? "bg-emerald-500 text-white" : "bg-slate-300 text-slate-700"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                            data.betaInstantCrewApproval ? "translate-x-7" : "translate-x-0"
+                          }`}
+                        />
+                        <span className="sr-only">{data.betaInstantCrewApproval ? "ON" : "OFF"}</span>
+                      </button>
+                    </div>
+                    <div
+                      data-testid="sidebar-beta-state"
+                      className={`mt-2 rounded-lg px-2 py-1.5 text-[10.5px] font-bold ${
+                        data.betaInstantCrewApproval
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {data.betaInstantCrewApproval
+                        ? "ON · 베타 테스트 — 크루 개설 즉시 정식 승인 (코드 가입만 크루장·운영진 승인)"
+                        : "OFF · 정식 모드 — 새 크루는 10명 모일 때까지 개설 승인 대기"}
+                    </div>
+                  </div>
                 ) : null}
 
                 {/* ── 1. 대항전 관리 ─────────────────────────────── */}

@@ -14,6 +14,7 @@ import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
+import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
@@ -66,9 +67,10 @@ function readPersonalFields(body: Record<string, unknown>): { ok: true; value: P
 /**
  * 정식 회원가입 — 아이디·비밀번호 계정 생성 + [크루 코드로 합류] 또는 [새 크루 개설].
  *  · 비밀번호는 scrypt 해시로만 저장하고, 가입 즉시 로그인 쿠키(60일)를 발급한다.
- *  · 새 크루는 첫 신청자(크루장, 1명)만으로 'pending'(개설 승인 대기) 상태로 만들고,
+ *  · 베타 테스트 기간에는 새 크루를 개설 즉시 정식 크루('approved')로 승인한다(개설자는 owner·approved).
  *    무작위 크루 코드(영문 대문자+숫자 6자리)를 서버에서 자동 발급한다.
- *  · 크루 코드로 가입한 대기 크루원이 합쳐져 첫 신청자 포함 10명 이상이 되는 순간 자동으로 'approved'로 전환한다.
+ *  · 크루 코드로 기존 크루에 가입 신청하는 경우만 크루장·운영진 승인 대기('pending') → 승인 후 입장 흐름을 유지한다.
+ *  · (레거시) 개설 승인 대기 중이던 크루는 승인 크루원이 10명 도달하면 자동 'approved'로 전환한다.
  */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
@@ -321,6 +323,10 @@ export async function POST(request: Request) {
   }
   if (!codeFound) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
+  // 베타 모드(플랫폼 설정) ON → 새 크루 개설 즉시 정식 승인 / OFF → 첫 신청자 포함 10명 도달까지 pending
+  const betaInstant = await getBetaInstantCrewApproval();
+  const crewApprovalStatus = betaInstant ? "approved" : "pending";
+
   const { data: crewData, error: crewError } = await db
     .from("crews")
     .insert({
@@ -335,7 +341,7 @@ export async function POST(request: Request) {
       plan: "basic",
       subscription_status: "active",
       trial_ends_at: null,
-      approval_status: "pending",
+      approval_status: crewApprovalStatus,
     })
     .select("*")
     .single();
@@ -383,7 +389,9 @@ export async function POST(request: Request) {
     crew_id: crew.id,
     event_type: "created_trial",
     plan: "basic",
-    note: `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
+    note: betaInstant
+      ? `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인`
+      : `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
   });
 
   const response = jsonOk({

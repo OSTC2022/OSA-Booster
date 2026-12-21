@@ -989,9 +989,10 @@ export function LoginView({
                 </div>
 
                 <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
-                  <b className="text-blue-700">크루 개설 안내</b> — 새 크루는 첫 신청자 포함 <b className="text-slate-900">10명</b>이
-                  크루 코드로 모이면 자동으로 정식 승인됩니다. 크루 코드는 개설 후 <b className="text-slate-900">자동으로 무작위 발급</b>되며
-                  크루 안에서만 확인할 수 있어요.
+                  <b className="text-blue-700">크루 개설 안내</b> — 베타 테스트 기간에는 새 크루가{" "}
+                  <b className="text-slate-900">개설 즉시 정식 승인</b>됩니다. 크루 코드로 가입 신청한 크루원만 크루장·운영진의
+                  승인 후 입장해요. 크루 코드는 개설 후 <b className="text-slate-900">자동으로 무작위 발급</b>되며 크루 안에서만 확인할
+                  수 있어요.
                 </div>
               </div>
             ) : null}

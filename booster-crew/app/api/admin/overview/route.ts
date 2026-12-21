@@ -3,6 +3,7 @@ import { isPlatformAdmin } from "@/lib/auth";
 import { getBattleAdjustments } from "@/lib/battle-adjustments";
 import { loadSeasonBattleSnapshot } from "@/lib/battle-data";
 import { loadOfficialRecords } from "@/lib/official-records-data";
+import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { getShopCouponRules, getShopProducts } from "@/lib/shop-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -60,10 +61,11 @@ export async function GET() {
       return ra - rb || Number(a.pending) - Number(b.pending) || a.name.localeCompare(b.name);
     });
 
-  const [records, products, couponRules] = await Promise.all([
+  const [records, products, couponRules, betaInstantCrewApproval] = await Promise.all([
     loadOfficialRecords({ includeDeleted: true, limit: 80 }),
     getShopProducts(true),
     getShopCouponRules(),
+    getBetaInstantCrewApproval(),
   ]);
 
   return jsonOk({
@@ -83,5 +85,6 @@ export async function GET() {
     records,
     products,
     couponRules,
+    betaInstantCrewApproval,
   });
 }

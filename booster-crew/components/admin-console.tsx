@@ -99,6 +99,7 @@ type ResetRequestView = {
 type Props = {
   crewRows: CrewRowView[];
   memberRows: MemberRowView[];
+  betaInstantCrewApproval: boolean;
   myCrewId: string;
   seasons: SeasonView[];
   resetRequests: ResetRequestView[];
@@ -118,10 +119,11 @@ type Props = {
 
 const STATUSES: CrewSubscriptionStatus[] = ["trialing", "active", "canceled", "past_due"];
 
-export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetRequests, events, summary }: Props) {
+export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetRequests, events, summary, betaInstantCrewApproval }: Props) {
   const router = useRouter();
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [betaMode, setBetaMode] = useState(betaInstantCrewApproval);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberCrew, setMemberCrew] = useState<string>("전체");
   // 크루장 지정(양도) — 크루별 선택한 크루원 id / 이전 크루장 전환 역할
@@ -229,6 +231,23 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
       setMessage({
         type: "ok",
         text: action === "start" ? "시즌을 지금 바로 시작했습니다. 지금부터 기록이 집계됩니다." : "시즌을 지금 종료하고 결과를 확정했습니다.",
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  async function toggleBetaMode() {
+    const next = !betaMode;
+    try {
+      await post("/api/admin/settings", { action: "setBetaMode", enabled: next }, "beta-mode");
+      setBetaMode(next);
+      setMessage({
+        type: "ok",
+        text: next
+          ? "베타 모드를 ON으로 바꿨습니다. 새 크루는 개설 즉시 정식 승인됩니다."
+          : "베타 모드를 OFF로 바꿨습니다. 새 크루는 10명이 모일 때까지 개설 승인 대기 상태가 됩니다.",
       });
       router.refresh();
     } catch (err) {
@@ -381,6 +400,51 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
         <div className="panel p-4">
           <div className="text-[10px] font-bold text-slate-500">베이직(무료) 크루</div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.basic}</div>
+        </div>
+      </section>
+
+      {/* 플랫폼 설정 — 베타 모드(새 크루 개설 즉시 승인) ON/OFF */}
+      <section className="panel p-5" id="platform-settings" data-testid="admin-beta-mode">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-extrabold text-slate-900">🧪 베타 모드 설정 — 새 크루 개설 즉시 승인</h2>
+            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-slate-500">
+              <b className="text-emerald-700">ON(베타)</b> 새 크루는 10명을 기다리지 않고{" "}
+              <b className="text-slate-800">개설 즉시 정식 승인(approved)</b>됩니다. 크루 코드로 가입 신청한 크루원은
+              그대로 크루장·운영진의 승인 후 입장해요.{" "}
+              <b className="text-slate-700">OFF(정식)</b> 새 크루는 첫 신청자 포함{" "}
+              <b className="text-slate-800">{CREW_APPROVAL_THRESHOLD}명</b>이 모일 때까지 개설 승인 대기(pending)로 잠깁니다.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span
+              data-testid="admin-beta-state"
+              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                betaMode ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {betaMode ? "ON · 베타 모드" : "OFF · 정식 모드"}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={betaMode}
+              aria-label="베타 모드 전환"
+              data-testid="admin-beta-toggle"
+              disabled={busyKey === "beta-mode"}
+              onClick={() => void toggleBetaMode()}
+              className={`inline-flex h-8 w-16 items-center rounded-full px-1 transition-colors ${
+                betaMode ? "bg-emerald-500" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
+                  betaMode ? "translate-x-8" : "translate-x-0"
+                }`}
+              />
+              <span className="sr-only">{betaMode ? "ON" : "OFF"}</span>
+            </button>
+          </div>
         </div>
       </section>
 

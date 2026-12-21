@@ -3,6 +3,7 @@ import { randomInt } from "crypto";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
@@ -22,7 +23,7 @@ function makeInviteCode(length = 6): string {
 /**
  * (레거시) 새 크루 개설 — 개설자가 크루장(owner).
  *  · 요금제는 베이직(무료) 고정, 크루 코드는 서버가 무작위 자동 발급
- *  · 개설 직후에는 'pending'(개설 승인 대기) — 첫 신청자 포함 10명이 모이면 자동 승인
+ *  · 베타 테스트 기간에는 개설 즉시 정식 승인('approved') — 개설자는 크루장(owner)·approved
  */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
   }
   if (!codeFound) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
+  const betaInstant = await getBetaInstantCrewApproval();
   const { data: crewData, error: crewError } = await db
     .from("crews")
     .insert({
@@ -82,7 +84,7 @@ export async function POST(request: Request) {
       plan: "basic",
       subscription_status: "active",
       trial_ends_at: null,
-      approval_status: "pending",
+      approval_status: betaInstant ? "approved" : "pending",
     })
     .select("*")
     .single();
@@ -101,6 +103,7 @@ export async function POST(request: Request) {
       name,
       phone,
       crew_role: "owner",
+      join_status: "approved",
     })
     .select("id")
     .single();
@@ -113,7 +116,9 @@ export async function POST(request: Request) {
     crew_id: crew.id,
     event_type: "created_trial",
     plan: "basic",
-    note: `베이직(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
+    note: betaInstant
+      ? "베이직(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인"
+      : `베이직(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
   });
 
   const response = jsonOk({
