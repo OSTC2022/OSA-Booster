@@ -1,22 +1,29 @@
 import Link from "next/link";
 
-export type CrewRoomTab = "board" | "training" | "marathon";
+export type CrewRoomTab = "board" | "training" | "marathon" | "members";
 
-/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 (크루 내부 전용) */
+/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 멤버 (크루 내부 전용) */
 export function CrewRoomTabs({
   crewId,
   active,
   canManage = false,
+  memberCount,
 }: {
   crewId: string;
   active: CrewRoomTab;
   canManage?: boolean;
+  memberCount?: number;
 }) {
   const base = `/crews/${crewId}`;
   const tabs: { id: CrewRoomTab; href: string; label: string }[] = [
     { id: "board", href: `${base}/room`, label: "💬 게시판" },
     { id: "training", href: `${base}/training`, label: "🏃 주간 훈련표" },
     { id: "marathon", href: `${base}/marathon`, label: "🏆 대회 일정" },
+    {
+      id: "members",
+      href: `${base}/room?tab=members`,
+      label: memberCount !== undefined ? `👥 멤버 (${memberCount}명)` : "👥 멤버",
+    },
   ];
 
   return (

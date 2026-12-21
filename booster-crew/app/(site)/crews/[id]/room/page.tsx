@@ -4,10 +4,13 @@ import { notFound } from "next/navigation";
 
 import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { CopyButton } from "@/components/copy-button";
+import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { getCrewDirectory } from "@/lib/crew-directory";
-import { getPendingJoinRequestCount } from "@/lib/join-requests";
+import { getMembersByCrew } from "@/lib/data";
+import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
+import { todayKstDateKey } from "@/lib/kst";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import {
   ROOM_CATEGORIES,
@@ -28,7 +31,7 @@ export default async function CrewRoomPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ category?: string; q?: string; welcome?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; welcome?: string; tab?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -94,6 +97,60 @@ export default async function CrewRoomPage({
   }
 
   const canManage = isCrewAdmin(session?.member);
+  const tab = sp.tab === "members" ? "members" : "board";
+
+  if (tab === "members") {
+    const [directory, pendingRequests, membersList, logsRes, connsRes] = await Promise.all([
+      getCrewDirectory(),
+      canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
+      getMembersByCrew(crew.id),
+      db.from("crew_mileage_logs").select("member_id, credited_km, activity_date").eq("crew_id", crew.id),
+      db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+    ]);
+    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+    const monthKey = todayKstDateKey().slice(0, 7);
+    const monthly = new Map<string, number>();
+    const total = new Map<string, number>();
+    for (const log of (logsRes.data as { member_id: string; credited_km: number | string; activity_date: string }[]) ?? []) {
+      const km = Number(log.credited_km ?? 0);
+      total.set(log.member_id, (total.get(log.member_id) ?? 0) + km);
+      if ((log.activity_date ?? "").slice(0, 7) === monthKey) {
+        monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + km);
+      }
+    }
+    const garminIds = new Set(((connsRes.data as { member_id: string }[]) ?? []).map((c) => c.member_id));
+    const roomMembers: RoomMemberItem[] = membersList.map((m) => ({
+      id: m.id,
+      name: m.name,
+      crewRole: m.crew_role,
+      pb5k: m.pb_5k ?? null,
+      pb10k: m.pb_10k ?? null,
+      pbHalf: m.pb_half ?? null,
+      pbFull: m.pb_full ?? null,
+      monthlyKm: Math.round((monthly.get(m.id) ?? 0) * 10) / 10,
+      totalKm: Math.round((total.get(m.id) ?? 0) * 10) / 10,
+      garminConnected: garminIds.has(m.id),
+      joinedAt: m.created_at,
+    }));
+    roomMembers.sort((a, b) => {
+      const rank = (r: string) => (r === "owner" ? 0 : r === "manager" ? 1 : 2);
+      return rank(a.crewRole) - rank(b.crewRole) || b.monthlyKm - a.monthlyKm || a.name.localeCompare(b.name);
+    });
+    return (
+      <div className="space-y-5">
+        <CrewRoomTabs crewId={crew.id} active="members" canManage={canManage} memberCount={crewEntry?.memberCount} />
+        {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
+        <CrewMembersPanel
+          members={roomMembers}
+          pendingRequests={pendingRequests}
+          viewerId={session?.member.id ?? ""}
+          viewerRole={session?.member.crew_role ?? "member"}
+          canManage={canManage}
+        />
+      </div>
+    );
+  }
+
   const [posts, directory, pendingJoinCount] = await Promise.all([
     getCrewRoomPosts({ crewId: crew.id, category, q }),
     getCrewDirectory(),
@@ -105,7 +162,7 @@ export default async function CrewRoomPage({
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="board" canManage={canManage} />
+      <CrewRoomTabs crewId={crew.id} active="board" canManage={canManage} memberCount={crewEntry?.memberCount} />
       {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
       {canManage && pendingJoinCount > 0 ? (
         <Link
