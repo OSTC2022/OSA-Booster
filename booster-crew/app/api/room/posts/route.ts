@@ -1,0 +1,38 @@
+import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { isCrewAdmin } from "@/lib/auth";
+import { parseRoomPostBody } from "@/lib/room-validate";
+import { getDb } from "@/lib/supabase";
+import type { CrewPostRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+/** 크루방 글 작성 — 해당 크루 크루원만. 공지·고정은 크루장/매니저만. */
+export async function POST(request: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const body = await readJsonBody(request);
+  const crewId = str(body.crewId);
+  if (!crewId || crewId !== member.crew_id) {
+    return jsonError("이 크루의 크루원만 글을 쓸 수 있습니다.", 403);
+  }
+  const parsed = parseRoomPostBody(body);
+  if (!parsed.ok) return jsonError(parsed.error);
+  const value = parsed.value;
+
+  if ((value.category === "notice" || value.pinned) && !isCrewAdmin(member)) {
+    return jsonError("공지 작성과 상단 고정은 크루장·운영진만 할 수 있습니다.", 403);
+  }
+  if (value.category !== "notice") value.pinned = value.pinned && isCrewAdmin(member);
+
+  const db = getDb();
+  const { data, error } = await db
+    .from("crew_posts")
+    .insert({ ...value, crew_id: crewId, author_id: member.id })
+    .select("*")
+    .single();
+  if (error || !data) return jsonError(error?.message ?? "글을 저장하지 못했습니다.", 500);
+
+  return jsonOk({ post: data as CrewPostRow });
+}

@@ -1,0 +1,123 @@
+import type { RoomPostSummary } from "@/lib/room";
+import { getDb } from "@/lib/supabase";
+import type {
+  CrewMemberRow,
+  CrewMeetupRsvpRow,
+  CrewPostCommentRow,
+  CrewPostRow,
+} from "@/lib/types";
+
+export async function getCrewMemberMap(crewId: string): Promise<Map<string, CrewMemberRow>> {
+  const db = getDb();
+  const { data } = await db.from("crew_members").select("*").eq("crew_id", crewId);
+  const rows = (data as CrewMemberRow[]) ?? [];
+  return new Map(rows.map((m) => [m.id, m]));
+}
+
+export async function getCrewRoomPosts(input: {
+  crewId: string;
+  category?: string | null;
+  q?: string | null;
+}): Promise<RoomPostSummary[]> {
+  const db = getDb();
+  const { crewId } = input;
+  const [{ data: postsData }, { data: commentsData }] = await Promise.all([
+    db
+      .from("crew_posts")
+      .select("*")
+      .eq("crew_id", crewId)
+      .order("pinned", { ascending: false })
+      .order("created_at", { ascending: false }),
+    db.from("crew_post_comments").select("post_id").eq("crew_id", crewId),
+  ]);
+  const postIds = ((postsData as CrewPostRow[]) ?? []).map((p) => p.id);
+  const [{ data: likesData }, { data: rsvpsData }] = postIds.length
+    ? await Promise.all([
+        db.from("crew_post_likes").select("post_id").in("post_id", postIds),
+        db.from("crew_meetup_rsvps").select("post_id").in("post_id", postIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+
+  const members = await getCrewMemberMap(crewId);
+  const commentCount = new Map<string, number>();
+  for (const row of (commentsData as { post_id: string }[]) ?? []) {
+    commentCount.set(row.post_id, (commentCount.get(row.post_id) ?? 0) + 1);
+  }
+  const likeCount = new Map<string, number>();
+  for (const row of (likesData as { post_id: string }[]) ?? []) {
+    likeCount.set(row.post_id, (likeCount.get(row.post_id) ?? 0) + 1);
+  }
+  const rsvpCount = new Map<string, number>();
+  for (const row of (rsvpsData as { post_id: string }[]) ?? []) {
+    rsvpCount.set(row.post_id, (rsvpCount.get(row.post_id) ?? 0) + 1);
+  }
+
+  let posts = ((postsData as CrewPostRow[]) ?? []).map((p) => ({
+    ...p,
+    authorName: p.author_id ? (members.get(p.author_id)?.name ?? "크루원") : "크루원",
+    commentCount: commentCount.get(p.id) ?? 0,
+    likeCount: likeCount.get(p.id) ?? 0,
+    rsvpCount: rsvpCount.get(p.id) ?? 0,
+  }));
+
+  if (input.category) posts = posts.filter((p) => p.category === input.category);
+  const q = (input.q ?? "").trim().toLowerCase();
+  if (q) {
+    posts = posts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.content.toLowerCase().includes(q) ||
+        p.authorName.toLowerCase().includes(q),
+    );
+  }
+  return posts;
+}
+
+export async function getCrewPostDetail(postId: string): Promise<{
+  post: CrewPostRow;
+  author: { id: string; name: string; crew_role: string } | null;
+  comments: { id: string; authorId: string | null; authorName: string; content: string; createdAt: string }[];
+  likeCount: number;
+  likedMemberIds: string[];
+  rsvps: { memberId: string; memberName: string; createdAt: string }[];
+} | null> {
+  const db = getDb();
+  const { data: postData } = await db.from("crew_posts").select("*").eq("id", postId).maybeSingle();
+  if (!postData) return null;
+  const post = postData as CrewPostRow;
+  const members = await getCrewMemberMap(post.crew_id);
+
+  const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }] = await Promise.all([
+    db.from("crew_post_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
+    db.from("crew_post_likes").select("member_id").eq("post_id", postId),
+    db.from("crew_meetup_rsvps").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
+  ]);
+
+  const authorRow = post.author_id ? members.get(post.author_id) ?? null : null;
+  return {
+    post,
+    author: authorRow
+      ? { id: authorRow.id, name: authorRow.name, crew_role: authorRow.crew_role }
+      : null,
+    comments: ((commentsData as CrewPostCommentRow[]) ?? []).map((c) => ({
+      id: c.id,
+      authorId: c.author_id,
+      authorName: c.author_id ? (members.get(c.author_id)?.name ?? "크루원") : "크루원",
+      content: c.content,
+      createdAt: c.created_at,
+    })),
+    likeCount: ((likesData as { member_id: string }[]) ?? []).length,
+    likedMemberIds: ((likesData as { member_id: string }[]) ?? []).map((l) => l.member_id),
+    rsvps: ((rsvpsData as CrewMeetupRsvpRow[]) ?? []).map((r) => ({
+      memberId: r.member_id,
+      memberName: members.get(r.member_id)?.name ?? "크루원",
+      createdAt: r.created_at,
+    })),
+  };
+}
+
+/** 크루 페이지 미리보기용 최신 글 3개 */
+export async function getCrewRoomPreview(crewId: string): Promise<RoomPostSummary[]> {
+  const all = await getCrewRoomPosts({ crewId });
+  return all.slice(0, 3);
+}

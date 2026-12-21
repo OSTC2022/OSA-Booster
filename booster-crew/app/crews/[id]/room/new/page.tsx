@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { PostForm } from "@/components/post-form";
+import { getSession, isCrewAdmin } from "@/lib/auth";
+import { isRoomCategory } from "@/lib/room";
+import { getDb } from "@/lib/supabase";
+import type { CrewRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "크루방 글쓰기" };
+
+export default async function RoomPostNewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ category?: string }>;
+}) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const db = getDb();
+  const { data: crewData } = await db.from("crews").select("*").eq("id", id).maybeSingle();
+  if (!crewData) notFound();
+  const crew = crewData as CrewRow;
+
+  const session = await getSession();
+  if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/new`)}`);
+  if (session.member.crew_id !== crew.id) {
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="text-lg font-extrabold text-white">이 크루의 크루원만 글을 쓸 수 있습니다</h1>
+        <p className="mt-2 text-[13px] text-slate-400">
+          초대 코드로 {crew.name}에 합류하면 공지·정기런·훈련인증 글을 쓸 수 있습니다.
+        </p>
+        <Link href={`/crews/${crew.id}/room`} className="btn-primary mt-5">
+          크루방으로 돌아가기
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <PostForm
+      mode="create"
+      crewId={crew.id}
+      crewName={crew.name}
+      crewColor={crew.color}
+      canNotice={isCrewAdmin(session.member)}
+      initialCategory={isRoomCategory(sp.category) ? sp.category : undefined}
+    />
+  );
+}

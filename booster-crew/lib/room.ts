@@ -1,0 +1,107 @@
+import type { CrewPostRow } from "@/lib/types";
+
+export const ROOM_CATEGORIES = [
+  { id: "notice", label: "공지", icon: "📢", desc: "크루 공지 · 필독" },
+  { id: "meetup", label: "정기런·번개", icon: "🏃", desc: "모임 일시 · 장소 · 참석" },
+  { id: "training", label: "훈련인증·자유", icon: "🔥", desc: "러닝 후기 · 인증 · 소통" },
+  { id: "course", label: "코스·대회", icon: "🗺️", desc: "추천 코스 · 대회 동행" },
+  { id: "gear", label: "장비·질문", icon: "🎽", desc: "러닝화 · 장비 · 부상/훈련 Q&A" },
+] as const;
+
+export type RoomCategory = (typeof ROOM_CATEGORIES)[number]["id"];
+
+export function isRoomCategory(value: unknown): value is RoomCategory {
+  return ROOM_CATEGORIES.some((c) => c.id === value);
+}
+
+export function roomCategoryMeta(id: string | null | undefined) {
+  return ROOM_CATEGORIES.find((c) => c.id === id) ?? ROOM_CATEGORIES[2];
+}
+
+export function categoryBadgeClass(id: string): string {
+  switch (id) {
+    case "notice":
+      return "bg-red-500/15 text-red-200 border-red-400/30";
+    case "meetup":
+      return "bg-emerald-500/15 text-emerald-200 border-emerald-400/30";
+    case "course":
+      return "bg-sky-500/15 text-sky-200 border-sky-400/30";
+    case "gear":
+      return "bg-violet-500/15 text-violet-200 border-violet-400/30";
+    default:
+      return "bg-amber-500/15 text-amber-200 border-amber-400/30";
+  }
+}
+
+/** ISO(UTC) → 한국 시간 표시: 12.26 (토) 오전 8:00 */
+export function formatKstDateTime(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const ampm = get("dayPeriod");
+  const hourNum = get("hour");
+  const minute = get("minute");
+  return `${get("month")}.${get("day")} (${get("weekday")}) ${ampm} ${hourNum}:${minute}`.replace(
+    /\s+/g,
+    " ",
+  );
+}
+
+/** datetime-local 값(YYYY-MM-DDTHH:mm, KST 기준) → ISO UTC */
+export function kstLocalInputToIso(value: string | null | undefined): string | null {
+  const v = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}:00+09:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+/** ISO → datetime-local 값 (KST 기준, 폼 수정용) */
+export function isoToKstLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
+}
+
+export function formatKstShort(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "2-digit",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("year").replace(/\D/g, "")}.${get("month").replace(/\D/g, "").padStart(2, "0")}.${get("day").replace(/\D/g, "").padStart(2, "0")}`;
+}
+
+export type RoomPostSummary = CrewPostRow & {
+  authorName: string;
+  commentCount: number;
+  likeCount: number;
+  rsvpCount: number;
+};

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
+import { getCrewRoomPreview } from "@/lib/room-data";
+import { categoryBadgeClass, formatKstShort, roomCategoryMeta } from "@/lib/room";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { formatKoreanDate, formatShortDate } from "@/lib/kst";
 import {
@@ -32,10 +34,11 @@ export default async function CrewPage({
   const season = current?.season ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
-  const [teams, members, logs] = await Promise.all([
+  const [teams, members, logs, roomPreview] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
+    getCrewRoomPreview(crew.id),
   ]);
 
   const stat = buildCrewStats({
@@ -130,6 +133,49 @@ export default async function CrewPage({
             <span className="chip">일일 최대 {rules.dailyMaxKm}km</span>
             <span className="chip">주말 {rules.weekendBonusMultiplier}배</span>
           </div>
+        )}
+      </section>
+
+      {/* 크루방 (카페) */}
+      <section className="panel p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-extrabold text-white">🏠 {crew.name} 크루방</h2>
+            <p className="mt-0.5 text-[12px] text-slate-400">
+              공지 · 정기런·번개 참석 · 훈련인증·자유 · 코스·대회 · 장비·질문
+            </p>
+          </div>
+          <Link href={`/crews/${crew.id}/room`} className="btn-primary !py-2 !text-[13px]">
+            크루방 들어가기 →
+          </Link>
+        </div>
+        {roomPreview.length > 0 ? (
+          <ul className="mt-3 divide-y divide-white/6">
+            {roomPreview.map((p) => {
+              const meta = roomCategoryMeta(p.category);
+              return (
+                <li key={p.id}>
+                  <Link
+                    href={`/crews/${crew.id}/room/${p.id}`}
+                    className="flex items-center gap-2 py-2.5 hover:opacity-90"
+                  >
+                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${categoryBadgeClass(p.category)}`}>
+                      {meta.icon} {meta.label}
+                    </span>
+                    {p.pinned && <span className="shrink-0 text-[11px]">📌</span>}
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-white">
+                      {p.title}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-slate-400">
+                      💬 {p.commentCount} · {formatKstShort(p.created_at)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-3 text-[12px] text-slate-400">아직 글이 없습니다. 첫 글을 남겨 크루방을 열어 보세요.</p>
         )}
       </section>
 

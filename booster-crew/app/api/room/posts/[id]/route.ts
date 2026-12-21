@@ -1,0 +1,92 @@
+import type { NextRequest } from "next/server";
+
+import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
+import { isCrewAdmin } from "@/lib/auth";
+import { getDb } from "@/lib/supabase";
+import { parseRoomPostBody } from "@/lib/room-validate";
+import type { CrewPostRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+async function loadPost(id: string): Promise<CrewPostRow | null> {
+  const db = getDb();
+  const { data } = await db.from("crew_posts").select("*").eq("id", id).maybeSingle();
+  return (data as CrewPostRow | null) ?? null;
+}
+
+/** 글 수정 — 작성자 본인 또는 크루 운영진. 공지·고정 변경은 운영진만. */
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const post = await loadPost(id);
+  if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
+  if (post.crew_id !== member.crew_id) return jsonError("이 크루의 크루원만 글을 수정할 수 있습니다.", 403);
+  const admin = isCrewAdmin(member);
+  if (post.author_id !== member.id && !admin) {
+    return jsonError("작성자 또는 크루 운영진만 수정할 수 있습니다.", 403);
+  }
+
+  const body = await readJsonBody(request);
+
+  // 상단 고정 토글만 보내는 경우
+  if (Object.keys(body).length === 1 && typeof body.pinned === "boolean") {
+    if (!admin) return jsonError("상단 고정은 크루장·운영진만 할 수 있습니다.", 403);
+    const db = getDb();
+    const { error } = await db
+      .from("crew_posts")
+      .update({ pinned: body.pinned, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) return jsonError(error.message, 500);
+    return jsonOk({ pinned: body.pinned });
+  }
+
+  const parsed = parseRoomPostBody({ ...post, ...body });
+  if (!parsed.ok) return jsonError(parsed.error);
+  const value = parsed.value;
+
+  if (!admin) {
+    // 일반 크루원은 공지 카테고리/고정 여부를 바꿀 수 없다
+    if (value.category === "notice" || value.pinned !== post.pinned) {
+      return jsonError("공지 작성과 상단 고정은 크루장·운영진만 할 수 있습니다.", 403);
+    }
+  }
+
+  const db = getDb();
+  const { data, error } = await db
+    .from("crew_posts")
+    .update({ ...value, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error || !data) return jsonError(error?.message ?? "수정하지 못했습니다.", 500);
+  return jsonOk({ post: data as CrewPostRow });
+}
+
+/** 글 삭제 — 작성자 본인 또는 크루 운영진 */
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const post = await loadPost(id);
+  if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
+  if (post.crew_id !== member.crew_id) return jsonError("이 크루의 크루원만 글을 삭제할 수 있습니다.", 403);
+  if (post.author_id !== member.id && !isCrewAdmin(member)) {
+    return jsonError("작성자 또는 크루 운영진만 삭제할 수 있습니다.", 403);
+  }
+
+  const db = getDb();
+  const { error } = await db.from("crew_posts").delete().eq("id", id);
+  if (error) return jsonError(error.message, 500);
+  return jsonOk();
+}

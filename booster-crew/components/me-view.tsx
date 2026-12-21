@@ -183,6 +183,9 @@ export function MeView({
                   크루 관리 →
                 </Link>
               )}
+              <Link href={`/crews/${crew.id}/room`} className="chip hover:text-white">
+                🏠 크루방 →
+              </Link>
               {member.platformRole === "admin" && (
                 <Link href="/admin" className="chip hover:text-white">
                   플랫폼 관리 →

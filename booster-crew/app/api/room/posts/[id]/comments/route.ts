@@ -1,0 +1,81 @@
+import type { NextRequest } from "next/server";
+
+import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { isCrewAdmin } from "@/lib/auth";
+import { getDb } from "@/lib/supabase";
+import type { CrewPostCommentRow, CrewPostRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+/** 댓글 작성 — 해당 크루 크루원만 */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const db = getDb();
+  const { data: postData } = await db.from("crew_posts").select("*").eq("id", id).maybeSingle();
+  const post = postData as CrewPostRow | null;
+  if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
+  if (post.crew_id !== member.crew_id) {
+    return jsonError("이 크루의 크루원만 댓글을 쓸 수 있습니다.", 403);
+  }
+
+  const body = await readJsonBody(request);
+  const content = str(body.content);
+  if (content.length < 1 || content.length > 1000) {
+    return jsonError("댓글을 1~1000자로 입력해 주세요.");
+  }
+
+  const { data, error } = await db
+    .from("crew_post_comments")
+    .insert({ post_id: id, crew_id: post.crew_id, author_id: member.id, content })
+    .select("*")
+    .single();
+  if (error || !data) return jsonError(error?.message ?? "댓글을 저장하지 못했습니다.", 500);
+  const row = data as CrewPostCommentRow;
+  return jsonOk({
+    comment: {
+      id: row.id,
+      authorId: row.author_id,
+      authorName: member.name,
+      content: row.content,
+      createdAt: row.created_at,
+    },
+  });
+}
+
+/** 댓글 삭제 — 댓글 작성자, 글 작성자, 크루 운영진 */
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const commentId = (request.nextUrl.searchParams.get("commentId") ?? "").trim();
+  if (!commentId) return jsonError("삭제할 댓글을 찾을 수 없습니다.");
+
+  const db = getDb();
+  const [{ data: commentData }, { data: postData }] = await Promise.all([
+    db.from("crew_post_comments").select("*").eq("id", commentId).eq("post_id", id).maybeSingle(),
+    db.from("crew_posts").select("id, crew_id, author_id").eq("id", id).maybeSingle(),
+  ]);
+  const comment = commentData as CrewPostCommentRow | null;
+  const post = postData as Pick<CrewPostRow, "id" | "crew_id" | "author_id"> | null;
+  if (!comment || !post) return jsonError("댓글을 찾을 수 없습니다.", 404);
+  if (post.crew_id !== member.crew_id) return jsonError("권한이 없습니다.", 403);
+  const allowed =
+    comment.author_id === member.id || post.author_id === member.id || isCrewAdmin(member);
+  if (!allowed) return jsonError("본인 댓글 또는 크루 운영진만 삭제할 수 있습니다.", 403);
+
+  const { error } = await db.from("crew_post_comments").delete().eq("id", commentId);
+  if (error) return jsonError(error.message, 500);
+  return jsonOk();
+}

@@ -110,3 +110,36 @@ export type CrewMileageLogRow = {
   created_at: string;
   updated_at: string;
 };
+
+export type CrewPostRow = {
+  id: string;
+  crew_id: string;
+  author_id: string | null;
+  category: "notice" | "meetup" | "training" | "course" | "gear";
+  title: string;
+  content: string;
+  pinned: boolean;
+  meetup_at: string | null;
+  meetup_place: string | null;
+  meetup_pace: string | null;
+  meetup_capacity: number | null;
+  course_km: number | string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewPostCommentRow = {
+  id: string;
+  post_id: string;
+  crew_id: string;
+  author_id: string | null;
+  content: string;
+  created_at: string;
+};
+
+export type CrewMeetupRsvpRow = {
+  id: string;
+  post_id: string;
+  member_id: string;
+  created_at: string;
+};

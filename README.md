@@ -15,6 +15,7 @@ Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포�
 - **1호 크루** `부스터 러닝크루`가 기본 시드로 들어 있고, 다른 크루는 초대 코드/새 크루 만들기로 합류합니다.
 - **크루대항전 보드 `/`**: 크루 간 총 누적 거리 랭킹 + 1인당 평균 거리 랭킹, 개인 TOP 5, 최근 러닝 피드(⌚ 가민 자동 인증 / ✍️ 직접 입력 배지).
 - **크루 페이지 `/crews/[id]`**: 크루 내부 A팀 vs B팀 팀전, 크루원 랭킹, 최근 피드.
+- **크루방 `/crews/[id]/room`**: 크루별 카페형 커뮤니티 — 게시판 5종(📢 공지 · 🏃 정기런·번개 · 🔥 훈련인증·자유 · 🗺️ 코스·대회 · 🎽 장비·질문), 운영진 상단 고정(필독), 정기런·번개 **원클릭 참석/취소·참석자 명단·정원**, 댓글, ❤️ 응원, 카테고리 필터·검색, 글 작성/수정/삭제(작성자 또는 운영진). 글·댓글·참석은 해당 크루원만 가능합니다.
 - **참여 `/login`**: 이름·전화번호 간편 로그인 → 초대 코드로 합류 또는 새 크루 개설(14일 무료 체험).
 - **내 기록 `/me`**: [가민 자동 연동] / [가민 연동 해제], 비가민 러너용 수동 기록 등록(룰 자동 적용)과 내 기록.
 - **크루 관리 `/crew`** (크루장): 초대 코드, 크루 정보, **월 구독 관리**(요금제 변경·구독 시작·해지 예약/철회), 시즌 참전과 **크루 전용 룰**(인정 종목·최소 거리·일일 상한·주말 배수), 팀 생성과 팀원 배정.
@@ -33,10 +34,11 @@ Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포�
 ## 데이터베이스 — 원스텝(onesteptc.com)과 완전 분리
 
 - 원스텝과 같은 Supabase 프로젝트(`canter official`) 안에 **`crew_*` 테이블만** 따로 만들어 씁니다.
-  (`crews`, `crew_subscription_events`, `crew_seasons`, `crew_season_entries`, `crew_teams`, `crew_members`, `crew_garmin_connections`, `crew_mileage_logs`)
-- 원스텝의 `members` / `mileage_logs` / `running_league_*` / `garmin_connections` 등과 FK·트리거·뷰를 공유하지 않습니다.
+  (`crews`, `crew_subscription_events`, `crew_seasons`, `crew_season_entries`, `crew_teams`, `crew_members`, `crew_garmin_connections`, `crew_mileage_logs`, `crew_posts`, `crew_post_comments`, `crew_post_likes`, `crew_meetup_rsvps`)
+  - 크루방: `crew_posts`(공지·정기런·훈련인증·코스·장비 + 모임 일시/장소/페이스/정원), `crew_post_comments`, `crew_post_likes`, `crew_meetup_rsvps`
+- 원스텝의 `members` / `running_league_mileage_logs` / `running_league_*` / `garmin_connections` 등과 FK·트리거·뷰를 공유하지 않습니다.
 - 모든 `crew_*` 테이블은 RLS ON + 정책 없음 + `anon/authenticated` REVOKE → 앱 서버(service role)만 접근합니다.
-- 스키마: `booster-crew/supabase/001_crew_battle_schema.sql` (재실행 안전, 원스텝 저장소의 `supabase/add-crew-hub-bridge.sql` 과 동일).
+- 스키마: `booster-crew/supabase/001_crew_battle_schema.sql`, `002_crew_room.sql` (재실행 안전, 원스텝 저장소의 `supabase/add-crew-hub-bridge.sql` · `add-crew-hub-room.sql` 과 동일).
 
 ## 가민 연동 브릿지 (원스텝 OneStep-Coach 와 공유)
 
