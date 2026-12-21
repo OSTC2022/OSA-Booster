@@ -137,7 +137,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       .maybeSingle();
 
     if (!sessionError && sessionData) {
-      const session = sessionData as SessionRow & {
+      const session = sessionData as unknown as SessionRow & {
         crew_members?: (CrewMemberRow & { crews?: CrewRow | CrewRow[] | null }) | null;
       };
       const expiresMs = new Date(session.expires_at).getTime();
@@ -161,7 +161,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
             () => undefined,
           );
       }
-      const joined = session.crew_members ?? null;
+      const joinedRaw = session.crew_members ?? null;
+      const joined = Array.isArray(joinedRaw) ? (joinedRaw[0] ?? null) : joinedRaw;
       if (!joined) return loadMemberAndCrew(session.member_id);
       const { crews: embeddedCrews, ...memberFields } = joined;
       const row = memberFields as CrewMemberRow;
