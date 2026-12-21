@@ -76,7 +76,7 @@ export async function PATCH(
     .select("*")
     .single();
   if (error || !data) return jsonError(error?.message ?? "수정하지 못했습니다.", 500);
-  if (removedImages.length > 0) void deleteMediaUrls(removedImages);
+  if (removedImages.length > 0) await deleteMediaUrls(removedImages);
   return jsonOk({ post: data as CrewPostRow });
 }
 
@@ -101,6 +101,6 @@ export async function DELETE(
   const db = getDb();
   const { error } = await db.from("crew_posts").delete().eq("id", id);
   if (error) return jsonError(error.message, 500);
-  if (images.length > 0) void deleteMediaUrls(images);
+  if (images.length > 0) await deleteMediaUrls(images);
   return jsonOk();
 }
