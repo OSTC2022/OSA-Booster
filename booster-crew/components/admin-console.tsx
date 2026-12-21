@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
-import { formatKm } from "@/lib/format";
+import { formatBirthGender, genderDigitLabel } from "@/lib/account";
+import { formatKm, formatPhone } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate } from "@/lib/kst";
 import {
   CREW_APPROVAL_THRESHOLD,
@@ -26,13 +27,43 @@ type CrewRowView = {
   plan: string;
   status: CrewSubscriptionStatus;
   approvalStatus: string;
+  region: string;
+  regionCity: string;
+  mainSpot: string;
+  description: string;
+  createdAt: string;
   trialEndsAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   memberCount: number;
   ownerName: string;
   totalKm: number;
+  recentRunCount: number;
+  recentKm: number;
   joinedSeason: boolean;
+};
+
+type MemberRowView = {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  phone: string;
+  crewId: string;
+  crewName: string;
+  crewColor: string;
+  crewRole: string;
+  platformRole: string;
+  birthDate6: string;
+  genderDigit: string;
+  address: string;
+  pb5k: string;
+  pb10k: string;
+  pbHalf: string;
+  pbFull: string;
+  garminConnected: boolean;
+  totalKm: number;
+  createdAt: string;
 };
 
 type SeasonView = {
@@ -67,12 +98,15 @@ type ResetRequestView = {
 
 type Props = {
   crewRows: CrewRowView[];
+  memberRows: MemberRowView[];
+  myCrewId: string;
   seasons: SeasonView[];
   resetRequests: ResetRequestView[];
   events: { id: string; crewName: string; eventType: string; plan: string | null; note: string | null; createdAt: string }[];
   summary: {
     totalCrews: number;
     pendingCrews: number;
+    totalMembers: number;
     joinedCrews: number;
     trialing: number;
     active: number;
@@ -84,10 +118,12 @@ type Props = {
 
 const STATUSES: CrewSubscriptionStatus[] = ["trialing", "active", "canceled", "past_due"];
 
-export function AdminConsole({ crewRows, seasons, resetRequests, events, summary }: Props) {
+export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetRequests, events, summary }: Props) {
   const router = useRouter();
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberCrew, setMemberCrew] = useState<string>("전체");
 
   // 시즌 폼
   const current = seasons.find((s) => s.current) ?? seasons[0] ?? null;
@@ -220,15 +256,42 @@ export function AdminConsole({ crewRows, seasons, resetRequests, events, summary
   const pendingCrews = crewRows.filter((c) => c.approvalStatus !== "approved");
   const cleanNote = (note: string | null) =>
     (note ?? "").replace(/14일 무료\s*체험 시작/g, "이용 시작").replace(/무료\s*체험/g, "무료 이용");
+  const q = memberQuery.trim().toLowerCase();
+  const filteredMembers = memberRows.filter((m) => {
+    if (memberCrew !== "전체" && m.crewId !== memberCrew) return false;
+    if (!q) return true;
+    const hay = [m.name, m.username, m.email, m.phone, m.crewName, m.address, m.pb5k, m.pb10k, m.pbHalf, m.pbFull]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(q);
+  });
+  const roleLabel = (role: string) => (role === "owner" ? "크루장" : role === "manager" ? "운영진" : "크루원");
 
   return (
     <div className="space-y-5">
-      <div>
-        <span className="chip text-blue-600">PLATFORM ADMIN</span>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루허브 플랫폼 관리</h1>
-        <p className="mt-1 text-[12px] text-slate-500">
-          크루·개설 승인 현황을 보고, 시즌과 기본 룰을 관리합니다. (원장님 전용)
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="chip text-blue-600">PLATFORM ADMIN</span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루허브 플랫폼 관리</h1>
+          <p className="mt-1 text-[12px] text-slate-500">
+            모든 크루·회원을 통합으로 조회하고, 개설 승인·시즌과 기본 룰을 관리합니다. (총 책임 운영자 전용)
+          </p>
+        </div>
+        {/* 언제든 일반 화면으로 오갈 수 있는 바로가기 */}
+        <div className="flex flex-wrap items-center gap-2" id="admin-view-switch">
+          <Link href="/home" className="btn-primary !px-3.5 !py-2 !text-[12px]">
+            🏠 일반 화면(홈)으로 보기
+          </Link>
+          <Link href="/lounge" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
+            🏟️ 광장
+          </Link>
+          <Link href={`/crews/${myCrewId}/room`} className="btn-ghost !px-3.5 !py-2 !text-[12px]">
+            💬 우리 크루방
+          </Link>
+          <Link href="/board" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
+            🏆 대항전
+          </Link>
+        </div>
       </div>
 
       {message && (
@@ -244,10 +307,14 @@ export function AdminConsole({ crewRows, seasons, resetRequests, events, summary
       )}
 
       {/* 요약 */}
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="panel p-4">
           <div className="text-[10px] font-bold text-slate-500">전체 크루</div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.totalCrews}</div>
+        </div>
+        <div className="panel p-4">
+          <div className="text-[10px] font-bold text-slate-500">전체 회원</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.totalMembers}</div>
         </div>
         <div className="panel p-4">
           <div className="text-[10px] font-bold text-slate-500">승인 대기</div>
@@ -264,6 +331,207 @@ export function AdminConsole({ crewRows, seasons, resetRequests, events, summary
         <div className="panel p-4">
           <div className="text-[10px] font-bold text-slate-500">베이직(무료) 크루</div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.basic}</div>
+        </div>
+      </section>
+
+      {/* 전체 회원 통합 조회 — 이름·아이디·소속 크루·역할·연락처·주소·생년월일 성별·PB·가민·누적 km·가입일 */}
+      <section className="panel p-5" id="all-members">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-extrabold text-slate-900">👥 전체 회원 통합 조회</h2>
+            <p className="mt-0.5 text-[11.5px] text-slate-500">
+              모든 크루의 회원을 한 화면에서 검색·조회합니다. (플랫폼 관리자 전용 — 이름·아이디·연락처·주소·생년월일
+              성별·PB·가민 연동·누적 마일리지·가입일)
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <select
+              aria-label="소속 크루 필터"
+              className="field !w-44 !py-1.5 !text-[12px]"
+              value={memberCrew}
+              onChange={(e) => setMemberCrew(e.target.value)}
+            >
+              <option value="전체">전체 크루</option>
+              {crewRows.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            id="admin-member-search"
+            className="field"
+            placeholder="이름 · 아이디 · 연락처 · 소속 크루 · 주소 · PB 로 검색"
+            aria-label="전체 회원 검색"
+            value={memberQuery}
+            onChange={(e) => setMemberQuery(e.target.value)}
+          />
+          <span className="shrink-0 text-[11.5px] font-bold text-slate-500">
+            {filteredMembers.length}명 / 전체 {memberRows.length}명
+          </span>
+        </div>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[1240px] text-left text-[12px]">
+            <thead className="text-[11px] text-slate-500">
+              <tr className="border-b border-sky-100">
+                <th className="py-2 pr-3 font-bold">이름</th>
+                <th className="py-2 pr-3 font-bold">아이디</th>
+                <th className="py-2 pr-3 font-bold">소속 크루</th>
+                <th className="py-2 pr-3 font-bold">역할</th>
+                <th className="py-2 pr-3 font-bold">연락처</th>
+                <th className="py-2 pr-3 font-bold">생년월일 · 성별</th>
+                <th className="py-2 pr-3 font-bold">주소</th>
+                <th className="py-2 pr-3 font-bold">PB</th>
+                <th className="py-2 pr-3 font-bold">가민</th>
+                <th className="py-2 pr-3 text-right font-bold">총 마일리지</th>
+                <th className="py-2 font-bold">가입일</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredMembers.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="py-6 text-center text-slate-500">
+                    검색 결과가 없습니다.
+                  </td>
+                </tr>
+              ) : (
+                filteredMembers.map((m) => (
+                  <tr key={m.id} className="border-b border-sky-100 align-top" data-member-id={m.id}>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-bold text-slate-900">{m.name}</span>
+                      {m.platformRole === "admin" && (
+                        <span className="ml-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                          운영자
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">{m.username || "-"}</td>
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className="inline-block rounded-full px-2 py-0.5 text-[11px] font-bold"
+                        style={{ background: `${m.crewColor}1f`, color: m.crewColor }}
+                      >
+                        {m.crewName}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-700">{roleLabel(m.crewRole)}</td>
+                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">{formatPhone(m.phone)}</td>
+                    <td className="py-2.5 pr-3 text-slate-700">
+                      {formatBirthGender(m.birthDate6, m.genderDigit) || "-"}
+                      {m.genderDigit ? (
+                        <span className="ml-1 text-[10px] text-slate-500">{genderDigitLabel(m.genderDigit)}</span>
+                      ) : null}
+                    </td>
+                    <td className="max-w-[180px] truncate py-2.5 pr-3 text-slate-700" title={m.address || ""}>
+                      {m.address || "-"}
+                    </td>
+                    <td className="py-2.5 pr-3 text-[11px] text-slate-700">
+                      {[m.pb5k && `5K ${m.pb5k}`, m.pb10k && `10K ${m.pb10k}`, m.pbHalf && `하프 ${m.pbHalf}`, m.pbFull && `풀 ${m.pbFull}`]
+                        .filter(Boolean)
+                        .join(" · ") || "-"}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {m.garminConnected ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          ⌚ 연동
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
+                      {formatKm(m.totalKm)}km
+                    </td>
+                    <td className="py-2.5 text-slate-500">{formatKoreanDate(m.createdAt.slice(0, 10))}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 전체 크루 통합 상세 — 크루 코드·승인 대기 인원·지역·활동 내역 */}
+      <section className="panel p-5" id="all-crews">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🏠 전체 크루 통합 상세 ({crewRows.length})</h2>
+          <span className="text-[11px] text-slate-500">크루 코드 · 대기 인원 · 지역 · 활동 내역 · 가입일</span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {crewRows.map((c) => (
+            <div key={c.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-crew-id={c.id}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: memberRows.find((m) => m.crewId === c.id)?.crewColor ?? "#2563eb" }} />
+                <span className="text-[14px] font-extrabold text-slate-900">{c.name}</span>
+                {c.approvalStatus === "approved" ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">승인</span>
+                ) : (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                    승인 대기 · {c.memberCount}/{CREW_APPROVAL_THRESHOLD}명
+                  </span>
+                )}
+                {c.joinedSeason && (
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">시즌 참전</span>
+                )}
+                <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                  {getPlan(c.plan).name} · {getPlan(c.plan).priceLabel}
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="text-[10.5px] font-bold text-slate-500">크루 코드</span>
+                <span className="rounded-lg border border-blue-200 bg-white px-2 py-0.5 font-mono text-[12px] font-extrabold tracking-[0.14em] text-slate-900">
+                  {c.inviteCode}
+                </span>
+                <CopyButton value={c.inviteCode} label="복사" className="btn-ghost !px-2 !py-0.5 !text-[11px]" />
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11.5px]">
+                <div className="col-span-2">
+                  <dt className="inline font-bold text-slate-500">지역 </dt>
+                  <dd className="inline text-slate-800">
+                    📍 {c.region}
+                    {c.regionCity ? ` ${c.regionCity}` : ""}
+                    {c.mainSpot ? ` · ${c.mainSpot}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">크루장 </dt>
+                  <dd className="inline text-slate-800">{c.ownerName}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">멤버 </dt>
+                  <dd className="inline text-slate-800">
+                    {c.memberCount}명
+                    {c.approvalStatus !== "approved" ? ` (대기 ${c.memberCount}명)` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">이번 시즌 </dt>
+                  <dd className="inline font-mono font-bold text-blue-600">{formatKm(c.totalKm)}km</dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">최근 28일 </dt>
+                  <dd className="inline text-slate-800">
+                    러닝 {c.recentRunCount}회 · {formatKm(c.recentKm)}km
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">개설일 </dt>
+                  <dd className="inline text-slate-800">{formatKoreanDate(c.createdAt.slice(0, 10))}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-bold text-slate-500">이용 상태 </dt>
+                  <dd className="inline text-slate-800">{SUBSCRIPTION_STATUS_LABEL[c.status]}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="inline font-bold text-slate-500">크루 소개 </dt>
+                  <dd className="inline text-slate-700">{c.description || "-"}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
         </div>
       </section>
 

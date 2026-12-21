@@ -29,6 +29,28 @@ type ResetTokenRow = {
   created_at: string;
 };
 
+type AdminMemberRow = Pick<
+  CrewMemberRow,
+  | "id"
+  | "crew_id"
+  | "name"
+  | "username"
+  | "email"
+  | "phone"
+  | "birth_date6"
+  | "gender_digit"
+  | "address"
+  | "pb_5k"
+  | "pb_10k"
+  | "pb_half"
+  | "pb_full"
+  | "crew_role"
+  | "platform_role"
+  | "created_at"
+>;
+
+type MileageLite = { member_id: string; crew_id: string; credited_km: number | string; created_at: string };
+
 export default async function AdminPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/admin");
@@ -47,13 +69,17 @@ export default async function AdminPage() {
   const db = getDb();
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
-  const nowIso = new Date().toISOString();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const recentCutoffIso = new Date(now.getTime() - 28 * 86_400_000).toISOString();
 
-  const [crewsRes, membersRes, seasonsRes, eventsRes, resetRes] = await Promise.all([
+  const [crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db
       .from("crew_members")
-      .select("id, crew_id, name, username, email, phone, crew_role")
+      .select(
+        "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, pb_5k, pb_10k, pb_half, pb_full, crew_role, platform_role, created_at",
+      )
       .order("created_at", { ascending: true }),
     db.from("crew_seasons").select("*").order("start_date", { ascending: false }),
     db
@@ -68,25 +94,40 @@ export default async function AdminPage() {
       .gt("expires_at", nowIso)
       .order("created_at", { ascending: false })
       .limit(20),
+    db.from("crew_garmin_connections").select("member_id"),
+    db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at"),
   ]);
   const crews = (crewsRes.data as CrewRow[]) ?? [];
-  const members =
-    (membersRes.data as Pick<
-      CrewMemberRow,
-      "id" | "crew_id" | "name" | "username" | "email" | "phone" | "crew_role"
-    >[]) ?? [];
+  const members = (membersRes.data as AdminMemberRow[]) ?? [];
   const seasons = (seasonsRes.data as CrewSeasonRow[]) ?? [];
   const events = (eventsRes.data as CrewSubscriptionEventRow[]) ?? [];
   const resetTokens = (resetRes.data as ResetTokenRow[]) ?? [];
+  const garminMemberIds = new Set(
+    ((garminRes.data as { member_id: string }[] | null) ?? []).map((g) => g.member_id),
+  );
+  const allLogs = (logsRes.data as MileageLite[]) ?? [];
   const logs = season ? await getSeasonLogs(season) : ([] as CrewMileageLogRow[]);
 
   const entries: CrewSeasonEntryRow[] = current?.entries ?? [];
   const crewById = new Map(crews.map((c) => [c.id, c]));
   const memberById = new Map(members.map((m) => [m.id, m]));
 
-  const totalByCrew = new Map<string, number>();
+  // 회원별 총 마일리지 (전체 기간)
+  const totalKmByMember = new Map<string, number>();
+  const recentRunsByCrew = new Map<string, number>();
+  const recentKmByCrew = new Map<string, number>();
+  for (const log of allLogs) {
+    const km = Number(log.credited_km ?? 0);
+    totalKmByMember.set(log.member_id, (totalKmByMember.get(log.member_id) ?? 0) + km);
+    if (log.created_at >= recentCutoffIso) {
+      recentRunsByCrew.set(log.crew_id, (recentRunsByCrew.get(log.crew_id) ?? 0) + 1);
+      recentKmByCrew.set(log.crew_id, (recentKmByCrew.get(log.crew_id) ?? 0) + km);
+    }
+  }
+
+  const seasonTotalByCrew = new Map<string, number>();
   for (const log of logs) {
-    totalByCrew.set(log.crew_id, (totalByCrew.get(log.crew_id) ?? 0) + Number(log.credited_km ?? 0));
+    seasonTotalByCrew.set(log.crew_id, (seasonTotalByCrew.get(log.crew_id) ?? 0) + Number(log.credited_km ?? 0));
   }
   const memberCountByCrew = new Map<string, number>();
   const ownerByCrew = new Map<string, string>();
@@ -103,14 +144,47 @@ export default async function AdminPage() {
     plan: c.plan,
     status: c.subscription_status,
     approvalStatus: c.approval_status ?? "approved",
+    region: c.region,
+    regionCity: c.region_city ?? "",
+    mainSpot: c.main_spot ?? "",
+    description: c.description ?? "",
+    createdAt: c.created_at,
     trialEndsAt: c.trial_ends_at,
     currentPeriodEnd: c.current_period_end,
     cancelAtPeriodEnd: c.cancel_at_period_end,
     memberCount: memberCountByCrew.get(c.id) ?? 0,
     ownerName: ownerByCrew.get(c.id) ?? "-",
-    totalKm: Math.round((totalByCrew.get(c.id) ?? 0) * 100) / 100,
+    totalKm: Math.round((seasonTotalByCrew.get(c.id) ?? 0) * 100) / 100,
+    recentRunCount: recentRunsByCrew.get(c.id) ?? 0,
+    recentKm: Math.round((recentKmByCrew.get(c.id) ?? 0) * 100) / 100,
     joinedSeason: joinedSet.has(c.id),
   }));
+
+  const memberRows = members.map((m) => {
+    const crew = crewById.get(m.crew_id);
+    return {
+      id: m.id,
+      name: m.name,
+      username: m.username ?? "",
+      email: m.email ?? "",
+      phone: m.phone,
+      crewId: m.crew_id,
+      crewName: crew?.name ?? "-",
+      crewColor: crew?.color ?? "#2563eb",
+      crewRole: m.crew_role,
+      platformRole: m.platform_role,
+      birthDate6: m.birth_date6 ?? "",
+      genderDigit: m.gender_digit ?? "",
+      address: m.address ?? "",
+      pb5k: m.pb_5k ?? "",
+      pb10k: m.pb_10k ?? "",
+      pbHalf: m.pb_half ?? "",
+      pbFull: m.pb_full ?? "",
+      garminConnected: garminMemberIds.has(m.id),
+      totalKm: Math.round((totalKmByMember.get(m.id) ?? 0) * 100) / 100,
+      createdAt: m.created_at,
+    };
+  });
 
   const siteUrl = siteUrlFromEnv();
   const resetRequests = resetTokens
@@ -155,6 +229,8 @@ export default async function AdminPage() {
   return (
     <AdminConsole
       crewRows={crewRows}
+      memberRows={memberRows}
+      myCrewId={session.member.crew_id}
       seasons={seasonRows}
       resetRequests={resetRequests}
       events={events.map((e) => ({
@@ -168,6 +244,7 @@ export default async function AdminPage() {
       summary={{
         totalCrews: crews.length,
         pendingCrews: crews.filter((c) => (c.approval_status ?? "approved") === "pending").length,
+        totalMembers: members.length,
         joinedCrews: entries.length,
         trialing: crews.filter((c) => c.subscription_status === "trialing").length,
         active: crews.filter((c) => c.subscription_status === "active").length,
