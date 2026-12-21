@@ -1,5 +1,7 @@
 import nodemailer from "nodemailer";
 
+import { resolveSiteUrl } from "@/lib/site-url";
+
 /**
  * 크루허브(CrewHub) 메일 발송 어댑터
  *  · RESEND_API_KEY 가 있으면 Resend HTTP API로 즉시 발송
@@ -136,7 +138,7 @@ export function buildPasswordResetEmail(input: {
   siteUrl?: string;
 }): { subject: string; html: string; text: string } {
   const expires = input.expiresMinutes ?? 30;
-  const site = (input.siteUrl || "https://osa-booster.vercel.app").replace(/\/+$/, "");
+  const site = (input.siteUrl || resolveSiteUrl()).replace(/\/+$/, "");
   const name = escapeHtml(input.name || "크루원");
   const username = input.username ? escapeHtml(input.username) : "";
   const url = escapeHtml(input.resetUrl);

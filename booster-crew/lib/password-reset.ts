@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 
+import { resolveSiteUrl } from "@/lib/site-url";
+
 /** 크루허브 비밀번호 재설정 토큰 — 32바이트 랜덤(64자 hex), 해시로만 저장, 30분 만료, 1회 사용 */
 export const RESET_TOKEN_TTL_MINUTES = 30;
 
@@ -21,5 +23,5 @@ export function resetPasswordUrl(siteUrl: string, token: string): string {
 }
 
 export function siteUrlFromEnv(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app";
+  return resolveSiteUrl();
 }

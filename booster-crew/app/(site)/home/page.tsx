@@ -11,6 +11,7 @@ import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { formatKm } from "@/lib/format";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
+import { resolveSiteUrl } from "@/lib/site-url";
 import { getDb } from "@/lib/supabase";
 import type { CrewGarminConnectionRow } from "@/lib/types";
 
@@ -62,7 +63,7 @@ export default async function HomePage({
   const mySeasonRank = myEntry?.seasonRank ?? null;
   const approvalCount = members.length;
   const approvalPct = Math.min(100, Math.round((approvalCount / CREW_APPROVAL_THRESHOLD) * 100));
-  const inviteLink = `${process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app"}/login?code=${crew.invite_code}`;
+  const inviteLink = `${resolveSiteUrl()}/login?code=${crew.invite_code}`;
 
   let ddayLabel = "";
   let rankLabel = "";

@@ -237,7 +237,7 @@ function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-70" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
             </span>
-            가민 자동 연동 · 전국 러닝 크루 크루대항전 플랫폼
+            가민 자동 연동 · 전국 러닝 크루가 모이는 크루허브
           </span>
 
           <h1 className="mt-6 text-[32px] leading-[1.24] font-extrabold tracking-[-0.035em] text-slate-950 sm:text-[44px] lg:text-[50px] lg:leading-[1.22]">
@@ -258,7 +258,7 @@ function Hero() {
           </h1>
 
           <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-slate-500 sm:text-[18px]">
-            가민 자동 연동 크루대항전부터 크루방 카페, 전체 광장, 크루 내부 팀전까지. 달리는 것만으로 크루가
+            가민 자동 연동부터 크루방 카페, 전체 광장, 주간 훈련표, 대회 일정까지. 달리는 것만으로 크루가
             하나가 되는 곳,{" "}
             <strong className="font-bold text-slate-900">크루허브</strong>
           </p>
@@ -441,7 +441,7 @@ function Features() {
             달리기만 하면, 크루 운영은 크루허브가 합니다.
           </h2>
           <p className="mt-4 text-[15.5px] leading-relaxed text-slate-500 sm:text-[16.5px]">
-            가민 자동 인증 크루대항전 · 크루방 카페 · 전체 광장 · 팀전까지 한 곳에서.
+            가민 자동 인증 · 크루방 카페 · 전체 광장 · 주간 훈련표 · 대회 일정까지 한 곳에서.
           </p>
         </div>
 
@@ -1150,7 +1150,7 @@ function LandingFooter() {
         <div>
           <CrewHubLogo href="/" tone="default" className="shrink-0" />
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
-            크루허브(CrewHub) — 전국 러닝 크루가 모이는 크루대항전·크루방 플랫폼
+            크루허브(CrewHub) — 전국 러닝 크루가 모이는 크루허브
           </p>
         </div>
         <nav
@@ -1186,7 +1186,7 @@ function LandingFooter() {
       <div className="border-t border-sky-100">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <p>© 2026 크루허브 CrewHub. All rights reserved.</p>
-          <p>운영: 원스텝 트레이닝 센터 · 가민 자동 인증 크루대항전</p>
+          <p>운영: 원스텝 트레이닝 센터 · 가민 자동 인증 러닝 크루 플랫폼</p>
         </div>
       </div>
     </footer>

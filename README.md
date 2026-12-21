@@ -1,7 +1,7 @@
 # OSA-Booster → 크루허브 (CrewHub)
 
 러닝 크루들이 모여 겨루는 **크루허브(CrewHub)** — 크루대항전·크루 월 구독·가민 자동 인증 플랫폼입니다.
-Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포됩니다.
+Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `https://osa-booster.vercel.app` 도 계속 열림)로 배포됩니다.
 
 ## 폴더 구조
 
@@ -65,7 +65,7 @@ Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포�
    - 같은 가민 계정이 양쪽에 연결돼 있으면 **양쪽에 각자의 룰로 동시에** 올라가고, 한쪽에만 연결돼 있으면 그쪽에만 올라갑니다.
 4. 크루허브에서 [가민 연동 해제]는 `crew_garmin_connections` 행만 지웁니다(가민 등록 해제 X → 원스텝 연동 유지).
 
-원스텝 쪽 설정: Vercel 환경변수 `BOOSTER_SITE_URL=https://osa-booster.vercel.app`.
+원스텝 쪽 설정: Vercel 환경변수 `BOOSTER_SITE_URL=https://crewhub-kr.vercel.app`.
 
 ## 환경변수 (Vercel `osa-booster`)
 
@@ -75,7 +75,7 @@ Vercel 프로젝트 `osa-booster` (`https://osa-booster.vercel.app`)로 배포�
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | canter official publishable key |
 | `SUPABASE_SERVICE_ROLE_KEY` | canter official secret key (서버 전용). 앞/뒤를 나눠 보관할 때는 뒷부분을 넣고 `SUPABASE_SERVICE_ROLE_KEY_PREFIX` 에 앞부분을 넣는다 |
 | `SUPABASE_SERVICE_ROLE_KEY_PREFIX` | (선택) `SUPABASE_SERVICE_ROLE_KEY` 와 합쳐질 키 앞부분 (`sb_secret_...`) |
-| `NEXT_PUBLIC_SITE_URL` | `https://osa-booster.vercel.app` |
+| `NEXT_PUBLIC_SITE_URL` | `https://crewhub-kr.vercel.app` |
 | `ONESTEP_GARMIN_CONNECT_URL` | `https://onesteptc.com/api/garmin/connect` (기본값 내장) |
 
 ## 개발

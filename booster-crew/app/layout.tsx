@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_KR } from "next/font/google";
 
+import { resolveSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,10 +23,10 @@ const notoSansKr = Noto_Sans_KR({
   display: "swap",
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app";
-const SITE_TITLE = "크루허브 CrewHub — 전국 러닝 크루가 모이는 크루대항전·크루방";
+const SITE_URL = resolveSiteUrl();
+const SITE_TITLE = "전국 러닝 크루가 모이는 크루허브";
 const SITE_DESCRIPTION =
-  "가민 자동 연동 크루대항전, 크루방 카페, 전체 광장, 크루 내부 팀전까지. 전국 러닝 크루가 모여 달리고 겨루는 크루허브(CrewHub).";
+  "전국 러닝 크루가 모이는 크루허브 — 가민 자동 연동, 크루방, 전체 광장, 주간 훈련표, 대회 일정까지 한 곳에서 크루를 운영하고 함께 달려요.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -35,6 +36,15 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: "크루허브",
+  // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
+  icons: {
+    icon: [
+      { url: "/crewhub-icon.svg?v=2", type: "image/svg+xml", sizes: "any" },
+      { url: "/favicon.ico?v=2", sizes: "any" },
+    ],
+    shortcut: [{ url: "/favicon.ico?v=2", sizes: "any" }],
+    apple: [{ url: "/apple-icon.png?v=2", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,

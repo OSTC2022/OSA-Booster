@@ -6,6 +6,7 @@ import { CrewConsole } from "@/components/crew-console";
 import { getSession, isCrewAdmin } from "@/lib/auth";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
+import { resolveSiteUrl } from "@/lib/site-url";
 import { getDb } from "@/lib/supabase";
 import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
 
@@ -55,7 +56,7 @@ export default async function CrewConsolePage({
   const teamStats = buildTeamStats({ teams, members, logs: seasonLogs });
   const memberStats = buildMemberStats({ members, logs: seasonLogs });
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app";
+  const siteUrl = resolveSiteUrl();
 
   return (
     <CrewConsole
