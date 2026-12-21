@@ -1,0 +1,33 @@
+"use client";
+
+import { useState } from "react";
+
+export function CopyButton({
+  value,
+  label = "복사",
+  className = "btn-ghost !px-3 !py-1.5 !text-[12px]",
+}: {
+  value: string;
+  label?: string;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1600);
+        } catch {
+          setCopied(false);
+        }
+      }}
+    >
+      {copied ? "복사됨 ✓" : label}
+    </button>
+  );
+}

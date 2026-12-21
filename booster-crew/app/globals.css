@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), var(--font-noto-sans-kr), -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme {
+  /* BooSter night palette */
+  --color-night-950: #090b12;
+  --color-night-900: #0b0f19;
+  --color-night-850: #0e1420;
+  --color-night-800: #101827;
+  --color-night-700: #162033;
+  --color-night-600: #1f2c44;
+  --color-night-500: #2c3d5c;
+
+  /* ember accent */
+  --color-ember-200: #ffd9bf;
+  --color-ember-300: #ffb27d;
+  --color-ember-400: #ff8a4c;
+  --color-ember-500: #ff6a2a;
+  --color-ember-600: #f0501a;
+
+  --color-gold-300: #ffe08a;
+  --color-gold-400: #ffc44d;
+  --color-gold-500: #f5a623;
+
+  --color-team-blue: #3b82f6;
+  --color-team-green: #22c55e;
+  --color-team-violet: #a855f7;
+  --color-team-pink: #ec4899;
+  --color-team-cyan: #06b6d4;
+
+  --animate-live-pulse: live-pulse 1.8s ease-in-out infinite;
+  --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--color-night-950);
+    color: #e8ecf5;
+  }
+  ::selection {
+    background: rgba(255, 106, 42, 0.35);
+  }
+}
+
+@layer utilities {
+  .ember-glow {
+    background:
+      radial-gradient(1200px 480px at 12% -10%, rgba(255, 106, 42, 0.22), transparent 60%),
+      radial-gradient(900px 420px at 90% 0%, rgba(255, 196, 77, 0.12), transparent 55%);
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(22, 32, 51, 0.86) 0%, rgba(13, 18, 30, 0.92) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 1.25rem;
+    box-shadow: 0 18px 48px -28px rgba(0, 0, 0, 0.9);
+  }
+  .panel-soft {
+    background: rgba(16, 24, 39, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 1rem;
+  }
+  .field {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(9, 11, 18, 0.72);
+    padding: 0.65rem 0.85rem;
+    font-size: 0.925rem;
+    color: #eef2fa;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .field::placeholder {
+    color: rgba(190, 200, 220, 0.4);
+  }
+  .field:focus {
+    border-color: rgba(255, 106, 42, 0.75);
+    box-shadow: 0 0 0 3px rgba(255, 106, 42, 0.18);
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(90deg, #ff6a2a 0%, #ffb03a 100%);
+    color: #1a0d05;
+    font-weight: 800;
+    padding: 0.7rem 1.1rem;
+    font-size: 0.925rem;
+    transition: filter 0.15s ease, transform 0.15s ease;
+  }
+  .btn-primary:hover {
+    filter: brightness(1.06);
+  }
+  .btn-primary:disabled {
+    opacity: 0.55;
+    filter: grayscale(0.3);
+  }
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e8ecf5;
+    font-weight: 600;
+    padding: 0.65rem 1rem;
+    font-size: 0.9rem;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    background: rgba(248, 113, 113, 0.12);
+    color: #fecaca;
+    font-weight: 600;
+    padding: 0.6rem 0.95rem;
+    font-size: 0.875rem;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.045);
+    padding: 0.28rem 0.7rem;
+    font-size: 0.78rem;
+    color: rgba(226, 232, 244, 0.86);
+    white-space: nowrap;
+  }
+}

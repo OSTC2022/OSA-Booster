@@ -1,0 +1,112 @@
+export type CrewPlan = "basic" | "standard" | "pro";
+export type CrewSubscriptionStatus = "trialing" | "active" | "canceled" | "past_due";
+export type CrewRole = "owner" | "manager" | "member";
+
+export type CrewRow = {
+  id: string;
+  name: string;
+  tagline: string | null;
+  color: string;
+  invite_code: string;
+  plan: CrewPlan;
+  subscription_status: CrewSubscriptionStatus;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewSubscriptionEventRow = {
+  id: string;
+  crew_id: string;
+  event_type: string;
+  plan: string | null;
+  note: string | null;
+  created_at: string;
+};
+
+export type CrewSeasonRow = {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  allowed_types: string[];
+  min_distance_km: number | string;
+  daily_max_km: number | string;
+  weekend_bonus_multiplier: number | string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewSeasonEntryRow = {
+  id: string;
+  season_id: string;
+  crew_id: string;
+  team_target_km: number | string;
+  allowed_types: string[] | null;
+  min_distance_km: number | string | null;
+  daily_max_km: number | string | null;
+  weekend_bonus_multiplier: number | string | null;
+  joined_at: string;
+};
+
+export type CrewTeamRow = {
+  id: string;
+  crew_id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+  created_at: string;
+};
+
+export type CrewMemberRow = {
+  id: string;
+  crew_id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  team_id: string | null;
+  crew_role: CrewRole;
+  platform_role: "member" | "admin";
+  session_token: string | null;
+  garmin_link_token: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewGarminConnectionRow = {
+  id: string;
+  crew_id: string;
+  member_id: string;
+  garmin_user_id: string;
+  access_token: string;
+  refresh_token: string;
+  token_expires_at: string;
+  refresh_token_expires_at: string | null;
+  permissions: string[];
+  connected_at: string;
+  updated_at: string;
+};
+
+export type CrewMileageLogRow = {
+  id: string;
+  crew_id: string;
+  member_id: string;
+  season_id: string | null;
+  team_id: string | null;
+  activity_date: string;
+  distance_km: number | string;
+  credited_km: number | string;
+  duration_seconds: number | null;
+  activity_type: string;
+  raw_activity_type: string | null;
+  memo: string | null;
+  source: "garmin" | "manual";
+  garmin_summary_id: string | null;
+  verification_status: "garmin_verified" | "manual";
+  rule_note: string | null;
+  created_at: string;
+  updated_at: string;
+};

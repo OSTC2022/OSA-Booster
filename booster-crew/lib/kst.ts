@@ -1,0 +1,65 @@
+/** 한국 시간(Asia/Seoul) 기준 yyyy-MM-dd */
+export function todayKstDateKey(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export function isDateKey(value: string | null | undefined): value is string {
+  return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+}
+
+/** yyyy-MM-dd 의 요일 (0=일 … 6=토) */
+export function weekdayOfDateKey(dateKey: string): number {
+  const [y, m, d] = dateKey.slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+export function isWeekendDateKey(dateKey: string): boolean {
+  const wd = weekdayOfDateKey(dateKey);
+  return wd === 0 || wd === 6;
+}
+
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.slice(0, 10).split("-").map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, d + days));
+  const yyyy = shifted.getUTCFullYear();
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/** end - start (일수) */
+export function diffDateKeys(startKey: string, endKey: string): number {
+  const [y1, m1, d1] = startKey.slice(0, 10).split("-").map(Number);
+  const [y2, m2, d2] = endKey.slice(0, 10).split("-").map(Number);
+  return Math.round(
+    (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000,
+  );
+}
+
+export function formatKoreanDate(dateKey: string | null | undefined): string {
+  if (!isDateKey(dateKey ?? "")) return "-";
+  const key = dateKey as string;
+  const [y, m, d] = key.split("-").map(Number);
+  const wd = ["일", "월", "화", "수", "목", "금", "토"][weekdayOfDateKey(key)];
+  return `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")} (${wd})`;
+}
+
+export function formatShortDate(dateKey: string | null | undefined): string {
+  if (!isDateKey(dateKey ?? "")) return "-";
+  const key = dateKey as string;
+  const [, m, d] = key.split("-").map(Number);
+  return `${m}/${d}`;
+}
+
+/** ISO 시각까지 남은 일수 (올림) */
+export function daysUntilIso(iso: string | null | undefined, nowMs = Date.now()): number | null {
+  if (!iso) return null;
+  const target = new Date(iso).getTime();
+  if (Number.isNaN(target)) return null;
+  return Math.ceil((target - nowMs) / 86_400_000);
+}

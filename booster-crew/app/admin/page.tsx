@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { AdminConsole } from "@/components/admin-console";
+import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
+import { getPlan } from "@/lib/plans";
+import { getDb } from "@/lib/supabase";
+import type {
+  CrewMemberRow,
+  CrewMileageLogRow,
+  CrewRow,
+  CrewSeasonEntryRow,
+  CrewSeasonRow,
+  CrewSubscriptionEventRow,
+} from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "플랫폼 관리" };
+
+export default async function AdminPage() {
+  const session = await getSession();
+  if (!session) redirect("/login?next=/admin");
+  if (!isPlatformAdmin(session.member)) {
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="text-lg font-extrabold text-white">플랫폼 관리자만 볼 수 있습니다</h1>
+        <p className="mt-2 text-[13px] text-slate-400">크루허브 운영자 계정으로 로그인해 주세요.</p>
+        <Link href="/" className="btn-primary mt-5">
+          대항전 보드로
+        </Link>
+      </div>
+    );
+  }
+
+  const db = getDb();
+  const current = await getCurrentSeason();
+  const season = current?.season ?? null;
+
+  const [crewsRes, membersRes, seasonsRes, eventsRes] = await Promise.all([
+    db.from("crews").select("*").order("created_at", { ascending: true }),
+    db.from("crew_members").select("id, crew_id, name, crew_role").order("created_at", { ascending: true }),
+    db.from("crew_seasons").select("*").order("start_date", { ascending: false }),
+    db
+      .from("crew_subscription_events")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+  const crews = (crewsRes.data as CrewRow[]) ?? [];
+  const members = (membersRes.data as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "crew_role">[]) ?? [];
+  const seasons = (seasonsRes.data as CrewSeasonRow[]) ?? [];
+  const events = (eventsRes.data as CrewSubscriptionEventRow[]) ?? [];
+  const logs = season ? await getSeasonLogs(season) : ([] as CrewMileageLogRow[]);
+
+  const entries: CrewSeasonEntryRow[] = current?.entries ?? [];
+  const crewById = new Map(crews.map((c) => [c.id, c]));
+
+  const totalByCrew = new Map<string, number>();
+  for (const log of logs) {
+    totalByCrew.set(log.crew_id, (totalByCrew.get(log.crew_id) ?? 0) + Number(log.credited_km ?? 0));
+  }
+  const memberCountByCrew = new Map<string, number>();
+  const ownerByCrew = new Map<string, string>();
+  for (const m of members) {
+    memberCountByCrew.set(m.crew_id, (memberCountByCrew.get(m.crew_id) ?? 0) + 1);
+    if (m.crew_role === "owner") ownerByCrew.set(m.crew_id, m.name);
+  }
+  const joinedSet = new Set(entries.map((e) => e.crew_id));
+
+  const crewRows = crews.map((c) => ({
+    id: c.id,
+    name: c.name,
+    inviteCode: c.invite_code,
+    plan: c.plan,
+    status: c.subscription_status,
+    trialEndsAt: c.trial_ends_at,
+    currentPeriodEnd: c.current_period_end,
+    cancelAtPeriodEnd: c.cancel_at_period_end,
+    memberCount: memberCountByCrew.get(c.id) ?? 0,
+    ownerName: ownerByCrew.get(c.id) ?? "-",
+    totalKm: Math.round((totalByCrew.get(c.id) ?? 0) * 100) / 100,
+    joinedSeason: joinedSet.has(c.id),
+  }));
+
+  const mrr = crews
+    .filter((c) => c.subscription_status === "active")
+    .reduce((sum, c) => sum + getPlan(c.plan).priceKrw, 0);
+
+  const seasonRows = seasons.map((s) => ({
+    id: s.id,
+    name: s.name,
+    startDate: s.start_date,
+    endDate: s.end_date,
+    allowedTypes: s.allowed_types,
+    minDistanceKm: Number(s.min_distance_km),
+    dailyMaxKm: Number(s.daily_max_km),
+    weekendBonusMultiplier: Number(s.weekend_bonus_multiplier),
+    isActive: s.is_active,
+    current: current?.season.id === s.id,
+  }));
+
+  return (
+    <AdminConsole
+      crewRows={crewRows}
+      seasons={seasonRows}
+      events={events.map((e) => ({
+        id: e.id,
+        crewName: crewById.get(e.crew_id)?.name ?? "크루",
+        eventType: e.event_type,
+        plan: e.plan,
+        note: e.note,
+        createdAt: e.created_at,
+      }))}
+      summary={{
+        totalCrews: crews.length,
+        joinedCrews: entries.length,
+        trialing: crews.filter((c) => c.subscription_status === "trialing").length,
+        active: crews.filter((c) => c.subscription_status === "active").length,
+        canceled: crews.filter((c) => c.subscription_status === "canceled").length,
+        mrr,
+        currentSeasonName: season?.name ?? null,
+      }}
+    />
+  );
+}

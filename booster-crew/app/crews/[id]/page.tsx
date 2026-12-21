@@ -1,0 +1,329 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { AutoRefresh } from "@/components/auto-refresh";
+import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
+import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
+import { formatKoreanDate, formatShortDate } from "@/lib/kst";
+import {
+  CATEGORY_EMOJI,
+  CATEGORY_LABELS,
+  isActivityCategory,
+  resolveRules,
+} from "@/lib/rules";
+import { buildCrewStats, buildMemberStats, buildTeamStats } from "@/lib/stats";
+import { getDb } from "@/lib/supabase";
+import type { CrewMileageLogRow, CrewRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+export default async function CrewPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const db = getDb();
+  const { data: crewData } = await db.from("crews").select("*").eq("id", id).maybeSingle();
+  if (!crewData) notFound();
+  const crew = crewData as CrewRow;
+
+  const current = await getCurrentSeason();
+  const season = current?.season ?? null;
+  const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
+
+  const [teams, members, logs] = await Promise.all([
+    getTeamsByCrew(crew.id),
+    getMembersByCrew(crew.id),
+    season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
+  ]);
+
+  const stat = buildCrewStats({
+    crews: [crew],
+    entries: entry ? [entry] : [],
+    members,
+    logs,
+  })[0];
+  const teamStats = buildTeamStats({ teams, members, logs });
+  const memberStats = buildMemberStats({ members, logs });
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const rules = season ? resolveRules(season, entry) : null;
+  const teamTotal = teamStats.reduce((sum, t) => sum + t.totalKm, 0);
+  const topTwo = teamStats.slice(0, 2);
+
+  return (
+    <div className="space-y-5">
+      {/* Crew hero */}
+      <section className="panel relative overflow-hidden p-5 sm:p-7">
+        <div
+          className="absolute inset-x-0 top-0 h-1.5"
+          style={{ background: crew.color }}
+        />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full blur-3xl opacity-25" style={{ background: crew.color }} />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <Link href="/" className="text-slate-400 hover:text-white">
+                ← 대항전 보드
+              </Link>
+              <span className="rounded-full px-2.5 py-1" style={{ background: `${crew.color}22`, color: crew.color }}>
+                {entry ? "이번 시즌 참전 중" : "이번 시즌 미참전"}
+              </span>
+              <AutoRefresh />
+            </div>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+              {crew.name}
+            </h1>
+            <p className="mt-1.5 text-[13px] text-slate-300">{crew.tagline ?? "러닝 크루"}</p>
+            {season && (
+              <p className="mt-2 text-[12px] text-slate-400">
+                {season.name} · {formatKoreanDate(season.start_date)} ~ {formatKoreanDate(season.end_date)}
+              </p>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-400">총 누적</div>
+              <div className="mt-0.5 text-xl font-extrabold text-gold-300">{formatKm(stat.totalKm)}</div>
+              <div className="text-[10px] text-slate-500">km</div>
+            </div>
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-400">1인 평균</div>
+              <div className="mt-0.5 text-xl font-extrabold text-white">{formatKm(stat.avgPerMemberKm)}</div>
+              <div className="text-[10px] text-slate-500">km</div>
+            </div>
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-400">크루원</div>
+              <div className="mt-0.5 text-xl font-extrabold text-white">{stat.memberCount}</div>
+              <div className="text-[10px] text-slate-500">명</div>
+            </div>
+          </div>
+        </div>
+
+        {entry && stat.targetKm ? (
+          <div className="relative mt-5">
+            <div className="mb-1.5 flex items-center justify-between text-[12px]">
+              <span className="font-semibold text-slate-300">팀 목표 {formatKm(stat.targetKm)}km</span>
+              <span className="font-extrabold text-ember-300">
+                {Math.round(stat.achievementPct ?? 0)}% 달성
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/8">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.min(100, stat.achievementPct ?? 0)}%`, background: crew.color }}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {rules && (
+          <div className="relative mt-4 flex flex-wrap gap-1.5">
+            <span className="chip">
+              인정 종목{" "}
+              {rules.allowedTypes
+                .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
+                .join(" · ")}
+            </span>
+            <span className="chip">최소 {rules.minDistanceKm}km</span>
+            <span className="chip">일일 최대 {rules.dailyMaxKm}km</span>
+            <span className="chip">주말 {rules.weekendBonusMultiplier}배</span>
+          </div>
+        )}
+      </section>
+
+      {/* 크루 내부 팀전 */}
+      <section className="panel p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-[15px] font-extrabold text-white">⚔️ 크루 내부 팀전</h2>
+          <span className="text-[11px] text-slate-400">팀별 총 인정 거리</span>
+        </div>
+        {teamStats.length === 0 ? (
+          <p className="py-6 text-center text-[13px] text-slate-400">
+            아직 팀이 없습니다. 크루 관리 화면에서 팀을 만들고 크루원을 배정하세요.
+          </p>
+        ) : (
+          <>
+            {topTwo.length === 2 && teamTotal > 0 && (
+              <div className="mb-5">
+                <div className="mb-2 flex items-center justify-between text-[13px] font-bold">
+                  <span style={{ color: topTwo[0].team.color }}>
+                    {topTwo[0].totalKm > topTwo[1].totalKm
+                      ? `${topTwo[0].team.name} 리드 중 🏁`
+                      : topTwo[0].totalKm === topTwo[1].totalKm && topTwo[0].totalKm > 0
+                        ? "동점! 팽팽한 승부"
+                        : `${topTwo[1].team.name} 리드 중 🏁`}
+                  </span>
+                  <span className="text-slate-400">
+                    {formatKm(topTwo[0].totalKm)}km vs {formatKm(topTwo[1].totalKm)}km
+                  </span>
+                </div>
+                <div className="flex h-4 w-full overflow-hidden rounded-full bg-white/8">
+                  <div
+                    className="h-full transition-all"
+                    style={{
+                      width: `${(topTwo[0].totalKm / Math.max(teamTotal, 0.01)) * 100}%`,
+                      background: topTwo[0].team.color,
+                    }}
+                  />
+                  <div
+                    className="h-full transition-all"
+                    style={{
+                      width: `${(topTwo[1].totalKm / Math.max(teamTotal, 0.01)) * 100}%`,
+                      background: topTwo[1].team.color,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {teamStats.map((t, i) => (
+                <div key={t.team.id} className="panel-soft p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-[14px] font-extrabold text-white">
+                      <span className="h-3 w-3 rounded-full" style={{ background: t.team.color }} />
+                      {t.team.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-400">#{i + 1}</span>
+                  </div>
+                  <div className="mt-2 text-2xl font-extrabold" style={{ color: t.team.color }}>
+                    {formatKm(t.totalKm)}
+                    <span className="ml-1 text-[12px] font-bold text-slate-400">km</span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    팀원 {t.memberCount}명 · 1인 평균 {formatKm(t.avgPerMemberKm)}km · {t.runCount}회
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        {/* 크루원 랭킹 */}
+        <section className="panel p-5 lg:col-span-2">
+          <h2 className="mb-3 text-[15px] font-extrabold text-white">🥇 크루원 랭킹</h2>
+          {memberStats.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-slate-400">아직 크루원이 없습니다.</p>
+          ) : (
+            <ol className="space-y-2.5">
+              {memberStats.map((m, i) => {
+                const team = m.member.team_id ? teamById.get(m.member.team_id) : null;
+                return (
+                  <li key={m.member.id} className="flex items-center gap-3">
+                    <span className="w-5 text-center text-[12px] font-extrabold text-slate-400">
+                      {i + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-white">
+                        <span className="truncate">{m.member.name}</span>
+                        {team && (
+                          <span
+                            className="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                            style={{ background: `${team.color}22`, color: team.color }}
+                          >
+                            {team.name}
+                          </span>
+                        )}
+                        {m.member.crew_role && m.member.crew_role !== "member" && (
+                          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
+                            크루장
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, (m.totalKm / Math.max(memberStats[0]?.totalKm ?? 1, 0.01)) * 100)}%`,
+                            background: team?.color ?? crew.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono text-[13px] font-bold text-gold-300">
+                        {formatKm(m.totalKm)}km
+                      </div>
+                      <div className="text-[10px] text-slate-500">{m.runCount}회</div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+
+        {/* 최근 피드 */}
+        <section className="panel p-5 lg:col-span-3">
+          <h2 className="mb-3 text-[15px] font-extrabold text-white">🔥 최근 러닝 피드</h2>
+          {logs.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-slate-400">
+              이번 시즌 기록이 아직 없습니다.
+            </p>
+          ) : (
+            <ul className="divide-y divide-white/6">
+              {logs.slice(0, 15).map((log) => {
+                const member = memberById.get(log.member_id);
+                const team = log.team_id ? teamById.get(log.team_id) : null;
+                const garmin = log.source === "garmin";
+                return (
+                  <li key={log.id} className="flex items-center gap-3 py-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base"
+                      style={{ background: `${team?.color ?? crew.color}22` }}
+                    >
+                      {isActivityCategory(log.activity_type)
+                        ? CATEGORY_EMOJI[log.activity_type]
+                        : "🏃"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                        <span className="font-bold text-white">{member?.name ?? "크루원"}</span>
+                        {team && (
+                          <span className="text-[11px]" style={{ color: team.color }}>
+                            {team.name}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            garmin
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-amber-500/15 text-amber-300"
+                          }`}
+                        >
+                          {garmin ? "⌚ 가민 자동 인증" : "✍️ 직접 입력"}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                        {formatShortDate(log.activity_date)} ·{" "}
+                        {isActivityCategory(log.activity_type)
+                          ? CATEGORY_LABELS[log.activity_type]
+                          : log.activity_type}
+                        {log.duration_seconds ? ` · ${formatDuration(log.duration_seconds)}` : ""}
+                        {log.rule_note ? ` · ${log.rule_note}` : ""}
+                        {log.memo ? ` · ${log.memo}` : ""}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono text-[14px] font-bold text-gold-300">
+                        +{formatKm2(log.credited_km)}km
+                      </div>
+                      {Number(log.distance_km) !== Number(log.credited_km) && (
+                        <div className="text-[10px] text-slate-500">
+                          원거리 {formatKm2(log.distance_km)}km
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
