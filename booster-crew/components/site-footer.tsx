@@ -9,7 +9,7 @@ export function SiteFooter() {
         <div className="flex items-center gap-3">
           <CrewHubLogo href="/" compact markClassName="h-8 w-8" className="shrink-0" />
           <span className="leading-relaxed">
-            크루허브(CrewHub) — 전국 러닝 크루가 모이는 크루허브
+            CrewHub — 전국 러닝 크루가 모이는 크루 커뮤니티
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -25,7 +25,7 @@ export function SiteFooter() {
           <Link href="/login?tab=signup" className="hover:text-blue-700">
             회원가입
           </Link>
-          <span>© 2026 크루허브 CrewHub</span>
+          <span>© 2026 CrewHub</span>
         </div>
       </div>
     </footer>

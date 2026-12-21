@@ -39,11 +39,11 @@ export const metadata: Metadata = {
   // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
   icons: {
     icon: [
-      { url: "/crewhub-icon.svg?v=2", type: "image/svg+xml", sizes: "any" },
-      { url: "/favicon.ico?v=2", sizes: "any" },
+      { url: "/crewhub-icon.svg?v=3", type: "image/svg+xml", sizes: "any" },
+      { url: "/favicon.ico?v=3", sizes: "any" },
     ],
-    shortcut: [{ url: "/favicon.ico?v=2", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=2", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/favicon.ico?v=3", sizes: "any" }],
+    apple: [{ url: "/apple-icon.png?v=3", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: SITE_TITLE,

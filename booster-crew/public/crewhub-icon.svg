@@ -1,19 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <defs>
-    <linearGradient id="crewhub-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+    <linearGradient id="crewhub-bg" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
       <stop stop-color="#38bdf8"/>
       <stop offset="0.55" stop-color="#2563eb"/>
       <stop offset="1" stop-color="#1d4ed8"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="17" fill="url(#crewhub-bg)"/>
-  <!-- 러닝 트랙처럼 이어지는 허브 고리 -->
-  <circle cx="32" cy="32" r="21" stroke="#ffffff" stroke-opacity="0.4" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="92 40" transform="rotate(-58 32 32)"/>
-  <!-- 크루원(노드)과 중심 허브를 잇는 연결선 -->
-  <path d="M32 31.5V17.5M32 32l13 9.5M32 32l-13 9.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round"/>
-  <circle cx="32" cy="15.5" r="4.2" fill="#ffffff"/>
-  <circle cx="46.5" cy="42.5" r="4.2" fill="#ffffff"/>
-  <circle cx="17.5" cy="42.5" r="4.2" fill="#ffffff"/>
-  <circle cx="32" cy="32" r="6.4" fill="#ffffff"/>
-  <circle cx="32" cy="32" r="2.6" fill="#2563eb"/>
+  <rect width="64" height="64" rx="16" fill="url(#crewhub-bg)"/>
+  <!-- 속도감 있는 러닝 트랙/날개 심볼 -->
+  <path d="M13 44.5C23 44.5 29.5 39.5 34 29.5C37.5 22 42.5 18 51 18L45.5 26C42.5 26 40.5 27.5 38.5 31.5C34 41 26.5 48 16.5 48C12.5 48 11 46.5 13 44.5Z" fill="#ffffff"/>
+  <path d="M20 33.5C24.5 33.5 27.5 30.5 30.5 24.5C32.5 20.5 35.5 18.5 40 18.5L37.5 22.5C35.5 22.8 34 24.2 32.5 27C29.5 33 26 36.5 21.5 36.5C19.5 36.5 18.5 34.3 20 33.5Z" fill="#ffffff" fill-opacity="0.55"/>
+  <path d="M39.5 42.5C44.5 38.5 48 33.5 49.5 27.5L54 31C51.5 38 46.5 43.5 40.5 47.5Z" fill="#ffffff" fill-opacity="0.9"/>
+  <path d="M15.5 22.5L27.5 16.5L25.5 20.5L20 23.5Z" fill="#ffffff" fill-opacity="0.7"/>
 </svg>
