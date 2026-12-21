@@ -543,6 +543,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
           </div>
           <button
             type="button"
+            data-testid="crew-settings-save"
             className="btn-primary"
             disabled={busyKey === "settings"}
             onClick={() => {
