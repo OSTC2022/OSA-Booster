@@ -1146,7 +1146,7 @@ function FinalCta() {
 
 function LandingFooter() {
   return (
-    <footer className="border-t border-sky-100 bg-white">
+    <footer className="border-t border-sky-100 bg-white" data-testid="site-footer">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-5">
         <div>
           <CrewHubLogo href="/" tone="default" className="shrink-0" />
