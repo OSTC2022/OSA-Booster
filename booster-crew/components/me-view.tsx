@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -161,7 +160,6 @@ export function MeView({
   const allowedCategories = ACTIVITY_CATEGORIES.filter(
     (c) => !season || season.rules.allowedTypes.includes(c),
   );
-  const isCrewAdmin = member.crewRole === "owner" || member.crewRole === "manager";
 
   async function onSubmitRecord(e: React.FormEvent) {
     e.preventDefault();
@@ -220,12 +218,6 @@ export function MeView({
     }
   }
 
-  async function onLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
-    router.refresh();
-  }
-
   return (
     <div className="space-y-5">
       {banner && (
@@ -268,19 +260,6 @@ export function MeView({
                 >
                   {team.name}
                 </span>
-              )}
-              {isCrewAdmin && (
-                <Link href="/crew" className="chip hover:text-blue-700">
-                  크루 관리 →
-                </Link>
-              )}
-              <Link href={`/crews/${crew.id}/room`} className="chip hover:text-blue-700">
-                🏠 크루방 →
-              </Link>
-              {member.platformRole === "admin" && (
-                <Link href="/admin" className="chip hover:text-blue-700">
-                  플랫폼 관리 →
-                </Link>
               )}
             </div>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
@@ -713,11 +692,6 @@ export function MeView({
         )}
       </section>
 
-      <div className="flex justify-end">
-        <button type="button" className="btn-ghost !text-[12px]" onClick={onLogout}>
-          로그아웃
-        </button>
-      </div>
     </div>
   );
 }
