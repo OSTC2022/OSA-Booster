@@ -208,7 +208,7 @@ export default async function HomePage({
         </section>
       )}
 
-      {/* 상단 — 듀얼 카드: 데스크톱 가로 2단 / 모바일 좌우 스와이프 캐러셀 */}
+      {/* 상단 — 듀얼 카드: 데스크톱 왼쪽 MY CARD · 오른쪽 MY CREW / 모바일 좌우 스와이프 캐러셀(첫 카드 = MY CARD) */}
       <HomeDualCarousel
         crewCard={
         <article

@@ -40,13 +40,13 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/crewhub-icon.svg?v=5", type: "image/svg+xml", sizes: "any" },
-      { url: "/icon-192.png?v=6", type: "image/png", sizes: "192x192" },
-      { url: "/icon-512.png?v=6", type: "image/png", sizes: "512x512" },
+      { url: "/icon-192.png?v=7", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png?v=7", type: "image/png", sizes: "512x512" },
       { url: "/crewhub-logo.png?v=5", type: "image/png", sizes: "any" },
       { url: "/favicon.ico?v=4", sizes: "any" },
     ],
     shortcut: [{ url: "/favicon.ico?v=4", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=6", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png?v=7", sizes: "180x180", type: "image/png" }],
   },
   manifest: "/manifest.webmanifest",
   openGraph: {

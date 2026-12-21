@@ -13,6 +13,10 @@ import {
   CATEGORY_LABELS,
   categoryLabel,
 } from "@/lib/rules";
+import {
+  GARMIN_BACKFILL_TONE_CLASS,
+  garminBackfillStatusInfo,
+} from "@/lib/garmin-backfill-status";
 import type { VdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewMileageLogRow } from "@/lib/types";
 
@@ -38,7 +42,13 @@ type Props = {
   };
   crew: { id: string; name: string; color: string };
   team: { name: string; color: string } | null;
-  garmin: { connected: boolean; connectedAt: string | null; garminUserId: string | null };
+  garmin: {
+    connected: boolean;
+    connectedAt: string | null;
+    garminUserId: string | null;
+    /** 최근 과거 가민 기록 불러오기(백필) 요청 상태 */
+    backfill?: { status: string; message: string | null; requestedAt: string | null } | null;
+  };
   season: {
     id: string;
     name: string;
@@ -57,7 +67,7 @@ type Props = {
   } | null;
   summary: { totalKm: number; runCount: number; rank: number | null; memberCount: number };
   records: CrewMileageLogRow[];
-  banner: { status: string; reason: string } | null;
+  banner: { status: string; reason: string; bf?: string } | null;
   /** VDOT 자동 산출 & 훈련 페이스 (최근 90일 가민 실제 러닝 기록 기반) */
   vdot: VdotTrainingSummary | null;
   /** 내가 참여 신청한 공용 마라톤 대회 */
@@ -107,6 +117,8 @@ export function MeView({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [garminBusy, setGarminBusy] = useState(false);
+  const [backfillBusy, setBackfillBusy] = useState(false);
+  const [backfillResult, setBackfillResult] = useState<{ status: string; message?: string } | null>(null);
 
   const allowedCategories = ACTIVITY_CATEGORIES.filter(
     (c) => !season || season.rules.allowedTypes.includes(c),
@@ -156,6 +168,24 @@ export function MeView({
     if (res.ok) router.refresh();
   }
 
+  async function onLoadPastGarmin() {
+    setBackfillBusy(true);
+    setBackfillResult(null);
+    try {
+      const res = await fetch("/api/me/garmin/backfill", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      setBackfillResult({
+        status: typeof data.status === "string" ? data.status : "error",
+        message: typeof data.message === "string" ? data.message : undefined,
+      });
+      router.refresh();
+    } catch {
+      setBackfillResult({ status: "error" });
+    } finally {
+      setBackfillBusy(false);
+    }
+  }
+
   async function onDisconnectGarmin() {
     if (!window.confirm("크루허브 가민 자동 연동을 해제할까요?\n(다른 서비스에 연결된 가민 연동은 그대로 유지됩니다.)")) {
       return;
@@ -202,7 +232,9 @@ export function MeView({
           }`}
         >
           {banner.status === "connected"
-            ? "⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
+            ? banner.bf && banner.bf !== "accepted"
+              ? `⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다. 최근 90일 과거 기록 불러오기: ${garminBackfillStatusInfo(banner.bf)?.title ?? banner.bf}`
+              : "⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
             : banner.status === "disconnected"
               ? "가민 자동 연동을 해제했습니다."
               : `가민 연동에 문제가 있었습니다${banner.reason ? ` (${banner.reason})` : ""}. 다시 시도해 주세요.`}
@@ -310,6 +342,42 @@ export function MeView({
                 </a>
               )}
             </div>
+
+            {garmin.connected && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-extrabold text-slate-800">⌚ 과거 가민 기록 불러오기</div>
+                    <div className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      최근 90일 가민 활동을 가민 서버에 요청해 VDOT·훈련 러닝 기록에 반영합니다. 마일리지·대항전·챌린지
+                      집계는 가민 연동 시점 이후 기록만 반영됩니다.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="garmin-backfill-button"
+                    className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+                    onClick={onLoadPastGarmin}
+                    disabled={backfillBusy}
+                  >
+                    {backfillBusy ? "가민에 요청 중…" : "과거 가민 기록 불러오기"}
+                  </button>
+                </div>
+                {(() => {
+                  const info = garminBackfillStatusInfo(backfillResult?.status ?? garmin.backfill?.status);
+                  if (!info) return null;
+                  return (
+                    <div
+                      data-testid="garmin-backfill-status"
+                      className={`mt-2 rounded-xl border px-3.5 py-2.5 text-[11.5px] leading-relaxed ${GARMIN_BACKFILL_TONE_CLASS[info.tone]}`}
+                    >
+                      <b className="font-extrabold">{info.title}</b>
+                      <div className="mt-0.5">{backfillResult?.message || info.description}</div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
           </section>
 
           {/* VDOT 자동 산출 & 훈련 페이스 기준표 */}

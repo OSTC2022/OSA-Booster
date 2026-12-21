@@ -44,7 +44,7 @@ function distanceLabel(d: string): string {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ garmin?: string; reason?: string }>;
+  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
@@ -130,6 +130,26 @@ export default async function MePage({
   ]);
 
   const conn = (connRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at" | "permissions"> | null) ?? null;
+  // 과거 가민 기록 불러오기(백필) 최근 요청 상태 — garmin_backfill_log 의 최신 행
+  let garminBackfill: { status: string; message: string | null; requestedAt: string | null } | null = null;
+  if (conn?.garmin_user_id) {
+    const { data: bfRow, error: bfError } = await db
+      .from("garmin_backfill_log")
+      .select("status, message, requested_at")
+      .eq("garmin_user_id", conn.garmin_user_id)
+      .eq("summary_type", "activities")
+      .order("requested_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (bfError) {
+      if (bfError.code !== "42P01" && bfError.code !== "PGRST205") {
+        console.warn("[me] garmin_backfill_log lookup failed", bfError.message);
+      }
+    } else if (bfRow) {
+      const row = bfRow as { status: string; message: string | null; requested_at: string | null };
+      garminBackfill = { status: row.status, message: row.message, requestedAt: row.requested_at };
+    }
+  }
   const team = teams.find((t) => t.id === member.team_id) ?? null;
   const memberStats = buildMemberStats({ members, logs: seasonLogs });
   const myStat = memberStats.find((s) => s.member.id === member.id);
@@ -193,8 +213,13 @@ export default async function MePage({
       team={team ? { name: team.name, color: team.color } : null}
       garmin={
         conn
-          ? { connected: true, connectedAt: conn.connected_at, garminUserId: conn.garmin_user_id }
-          : { connected: false, connectedAt: null, garminUserId: null }
+          ? {
+              connected: true,
+              connectedAt: conn.connected_at,
+              garminUserId: conn.garmin_user_id,
+              backfill: garminBackfill,
+            }
+          : { connected: false, connectedAt: null, garminUserId: null, backfill: null }
       }
       season={
         season && rules
@@ -223,7 +248,7 @@ export default async function MePage({
         memberCount: memberStats.length,
       }}
       records={(myLogsRes.data as CrewMileageLogRow[]) ?? []}
-      banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "" } : null}
+      banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "", bf: sp.bf ?? "" } : null}
       vdot={vdot}
       marathons={marathons}
       pb={{
