@@ -203,7 +203,7 @@ export default async function CrewPage({
 
       <div className="grid gap-4 lg:grid-cols-5">
         {/* 크루원 랭킹 */}
-        <section className="panel p-5 lg:col-span-2">
+        <section className="panel min-w-0 p-5 lg:col-span-2">
           <h2 className="mb-3 text-[15px] font-extrabold text-white">🥇 크루원 랭킹</h2>
           {memberStats.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-slate-400">아직 크루원이 없습니다.</p>
@@ -212,12 +212,12 @@ export default async function CrewPage({
               {memberStats.map((m, i) => {
                 const team = m.member.team_id ? teamById.get(m.member.team_id) : null;
                 return (
-                  <li key={m.member.id} className="flex items-center gap-3">
-                    <span className="w-5 text-center text-[12px] font-extrabold text-slate-400">
+                  <li key={m.member.id} className="flex min-w-0 items-center gap-3">
+                    <span className="w-5 shrink-0 text-center text-[12px] font-extrabold text-slate-400">
                       {i + 1}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-white">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-white">
                         <span className="truncate">{m.member.name}</span>
                         {team && (
                           <span
@@ -233,7 +233,7 @@ export default async function CrewPage({
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/8">
                         <div
                           className="h-full rounded-full"
                           style={{
@@ -257,7 +257,7 @@ export default async function CrewPage({
         </section>
 
         {/* 최근 피드 */}
-        <section className="panel p-5 lg:col-span-3">
+        <section className="panel min-w-0 p-5 lg:col-span-3">
           <h2 className="mb-3 text-[15px] font-extrabold text-white">🔥 최근 러닝 피드</h2>
           {logs.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-slate-400">
