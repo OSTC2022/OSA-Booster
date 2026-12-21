@@ -189,9 +189,6 @@ function LandingHeader() {
           <Link href="/lounge" className="transition hover:text-brand-700">
             크루 광장
           </Link>
-          <Link href="/hall" className="transition hover:text-brand-700">
-            명예의 전당
-          </Link>
         </nav>
         <div className="flex items-center gap-1 sm:gap-2">
           <Link
