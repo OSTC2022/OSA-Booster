@@ -84,15 +84,13 @@ export default async function RankingPage({
   const scope: "all" | "crew" = sp.scope === "crew" ? "crew" : "all";
   const showMe = sp.me === "1";
 
-  const session = await getSession();
+  // 로그인 세션과 활성 공식기록 전체를 병렬로 불러와 종목별 필터·카운트를 메모리에서 계산 (추가 쿼리 없음)
+  const [session, all] = await Promise.all([getSession(), loadOfficialRecords({ includeDeleted: false })]);
   const member = session?.member ?? null;
   const crew = session?.crew ?? null;
   const myCrewId = crew?.id ?? null;
   const isAdmin = isPlatformAdmin(member);
   const pending = isPendingCrewMember(session);
-
-  // 활성 공식기록 전체를 한 번에 불러와 종목별 필터·카운트를 메모리에서 계산 (추가 쿼리 없음)
-  const all = await loadOfficialRecords({ includeDeleted: false });
   const myTotalCount = member ? all.filter((r) => r.memberId === member.id && r.status === "active").length : 0;
 
   const passScope = (r: OfficialRecordView) => scope === "all" || (myCrewId !== null && r.crewId === myCrewId);
