@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { CrewConsole } from "@/components/crew-console";
 import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getPendingJoinRequests } from "@/lib/join-requests";
@@ -25,6 +25,7 @@ export default async function CrewConsolePage({
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/crew");
+  if (isPendingCrewMember(session)) redirect("/home");
   const { member } = session;
   const crew = session.crew;
   if (!crew) redirect("/home");

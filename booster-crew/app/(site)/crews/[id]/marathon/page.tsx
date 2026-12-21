@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
 import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -20,6 +20,8 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
   const crew = crewData as CrewRow;
 
   const session = await getSession();
+  if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/marathon`)}`);
+  if (isPendingCrewMember(session)) redirect("/home");
   if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">

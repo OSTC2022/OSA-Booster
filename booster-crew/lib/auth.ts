@@ -195,3 +195,15 @@ export function isPlatformAdmin(member: CrewMemberRow | null | undefined): boole
 export function isApprovedMember(member: CrewMemberRow | null | undefined): boolean {
   return Boolean(member && (member.join_status ?? "approved") === "approved");
 }
+
+/**
+ * 개설 승인 대기(pending) 크루 회원 — 정식 승인(10명 도달) 전까지 /home·/account 외 메뉴 잠금.
+ * 플랫폼 총관리자와 이미 approved 된 기존 크루는 영향 없음.
+ */
+export function isPendingCrewMember(
+  session: { member: CrewMemberRow; crew: CrewRow | null } | null | undefined,
+): boolean {
+  if (!session?.crew) return false;
+  if (isPlatformAdmin(session.member)) return false;
+  return (session.crew.approval_status ?? "approved") !== "approved";
+}

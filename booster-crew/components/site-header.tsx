@@ -1,5 +1,5 @@
 import { SiteNav } from "@/components/site-nav";
-import { getSession, isCrewAdmin, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isCrewAdmin, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 
 export async function SiteHeader() {
   const session = await getSession();
@@ -8,7 +8,8 @@ export async function SiteHeader() {
 
   return (
     <SiteNav
-      isLoggedIn={Boolean(member && crew)}
+      isLoggedIn={Boolean(member)}
+      pendingCrew={isPendingCrewMember(session)}
       crewId={crew?.id ?? null}
       isCrewAdmin={isCrewAdmin(member)}
       isPlatformAdmin={isPlatformAdmin(member)}

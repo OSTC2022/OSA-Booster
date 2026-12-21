@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { LoungeForm } from "@/components/lounge-form";
-import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { getLoungePostDetail } from "@/lib/lounge-data";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export default async function LoungeEditPage({
   const { postId } = await params;
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/lounge/${postId}/edit`)}`);
+  if (isPendingCrewMember(session)) redirect("/home");
 
   const detail = await getLoungePostDetail(postId);
   if (!detail) notFound();

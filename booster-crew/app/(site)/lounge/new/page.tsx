@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LoungeForm } from "@/components/lounge-form";
-import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { isLoungeCategory } from "@/lib/lounge";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export default async function LoungeNewPage({
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent("/lounge/new")}`);
+  if (isPendingCrewMember(session)) redirect("/home");
 
   return (
     <LoungeForm

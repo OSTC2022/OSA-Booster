@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { MeView, type MyMarathonItem } from "@/components/me-view";
-import { getSession, isApprovedMember } from "@/lib/auth";
+import { getSession, isApprovedMember, isPendingCrewMember } from "@/lib/auth";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
@@ -48,6 +48,7 @@ export default async function MePage({
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
+  if (isPendingCrewMember(session)) redirect("/home");
   const { member } = session;
   const crew = session.crew;
   const today = todayKstDateKey();

@@ -172,8 +172,8 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
             ) : (
               <>
                 새 크루는 무료로 시작할 수 있어요.{" "}
-                <Link href="/login?tab=signup&mode=create" className="font-bold text-blue-600 hover:underline">
-                  새 크루 개설하기 →
+                <Link href="/login?tab=signup" className="font-bold text-blue-600 hover:underline">
+                  회원가입 →
                 </Link>
               </>
             )}
@@ -379,10 +379,10 @@ export function CrewIntroModal({
                 <>
                   <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
-                      로그인 · 회원가입
+                    <Link href="/login?tab=signup" className="btn-primary flex-1 !py-2.5 !text-[13px]">
+                      회원가입
                     </Link>
-                    <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
+                    <Link href="/login?tab=signup" className="btn-ghost flex-1 !py-2.5 !text-[13px]">
                       크루 페이지 보기 →
                     </Link>
                   </div>

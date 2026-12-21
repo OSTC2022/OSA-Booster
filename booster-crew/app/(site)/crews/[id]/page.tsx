@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { MemberNameButton } from "@/components/member-profile-modal";
-import { getSession } from "@/lib/auth";
+import { getSession, isPendingCrewMember } from "@/lib/auth";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { regionLabel } from "@/lib/regions";
@@ -41,6 +41,8 @@ export default async function CrewPage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
   const session = await getSession();
+  if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${id}`)}`);
+  if (isPendingCrewMember(session)) redirect("/home");
   const isRoomMember = Boolean(session && session.member.crew_id === crew.id && (session.member.join_status ?? "approved") === "approved");
 
   const [teams, members, logs, roomPreview, directory] = await Promise.all([

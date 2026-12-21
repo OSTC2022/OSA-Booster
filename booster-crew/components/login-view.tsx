@@ -65,6 +65,16 @@ export function LoginView({
   const [genderDigit, setGenderDigit] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
+  const [sentEmail, setSentEmail] = useState("");
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [emailBusy, setEmailBusy] = useState<"send" | "verify" | null>(null);
+  const [emailCooldown, setEmailCooldown] = useState(0);
+  const [emailNotice, setEmailNotice] = useState<string | null>(null);
+  const [emailDevCode, setEmailDevCode] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [pb5k, setPb5k] = useState("");
   const [pb10k, setPb10k] = useState("");
@@ -182,6 +192,81 @@ export function LoginView({
     }
   }
 
+  useEffect(() => {
+    if (emailCooldown <= 0) return;
+    const timer = window.setTimeout(() => setEmailCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [emailCooldown]);
+
+  async function sendEmailCode() {
+    const target = email.trim().toLowerCase();
+    if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      setEmailError("올바른 이메일 주소를 입력해 주세요.");
+      return;
+    }
+    setEmailBusy("send");
+    setEmailError(null);
+    setEmailNotice(null);
+    setEmailDevCode(null);
+    try {
+      const res = await fetch("/api/auth/send-email-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "인증번호를 발송하지 못했습니다.");
+      }
+      setEmailSent(true);
+      setSentEmail(target);
+      setEmailCode("");
+      setEmailVerified(false);
+      setVerifiedEmail("");
+      setEmailCooldown(Number(data.cooldownSeconds ?? 60) || 60);
+      setEmailNotice(typeof data.message === "string" ? data.message : "인증번호를 보냈습니다. 10분 안에 입력해 주세요.");
+      setEmailDevCode(typeof data.devCode === "string" ? data.devCode : null);
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : "인증번호를 발송하지 못했습니다.");
+    } finally {
+      setEmailBusy(null);
+    }
+  }
+
+  async function verifyEmailCode() {
+    const target = email.trim().toLowerCase();
+    const code = digitsOnly(emailCode, 6);
+    if (!target) {
+      setEmailError("이메일을 먼저 입력해 주세요.");
+      return;
+    }
+    if (code.length !== 6) {
+      setEmailError("6자리 인증번호를 입력해 주세요.");
+      return;
+    }
+    setEmailBusy("verify");
+    setEmailError(null);
+    try {
+      const res = await fetch("/api/auth/verify-email-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, code }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "인증번호를 확인하지 못했습니다.");
+      }
+      setEmailVerified(true);
+      setVerifiedEmail(target);
+      setEmailDevCode(null);
+      setEmailNotice("이메일 인증이 완료되었습니다.");
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : "인증번호를 확인하지 못했습니다.");
+    } finally {
+      setEmailBusy(null);
+    }
+  }
+
   async function onSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -216,6 +301,14 @@ export function LoginView({
     }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("이메일 형식을 확인해 주세요.");
+      return;
+    }
+    if (!email.trim()) {
+      setError("이메일을 입력해 주세요. (필수 · 비밀번호 찾기용)");
+      return;
+    }
+    if (!emailVerified || verifiedEmail !== email.trim().toLowerCase()) {
+      setError("이메일 인증을 완료해 주세요. [인증번호 발송] 후 [인증 확인]을 눌러 주세요.");
       return;
     }
     if (!agreeTerms) {
@@ -576,20 +669,103 @@ export function LoginView({
               </div>
               <div>
                 <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-email">
-                  이메일 <span className="font-normal text-slate-400">(선택 · 비밀번호 찾기용)</span>
+                  이메일 <span className="font-normal text-rose-500">(필수 · 비밀번호 찾기용)</span>
                 </label>
-                <input
-                  id="signup-email"
-                  type="email"
-                  className="field"
-                  placeholder="예) runner@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                />
-                <p className="mt-1 text-[11px] text-slate-400">비밀번호를 잊었을 때 재설정 안내를 받을 이메일이에요.</p>
+                <div className="flex gap-2">
+                  <input
+                    id="signup-email"
+                    type="email"
+                    className="field"
+                    placeholder="예) runner@example.com"
+                    value={email}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setEmail(value);
+                      setEmailError(null);
+                      const norm = value.trim().toLowerCase();
+                      if (sentEmail && norm !== sentEmail) {
+                        setEmailSent(false);
+                        setEmailCode("");
+                        setEmailDevCode(null);
+                        setEmailNotice(null);
+                      }
+                      if (verifiedEmail && norm !== verifiedEmail) {
+                        setEmailVerified(false);
+                        setVerifiedEmail("");
+                      }
+                    }}
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    data-testid="signup-email"
+                  />
+                  <button
+                    type="button"
+                    id="signup-email-send-btn"
+                    data-testid="signup-email-send-btn"
+                    className="btn-ghost shrink-0 !px-3 !text-[12px]"
+                    disabled={emailBusy !== null || emailCooldown > 0 || emailVerified}
+                    onClick={() => void sendEmailCode()}
+                  >
+                    {emailBusy === "send"
+                      ? "발송 중…"
+                      : emailCooldown > 0
+                        ? `${emailCooldown}초 후 재발송`
+                        : emailSent
+                          ? "재발송"
+                          : "인증번호 발송"}
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">비밀번호를 잊었을 때 재설정 안내를 받을 이메일이에요. (필수)</p>
+                {emailNotice ? (
+                  <p
+                    data-testid="signup-email-code-notice"
+                    className="mt-2 rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-600"
+                  >
+                    {emailNotice}
+                    {emailDevCode ? (
+                      <span className="ml-1 font-mono font-extrabold text-blue-700">
+                        테스트 인증번호: <span data-testid="signup-email-dev-code">{emailDevCode}</span>
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+                {emailSent && !emailVerified ? (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      id="signup-email-code"
+                      data-testid="signup-email-code"
+                      className="field font-mono tracking-[0.24em]"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="6자리 인증번호"
+                      value={emailCode}
+                      onChange={(e) => setEmailCode(digitsOnly(e.target.value, 6))}
+                      aria-label="이메일 인증번호 6자리"
+                    />
+                    <button
+                      type="button"
+                      id="signup-email-verify-btn"
+                      data-testid="signup-email-verify-btn"
+                      className="btn-primary shrink-0 !px-3.5 !text-[12px]"
+                      disabled={emailBusy !== null || emailCode.length !== 6}
+                      onClick={() => void verifyEmailCode()}
+                    >
+                      {emailBusy === "verify" ? "확인 중…" : "인증 확인"}
+                    </button>
+                  </div>
+                ) : null}
+                {emailVerified ? (
+                  <p data-testid="signup-email-verified" className="mt-2 text-[11.5px] font-bold text-emerald-600">
+                    ✓ 이메일 인증이 완료되었습니다.
+                  </p>
+                ) : null}
+                {emailError ? (
+                  <p data-testid="signup-email-error" className="mt-1.5 text-[11.5px] font-semibold text-rose-600">
+                    {emailError}
+                  </p>
+                ) : null}
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-address">

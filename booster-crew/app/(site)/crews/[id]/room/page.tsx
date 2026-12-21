@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
@@ -37,6 +37,8 @@ export default async function CrewRoomPage({
   const category = isRoomCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   const session = await getSession();
+  if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room`)}`);
+  if (isPendingCrewMember(session)) redirect("/home");
   const isMember = Boolean(session && session.member.crew_id === crew.id && isApprovedMember(session.member));
   const isPendingApplicant = Boolean(session && session.member.crew_id === crew.id && !isApprovedMember(session.member));
 

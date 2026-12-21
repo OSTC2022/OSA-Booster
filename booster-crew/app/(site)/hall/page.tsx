@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { SeasonPodium } from "@/components/season-podium";
 import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
-import { getSession } from "@/lib/auth";
+import { getSession, isPendingCrewMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";
 import { buildCrewStats } from "@/lib/stats";
@@ -14,11 +15,10 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "명예의 전당" };
 
 export default async function HallPage() {
-  const [seasons, directory, session] = await Promise.all([
-    getEndedSeasons(),
-    getCrewDirectory(),
-    getSession(),
-  ]);
+  const session = await getSession();
+  if (!session) redirect("/login?next=/hall");
+  if (isPendingCrewMember(session)) redirect("/home");
+  const [seasons, directory] = await Promise.all([getEndedSeasons(), getCrewDirectory()]);
   const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
   const modalViewer = {
     loggedIn: Boolean(session),

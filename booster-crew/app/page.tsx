@@ -201,10 +201,10 @@ function LandingHeader() {
             로그인
           </Link>
           <Link
-            href="/login?tab=signup&mode=create"
+            href="/login?tab=signup"
             className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-[0_8px_18px_-8px_rgba(37,99,235,0.6)] transition hover:bg-brand-700 sm:px-4 sm:text-[13.5px]"
           >
-            새 크루 개설
+            회원가입
             <IconArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -267,10 +267,10 @@ function Hero() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <CrewCodeJoinButton />
             <Link
-              href="/login?tab=signup&mode=create"
+              href="/login?tab=signup"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
             >
-              새 크루 개설하기 · 무료로 시작
+              회원가입 · 무료로 시작
             </Link>
           </div>
 
@@ -966,10 +966,10 @@ function HowItWorks() {
                 코드를 입력해 크루를 확인한 뒤 회원가입하면, 해당 크루방으로 바로 이동합니다.
               </p>
               <Link
-                href="/login?tab=signup&mode=create"
+                href="/login?tab=signup"
                 className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700 underline-offset-4 hover:underline"
               >
-                아직 크루가 없다면 — 새 크루 개설하기 (무료)
+                아직 크루가 없다면 — 회원가입 (무료)
                 <IconArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -1116,10 +1116,10 @@ function FinalCta() {
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <CrewCodeJoinButton />
               <Link
-                href="/login?tab=signup&mode=create"
+                href="/login?tab=signup"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
               >
-                새 크루 개설하기 · 무료로 시작
+                회원가입 · 무료로 시작
               </Link>
             </div>
             <p className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] font-semibold text-slate-400">
@@ -1188,8 +1188,8 @@ function LandingFooter() {
           <Link href="/login?tab=login" className="transition hover:text-brand-700">
             로그인
           </Link>
-          <Link href="/login?tab=signup&mode=create" className="font-bold text-brand-700 transition hover:text-brand-800">
-            새 크루 개설
+          <Link href="/login?tab=signup" className="font-bold text-brand-700 transition hover:text-brand-800">
+            회원가입
           </Link>
         </nav>
       </div>

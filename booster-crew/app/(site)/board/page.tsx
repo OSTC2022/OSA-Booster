@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { DefendingChampionBanner, SeasonPodium } from "@/components/season-podium";
 import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
-import { getSession } from "@/lib/auth";
+import { getSession, isPendingCrewMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import {
   getCurrentSeason,
@@ -165,7 +166,10 @@ function CrewCard({ stat, rank }: { stat: CrewSeasonStats; rank: number | null }
 export default async function BoardPage() {
   const db = getDb();
   const today = todayKstDateKey();
-  const [directory, session] = await Promise.all([getCrewDirectory(), getSession()]);
+  const session = await getSession();
+  if (!session) redirect("/login?next=/board");
+  if (isPendingCrewMember(session)) redirect("/home");
+  const directory = await getCrewDirectory();
   const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
   const modalViewer = {
     loggedIn: Boolean(session),

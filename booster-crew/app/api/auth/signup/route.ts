@@ -89,10 +89,11 @@ export async function POST(request: Request) {
   if (!personal.ok) return jsonError(personal.error);
   const p = personal.value;
 
-  // 이메일: 아이디가 이메일이면 그걸 쓰고, 아니면 선택 입력(비밀번호 찾기·안내 수신용)
-  const emailInput = str(body.email).toLowerCase();
-  if (emailInput && !isEmailLike(emailInput)) return jsonError("이메일 형식을 확인해 주세요.");
-  const email = isEmailLike(username) ? username : emailInput || null;
+  // 이메일: 필수 입력(비밀번호 찾기·안내·이메일 인증용, 소문자 정규화)
+  const emailInput = str(body.email).trim().toLowerCase();
+  if (!emailInput) return jsonError("이메일을 입력해 주세요. (필수 · 비밀번호 찾기용)");
+  if (!isEmailLike(emailInput)) return jsonError("이메일 형식을 확인해 주세요.");
+  const email = emailInput;
 
   const db = getDb();
 
@@ -103,17 +104,57 @@ export async function POST(request: Request) {
     .eq("username", username)
     .maybeSingle();
   if (takenUsername) return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
-  if (email) {
-    const { data: takenEmail } = await db
-      .from("crew_members")
-      .select("id")
-      .eq("email", email)
-      .maybeSingle();
-    if (takenEmail) return jsonError("이미 사용 중인 이메일입니다. 다른 이메일을 입력해 주세요.", 409);
+
+  // 중복 가입 원천 차단 — 이메일 · 연락처 · 이름+생년월일6+성별1
+  const { data: takenEmail } = await db
+    .from("crew_members")
+    .select("id")
+    .ilike("email", email)
+    .maybeSingle();
+  if (takenEmail) {
+    return jsonError("이미 가입된 이메일입니다. 비밀번호 찾기를 이용해 주세요.", 409);
+  }
+  const { data: takenPhone } = await db
+    .from("crew_members")
+    .select("id")
+    .eq("phone", phone)
+    .maybeSingle();
+  if (takenPhone) {
+    return jsonError("이미 가입된 연락처입니다. 비밀번호 찾기를 이용해 주세요.", 409);
+  }
+  const { data: takenIdentity } = await db
+    .from("crew_members")
+    .select("id")
+    .eq("name", name)
+    .eq("birth_date6", p.birthDate6)
+    .eq("gender_digit", p.genderDigit)
+    .maybeSingle();
+  if (takenIdentity) {
+    return jsonError("이미 가입된 회원 정보(이름·생년월일·성별)입니다. 비밀번호 찾기를 이용해 주세요.", 409);
+  }
+
+  // 이메일 인증번호 확인 완료 여부 (최근 30분 내 인증)
+  const verifiedSince = new Date(Date.now() - 30 * 60_000).toISOString();
+  const { data: verification } = await db
+    .from("crew_email_verifications")
+    .select("id")
+    .ilike("email", email)
+    .not("verified_at", "is", null)
+    .gte("verified_at", verifiedSince)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!verification) {
+    return jsonError("이메일 인증을 완료해 주세요. [인증번호 발송] 후 [인증 확인]을 해 주세요.");
   }
 
   const now = new Date().toISOString();
   const passwordHash = hashPassword(password);
+
+  // 인증에 사용한 이메일 인증 기록은 가입 완료 후 정리(재사용 방지)
+  const consumeVerification = async () => {
+    await db.from("crew_email_verifications").delete().ilike("email", email);
+  };
 
   // 크루 없이 먼저 시작하기 — 무소속 회원(crew_id NULL), 가입 즉시 정식 계정
   if (mode === "solo") {
@@ -141,10 +182,11 @@ export async function POST(request: Request) {
       .single();
     if (error || !created) {
       if (error?.code === "23505") {
-        return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
+        return jsonError("이미 가입된 연락처/이메일 또는 회원 정보입니다. 비밀번호 찾기를 이용해 주세요.", 409);
       }
       return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
     }
+    await consumeVerification();
     const response = jsonOk({
       member: { id: created.id, name },
       crew: null,
@@ -180,6 +222,7 @@ export async function POST(request: Request) {
       if (team) validTeamId = (team as CrewTeamRow).id;
     }
 
+    const crewIsPending = (crew.approval_status ?? "approved") !== "approved";
     const { data: created, error } = await db
       .from("crew_members")
       .insert({
@@ -198,28 +241,54 @@ export async function POST(request: Request) {
         password_hash: passwordHash,
         team_id: validTeamId,
         crew_role: "member",
-        join_status: "pending",
+        // 개설 승인 대기(pending) 크루는 코드로 모인 인원이 바로 10명 카운트에 포함되도록 즉시 승인
+        join_status: crewIsPending ? "approved" : "pending",
         updated_at: now,
       })
       .select("id")
       .single();
     if (error || !created) {
       if (error?.code === "23505") {
-        return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
+        return jsonError("이미 가입된 연락처/이메일 또는 회원 정보입니다. 비밀번호 찾기를 이용해 주세요.", 409);
       }
       return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
     }
 
-    // 가입 승인제 — 코드로 신청하면 크루장·운영진 승인 전까지 '승인 대기(pending)'
-    const approvalStatus = crew.approval_status ?? "approved";
-    const approvedNow = false;
+    // 가입 승인제 — 승인된 크루는 크루장·운영진 승인 전까지 '승인 대기(pending)'
+    let approvalStatus = crew.approval_status ?? "approved";
+    let approvedNow = false;
+    if (crewIsPending) {
+      const { count } = await db
+        .from("crew_members")
+        .select("id", { count: "exact", head: true })
+        .eq("crew_id", crew.id)
+        .eq("join_status", "approved");
+      if ((count ?? 0) >= CREW_APPROVAL_THRESHOLD) {
+        const { error: approveErr } = await db
+          .from("crews")
+          .update({ approval_status: "approved", updated_at: now })
+          .eq("id", crew.id)
+          .eq("approval_status", "pending");
+        if (!approveErr) {
+          approvalStatus = "approved";
+          approvedNow = true;
+          await db.from("crew_subscription_events").insert({
+            crew_id: crew.id,
+            event_type: "status_changed",
+            plan: crew.plan,
+            note: `승인 크루원 ${count}명 도달 — 개설 자동 승인`,
+          });
+        }
+      }
+    }
+    await consumeVerification();
 
     const response = jsonOk({
       member: { id: created.id, name },
       crew: { id: crew.id, name: crew.name, approvalStatus },
       approvedNow,
-      pending: true,
-      redirect: "/home?pending=1",
+      pending: approvalStatus !== "approved",
+      redirect: approvedNow ? "/home?approved=1" : crewIsPending ? "/home?welcome=1" : "/home?pending=1",
     });
     const token = await issueSession(created.id, remember);
     setSessionCookie(response, token, remember);
@@ -295,6 +364,7 @@ export async function POST(request: Request) {
       username,
       password_hash: passwordHash,
       crew_role: "owner",
+      join_status: "approved",
       updated_at: now,
     })
     .select("id")
@@ -302,10 +372,12 @@ export async function POST(request: Request) {
   if (memberError || !created) {
     await db.from("crews").delete().eq("id", crew.id);
     if (memberError?.code === "23505") {
-      return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
+      return jsonError("이미 가입된 연락처/이메일 또는 회원 정보입니다. 비밀번호 찾기를 이용해 주세요.", 409);
     }
     return jsonError(memberError?.message ?? "회원가입에 실패했습니다.", 500);
   }
+  await db.from("crews").update({ owner_member_id: created.id }).eq("id", crew.id);
+  await consumeVerification();
 
   await db.from("crew_subscription_events").insert({
     crew_id: crew.id,

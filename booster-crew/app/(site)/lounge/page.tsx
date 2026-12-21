@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { CrewDirectory } from "@/components/crew-directory";
 import { LoungeBoard } from "@/components/lounge-board";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
-import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
 import { getLoungeBoardPosts } from "@/lib/lounge-data";
@@ -26,6 +27,10 @@ export default async function LoungePage({
   const q = (sp.q ?? "").trim();
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const session = await getSession();
+  if (isPendingCrewMember(session)) redirect("/home");
+  if (!session && tab !== "crews") {
+    redirect(`/login?tab=login&next=${encodeURIComponent(`/lounge?tab=${tab}`)}`);
+  }
 
   const [directory, board, marathonBundle] = await Promise.all([
     tab === "crews" ? getCrewDirectory() : Promise.resolve(null),

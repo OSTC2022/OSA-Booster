@@ -267,3 +267,80 @@ function formatKoreanNow(): string {
   const mm = String(kst.getUTCMinutes()).padStart(2, "0");
   return `${y}-${m}-${d} ${hh}:${mm}`;
 }
+
+/** 회원가입 이메일 인증번호 메일 제목 */
+export const EMAIL_VERIFICATION_SUBJECT = "[CrewHub] 회원가입 인증번호 안내";
+
+/** 회원가입 6자리 이메일 인증번호 브랜드 메일 */
+export function buildEmailVerificationEmail(input: {
+  code: string;
+  expiresMinutes?: number;
+  siteUrl?: string;
+}): { subject: string; html: string; text: string } {
+  const expires = input.expiresMinutes ?? 10;
+  const site = (input.siteUrl || resolveSiteUrl()).replace(/\/+$/, "");
+  const safeSite = escapeHtml(site);
+  const code = escapeHtml(input.code);
+  const subject = EMAIL_VERIFICATION_SUBJECT;
+
+  const html = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f7ff;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f7ff;padding:32px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #dbeafe;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#2563eb 0%,#0ea5e9 100%);padding:24px 28px;">
+              <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">CrewHub <span style="font-weight:600;opacity:.85;">크루허브</span></div>
+              <div style="font-size:12px;color:#dbeafe;margin-top:2px;">전국 러닝 크루가 모이는 크루허브</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 28px 6px;">
+              <div style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;">회원가입 이메일 인증</div>
+              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;">[CrewHub] 회원가입 인증번호 안내</h1>
+              <p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:#334155;">크루허브 회원가입을 위해 아래 6자리 인증번호를 입력해 주세요.</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:20px 28px 8px;">
+              <div style="display:inline-block;background:#f8fbff;border:2px solid #2563eb;border-radius:16px;padding:16px 30px;font-size:34px;font-weight:800;letter-spacing:0.28em;color:#1d4ed8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${code}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+                <tr><td style="padding:14px 16px;font-size:12.5px;line-height:1.8;color:#475569;">
+                  <div><strong style="color:#0f172a;">유효 시간</strong> · 인증번호는 <strong style="color:#1d4ed8;">${expires}분</strong> 동안만 유효합니다.</div>
+                  <div><strong style="color:#0f172a;">요청 시각</strong> · ${escapeHtml(formatKoreanNow())} (한국 시간)</div>
+                </td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr><td style="padding:18px 28px 26px;"><p style="margin:0;font-size:12.5px;line-height:1.8;color:#64748b;">본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 인증번호는 타인과 공유하지 마세요.</p></td></tr>
+          <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;"><a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a> · 운영: 원스텝 트레이닝 센터</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    "[CrewHub] 회원가입 인증번호 안내",
+    "",
+    `크루허브 회원가입 인증번호: ${input.code}`,
+    `· 이 인증번호는 ${expires}분 동안만 유효합니다.`,
+    "· 본인이 요청하지 않으셨다면 이 메일을 무시해 주세요.",
+    "",
+    site,
+  ].join("\n");
+  return { subject, html, text };
+}

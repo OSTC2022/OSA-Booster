@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { LoungeDetail } from "@/components/lounge-detail";
-import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { getLoungePostDetail } from "@/lib/lounge-data";
 import { getDb } from "@/lib/supabase";
 
@@ -15,6 +15,9 @@ export default async function LoungePostPage({
   params: Promise<{ postId: string }>;
 }) {
   const { postId } = await params;
+  const session = await getSession();
+  if (!session) redirect(`/login?next=${encodeURIComponent(`/lounge/${postId}`)}`);
+  if (isPendingCrewMember(session)) redirect("/home");
   const detail = await getLoungePostDetail(postId);
   if (!detail) notFound();
 
@@ -23,8 +26,6 @@ export default async function LoungePostPage({
   const db = getDb();
   await db.from("crew_lounge_posts").update({ view_count: nextViewCount }).eq("id", postId);
   detail.post.view_count = nextViewCount;
-
-  const session = await getSession();
 
   return (
     <LoungeDetail

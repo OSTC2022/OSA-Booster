@@ -11,6 +11,7 @@ type NavItem = { href: string; label: string };
 
 export type SiteNavProps = {
   isLoggedIn: boolean;
+  pendingCrew?: boolean;
   crewId: string | null;
   isCrewAdmin: boolean;
   isPlatformAdmin: boolean;
@@ -27,6 +28,7 @@ function isActivePath(pathname: string, href: string): boolean {
 /** 상단 헤더 내비게이션 — 로그인 시 홈·우리 크루방·대항전·광장·내 기록(+관리)만 깔끔하게, 모바일은 접힘 메뉴 */
 export function SiteNav({
   isLoggedIn,
+  pendingCrew = false,
   crewId,
   isCrewAdmin,
   isPlatformAdmin,
@@ -78,20 +80,21 @@ export function SiteNav({
   }, [adminOpen]);
 
   const links: NavItem[] = isLoggedIn
-    ? [
-        { href: "/home", label: "홈" },
-        { href: "/lounge", label: "광장" },
-        ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
-        { href: "/me", label: "내 기록" },
-        { href: "/board", label: "대항전" },
-      ]
-    : [
-        { href: "/lounge", label: "광장" },
-        { href: "/board", label: "대항전" },
-        { href: "/hall", label: "명예의 전당" },
-      ];
+    ? pendingCrew
+      ? [
+          { href: "/home", label: "홈" },
+          { href: "/account", label: "계정 설정" },
+        ]
+      : [
+          { href: "/home", label: "홈" },
+          { href: "/lounge", label: "광장" },
+          ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
+          { href: "/me", label: "내 기록" },
+          { href: "/board", label: "대항전" },
+        ]
+    : [{ href: "/lounge", label: "광장" }];
 
-  const hasAdminMenu = isLoggedIn && (isCrewAdmin || isPlatformAdmin);
+  const hasAdminMenu = isLoggedIn && !pendingCrew && (isCrewAdmin || isPlatformAdmin);
   const linkClass = (href: string) =>
     `whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors ${
       isActivePath(pathname, href) ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50 hover:text-blue-700"
@@ -207,15 +210,17 @@ export function SiteNav({
                     >
                       ⚙️ 프로필 · 기본정보 수정
                     </Link>
-                    <Link
-                      role="menuitem"
-                      href="/me"
-                      data-testid="header-menu-me"
-                      onClick={() => window.setTimeout(() => setProfileOpen(false), 0)}
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
-                    >
-                      🏃 내 기록
-                    </Link>
+                    {!pendingCrew ? (
+                      <Link
+                        role="menuitem"
+                        href="/me"
+                        data-testid="header-menu-me"
+                        onClick={() => window.setTimeout(() => setProfileOpen(false), 0)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                      >
+                        🏃 내 기록
+                      </Link>
+                    ) : null}
                     <div className="mt-1 border-t border-sky-100 pt-1">
                       <LogoutButton
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-bold text-slate-600 hover:bg-red-50 hover:text-red-600"
@@ -325,7 +330,7 @@ export function SiteNav({
                   {l.label}
                 </Link>
               ))}
-              {isCrewAdmin && (
+              {isCrewAdmin && !pendingCrew && (
                 <Link
                   href="/crew"
                   onClick={closeMobileSoon}
