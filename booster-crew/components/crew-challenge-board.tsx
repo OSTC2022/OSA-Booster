@@ -544,7 +544,7 @@ export function CrewChallengeBoard({
     if (!active) return;
     const done = await callApi(
       "/api/crew/challenges",
-      { action: "end", challengeId: active.id },
+      { crewId, action: "end", challengeId: active.id },
       "end",
       "챌린지를 종료하고 히스토리로 옮겼습니다.",
     );
