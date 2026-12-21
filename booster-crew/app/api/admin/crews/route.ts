@@ -1,3 +1,5 @@
+import { revalidatePath } from "next/cache";
+
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isPlatformAdmin } from "@/lib/auth";
 import { isPlanAvailable } from "@/lib/plans";
@@ -25,6 +27,46 @@ export async function POST(request: Request) {
   const { data } = await db.from("crews").select("*").eq("id", crewId).maybeSingle();
   const crew = data as CrewRow | null;
   if (!crew) return jsonError("크루를 찾을 수 없습니다.", 404);
+
+  // ── 크루 삭제 (승인 대기 신청 크루 + 개설된 크루 모두) ──────────────
+  //  · crew_members.crew_id 는 ON DELETE CASCADE 이므로, 먼저 소속 크루원을 "무소속"으로 분리한다.
+  //    (크루원 계정·세션은 그대로 유지되고 crew_id = null 로만 바뀐다)
+  //  · 크루 삭제 시 게시글·댓글·좋아요·팀·마일리지·공식기록·가민연동·시즌참전·구독기록·
+  //    훈련일정·마라톤 일정·모집 신청·핀 고정·배틀 조정 등 crew_id 를 참조하는 데이터는 FK CASCADE 로 정리된다.
+  if (str(body.action) === "delete") {
+    const confirmName = str(body.confirmName);
+    if (confirmName !== crew.name) {
+      return jsonError("삭제 확인을 위해 크루명을 정확히 입력해 주세요.", 400);
+    }
+    const nowIso = new Date().toISOString();
+    const { data: released, error: releaseError } = await db
+      .from("crew_members")
+      .update({ crew_id: null, team_id: null, crew_role: "member", updated_at: nowIso })
+      .eq("crew_id", crewId)
+      .select("id");
+    if (releaseError) {
+      console.error("[admin/crews] release members", releaseError.message);
+      return jsonError(`소속 크루원을 분리하지 못했습니다: ${releaseError.message}`, 500);
+    }
+    const { error: deleteError } = await db.from("crews").delete().eq("id", crewId);
+    if (deleteError) {
+      console.error("[admin/crews] delete crew", deleteError.message);
+      return jsonError(`크루를 삭제하지 못했습니다: ${deleteError.message}`, 500);
+    }
+    revalidatePath("/", "layout");
+    revalidatePath("/home");
+    revalidatePath("/admin");
+    revalidatePath("/lounge");
+    revalidatePath("/board");
+    revalidatePath("/ranking");
+    revalidatePath("/shop");
+    return jsonOk({
+      deleted: true,
+      crewId,
+      crewName: crew.name,
+      releasedMembers: (released as { id: string }[] | null)?.length ?? 0,
+    });
+  }
 
   const patch: Partial<CrewRow> = { updated_at: new Date().toISOString() };
   const notes: string[] = [];

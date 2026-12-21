@@ -256,6 +256,26 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     }
   }
 
+  async function deleteCrew(crew: { id: string; name: string }) {
+    if (
+      !window.confirm(
+        `정말 [${crew.name}] 크루를 삭제하시겠습니까?\n\n· 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.\n· 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.\n· 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await post("/api/admin/crews", { action: "delete", crewId: crew.id, confirmName: crew.name }, `delete-${crew.id}`);
+      setMessage({
+        type: "ok",
+        text: `[${crew.name}] 크루를 삭제했습니다. 소속 크루원은 무소속 회원으로 전환되었습니다.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
   async function assignCrewOwner(crew: CrewRowView) {
     const memberId = ownerPicks[crew.id];
     if (!memberId) {
@@ -606,6 +626,17 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   </div>
                 </div>
               </div>
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  data-testid={`admin-delete-crew-${c.id}`}
+                  className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                  disabled={busyKey === `delete-${c.id}`}
+                  onClick={() => void deleteCrew(c)}
+                >
+                  {busyKey === `delete-${c.id}` ? "삭제 중…" : "🗑️ 크루 삭제"}
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -643,14 +674,25 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                       <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
-                    disabled={busyKey === `approve-${c.id}`}
-                    onClick={() => approveCrew(c.id, c.name)}
-                  >
-                    {busyKey === `approve-${c.id}` ? "승인 중…" : "예외 수동 승인"}
-                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+                      disabled={busyKey === `approve-${c.id}`}
+                      onClick={() => approveCrew(c.id, c.name)}
+                    >
+                      {busyKey === `approve-${c.id}` ? "승인 중…" : "예외 수동 승인"}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`admin-delete-pending-${c.id}`}
+                      className="shrink-0 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-[12px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      disabled={busyKey === `delete-${c.id}`}
+                      onClick={() => void deleteCrew(c)}
+                    >
+                      {busyKey === `delete-${c.id}` ? "삭제 중…" : "신청 취소 · 삭제"}
+                    </button>
+                  </div>
                 </li>
               );
             })}

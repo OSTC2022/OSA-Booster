@@ -4,6 +4,8 @@ import { getBattleAdjustments } from "@/lib/battle-adjustments";
 import { loadSeasonBattleSnapshot } from "@/lib/battle-data";
 import { loadOfficialRecords } from "@/lib/official-records-data";
 import { getShopCouponRules, getShopProducts } from "@/lib/shop-data";
+import { getDb } from "@/lib/supabase";
+import type { CrewRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -22,27 +24,40 @@ export async function GET() {
   const baseRankByCrew = new Map<string, number>();
   snapshot.participating.forEach((stat, i) => baseRankByCrew.set(stat.crew.id, i + 1));
 
-  const crews = [...snapshot.allStats]
-    .sort((a, b) => {
-      const ra = baseRankByCrew.get(a.crew.id) ?? 9999;
-      const rb = baseRankByCrew.get(b.crew.id) ?? 9999;
-      return ra - rb || b.totalKm - a.totalKm || a.crew.name.localeCompare(b.crew.name);
-    })
-    .map((stat) => {
-      const adj = adjustments.get(stat.crew.id);
+  // 승인된 크루(대강전 스탯 포함) + 승인 대기 신청 크루까지 모두 목록에 올린다 (크루 삭제/신청 취소 포함)
+  const db = getDb();
+  const { data: allCrewsData } = await db
+    .from("crews")
+    .select("id, name, color, approval_status, created_at")
+    .order("created_at", { ascending: true });
+  const allCrews =
+    (allCrewsData as Pick<CrewRow, "id" | "name" | "color" | "approval_status" | "created_at">[]) ?? [];
+  const statByCrew = new Map(snapshot.allStats.map((s) => [s.crew.id, s]));
+
+  const crews = allCrews
+    .map((c) => {
+      const stat = statByCrew.get(c.id);
+      const adj = adjustments.get(c.id);
       return {
-        id: stat.crew.id,
-        name: stat.crew.name,
-        color: stat.crew.color,
-        joined: stat.entry !== null,
-        totalKm: stat.totalKm,
-        avgPerMemberKm: stat.avgPerMemberKm,
-        memberCount: stat.memberCount,
-        baseRank: baseRankByCrew.get(stat.crew.id) ?? null,
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        approvalStatus: c.approval_status ?? "approved",
+        pending: (c.approval_status ?? "approved") !== "approved",
+        joined: stat ? stat.entry !== null : false,
+        totalKm: stat?.totalKm ?? 0,
+        avgPerMemberKm: stat?.avgPerMemberKm ?? 0,
+        memberCount: stat?.memberCount ?? 0,
+        baseRank: baseRankByCrew.get(c.id) ?? null,
         hidden: Boolean(adj?.hidden),
         rankOverride: adj?.rank_override ?? null,
         note: adj?.note ?? null,
       };
+    })
+    .sort((a, b) => {
+      const ra = a.baseRank ?? 9999;
+      const rb = b.baseRank ?? 9999;
+      return ra - rb || Number(a.pending) - Number(b.pending) || a.name.localeCompare(b.name);
     });
 
   const [records, products, couponRules] = await Promise.all([

@@ -20,6 +20,8 @@ type OverviewCrew = {
   id: string;
   name: string;
   color: string;
+  approvalStatus: string;
+  pending: boolean;
   joined: boolean;
   totalKm: number;
   avgPerMemberKm: number;
@@ -419,7 +421,11 @@ export function AdminSidebar() {
                                   <div className="flex items-center gap-1.5">
                                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
                                     <span className="truncate text-[13px] font-extrabold text-slate-900">{c.name}</span>
-                                    {c.joined ? (
+                                    {c.pending ? (
+                                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                                        승인 대기
+                                      </span>
+                                    ) : c.joined ? (
                                       <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
                                         {c.baseRank ? `${c.baseRank}위` : "참전"}
                                       </span>
@@ -438,26 +444,52 @@ export function AdminSidebar() {
                                     {c.totalKm}km · {c.memberCount}명{c.rankOverride ? ` · 고정 ${c.rankOverride}위` : ""}
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  disabled={busy !== null}
-                                  data-testid={`sidebar-hide-${c.id}`}
-                                  onClick={() =>
-                                    void post(
-                                      "/api/admin/battle",
-                                      { action: "hide", seasonId: season.id, crewId: c.id, hidden: !c.hidden },
-                                      c.hidden ? `${c.name} 크루를 순위에 복구했습니다.` : `${c.name} 크루를 순위에서 숨겼습니다.`,
-                                    )
-                                  }
-                                  className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                                    c.hidden
-                                      ? "bg-blue-600 text-white hover:bg-blue-700"
-                                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                                  }`}
-                                >
-                                  {c.hidden ? "복구" : "숨김"}
-                                </button>
+                                <div className="flex shrink-0 flex-col gap-1">
+                                  {!c.pending ? (
+                                    <button
+                                      type="button"
+                                      disabled={busy !== null}
+                                      data-testid={`sidebar-hide-${c.id}`}
+                                      onClick={() =>
+                                        void post(
+                                          "/api/admin/battle",
+                                          { action: "hide", seasonId: season.id, crewId: c.id, hidden: !c.hidden },
+                                          c.hidden ? `${c.name} 크루를 순위에 복구했습니다.` : `${c.name} 크루를 순위에서 숨겼습니다.`,
+                                        )
+                                      }
+                                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                                        c.hidden
+                                          ? "bg-blue-600 text-white hover:bg-blue-700"
+                                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                      }`}
+                                    >
+                                      {c.hidden ? "복구" : "숨김"}
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    disabled={busy !== null}
+                                    data-testid={`sidebar-crew-delete-${c.id}`}
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          `정말 [${c.name}] 크루를 삭제하시겠습니까?\n\n· 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.\n· 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.\n· 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.`,
+                                        )
+                                      ) {
+                                        void post(
+                                          "/api/admin/crews",
+                                          { action: "delete", crewId: c.id, confirmName: c.name },
+                                          `[${c.name}] 크루를 삭제했습니다.`,
+                                        );
+                                      }
+                                    }}
+                                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                                  >
+                                    삭제
+                                  </button>
+                                </div>
                               </div>
+                              {!c.pending && (
                               <div className="mt-2 flex items-center gap-1.5">
                                 <label className="text-[11px] font-semibold text-slate-500">순위 조정</label>
                                 <input
@@ -511,6 +543,7 @@ export function AdminSidebar() {
                                   </button>
                                 ) : null}
                               </div>
+                              )}
                             </li>
                           ))}
                         </ul>
