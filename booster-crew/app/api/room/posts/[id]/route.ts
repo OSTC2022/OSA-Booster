@@ -112,7 +112,7 @@ export async function DELETE(
   if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
   if (post.crew_id !== member.crew_id) return jsonError("이 크루의 크루원만 글을 삭제할 수 있습니다.", 403);
   if (post.author_id !== member.id && !isCrewAdmin(member)) {
-    return jsonError("작성자 또는 크루 운영진만 삭제할 수 있습니다.", 403);
+    return jsonError("작성자 또는 크루장·운영진만 삭제할 수 있습니다.", 403);
   }
 
   const images = parseImageUrls(post.images);

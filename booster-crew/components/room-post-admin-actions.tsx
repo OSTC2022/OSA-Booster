@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** 크루방 게시글 관리 버튼 — 크루장·운영진 전용 (상단 고정/해제 · 공지 전환 · 삭제) */
 export function RoomPostAdminActions({
@@ -18,7 +18,13 @@ export function RoomPostAdminActions({
   const router = useRouter();
   const [busy, setBusy] = useState<"pin" | "notice" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isNotice = category === "notice";
+  // 서버 refresh가 끝나기 전에도 버튼 라벨이 즉시 바뀌도록 낙관적 로컬 상태를 둔다
+  const [localPinned, setLocalPinned] = useState(pinned);
+  const [localCategory, setLocalCategory] = useState(category);
+  useEffect(() => setLocalPinned(pinned), [pinned]);
+  useEffect(() => setLocalCategory(category), [category]);
+  const isPinned = localPinned;
+  const isNotice = localCategory === "notice";
 
   async function request(url: string, method: string, body?: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -38,7 +44,8 @@ export function RoomPostAdminActions({
     setBusy("pin");
     setError(null);
     try {
-      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: !pinned });
+      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: !localPinned });
+      setLocalPinned(!localPinned);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "상단 고정을 변경하지 못했습니다.");
@@ -52,7 +59,9 @@ export function RoomPostAdminActions({
     setBusy("notice");
     setError(null);
     try {
-      await request(`/api/room/posts/${postId}`, "PATCH", { category: isNotice ? "training" : "notice" });
+      const nextCategory = isNotice ? "training" : "notice";
+      await request(`/api/room/posts/${postId}`, "PATCH", { category: nextCategory });
+      setLocalCategory(nextCategory);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
@@ -94,7 +103,7 @@ export function RoomPostAdminActions({
               : "border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-300 hover:bg-amber-100"
           }`}
         >
-          {busy === "pin" ? "…" : pinned ? "📌 고정 해제" : "📌 상단 고정"}
+          {busy === "pin" ? "…" : isPinned ? "📌 고정 해제" : "📌 상단 고정"}
         </button>
         <button
           type="button"
