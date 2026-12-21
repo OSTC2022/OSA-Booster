@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isCrewAdmin } from "@/lib/auth";
+import { isCrewAdmin, isPlatformAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewTeamRow } from "@/lib/types";
 
@@ -11,7 +11,9 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
   const { member, crew } = auth.session;
   if (!crew) return jsonError("소속 크루가 없습니다.", 403);
-  if (!isCrewAdmin(member)) return jsonError("크루장만 팀원을 배정할 수 있습니다.", 403);
+  if (!(isCrewAdmin(member) || isPlatformAdmin(member))) {
+    return jsonError("크루장·운영진만 팀원을 배정할 수 있습니다.", 403);
+  }
 
   const body = await readJsonBody(request);
   const memberId = str(body.memberId);

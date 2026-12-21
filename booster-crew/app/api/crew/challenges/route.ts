@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPlatformAdmin } from "@/lib/auth";
 import { parseChallengeInput } from "@/lib/challenges";
 import { getDb } from "@/lib/supabase";
 import type { CrewChallengeRow, CrewRow } from "@/lib/types";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   if ("error" in auth) return auth.error;
   const { member } = auth;
 
-  if (!isCrewAdmin(member)) {
+  if (!(isCrewAdmin(member) || isPlatformAdmin(member))) {
     return jsonError("크루장·운영진만 챌린지를 운영할 수 있습니다.", 403);
   }
 
@@ -107,7 +107,6 @@ export async function POST(request: Request) {
         .maybeSingle();
       const existing = existingData as CrewChallengeRow | null;
       if (!existing) return jsonError("챌린지를 찾을 수 없습니다.", 404);
-      if (existing.status !== "active") return jsonError("종료된 챌린지는 수정할 수 없습니다.", 400);
 
       const { data, error } = await db
         .from("crew_challenges")

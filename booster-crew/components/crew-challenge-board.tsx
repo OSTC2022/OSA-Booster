@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -458,15 +458,32 @@ export function CrewChallengeBoard({
   const history = boards.filter((b) => b.status === "ended");
 
   const [form, setForm] = useState<ChallengeFormState>(() => defaultForm(today));
-  const [editing, setEditing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamColor, setNewTeamColor] = useState(TEAM_COLORS[1]);
+  // 팀명 인라인 수정·삭제
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [teamNameDraft, setTeamNameDraft] = useState("");
+  // 팀 배정 낙관적(즉시 반영) 오버라이드 — 서버 응답을 기다리지 않고 UI를 먼저 바꾼다
+  const [teamOverrides, setTeamOverrides] = useState<Record<string, string | null>>({});
+  const teamReqSeq = useRef<Record<string, number>>({});
 
-  const viewerTeamId = members.find((m) => m.id === viewerId)?.teamId ?? null;
+  function effectiveTeamId(memberId: string): string | null {
+    if (Object.prototype.hasOwnProperty.call(teamOverrides, memberId)) return teamOverrides[memberId];
+    return members.find((m) => m.id === memberId)?.teamId ?? null;
+  }
+
+  const effectiveTeams = teams.map((t) => ({
+    ...t,
+    memberCount: members.filter((m) => effectiveTeamId(m.id) === t.id).length,
+  }));
+
+  const viewerTeamId = effectiveTeamId(viewerId);
+  const editing = editingId !== null;
   const showingForm = canManage && (!active || editing);
   const effectiveMode = showingForm ? form.mode : (active?.mode ?? form.mode);
   const showTeamSetup = canManage && effectiveMode === "team";
@@ -521,14 +538,14 @@ export function CrewChallengeBoard({
       scope: form.scope,
       rewardText: form.rewardText,
     };
-    if (editing && active) {
+    if (editingId) {
       const done = await callApi(
         "/api/crew/challenges",
-        { action: "update", challengeId: active.id, ...payload },
+        { action: "update", challengeId: editingId, ...payload },
         "update",
         "챌린지 규칙을 수정했습니다.",
       );
-      if (done) setEditing(false);
+      if (done) setEditingId(null);
       return;
     }
     const done = await callApi(
@@ -550,7 +567,35 @@ export function CrewChallengeBoard({
     );
     if (done) {
       setConfirmEnd(false);
-      setEditing(false);
+      setEditingId(null);
+    }
+  }
+
+  function startEdit(board: ChallengeBoard) {
+    fillFormFromBoard(board);
+    setEditingId(board.id);
+    setConfirmEnd(false);
+    setMessage(null);
+    setOpenHistoryId(null);
+  }
+
+  async function deleteChallenge(challengeId: string, title: string) {
+    if (
+      !window.confirm(
+        `‘${title}’ 챌린지를 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다. (진행 중이었다면 즉시 내려갑니다)`,
+      )
+    ) {
+      return;
+    }
+    const done = await callApi(
+      "/api/crew/challenges",
+      { crewId, action: "delete", challengeId },
+      "delete",
+      `‘${title}’ 챌린지를 삭제했습니다.`,
+    );
+    if (done) {
+      if (editingId === challengeId) setEditingId(null);
+      if (openHistoryId === challengeId) setOpenHistoryId(null);
     }
   }
 
@@ -567,14 +612,79 @@ export function CrewChallengeBoard({
   }
 
   async function assignTeam(memberId: string, memberName: string, teamId: string) {
-    await callApi(
-      "/api/crew/members",
-      { memberId, teamId: teamId || null },
-      `team-${memberId}`,
-      teamId
-        ? `${memberName} 님을 '${teams.find((t) => t.id === teamId)?.name ?? "팀"}'에 배정했습니다.`
-        : `${memberName} 님의 팀 배정을 해제했습니다.`,
+    const prev = effectiveTeamId(memberId);
+    const nextId = teamId || null;
+    if (prev === nextId) return;
+    // 즉시 반영(낙관적 업데이트) — 서버 응답·새로고침을 기다리지 않는다
+    setTeamOverrides((o) => ({ ...o, [memberId]: nextId }));
+    const seq = (teamReqSeq.current[memberId] ?? 0) + 1;
+    teamReqSeq.current[memberId] = seq;
+    setMessage(null);
+    try {
+      const res = await fetch("/api/crew/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberId, teamId: nextId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "팀 배정을 바꾸지 못했습니다.");
+      }
+      if (teamReqSeq.current[memberId] !== seq) return;
+      setMessage({
+        type: "ok",
+        text: nextId
+          ? `${memberName} 님을 '${teams.find((t) => t.id === nextId)?.name ?? "팀"}'에 배정했습니다.`
+          : `${memberName} 님의 팀 배정을 해제했습니다.`,
+      });
+      router.refresh();
+    } catch (err) {
+      if (teamReqSeq.current[memberId] !== seq) return;
+      setTeamOverrides((o) => ({ ...o, [memberId]: prev }));
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "팀 배정을 바꾸지 못했습니다." });
+    }
+  }
+
+  async function renameTeam(teamId: string, color: string) {
+    const name = teamNameDraft.trim();
+    if (!name) {
+      setMessage({ type: "err", text: "팀 이름을 입력해 주세요." });
+      return;
+    }
+    const done = await callApi(
+      "/api/crew/teams",
+      { action: "rename", teamId, name, color },
+      "team-rename",
+      `팀 이름을 '${name}'(으)로 바꿨습니다.`,
     );
+    if (done) setEditingTeamId(null);
+  }
+
+  async function deleteTeam(teamId: string, name: string) {
+    if (
+      !window.confirm(
+        `'${name}' 팀을 삭제할까요?\n소속 크루원은 팀 미배정으로 전환되고, 팀전 집계에서 빠집니다.`,
+      )
+    ) {
+      return;
+    }
+    const done = await callApi(
+      "/api/crew/teams",
+      { action: "delete", teamId },
+      "team-delete",
+      `'${name}' 팀을 삭제했습니다. 소속 크루원은 팀 미배정으로 전환했습니다.`,
+    );
+    if (done) {
+      setTeamOverrides((o) => {
+        const next = { ...o };
+        for (const m of members) {
+          if (effectiveTeamId(m.id) === teamId) next[m.id] = null;
+        }
+        return next;
+      });
+      if (editingTeamId === teamId) setEditingTeamId(null);
+      router.refresh();
+    }
   }
 
   return (
@@ -601,13 +711,18 @@ export function CrewChallengeBoard({
                 data-testid="challenge-edit-btn"
                 className="btn-ghost !px-3 !py-2 !text-[12px]"
                 disabled={busy !== null || editing}
-                onClick={() => {
-                  fillFormFromBoard(active);
-                  setEditing(true);
-                  setMessage(null);
-                }}
+                onClick={() => startEdit(active)}
               >
-                ✏️ 규칙 수정
+                ✏️ 수정
+              </button>
+              <button
+                type="button"
+                data-testid="challenge-delete-btn"
+                className="btn-ghost !px-3 !py-2 !text-[12px] !text-rose-600"
+                disabled={busy !== null || editing}
+                onClick={() => void deleteChallenge(active.id, active.title)}
+              >
+                🗑️ 삭제
               </button>
               {confirmEnd ? (
                 <>
@@ -689,7 +804,7 @@ export function CrewChallengeBoard({
                 type="button"
                 className="btn-ghost !px-3 !py-1.5 !text-[12px]"
                 onClick={() => {
-                  setEditing(false);
+                  setEditingId(null);
                   setForm(defaultForm(today));
                   setMessage(null);
                 }}
@@ -895,19 +1010,84 @@ export function CrewChallengeBoard({
               </p>
             </div>
             <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10.5px] font-bold text-violet-700">
-              팀 {teams.length}개
+              팀 {effectiveTeams.length}개
             </span>
           </div>
 
-          {teams.length > 0 ? (
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {teams.map((t) => (
-                <div key={t.id} className="panel-soft flex items-center justify-between gap-2 px-3.5 py-2.5">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-extrabold text-slate-900">
-                    <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} />
-                    <span className="truncate">{t.name}</span>
-                  </span>
-                  <span className="shrink-0 text-[11px] font-bold text-slate-500">{t.memberCount}명</span>
+          {effectiveTeams.length > 0 ? (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {effectiveTeams.map((t) => (
+                <div
+                  key={t.id}
+                  data-testid={`challenge-team-chip-${t.id}`}
+                  className="panel-soft flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                >
+                  {editingTeamId === t.id ? (
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <input
+                        data-testid={`challenge-team-rename-input-${t.id}`}
+                        aria-label={`${t.name} 새 팀 이름`}
+                        className="field min-w-0 flex-1 !px-2 !py-1 !text-[12px]"
+                        value={teamNameDraft}
+                        maxLength={20}
+                        onChange={(e) => setTeamNameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void renameTeam(t.id, t.color);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        data-testid={`challenge-team-rename-save-${t.id}`}
+                        className="btn-primary shrink-0 !px-2.5 !py-1 !text-[11.5px]"
+                        disabled={busy === "team-rename" || !teamNameDraft.trim()}
+                        onClick={() => void renameTeam(t.id, t.color)}
+                      >
+                        {busy === "team-rename" ? "저장 중…" : "저장"}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`challenge-team-rename-cancel-${t.id}`}
+                        className="btn-ghost shrink-0 !px-2.5 !py-1 !text-[11.5px]"
+                        onClick={() => setEditingTeamId(null)}
+                      >
+                        취소
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-extrabold text-slate-900">
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                        <span className="truncate">{t.name}</span>
+                        <span className="shrink-0 text-[11px] font-bold text-slate-500">{t.memberCount}명</span>
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid={`challenge-team-edit-${t.id}`}
+                          className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-bold text-blue-700 hover:bg-sky-50"
+                          onClick={() => {
+                            setEditingTeamId(t.id);
+                            setTeamNameDraft(t.name);
+                            setMessage(null);
+                          }}
+                        >
+                          이름 수정
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`challenge-team-delete-${t.id}`}
+                          className="rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10.5px] font-bold text-rose-600 hover:bg-rose-50"
+                          disabled={busy === "team-delete"}
+                          onClick={() => void deleteTeam(t.id, t.name)}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -997,12 +1177,11 @@ export function CrewChallengeBoard({
                           data-testid={`challenge-team-select-${m.id}`}
                           aria-label={`${m.name} 팀 배정`}
                           className="field !w-36 !px-2 !py-1.5 !text-[12px]"
-                          value={m.teamId ?? ""}
-                          disabled={busy === `team-${m.id}`}
-                          onChange={(e) => assignTeam(m.id, m.name, e.target.value)}
+                          value={effectiveTeamId(m.id) ?? ""}
+                          onChange={(e) => void assignTeam(m.id, m.name, e.target.value)}
                         >
                           <option value="">미배정</option>
-                          {teams.map((t) => (
+                          {effectiveTeams.map((t) => (
                             <option key={t.id} value={t.id}>
                               {t.name}
                             </option>
@@ -1033,37 +1212,63 @@ export function CrewChallengeBoard({
                   data-testid={`challenge-history-item-${board.id}`}
                   className="rounded-2xl border border-sky-100 bg-white"
                 >
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-                    aria-expanded={open}
-                    onClick={() => setOpenHistoryId(open ? null : board.id)}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13.5px] font-extrabold text-slate-900">{board.title}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                            board.mode === "team" ? "bg-violet-50 text-violet-700" : "bg-emerald-50 text-emerald-700"
-                          }`}
-                        >
-                          {board.mode === "team" ? "⚔️ 팀전" : "👤 개인전"}
-                        </span>
+                  <div className="flex items-start justify-between gap-3 px-4 py-3">
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left"
+                      aria-expanded={open}
+                      onClick={() => setOpenHistoryId(open ? null : board.id)}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[13.5px] font-extrabold text-slate-900">{board.title}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              board.mode === "team" ? "bg-violet-50 text-violet-700" : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {board.mode === "team" ? "⚔️ 팀전" : "👤 개인전"}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11.5px] text-slate-500">
+                          {board.periodLabel} · 총 {formatKm(board.totalKm)}km · {board.totalRuns}회
+                          {board.endedAtLabel ? ` · 종료 ${board.endedAtLabel}` : ""}
+                        </div>
+                        <div className="mt-1 text-[12px] font-bold text-blue-700">
+                          {board.winner
+                            ? `🏆 우승: ${board.winner.kind === "team" ? `${board.winner.name} 팀` : board.winner.name} (${formatKm(board.winner.totalKm)}km)`
+                            : "인정 기록 없음"}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[11.5px] text-slate-500">
-                        {board.periodLabel} · 총 {formatKm(board.totalKm)}km · {board.totalRuns}회
-                        {board.endedAtLabel ? ` · 종료 ${board.endedAtLabel}` : ""}
-                      </div>
-                      <div className="mt-1 text-[12px] font-bold text-blue-700">
-                        {board.winner
-                          ? `🏆 우승: ${board.winner.kind === "team" ? `${board.winner.name} 팀` : board.winner.name} (${formatKm(board.winner.totalKm)}km)`
-                          : "인정 기록 없음"}
-                      </div>
+                    </button>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      <span className="text-[11.5px] font-bold text-blue-600">
+                        {open ? "접기 ▲" : "자세히 ▼"}
+                      </span>
+                      {canManage ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid={`challenge-history-edit-${board.id}`}
+                            className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-bold text-blue-700 hover:bg-sky-50"
+                            disabled={busy !== null}
+                            onClick={() => startEdit(board)}
+                          >
+                            ✏️ 수정
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`challenge-history-delete-${board.id}`}
+                            className="rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10.5px] font-bold text-rose-600 hover:bg-rose-50"
+                            disabled={busy !== null}
+                            onClick={() => void deleteChallenge(board.id, board.title)}
+                          >
+                            🗑️ 삭제
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
-                    <span className="shrink-0 text-[11.5px] font-bold text-blue-600">
-                      {open ? "접기 ▲" : "자세히 ▼"}
-                    </span>
-                  </button>
+                  </div>
                   {open ? (
                     <div className="border-t border-sky-100 p-3">
                       <ChallengeBoardView board={board} viewerId={viewerId} viewerTeamId={viewerTeamId} />
