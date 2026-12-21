@@ -1,28 +1,31 @@
-import Image from "next/image";
 import Link from "next/link";
+
+import { CrewHubLogo } from "@/components/crewhub-logo";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-white/10 bg-night-950/60">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-6 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-        <div className="flex items-center gap-2.5">
-          <Image
-            src="/brand/booster-logo.png"
-            alt="BooSter Running Crew"
-            width={86}
-            height={40}
-            className="h-8 w-auto opacity-90"
-          />
-          <span>크루허브(CrewHub) — 부스터 러닝크루가 운영하는 러닝 크루대항전 플랫폼</span>
+    <footer className="mt-auto border-t border-white/10 bg-night-950/60">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-7 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3">
+          <CrewHubLogo href="/board" tone="light" compact markClassName="h-8 w-8" className="shrink-0" />
+          <span className="leading-relaxed">
+            크루허브(CrewHub) — 전국 러닝 크루가 모이는 크루대항전·크루방 플랫폼
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Link href="/" className="hover:text-white">
+          <Link href="/board" className="hover:text-white">
             대항전 보드
           </Link>
-          <Link href="/login" className="hover:text-white">
-            크루 개설 / 참여
+          <Link href="/lounge" className="hover:text-white">
+            크루 광장
           </Link>
-          <span>가민 자동 인증 · 원스텝 트레이닝 센터</span>
+          <Link href="/hall" className="hover:text-white">
+            명예의 전당
+          </Link>
+          <Link href="/login" className="hover:text-white">
+            크루 개설 / 코드 입장
+          </Link>
+          <span>© 2026 크루허브 CrewHub</span>
         </div>
       </div>
     </footer>

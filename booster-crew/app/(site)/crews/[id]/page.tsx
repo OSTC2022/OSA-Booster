@@ -34,6 +34,7 @@ export default async function CrewPage({
 
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
+  const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
   const session = await getSession();
   const isRoomMember = Boolean(session && session.member.crew_id === crew.id);
@@ -71,11 +72,19 @@ export default async function CrewPage({
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-[11px] font-bold">
-              <Link href="/" className="text-slate-400 hover:text-white">
+              <Link href="/board" className="text-slate-400 hover:text-white">
                 ← 대항전 보드
               </Link>
               <span className="rounded-full px-2.5 py-1" style={{ background: `${crew.color}22`, color: crew.color }}>
-                {entry ? "이번 시즌 참전 중" : "이번 시즌 미참전"}
+                {entry
+                  ? seasonPhase === "ended"
+                    ? "지난 시즌 참전"
+                    : seasonPhase === "scheduled"
+                      ? "이번 시즌 참전 예정"
+                      : "이번 시즌 참전 중"
+                  : seasonPhase === "ended"
+                    ? "지난 시즌 미참전"
+                    : "이번 시즌 미참전"}
               </span>
               <AutoRefresh />
             </div>

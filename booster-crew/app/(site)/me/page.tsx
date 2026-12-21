@@ -26,6 +26,7 @@ export default async function MePage({
   const db = getDb();
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
+  const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
   const [teams, members, seasonLogs, connRes, myLogsRes] = await Promise.all([
@@ -77,6 +78,9 @@ export default async function MePage({
               startDate: season.start_date,
               endDate: season.end_date,
               joined: Boolean(entry),
+              phase: seasonPhase ?? "ended",
+              startsAt: season.starts_at,
+              endsAt: season.ends_at,
               rules: {
                 allowedTypes: rules.allowedTypes,
                 minDistanceKm: rules.minDistanceKm,

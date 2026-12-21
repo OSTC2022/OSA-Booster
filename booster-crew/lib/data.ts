@@ -1,4 +1,5 @@
-import { todayKstDateKey } from "@/lib/kst";
+import { formatKstDateTime, todayKstDateKey } from "@/lib/kst";
+import { seasonDateKeys, seasonPhase, seasonWindow, type SeasonPhase } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
 import type {
   CrewMileageLogRow,
@@ -12,40 +13,119 @@ import type {
 export type CurrentSeason = {
   season: CrewSeasonRow;
   entries: CrewSeasonEntryRow[];
+  phase: SeasonPhase;
 };
 
-/** 오늘(KST) 기준 진행 중인 활성 시즌, 없으면 가장 최근 활성 시즌 */
-export async function getCurrentSeason(): Promise<CurrentSeason | null> {
-  const db = getDb();
-  const today = todayKstDateKey();
-  const { data: seasons, error } = await db
-    .from("crew_seasons")
-    .select("*")
-    .eq("is_active", true)
-    .order("start_date", { ascending: false });
-  if (error || !seasons?.length) return null;
-  const rows = seasons as CrewSeasonRow[];
-  const covering = rows.find((s) => s.start_date <= today && today <= s.end_date);
-  const season = covering ?? rows[0];
-  const { data: entries } = await db
-    .from("crew_season_entries")
-    .select("*")
-    .eq("season_id", season.id);
-  return { season, entries: (entries as CrewSeasonEntryRow[]) ?? [] };
+let lastSyncAt = 0;
+
+/**
+ * 시즌 상태 저장값(status)을 시각에 맞춰 따라잡게 한다 (scheduled → active → ended).
+ * 랭킹·차단 판정은 저장값이 아니라 starts_at/ends_at 시각으로 계산하므로,
+ * 이 동기화는 관리자 화면·목록 표시를 최신으로 유지하기 위한 것이다.
+ */
+export async function syncSeasonStates(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastSyncAt < 10_000) return;
+  lastSyncAt = now;
+  try {
+    const db = getDb();
+    const iso = new Date(now).toISOString();
+    await db
+      .from("crew_seasons")
+      .update({ status: "active", activated_at: iso, updated_at: iso })
+      .eq("status", "scheduled")
+      .lte("starts_at", iso)
+      .gt("ends_at", iso);
+    await db
+      .from("crew_seasons")
+      .update({ status: "ended", ended_at: iso, updated_at: iso })
+      .eq("status", "active")
+      .lte("ends_at", iso);
+    await db
+      .from("crew_seasons")
+      .update({ status: "ended", ended_at: iso, updated_at: iso })
+      .eq("status", "scheduled")
+      .lte("ends_at", iso);
+  } catch (error) {
+    console.error("[data] syncSeasonStates", error instanceof Error ? error.message : error);
+  }
 }
 
-export async function findActiveSeasonForDate(dateKey: string): Promise<CrewSeasonRow | null> {
+async function entriesForSeason(seasonId: string): Promise<CrewSeasonEntryRow[]> {
+  const db = getDb();
+  const { data } = await db.from("crew_season_entries").select("*").eq("season_id", seasonId);
+  return (data as CrewSeasonEntryRow[]) ?? [];
+}
+
+function windowStartMs(season: CrewSeasonRow): number {
+  return seasonWindow(season).startsAt.getTime();
+}
+
+function windowEndMs(season: CrewSeasonRow): number {
+  return seasonWindow(season).endsAt.getTime();
+}
+
+/** 모든 시즌 (최신 시작순) */
+export async function listSeasons(): Promise<CrewSeasonRow[]> {
+  await syncSeasonStates();
   const db = getDb();
   const { data } = await db
     .from("crew_seasons")
     .select("*")
+    .order("starts_at", { ascending: false })
+    .order("start_date", { ascending: false });
+  return (data as CrewSeasonRow[]) ?? [];
+}
+
+/**
+ * 지금 보여 줄 대표 시즌:
+ *  1) 진행 중(active) 시즌
+ *  2) 없으면 가장 가까운 예정(scheduled) 시즌
+ *  3) 없으면 가장 최근에 끝난(ended) 시즌
+ */
+export async function getCurrentSeason(): Promise<CurrentSeason | null> {
+  await syncSeasonStates();
+  const db = getDb();
+  const { data: seasons, error } = await db
+    .from("crew_seasons")
+    .select("*")
     .eq("is_active", true)
-    .lte("start_date", dateKey)
-    .gte("end_date", dateKey)
-    .order("start_date", { ascending: false })
-    .limit(1);
-  const rows = (data as CrewSeasonRow[]) ?? [];
-  return rows[0] ?? null;
+    .order("starts_at", { ascending: false });
+  if (error || !seasons?.length) return null;
+  const rows = seasons as CrewSeasonRow[];
+  const now = new Date();
+  const active = rows.find((s) => seasonPhase(s, now) === "active");
+  const scheduled = rows
+    .filter((s) => seasonPhase(s, now) === "scheduled")
+    .sort((a, b) => windowStartMs(a) - windowStartMs(b))[0];
+  const ended = rows
+    .filter((s) => seasonPhase(s, now) === "ended")
+    .sort((a, b) => windowEndMs(b) - windowEndMs(a))[0];
+  const season = active ?? scheduled ?? ended ?? rows[0];
+  const entries = await entriesForSeason(season.id);
+  return { season, entries, phase: seasonPhase(season, now) };
+}
+
+/** 가장 최근에 끝난 시즌 (currentSeasonId 와 다른 시즌만 — 새 시즌의 '지난 시즌 챔피언' 배너용) */
+export async function getLatestEndedSeason(excludeSeasonId?: string): Promise<CrewSeasonRow | null> {
+  const seasons = await listSeasons();
+  const now = new Date();
+  const ended = seasons
+    .filter((s) => seasonPhase(s, now) === "ended" && s.id !== excludeSeasonId)
+    .sort((a, b) => windowEndMs(b) - windowEndMs(a));
+  return ended[0] ?? null;
+}
+
+export async function getEndedSeasons(): Promise<CrewSeasonRow[]> {
+  const seasons = await listSeasons();
+  const now = new Date();
+  return seasons
+    .filter((s) => seasonPhase(s, now) === "ended")
+    .sort((a, b) => windowEndMs(b) - windowEndMs(a));
+}
+
+export async function getSeasonEntries(seasonId: string): Promise<CrewSeasonEntryRow[]> {
+  return entriesForSeason(seasonId);
 }
 
 export async function getSeasonEntry(
@@ -68,15 +148,30 @@ export async function getSeasonById(id: string): Promise<CrewSeasonRow | null> {
   return (data as CrewSeasonRow | null) ?? null;
 }
 
+/**
+ * 시즌에 집계되는 마일리지 기록.
+ *  · 시작 전(scheduled) 시즌은 아무것도 집계하지 않는다.
+ *  · 시즌 기간(KST 날짜 범위) 안의 activity_date 이고, 시즌이 열려 있던 동안(created_at ∈ [starts_at, ends_at])
+ *    들어온 기록만 인정한다 → 시작 전·종료 후에 쌓인 기록은 랭킹에 합산되지 않는다.
+ */
 export async function getSeasonLogs(
   season: CrewSeasonRow,
   crewId?: string,
 ): Promise<CrewMileageLogRow[]> {
+  const now = new Date();
+  if (seasonPhase(season, now) === "scheduled") return [];
+
   const db = getDb();
+  const { startsAt, endsAt } = seasonWindow(season);
+  const { startKey, endKey } = seasonDateKeys(season);
   let query = db
     .from("crew_mileage_logs")
     .select("*")
     .eq("season_id", season.id)
+    .gte("activity_date", startKey)
+    .lte("activity_date", endKey)
+    .gte("created_at", startsAt.toISOString())
+    .lte("created_at", endsAt.toISOString())
     .order("activity_date", { ascending: false })
     .order("created_at", { ascending: false });
   if (crewId) query = query.eq("crew_id", crewId);
@@ -119,3 +214,57 @@ export async function getSubscriptionEvents(crewId: string): Promise<CrewSubscri
     .limit(12);
   return (data as CrewSubscriptionEventRow[]) ?? [];
 }
+
+export type ManualRecordSeasonResult = {
+  season: CrewSeasonRow | null;
+  reason: string | null;
+};
+
+/**
+ * 수동 기록이 지금 집계될 수 있는지 판정 — 현재 active 시즌이면서 선택한 날짜가 시즌 기간 안이어야 한다.
+ * (시작 전/종료 후 시즌에는 수동 기록을 받지 않는다)
+ */
+export async function resolveManualRecordSeason(dateKey: string): Promise<ManualRecordSeasonResult> {
+  await syncSeasonStates();
+  const db = getDb();
+  const { data } = await db
+    .from("crew_seasons")
+    .select("*")
+    .eq("is_active", true)
+    .order("starts_at", { ascending: false });
+  const rows = (data as CrewSeasonRow[]) ?? [];
+  const now = new Date();
+
+  for (const s of rows) {
+    if (seasonPhase(s, now) !== "active") continue;
+    const { startKey, endKey } = seasonDateKeys(s);
+    if (dateKey >= startKey && dateKey <= endKey) return { season: s, reason: null };
+  }
+
+  const active = rows.find((s) => seasonPhase(s, now) === "active");
+  if (active) {
+    const { startKey, endKey } = seasonDateKeys(active);
+    return { season: null, reason: `선택한 날짜는 진행 중인 시즌 기간(${startKey} ~ ${endKey})이 아닙니다.` };
+  }
+  const scheduled = rows
+    .filter((s) => seasonPhase(s, now) === "scheduled")
+    .sort((a, b) => windowStartMs(a) - windowStartMs(b))[0];
+  if (scheduled) {
+    return {
+      season: null,
+      reason: `시즌이 아직 시작되지 않았습니다. ${formatKstDateTime(scheduled.starts_at)}에 시작됩니다.`,
+    };
+  }
+  if (rows.some((s) => seasonPhase(s, now) === "ended")) {
+    return { season: null, reason: "종료된 시즌에는 기록을 추가할 수 없습니다." };
+  }
+  return { season: null, reason: "해당 날짜에 진행 중인 시즌이 없습니다." };
+}
+
+export async function findActiveSeasonForDate(dateKey: string): Promise<CrewSeasonRow | null> {
+  const { season } = await resolveManualRecordSeason(dateKey);
+  return season;
+}
+
+/** 오늘(KST) 기준 — 날짜 키 확인용 (다른 모듈 호환) */
+export { todayKstDateKey };

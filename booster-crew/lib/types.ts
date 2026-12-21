@@ -26,11 +26,18 @@ export type CrewSubscriptionEventRow = {
   created_at: string;
 };
 
+export type CrewSeasonStatus = "scheduled" | "active" | "ended";
+
 export type CrewSeasonRow = {
   id: string;
   name: string;
   start_date: string;
   end_date: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  status: CrewSeasonStatus;
+  activated_at: string | null;
+  ended_at: string | null;
   allowed_types: string[];
   min_distance_km: number | string;
   daily_max_km: number | string;

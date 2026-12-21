@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { CrewHubMark } from "@/components/crewhub-logo";
 import { CREW_PLANS, PLAN_TRIAL_DAYS, formatKrw } from "@/lib/plans";
 
 const COLOR_OPTIONS = ["#ff6a2a", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
@@ -13,12 +13,20 @@ type LookupCrew = {
   teams: { id: string; name: string; color: string }[];
 };
 
+function normalizeCode(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+}
+
 export function LoginView({
   initialCode,
   nextPath,
+  initialTab = "join",
+  initialPlan = "basic",
 }: {
   initialCode: string;
   nextPath: string;
+  initialTab?: "join" | "create";
+  initialPlan?: string;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<"identify" | "onboard">("identify");
@@ -27,7 +35,7 @@ export function LoginView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<"join" | "create">("join");
+  const [tab, setTab] = useState<"join" | "create">(initialTab);
   const [inviteCode, setInviteCode] = useState(initialCode);
   const [lookup, setLookup] = useState<LookupCrew | null>(null);
   const [teamId, setTeamId] = useState("");
@@ -35,7 +43,8 @@ export function LoginView({
   const [crewName, setCrewName] = useState("");
   const [tagline, setTagline] = useState("");
   const [color, setColor] = useState(COLOR_OPTIONS[0]);
-  const [plan, setPlan] = useState("basic");
+  const [plan, setPlan] = useState(initialPlan);
+  const [crewCode, setCrewCode] = useState("");
 
   async function postJson(url: string, body: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -50,6 +59,59 @@ export function LoginView({
     return data;
   }
 
+  const lookupCode = useCallback(async (raw: string) => {
+    const code = normalizeCode(raw);
+    if (!code) {
+      setError("크루 코드를 입력해 주세요.");
+      return null;
+    }
+    setError(null);
+    setLookup(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/crews/lookup?code=${encodeURIComponent(code)}`);
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "크루 코드를 확인해 주세요.");
+      }
+      const result = {
+        crew: data.crew as LookupCrew["crew"],
+        teams: data.teams as LookupCrew["teams"],
+      };
+      setLookup(result);
+      setInviteCode(code);
+      return result;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  // 크루 코드 링크(/login?code=XXXX)로 들어오면 크루 정보를 미리 확인해 둔다
+  useEffect(() => {
+    if (!initialCode) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/crews/lookup?code=${encodeURIComponent(initialCode)}`);
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (cancelled || !res.ok || data.ok !== true) return;
+        setLookup({
+          crew: data.crew as LookupCrew["crew"],
+          teams: data.teams as LookupCrew["teams"],
+        });
+        setInviteCode(initialCode);
+      } catch {
+        // 코드 확인 실패는 로그인 자체를 막지 않는다
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCode]);
+
   async function onIdentify(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -58,9 +120,10 @@ export function LoginView({
       const data = await postJson("/api/auth/session", { name, phone });
       if (data.needsOnboarding === true) {
         setStep("onboard");
+        if (lookup && lookup.crew) setTab("join");
         return;
       }
-      const target = nextPath && nextPath.startsWith("/") ? nextPath : String(data.redirect || "/");
+      const target = nextPath && nextPath.startsWith("/") ? nextPath : String(data.redirect || "/board");
       router.push(target);
       router.refresh();
     } catch (err) {
@@ -71,23 +134,7 @@ export function LoginView({
   }
 
   async function onLookup() {
-    setError(null);
-    setLookup(null);
-    setBusy(true);
-    try {
-      const code = inviteCode.trim().toUpperCase();
-      const res = await fetch(`/api/crews/lookup?code=${encodeURIComponent(code)}`);
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok || data.ok !== true) {
-        throw new Error(typeof data.error === "string" ? data.error : "초대 코드를 확인해 주세요.");
-      }
-      setLookup({ crew: data.crew as LookupCrew["crew"], teams: data.teams as LookupCrew["teams"] });
-      setInviteCode(code);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
-      setBusy(false);
-    }
+    await lookupCode(inviteCode);
   }
 
   async function onJoin(e: React.FormEvent) {
@@ -95,12 +142,16 @@ export function LoginView({
     setError(null);
     setBusy(true);
     try {
-      await postJson("/api/auth/join", { name, phone, inviteCode, teamId: teamId || null });
-      router.push("/me");
+      const data = await postJson("/api/auth/join", {
+        name,
+        phone,
+        inviteCode: normalizeCode(inviteCode),
+        teamId: teamId || null,
+      });
+      router.push(typeof data.redirect === "string" ? data.redirect : "/board");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
       setBusy(false);
     }
   }
@@ -110,12 +161,19 @@ export function LoginView({
     setError(null);
     setBusy(true);
     try {
-      await postJson("/api/auth/create-crew", { name, phone, crewName, tagline, color, plan });
-      router.push("/crew");
+      const data = await postJson("/api/auth/create-crew", {
+        name,
+        phone,
+        crewName,
+        tagline,
+        color,
+        plan,
+        inviteCode: crewCode ? normalizeCode(crewCode) : "",
+      });
+      router.push(typeof data.redirect === "string" ? data.redirect : "/crew?created=1");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-    } finally {
       setBusy(false);
     }
   }
@@ -124,17 +182,11 @@ export function LoginView({
     <div className="panel relative overflow-hidden p-5 sm:p-7">
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-ember-500/20 blur-3xl" />
       <div className="relative flex flex-col items-center text-center">
-        <Image
-          src="/brand/booster-logo.png"
-          alt="BooSter Running Crew"
-          width={176}
-          height={83}
-          className="h-16 w-auto"
-          priority
-        />
-        <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">크루허브에 참여하세요</h1>
+        <CrewHubMark className="h-14 w-14" />
+        <div className="mt-1 text-[10px] font-bold tracking-[0.22em] text-ember-400">CREWHUB</div>
+        <h1 className="mt-2 text-xl font-extrabold text-white sm:text-2xl">크루허브에 입장하세요</h1>
         <p className="mt-1 text-[13px] text-slate-400">
-          이름과 전화번호만으로 간편하게 로그인·가입합니다.
+          크루 코드로 합류하거나 새 크루를 개설해 시작합니다.
         </p>
       </div>
 
@@ -146,6 +198,23 @@ export function LoginView({
 
       {step === "identify" ? (
         <form onSubmit={onIdentify} className="relative mt-6 space-y-4">
+          {initialCode && (
+            <div className="rounded-xl border border-ember-500/30 bg-ember-500/8 px-3.5 py-2.5 text-[12px] text-slate-300">
+              {lookup ? (
+                <span className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: lookup.crew.color }} />
+                  <span className="min-w-0 truncate">
+                    크루 코드 <b className="font-mono text-white">{initialCode}</b> ·{" "}
+                    <b className="text-white">{lookup.crew.name}</b>
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  크루 코드 <b className="font-mono text-white">{initialCode}</b>로 입장합니다.
+                </span>
+              )}
+            </div>
+          )}
           <div>
             <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="login-name">
               이름
@@ -176,17 +245,19 @@ export function LoginView({
             />
           </div>
           <button type="submit" className="btn-primary w-full" disabled={busy}>
-            {busy ? "확인 중…" : "계속하기"}
+            {busy ? "확인 중…" : lookup ? `${lookup.crew.name} 입장하기` : "계속하기"}
           </button>
           <p className="text-center text-[11px] leading-relaxed text-slate-500">
-            처음이면 이어서 <b className="text-slate-300">초대 코드로 크루 합류</b> 또는{" "}
+            이미 크루에 가입한 크루원이면 소속 크루방으로 바로 이동합니다.
+            <br />
+            처음이면 이어서 <b className="text-slate-300">크루 코드로 입장</b> 또는{" "}
             <b className="text-slate-300">새 크루 개설</b>을 진행합니다.
           </p>
         </form>
       ) : (
         <div className="relative mt-6">
           <div className="mb-1 rounded-xl border border-white/10 bg-white/4 px-3.5 py-2.5 text-[12px] text-slate-300">
-            <b className="text-white">{name}</b> · {phone} — 처음 오셨네요! 아래에서 크루에 합류하거나
+            <b className="text-white">{name}</b> · {phone} — 처음 오셨네요! 아래에서 크루 코드로 입장하거나
             새 크루를 열어 주세요.
           </div>
 
@@ -201,7 +272,7 @@ export function LoginView({
                 tab === "join" ? "bg-ember-500 text-night-950" : "text-slate-300 hover:bg-white/6"
               }`}
             >
-              초대 코드로 합류
+              크루 코드로 입장
             </button>
             <button
               type="button"
@@ -221,16 +292,16 @@ export function LoginView({
             <form onSubmit={onJoin} className="mt-4 space-y-4">
               <div>
                 <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="invite-code">
-                  초대 코드
+                  크루 코드
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="invite-code"
-                    className="field uppercase"
-                    placeholder="예) BOOSTER"
+                    className="field font-mono tracking-[0.14em] uppercase"
+                    placeholder="예) RUNCREW"
                     value={inviteCode}
                     onChange={(e) => {
-                      setInviteCode(e.target.value.toUpperCase());
+                      setInviteCode(normalizeCode(e.target.value));
                       setLookup(null);
                     }}
                   />
@@ -277,6 +348,9 @@ export function LoginView({
                       </select>
                     </div>
                   )}
+                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-300">
+                    ✓ 입장하면 <b>{lookup.crew.name}</b> 크루방으로 바로 이동합니다.
+                  </p>
                 </div>
               )}
 
@@ -285,11 +359,11 @@ export function LoginView({
                 className="btn-primary w-full"
                 disabled={busy || !lookup}
               >
-                {busy ? "합류 중…" : "크루 합류하기"}
+                {busy ? "입장 중…" : lookup ? `${lookup.crew.name} 크루방으로 입장` : "크루 합류하기"}
               </button>
               {!lookup && (
                 <p className="text-center text-[11px] text-slate-500">
-                  초대 코드를 입력하고 [크루 확인]을 눌러야 합류할 수 있습니다.
+                  크루 코드를 입력하고 [크루 확인]을 눌러야 입장할 수 있습니다.
                 </p>
               )}
             </form>
@@ -315,10 +389,29 @@ export function LoginView({
                 <input
                   id="crew-tagline"
                   className="field"
-                  placeholder="예) 매주 토요일 한강 러닝"
+                  placeholder="예) 매주 토요일 호수공원 러닝"
                   value={tagline}
                   onChange={(e) => setTagline(e.target.value)}
                 />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-code">
+                  크루 코드 (선택)
+                </label>
+                <input
+                  id="crew-code"
+                  className="field font-mono tracking-[0.14em] uppercase"
+                  placeholder="비워 두면 자동 발급 (예: RUNCREW)"
+                  value={crewCode}
+                  onChange={(e) => setCrewCode(normalizeCode(e.target.value))}
+                  maxLength={8}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                  크루원에게 공유할 입장 코드입니다. 영문 대문자·숫자 4~8자로 원하는 코드를 정하거나, 비워 두면
+                  고유 코드가 자동으로 발급됩니다.
+                </p>
               </div>
               <div>
                 <span className="mb-1.5 block text-[12px] font-bold text-slate-300">대표 색상</span>
@@ -375,8 +468,8 @@ export function LoginView({
                 {busy ? "개설 중…" : "크루 개설하고 시작하기"}
               </button>
               <p className="text-center text-[11px] leading-relaxed text-slate-500">
-                {PLAN_TRIAL_DAYS}일 무료 체험 후 선택한 요금제로 월 구독이 이어집니다. 온라인 카드 결제(PG)는
-                준비 중이며, 지금은 요금제 선택과 구독 상태 관리까지 제공합니다.
+                {PLAN_TRIAL_DAYS}일 무료 체험 후 선택한 요금제로 월 구독이 이어집니다. 크루를 개설하면 고유
+                크루 코드가 발급되어 바로 크루원에게 공유할 수 있습니다.
               </p>
             </form>
           )}

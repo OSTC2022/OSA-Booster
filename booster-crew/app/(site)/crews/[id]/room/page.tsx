@@ -23,7 +23,7 @@ export default async function CrewRoomPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ category?: string; q?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; welcome?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -44,7 +44,7 @@ export default async function CrewRoomPage({
         <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
           <b className="text-slate-200">{crew.name}</b> 크루방은 이 크루의 크루원만 볼 수 있습니다.
           {session
-            ? " 초대 코드로 이 크루에 합류하면 공지·정기런·훈련인증 글을 보고 참석할 수 있어요."
+            ? " 크루 코드로 이 크루에 합류하면 공지·정기런·훈련인증 글을 보고 참석할 수 있어요."
             : " 로그인 후 크루원만 이용할 수 있어요."}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -71,6 +71,29 @@ export default async function CrewRoomPage({
 
   return (
     <div className="space-y-5">
+      {sp.welcome && (
+        <section className="panel relative overflow-hidden border-emerald-400/35 p-5 sm:p-6">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-emerald-500/20 blur-3xl" />
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                입장 완료
+              </div>
+              <h2 className="mt-2 text-lg font-extrabold text-white sm:text-xl">
+                🎉 {crew.name} 크루방에 오신 걸 환영합니다!
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-300">
+                이제 공지·정기런·훈련인증 글을 보고 참석할 수 있어요. 궁금한 글을 눌러 보거나 첫 글을 남겨
+                보세요.
+              </p>
+            </div>
+            <Link href={`${base}/new`} className="btn-primary shrink-0">
+              ✏️ 첫 글 남기기
+            </Link>
+          </div>
+        </section>
+      )}
+
       <section className="panel relative overflow-hidden p-5 sm:p-6">
         <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: crew.color }} />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

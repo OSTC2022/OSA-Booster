@@ -7,7 +7,7 @@ import type { CrewMemberRow, CrewRow, CrewTeamRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 초대 코드로 크루 합류 (신규 크루원) */
+/** 크루 코드로 크루 합류 (신규 크루원) — 합류 직후 해당 크루방으로 이동 */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const name = str(body.name);
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
 
   if (name.length < 2) return jsonError("이름을 2자 이상 입력해 주세요.");
   if (!isValidPhone(phone)) return jsonError("전화번호를 정확히 입력해 주세요.");
-  if (!inviteCode) return jsonError("초대 코드를 입력해 주세요.");
+  if (!inviteCode) return jsonError("크루 코드를 입력해 주세요.");
 
   const db = getDb();
   const { data: existing } = await db
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     .select("*")
     .eq("invite_code", inviteCode)
     .maybeSingle();
-  if (!crewData) return jsonError("초대 코드가 맞지 않습니다.", 404);
+  if (!crewData) return jsonError("크루 코드가 맞지 않습니다.", 404);
   const crew = crewData as CrewRow;
 
   const plan = getPlan(crew.plan);
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
   const response = jsonOk({
     member: { id: (created as CrewMemberRow).id, name },
     crew: { id: crew.id, name: crew.name },
-    redirect: "/me",
+    redirect: `/crews/${crew.id}/room?welcome=1`,
   });
   setSessionCookie(response, token);
   return response;

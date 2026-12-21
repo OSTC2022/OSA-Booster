@@ -1,456 +1,1177 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { AutoRefresh } from "@/components/auto-refresh";
-import { MemberNameButton } from "@/components/member-profile-modal";
-import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
-import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
-import { diffDateKeys, formatKoreanDate, formatShortDate, todayKstDateKey } from "@/lib/kst";
+import { CrewCodeForm, CrewCodeJoinButton } from "@/components/crew-code-entry";
 import {
-  CATEGORY_EMOJI,
-  CATEGORY_LABELS,
-  isActivityCategory,
-  toRuleConfig,
-} from "@/lib/rules";
-import { buildCrewStats, buildMemberStats, type CrewSeasonStats } from "@/lib/stats";
+  IconArrowRight,
+  IconBolt,
+  IconCalendar,
+  IconChat,
+  IconCheck,
+  IconCheckCircle,
+  IconCode,
+  IconCopy,
+  IconFlag,
+  IconLink,
+  IconShield,
+  IconTrophy,
+  IconUsers,
+  IconWatch,
+} from "@/components/crewhub-icons";
+import { CrewHubLogo } from "@/components/crewhub-logo";
+import { SeasonCountdown } from "@/components/season-countdown";
+import { rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { getSession } from "@/lib/auth";
+import { getCurrentSeason, getLatestEndedSeason, getSeasonEntries, getSeasonLogs } from "@/lib/data";
+import { formatKm } from "@/lib/format";
+import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
+import { seasonWindow, type SeasonPhase } from "@/lib/season";
+import { CREW_PLANS, PLAN_TRIAL_DAYS } from "@/lib/plans";
+import { buildCrewStats, type CrewSeasonStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
-import type { CrewMemberRow, CrewMileageLogRow, CrewRow } from "@/lib/types";
+import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-function RankBadge({ rank }: { rank: number }) {
-  const style =
-    rank === 1
-      ? "bg-gradient-to-br from-gold-300 to-gold-500 text-night-950"
-      : rank === 2
-        ? "bg-slate-300 text-night-950"
-        : rank === 3
-          ? "bg-ember-400 text-night-950"
-          : "bg-white/8 text-slate-300";
-  return (
-    <span
-      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold ${style}`}
-    >
-      {rank}
-    </span>
-  );
+const MOCK_RANKING = [
+  { rank: 1, name: "새벽 러닝클럽", km: "128.4", color: "#ff6a2a", pct: 100, meta: "크루원 34명 · 1인 평균 3.8km" },
+  { rank: 2, name: "한강 러너스", km: "96.2", color: "#3b82f6", pct: 75, meta: "크루원 28명 · 1인 평균 3.4km" },
+  { rank: 3, name: "주말 트랙클럽", km: "71.8", color: "#22c55e", pct: 56, meta: "크루원 19명 · 1인 평균 3.8km" },
+];
+
+const CREW_TYPES = ["마라톤 크루", "러닝 클럽", "육상 팀", "직장인 러닝 동호회", "트레일 러닝", "조깅 모임"];
+
+type LiveSummary = {
+  seasonName: string | null;
+  seasonRange: string | null;
+  phase: SeasonPhase | null;
+  startsAt: string | null;
+  daysLeft: number | null;
+  seasonPct: number;
+  byTotal: CrewSeasonStats[];
+  byAvg: CrewSeasonStats[];
+  crewCount: number;
+  defending: { seasonName: string; ranked: PodiumEntry[] } | null;
+};
+
+async function loadLiveSummary(): Promise<LiveSummary> {
+  const empty: LiveSummary = {
+    seasonName: null,
+    seasonRange: null,
+    phase: null,
+    startsAt: null,
+    daysLeft: null,
+    seasonPct: 0,
+    byTotal: [],
+    byAvg: [],
+    crewCount: 0,
+    defending: null,
+  };
+  try {
+    const db = getDb();
+    const today = todayKstDateKey();
+    const current = await getCurrentSeason();
+    const season = current?.season ?? null;
+    const entries = current?.entries ?? [];
+    if (!season) return empty;
+
+    const [{ data: crewsData }, { data: membersData }] = await Promise.all([
+      db.from("crews").select("*").order("created_at", { ascending: true }),
+      db
+        .from("crew_members")
+        .select("id, crew_id, name, team_id")
+        .order("created_at", { ascending: true }),
+    ]);
+    const crews = (crewsData as CrewRow[]) ?? [];
+    const members =
+      (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
+    const logs = await getSeasonLogs(season);
+    const crewStats = buildCrewStats({ crews, entries, members, logs });
+    const participating = crewStats
+      .filter((s) => s.entry !== null)
+      .sort((a, b) => b.totalKm - a.totalKm || b.avgPerMemberKm - a.avgPerMemberKm);
+    const byAvg = [...participating].sort(
+      (a, b) => b.avgPerMemberKm - a.avgPerMemberKm || b.totalKm - a.totalKm,
+    );
+    const daysLeft = diffDateKeys(today, season.end_date);
+    const seasonLen = diffDateKeys(season.start_date, season.end_date) + 1;
+    const elapsed = diffDateKeys(season.start_date, today) + 1;
+    const phase = current?.phase ?? "ended";
+    let defending: LiveSummary["defending"] = null;
+    if (phase !== "ended") {
+      const prev = await getLatestEndedSeason(season.id);
+      if (prev) {
+        const [prevEntries, prevLogs] = await Promise.all([
+          getSeasonEntries(prev.id),
+          getSeasonLogs(prev),
+        ]);
+        const prevRanked = rankCrewStats(
+          buildCrewStats({ crews, entries: prevEntries, members, logs: prevLogs }),
+        );
+        if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
+          defending = { seasonName: prev.name, ranked: prevRanked };
+        }
+      }
+    }
+    const { startsAt } = seasonWindow(season);
+    return {
+      seasonName: season.name,
+      seasonRange: `${formatKoreanDate(season.start_date)} ~ ${formatKoreanDate(season.end_date)}`,
+      phase,
+      startsAt: startsAt.toISOString(),
+      daysLeft,
+      seasonPct: phase === "scheduled" ? 0 : Math.min(100, Math.max(0, (elapsed / Math.max(1, seasonLen)) * 100)),
+      byTotal: participating.slice(0, 5),
+      byAvg: byAvg.slice(0, 5),
+      crewCount: participating.length,
+      defending,
+    };
+  } catch {
+    return empty;
+  }
 }
 
-function CrewBar({ pct, color }: { pct: number; color: string }) {
+export default async function LandingPage() {
+  const session = await getSession();
+  if (session) redirect("/board");
+
+  const live = await loadLiveSummary();
+
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-white/8">
-      <div
-        className="h-full rounded-full transition-all"
-        style={{ width: `${Math.min(100, Math.max(pct > 0 ? 4 : 0, pct))}%`, background: color }}
-      />
+    <div className="flex min-h-screen flex-col bg-white text-slate-900 break-keep">
+      <LandingHeader />
+      <main className="flex-1">
+        <Hero />
+        <Features />
+        <LivePreview live={live} />
+        <HowItWorks />
+        <Pricing />
+        <FinalCta />
+      </main>
+      <LandingFooter />
     </div>
   );
 }
 
-function CrewRankingRow({
-  rank,
-  stat,
-  value,
-  maxValue,
-  valueLabel,
-}: {
-  rank: number;
-  stat: CrewSeasonStats;
-  value: number;
-  maxValue: number;
-  valueLabel: string;
-}) {
-  const pct = maxValue > 0 ? (value / maxValue) * 100 : 0;
+/* -------------------------------------------------------------------------- */
+/* Header                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function LandingHeader() {
   return (
-    <Link
-      href={`/crews/${stat.crew.id}`}
-      className="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-white/5"
-    >
-      <RankBadge rank={rank} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[14px] font-bold text-white group-hover:text-ember-300">
-            {stat.crew.name}
-          </span>
-          <span className="shrink-0 font-mono text-[13px] font-bold text-gold-300">
-            {valueLabel}
-          </span>
-        </div>
-        <div className="mt-1.5">
-          <CrewBar pct={pct} color={stat.crew.color} />
-        </div>
-        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
-          <span>크루원 {stat.memberCount}명</span>
-          <span>·</span>
-          <span>총 {formatKm(stat.totalKm)}km</span>
-          <span>·</span>
-          <span>1인 평균 {formatKm(stat.avgPerMemberKm)}km</span>
+    <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
+        <CrewHubLogo href="/" tone="default" />
+        <nav
+          className="hidden items-center gap-6 text-[14px] font-semibold text-slate-600 lg:flex" xl:gap-8
+          aria-label="주요 메뉴"
+        >
+          <a href="#features" className="transition hover:text-brand-700">
+            핵심 기능
+          </a>
+          <a href="#live" className="transition hover:text-brand-700">
+            실시간 대항전
+          </a>
+          <a href="#pricing" className="transition hover:text-brand-700">
+            요금제
+          </a>
+          <Link href="/lounge" className="transition hover:text-brand-700">
+            크루 광장
+          </Link>
+          <Link href="/hall" className="transition hover:text-brand-700">
+            명예의 전당
+          </Link>
+        </nav>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <Link
+            href="/login"
+            className="inline-flex items-center rounded-full px-2.5 py-2.5 text-[13px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-brand-700 sm:px-3.5 sm:text-[13.5px]"
+          >
+            로그인
+          </Link>
+          <Link
+            href="/login?tab=create"
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-[0_8px_18px_-8px_rgba(240,82,20,0.8)] transition hover:bg-brand-700 sm:px-4 sm:text-[13.5px]"
+          >
+            새 크루 개설
+            <IconArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </div>
-    </Link>
+    </header>
   );
 }
 
-export default async function HomePage() {
-  const db = getDb();
-  const today = todayKstDateKey();
-  const current = await getCurrentSeason();
-  const season = current?.season ?? null;
-  const entries = current?.entries ?? [];
+/* -------------------------------------------------------------------------- */
+/* 1. Hero                                                                    */
+/* -------------------------------------------------------------------------- */
 
-  const [{ data: crewsData }, { data: membersData }] = await Promise.all([
-    db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, team_id").order("created_at", { ascending: true }),
-  ]);
-  const crews = (crewsData as CrewRow[]) ?? [];
-  const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
-  const logs = season ? await getSeasonLogs(season) : [];
-
-  const crewStats = buildCrewStats({ crews, entries, members, logs });
-  const participating = crewStats
-    .filter((s) => s.entry !== null)
-    .sort((a, b) => b.totalKm - a.totalKm || b.avgPerMemberKm - a.avgPerMemberKm);
-
-  const byAvg = [...participating].sort(
-    (a, b) => b.avgPerMemberKm - a.avgPerMemberKm || b.totalKm - a.totalKm,
-  );
-  const maxTotal = participating[0]?.totalKm ?? 0;
-  const maxAvg = byAvg[0]?.avgPerMemberKm ?? 0;
-
-  const topRunners = buildMemberStats({ members, logs }).slice(0, 5);
-  const recentLogs = logs.slice(0, 12);
-  const memberById = new Map(members.map((m) => [m.id, m]));
-  const crewById = new Map(crews.map((c) => [c.id, c]));
-
-  const rules = season ? toRuleConfig(season) : null;
-  const daysLeft = season ? diffDateKeys(today, season.end_date) : null;
-  const seasonLen = season ? diffDateKeys(season.start_date, season.end_date) + 1 : 1;
-  const elapsed = season ? diffDateKeys(season.start_date, today) + 1 : 0;
-  const seasonPct = Math.min(100, Math.max(0, (elapsed / seasonLen) * 100));
-
+function Hero() {
   return (
-    <div className="space-y-6">
-      {/* Hero */}
-      <section className="panel relative overflow-hidden p-5 sm:p-7">
-        <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-ember-500/20 blur-3xl" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-wide">
-              <span className="rounded-full bg-ember-500/15 px-2.5 py-1 text-ember-300">
-                CREW BATTLE
-              </span>
-              {season ? (
-                <span className="rounded-full bg-white/8 px-2.5 py-1 text-slate-300">
-                  {formatKoreanDate(season.start_date)} ~ {formatKoreanDate(season.end_date)}
-                </span>
-              ) : null}
-              <AutoRefresh />
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
-              {season ? season.name : "크루허브 · 크루대항전"}
-            </h1>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-300 sm:text-[14px]">
-              크루허브는 러닝 크루들이 모여 한 시즌 동안 달린 거리로 겨루는 크루대항전 플랫폼입니다. 크루 총 누적 거리와 1인당 평균 거리
-              두 가지 랭킹으로 공정하게 비교하고, 크루 안에서는 A팀 vs B팀 팀전을 벌입니다.
-            </p>
+    <section className="relative overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-grid-fade" aria-hidden="true" />
+      <div
+        className="pointer-events-none absolute -top-32 right-[-10%] -z-10 h-[460px] w-[460px] rounded-full bg-brand-200/40 blur-3xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute top-40 -left-24 -z-10 h-[320px] w-[320px] rounded-full bg-amber-100/70 blur-3xl"
+        aria-hidden="true"
+      />
+
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-14 px-4 pt-12 pb-20 sm:px-5 sm:pt-16 sm:pb-24 lg:grid-cols-[1.04fr_0.96fr] lg:gap-8 lg:pt-24 lg:pb-28">
+        {/* Copy */}
+        <div className="animate-rise">
+          <span className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50/80 px-3.5 py-1.5 text-[12.5px] font-bold text-brand-700">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
+            </span>
+            가민 자동 연동 · 전국 러닝 크루 크루대항전 플랫폼
+          </span>
+
+          <h1 className="mt-6 text-[32px] leading-[1.24] font-extrabold tracking-[-0.035em] text-slate-950 sm:text-[44px] lg:text-[50px] lg:leading-[1.22]">
+            전국 러닝 크루가
+            <br className="hidden sm:block" /> 모이는 곳,{" "}
+            <span className="relative inline-block whitespace-nowrap text-brand-600">
+              크루허브
+              <svg
+                viewBox="0 0 220 12"
+                className="absolute -bottom-1.5 left-0 h-2.5 w-full text-brand-300 sm:-bottom-2"
+                fill="none"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M3 8.5C48 3.5 150 2.5 217 7" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+              </svg>
+            </span>
+          </h1>
+
+          <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-slate-500 sm:text-[18px]">
+            가민 자동 연동 크루대항전부터 크루방 카페, 전체 광장, 크루 내부 팀전까지. 달리는 것만으로 크루가
+            하나가 되는 곳,{" "}
+            <strong className="font-bold text-slate-900">크루허브</strong>
+          </p>
+
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <CrewCodeJoinButton />
+            <Link
+              href="/login?tab=create"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
+            >
+              새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
+            </Link>
           </div>
-          {season && (
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="panel-soft px-4 py-3 text-center">
-                <div className="text-[11px] font-semibold text-slate-400">시즌 종료까지</div>
-                <div className="mt-0.5 text-2xl font-extrabold text-gold-300">
-                  {daysLeft !== null && daysLeft >= 0 ? `D-${daysLeft}` : daysLeft === -1 ? "종료" : `+${Math.abs(daysLeft ?? 0)}일`}
-                </div>
-              </div>
-              <div className="panel-soft px-4 py-3 text-center">
-                <div className="text-[11px] font-semibold text-slate-400">참전 크루</div>
-                <div className="mt-0.5 text-2xl font-extrabold text-white">{participating.length}개</div>
-              </div>
-            </div>
-          )}
+
+          <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-semibold text-slate-500">
+            {[`${PLAN_TRIAL_DAYS}일 무료 체험`, "카드 등록 없이 시작", "가민 시계만 차면 자동 인증"].map((item) => (
+              <li key={item} className="inline-flex items-center gap-1.5">
+                <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-brand-100 text-brand-700">
+                  <IconCheck className="h-3 w-3" strokeWidth={2.6} />
+                </span>
+                {item}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-[13px] font-semibold text-slate-500">
+            이미 크루가 있으신가요?{" "}
+            <a href="#how" className="font-bold text-brand-700 underline-offset-4 hover:underline">
+              크루 코드로 입장하는 방법
+            </a>{" "}
+            ·{" "}
+            <Link href="/board" className="font-bold text-slate-700 underline-offset-4 hover:underline">
+              대항전 보드 먼저 보기
+            </Link>
+          </p>
         </div>
 
-        {season && rules && (
-          <div className="relative mt-5 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/8">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-ember-500 to-gold-400"
-                  style={{ width: `${seasonPct}%` }}
-                />
+        {/* Product mock */}
+        <div className="animate-rise [animation-delay:120ms]">
+          <div className="relative mx-auto mb-14 w-full max-w-[420px] sm:mb-14 lg:mr-0 lg:max-w-[470px]">
+            <div
+              className="absolute -inset-6 -z-10 rounded-[40px] bg-gradient-to-br from-brand-100/80 via-white to-amber-50 blur-2xl"
+              aria-hidden="true"
+            />
+
+            {/* Main window */}
+            <div className="relative rounded-[26px] border border-slate-200 bg-white p-2 shadow-card lg:rotate-[-1.2deg]">
+              <div className="rounded-[20px] bg-slate-50/80 p-4 pb-14 sm:p-5 sm:pb-14">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    <span className="h-2.5 w-2.5 rounded-full bg-red-300" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
+                  </div>
+                  <span className="hidden items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-500 shadow-sm sm:inline-flex">
+                    <IconTrophy className="h-3.5 w-3.5 text-brand-600" />
+                    크루허브 · 실시간 크루대항전
+                  </span>
+                </div>
+
+                <div className="mt-4 flex items-end justify-between">
+                  <div>
+                    <p className="text-[11.5px] font-semibold text-slate-400">2026 크루대항전 · 12월 시즌</p>
+                    <p className="mt-0.5 text-[17px] font-extrabold tracking-tight text-slate-950">
+                      총 누적 거리 랭킹
+                    </p>
+                  </div>
+                  <span className="inline-flex rounded-full bg-brand-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                    D-10
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-2.5">
+                  {MOCK_RANKING.map((row) => (
+                    <div
+                      key={row.rank}
+                      className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-sm"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-white"
+                          style={{ background: row.color }}
+                        >
+                          {row.rank}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-bold text-slate-900">{row.name}</span>
+                          <span className="block truncate text-[11px] text-slate-400">{row.meta}</span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[13px] font-extrabold text-slate-900">
+                          {row.km}
+                          <span className="ml-0.5 text-[10.5px] font-bold text-slate-400">km</span>
+                        </span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${row.pct}%`, background: row.color }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="mt-3.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-400">
+                  <IconWatch className="h-3.5 w-3.5 text-emerald-500" />
+                  가민 자동 인증 · 직접 입력 · 20초마다 자동 갱신
+                </p>
               </div>
-              <span className="shrink-0 text-[11px] font-semibold text-slate-400">
-                시즌 {Math.round(seasonPct)}% 진행
-              </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              <span className="chip">
-                인정 종목{" "}
-                {rules.allowedTypes.length === 0
-                  ? "없음"
-                  : rules.allowedTypes
-                      .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
-                      .join(" · ")}
+
+            {/* Floating: 가민 자동 연동 */}
+            <div className="animate-float absolute -top-4 right-0 w-[172px] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-float sm:-top-6 sm:-right-5 sm:w-[190px] sm:p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                  <IconWatch className="h-4 w-4" />
+                </span>
+                <span className="text-[11.5px] font-bold text-slate-500">가민 자동 연동</span>
+              </div>
+              <p className="mt-2.5 text-[17px] font-extrabold tracking-tight text-slate-950">
+                +8.0<span className="text-[12px] font-bold text-slate-400"> km 인증</span>
+              </p>
+              <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
+                <IconCheckCircle className="h-3.5 w-3.5" />
+                시계만 차면 자동으로 올라감
+              </p>
+            </div>
+
+            {/* Floating: 크루 코드 입장 */}
+            <div className="animate-float-slow absolute -bottom-7 -left-1 w-[240px] rounded-2xl bg-slate-900 p-3.5 text-white shadow-float sm:-bottom-9 sm:-left-6 sm:w-[256px] sm:p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-brand-300">
+                  <IconCode className="h-4 w-4" />
+                </span>
+                <span className="text-[11.5px] font-bold text-slate-300">크루 코드로 입장</span>
+              </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate rounded-lg bg-white/10 px-2.5 py-1.5 text-center font-mono text-[12px] font-bold tracking-[0.22em] text-brand-100">
+                  RUNCREW
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-500 px-2 py-1.5 text-[11px] font-bold">
+                  <IconCopy className="h-3 w-3" />
+                  복사
+                </span>
+              </div>
+              <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                <IconCheck className="h-3 w-3" strokeWidth={2.6} />
+                코드 입력 → 그 크루방으로 바로 입장
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 업종 스트립 */}
+      <div className="border-y border-slate-100 bg-slate-50/60">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 py-4 text-[12.5px] font-semibold text-slate-400 sm:px-5">
+          <span className="text-slate-500">이런 크루에 잘 맞아요</span>
+          {CREW_TYPES.map((type) => (
+            <span key={type} className="rounded-full border border-slate-200 bg-white px-3 py-1">
+              {type}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. 핵심 기능                                                                */
+/* -------------------------------------------------------------------------- */
+
+function Features() {
+  return (
+    <section id="features" className="scroll-mt-20 bg-white py-20 sm:py-28">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-600">핵심 기능</p>
+          <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
+            달리기만 하면, 크루 운영은 크루허브가 합니다.
+          </h2>
+          <p className="mt-4 text-[15.5px] leading-relaxed text-slate-500 sm:text-[16.5px]">
+            가민 자동 인증 크루대항전 · 크루방 카페 · 전체 광장 · 팀전까지 한 곳에서.
+          </p>
+        </div>
+
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-6">
+          {/* 1. 가민 자동 연동 크루대항전 */}
+          <FeatureCard
+            className="lg:col-span-3"
+            icon={IconWatch}
+            step="01"
+            title="가민 자동 연동 크루대항전"
+            description="가민 시계에 저장한 러닝이 크루 룰에 맞춰 자동으로 인증·집계됩니다. 가민이 없어도 직접 입력으로 참여할 수 있어요."
+          >
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-[13px] font-extrabold text-brand-700">
+                  김
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-slate-900">김러너 · 새벽 러닝클럽</p>
+                  <p className="text-[11.5px] text-slate-400">일요일 트레일 러닝 · 5.0km · 주말 1.2배</p>
+                </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700">
+                  가민 인증
+                </span>
+              </div>
+              <div className="mt-3.5 flex items-end justify-between">
+                <span className="text-[11.5px] font-semibold text-slate-400">자동 인정 거리</span>
+                <span className="font-mono text-[18px] font-extrabold text-slate-950">
+                  +6.0<span className="ml-0.5 text-[11.5px] font-bold text-slate-400">km</span>
+                </span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full w-[72%] rounded-full bg-gradient-to-r from-brand-400 to-brand-600" />
+              </div>
+              <p className="mt-2.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-400">
+                <IconCheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                최소 거리·일일 상한·주말 배율까지 크루 룰대로 자동 계산
+              </p>
+            </div>
+          </FeatureCard>
+
+          {/* 2. 공정한 2종 랭킹 */}
+          <FeatureCard
+            className="lg:col-span-3"
+            icon={IconTrophy}
+            step="02"
+            title="총 누적 + 1인 평균, 공정한 2종 랭킹"
+            description="크루 전체가 달린 총 거리와 크루원 수로 나눈 1인 평균 거리를 함께 집계해, 규모가 달라도 공정하게 겨룹니다."
+          >
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+              <RankRow label="총 누적 거리 1위" name="새벽 러닝클럽" value="128.4 km" pct={100} color="#ff6a2a" />
+              <RankRow label="1인 평균 거리 1위" name="주말 트랙클럽" value="3.8 km" pct={86} color="#22c55e" />
+              <p className="flex items-center gap-1.5 pt-1 text-[11.5px] font-semibold text-slate-400">
+                <IconBolt className="h-3.5 w-3.5 text-amber-500" />
+                시즌마다 초기화 · 실시간 자동 갱신
+              </p>
+            </div>
+          </FeatureCard>
+
+          {/* 3. 크루방 카페 */}
+          <FeatureCard
+            className="lg:col-span-3"
+            icon={IconChat}
+            step="03"
+            title="크루방 카페"
+            description="공지·정기런 참석·훈련인증·코스·대회·장비까지. 카톡방에서 놓치기 쉬운 것을 크루방에 차곡차곡 쌓아 둡니다."
+          >
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+              <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                <span className="rounded-full bg-brand-50 px-2.5 py-1 text-brand-700">📢 공지</span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">🏃 정기런·번개</span>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">🔥 훈련인증</span>
+                <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">🗺️ 코스·대회</span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">🎽 장비·질문</span>
+              </div>
+              <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-extrabold text-slate-900">📅 토요일 아침 정기런</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                    <IconCheck className="h-3 w-3" strokeWidth={2.8} />
+                    참석 12 / 20명
+                  </span>
+                </div>
+                <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
+                  <span>📍 오산 호수공원</span>
+                  <span>⚡ 5&apos;30&quot; 페이스</span>
+                  <span>🕖 오전 7시</span>
+                </p>
+              </div>
+            </div>
+          </FeatureCard>
+
+          {/* 4. 팀전 + 광장 + 프로필 */}
+          <FeatureCard
+            className="lg:col-span-3"
+            icon={IconUsers}
+            step="04"
+            title="크루 내부 팀전 · 전체 광장"
+            description="크루 안에서는 A팀 vs B팀 팀전을, 크루 밖에서는 모든 크루가 모이는 광장에서 정보를 나눕니다. 이름을 누르면 누적 거리와 PB가 담긴 프로필 카드가 열립니다."
+          >
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-soft">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                  <span>이번 주 팀전</span>
+                  <span className="text-brand-600">A팀 리드</span>
+                </div>
+                <div className="mt-2.5 space-y-2">
+                  <div>
+                    <div className="flex justify-between text-[12px] font-bold text-slate-800">
+                      <span>A팀</span>
+                      <span>42.6 km</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full w-[100%] rounded-full bg-brand-500" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[12px] font-bold text-slate-800">
+                      <span>B팀</span>
+                      <span>31.4 km</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full w-[74%] rounded-full bg-blue-500" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-soft">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-[12px] font-extrabold text-brand-700">
+                    박
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-extrabold text-slate-900">박러너</p>
+                    <p className="truncate text-[10.5px] font-semibold text-brand-600">한강 러너스 · A팀</p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1 text-[10.5px] font-bold text-slate-600">
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5">5K 18:42</span>
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5">10K 39:15</span>
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5">하프 1:27:30</span>
+                </div>
+              </div>
+            </div>
+          </FeatureCard>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RankRow({
+  label,
+  name,
+  value,
+  pct,
+  color,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  pct: number;
+  color: string;
+}) {
+  return (
+    <div>
+      <div className="flex items-center justify-between text-[11.5px]">
+        <span className="font-bold text-slate-400">{label}</span>
+        <span className="font-mono font-extrabold text-slate-900">{value}</span>
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10.5px] font-extrabold text-white" style={{ background: color }}>
+          1
+        </span>
+        <span className="flex-1 text-[12.5px] font-bold text-slate-800">{name}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
+      </div>
+    </div>
+  );
+}
+
+function FeatureCard({
+  className = "",
+  icon: Icon,
+  step,
+  title,
+  description,
+  children,
+}: {
+  className?: string;
+  icon: typeof IconChat;
+  step: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <article
+      className={`group flex flex-col rounded-3xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/60 p-6 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card sm:p-7 ${className}`}
+    >
+      <div className="flex items-center justify-between">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-[0_10px_22px_-10px_rgba(240,82,20,0.9)]">
+          <Icon className="h-6 w-6" />
+        </span>
+        <span className="text-[12px] font-extrabold tracking-[0.18em] text-slate-300">{step}</span>
+      </div>
+      <h3 className="mt-5 text-[18.5px] font-extrabold tracking-tight text-slate-950 sm:text-[19.5px]">
+        {title}
+      </h3>
+      <p className="mt-2 flex-1 text-[14.5px] leading-[1.75] text-slate-500">{description}</p>
+      <div className="mt-5">{children}</div>
+    </article>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. 실시간 크루대항전 미리보기                                                */
+/* -------------------------------------------------------------------------- */
+
+function LivePreview({ live }: { live: LiveSummary }) {
+  const dLabel =
+    live.daysLeft === null
+      ? null
+      : live.daysLeft >= 0
+        ? `D-${live.daysLeft}`
+        : live.daysLeft === -1
+          ? "종료"
+          : `+${Math.abs(live.daysLeft)}일`;
+
+  return (
+    <section id="live" className="scroll-mt-20 bg-slate-50 py-20 sm:py-24">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="inline-flex items-center gap-2 text-[12.5px] font-extrabold tracking-[0.16em] text-brand-600">
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-70" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
               </span>
-              <span className="chip">최소 거리 {rules.minDistanceKm}km</span>
-              <span className="chip">일일 최대 인정 {rules.dailyMaxKm}km</span>
-              <span className="chip">주말 {rules.weekendBonusMultiplier}배 보너스</span>
-              <span className="chip text-slate-400">크루별 룰 조정 가능</span>
+              {live.phase === "ended" ? "FINAL 크루대항전" : "LIVE 크루대항전"}
+            </p>
+            <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
+              {live.phase === "ended"
+                ? "종료된 시즌 최종 결과"
+                : live.phase === "scheduled"
+                  ? "곧 시작되는 크루대항전"
+                  : "지금 크루허브에서 벌어지는 대항전"}
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-slate-500 sm:text-[16px]">
+              실제 크루허브 대항전 보드에 올라와 있는 기록을 그대로 보여 드립니다.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/board"
+              className="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-5 py-3.5 text-[14px] font-extrabold text-white transition hover:bg-slate-800"
+            >
+              대항전 보드 전체 보기
+              <IconArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/hall"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-[14px] font-extrabold text-slate-700 transition hover:border-brand-300 hover:text-brand-700"
+            >
+              🏆 명예의 전당
+            </Link>
+          </div>
+        </div>
+
+        {live.defending && live.defending.ranked.length > 0 && live.phase !== "ended" && (
+          <div className="mt-4 flex flex-col gap-3 rounded-3xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-brand-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="text-[11.5px] font-extrabold tracking-wide text-amber-600">
+                👑 지난 시즌 챔피언 · {live.defending.seasonName}
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-[18px] font-extrabold tracking-tight text-slate-950 sm:text-[22px]">
+                <span>🏆</span>
+                <span className="text-amber-600">{live.defending.ranked[0].stat.crew.name}</span>
+                <span className="text-[13px] font-bold text-slate-500 sm:text-[14px]">
+                  — {live.phase === "scheduled" ? "곧 시작되는 이번 시즌, 왕좌 방어전!" : "이번 시즌 왕좌 방어전!"}
+                </span>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-1.5">
+              {live.defending.ranked.slice(0, 3).map((e) => (
+                <span
+                  key={e.stat.crew.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-700"
+                >
+                  <span>{e.rank === 1 ? "🥇" : e.rank === 2 ? "🥈" : "🥉"}</span>
+                  <span className="max-w-[8rem] truncate">{e.stat.crew.name}</span>
+                </span>
+              ))}
             </div>
           </div>
         )}
-      </section>
 
-      {!season ? (
-        <section className="panel p-8 text-center">
-          <p className="text-[15px] font-bold text-white">진행 중인 시즌이 없습니다.</p>
-          <p className="mt-1 text-[13px] text-slate-400">
-            운영자가 시즌을 열면 여기에 크루 랭킹이 표시됩니다.
-          </p>
-        </section>
-      ) : participating.length === 0 ? (
-        <section className="panel p-8 text-center">
-          <p className="text-[15px] font-bold text-white">이번 시즌에 참전한 크루가 아직 없습니다.</p>
-          <p className="mt-1 text-[13px] text-slate-400">
-            크루 관리 화면에서 시즌에 참전하면 여기에 랭킹이 올라갑니다.
-          </p>
-          <Link href="/login" className="btn-primary mt-4">
-            크루 개설 / 참여하기
+        {live.seasonName ? (
+          <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-brand-50 px-3 py-1 text-[11.5px] font-extrabold text-brand-700">
+                  {live.phase === "active" ? "진행 중인 시즌" : live.phase === "scheduled" ? "시작 예정 시즌" : "종료된 시즌"}
+                </span>
+                <span className="text-[15px] font-extrabold text-slate-950 sm:text-[17px]">
+                  {live.seasonName}
+                </span>
+                {live.seasonRange && (
+                  <span className="text-[12px] font-semibold text-slate-400">{live.seasonRange}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-[12px] font-bold text-slate-600">
+                  참전 크루 {live.crewCount}개
+                </span>
+                {live.phase === "scheduled" && live.startsAt && (
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-[12px] font-extrabold text-amber-800">
+                    ⏳ <SeasonCountdown targetIso={live.startsAt} prefix="시작까지" doneLabel="시작!" />
+                  </span>
+                )}
+                {live.phase === "active" && dLabel && (
+                  <span className="rounded-full bg-slate-900 px-3 py-1 text-[12px] font-extrabold text-white">
+                    {dLabel}
+                  </span>
+                )}
+                {live.phase === "ended" && (
+                  <span className="rounded-full bg-slate-900 px-3 py-1 text-[12px] font-extrabold text-white">
+                    최종 결과 확정
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-brand-500 to-amber-400"
+                style={{ width: `${live.seasonPct}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {live.byTotal.length === 0 ? (
+          <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <p className="text-[15px] font-extrabold text-slate-900">아직 이번 시즌에 참전한 크루가 없습니다.</p>
+            <p className="mt-1.5 text-[13.5px] text-slate-500">
+              첫 번째 크루가 되어 대항전 보드를 채워 보세요. 새 크루는 {PLAN_TRIAL_DAYS}일 무료로 시작합니다.
+            </p>
+            <Link href="/login?tab=create" className="mt-5 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3 text-[14px] font-extrabold text-white transition hover:bg-brand-700">
+              첫 크루 개설하기
+              <IconArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <LiveRankCard
+              title="🏆 총 누적 거리 랭킹"
+              caption="참전 크루 총 인정 거리"
+              rows={live.byTotal.map((s) => ({
+                id: s.crew.id,
+                name: s.crew.name,
+                color: s.crew.color,
+                km: s.totalKm,
+                meta: `크루원 ${s.memberCount}명 · 1인 평균 ${formatKm(s.avgPerMemberKm)}km`,
+              }))}
+            />
+            <LiveRankCard
+              title="⚖️ 1인당 평균 거리 랭킹"
+              caption="총 거리 ÷ 크루원 수"
+              rows={live.byAvg.map((s) => ({
+                id: s.crew.id,
+                name: s.crew.name,
+                color: s.crew.color,
+                km: s.avgPerMemberKm,
+                meta: `크루원 ${s.memberCount}명 · 총 ${formatKm(s.totalKm)}km`,
+              }))}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function LiveRankCard({
+  title,
+  caption,
+  rows,
+}: {
+  title: string;
+  caption: string;
+  rows: { id: string; name: string; color: string; km: number; meta: string }[];
+}) {
+  const max = rows[0]?.km ?? 0;
+  return (
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[15px] font-extrabold text-slate-950">{title}</h3>
+        <span className="text-[11px] font-semibold text-slate-400">{caption}</span>
+      </div>
+      <div className="mt-3 space-y-1">
+        {rows.map((row, i) => (
+          <Link
+            key={row.id}
+            href={`/crews/${row.id}`}
+            className="group flex items-center gap-3 rounded-2xl px-2 py-2.5 transition hover:bg-slate-50"
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold ${
+                i === 0
+                  ? "bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950"
+                  : i === 1
+                    ? "bg-slate-300 text-slate-950"
+                    : i === 2
+                      ? "bg-brand-400 text-slate-950"
+                      : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              {i + 1}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate text-[14px] font-bold text-slate-900 group-hover:text-brand-700">
+                  {row.name}
+                </span>
+                <span className="shrink-0 font-mono text-[13px] font-extrabold text-slate-900">
+                  {formatKm(row.km)} km
+                </span>
+              </span>
+              <span className="mt-1.5 block h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <span
+                  className="block h-full rounded-full"
+                  style={{
+                    width: `${max > 0 ? Math.min(100, Math.max(row.km > 0 ? 4 : 0, (row.km / max) * 100)) : 0}%`,
+                    background: row.color,
+                  }}
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-slate-400">{row.meta}</span>
+            </span>
           </Link>
-        </section>
-      ) : (
-        <>
-          {/* 크루 랭킹 2종 */}
-          <section className="grid gap-4 lg:grid-cols-2">
-            <div className="panel p-5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-[15px] font-extrabold text-white">🏆 총 누적 거리 랭킹</h2>
-                <span className="text-[11px] text-slate-400">참전 크루 총 인정 거리</span>
-              </div>
-              <div className="space-y-0.5">
-                {participating.map((stat, i) => (
-                  <CrewRankingRow
-                    key={stat.crew.id}
-                    rank={i + 1}
-                    stat={stat}
-                    value={stat.totalKm}
-                    maxValue={maxTotal}
-                    valueLabel={`${formatKm(stat.totalKm)} km`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="panel p-5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-[15px] font-extrabold text-white">⚖️ 1인당 평균 거리 랭킹</h2>
-                <span className="text-[11px] text-slate-400">총 거리 ÷ 크루원 수</span>
-              </div>
-              <div className="space-y-0.5">
-                {byAvg.map((stat, i) => (
-                  <CrewRankingRow
-                    key={stat.crew.id}
-                    rank={i + 1}
-                    stat={stat}
-                    value={stat.avgPerMemberKm}
-                    maxValue={maxAvg}
-                    valueLabel={`${formatKm(stat.avgPerMemberKm)} km`}
-                  />
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* 크루 카드 */}
-          <section>
-            <div className="mb-3 flex items-end justify-between">
-              <h2 className="text-[15px] font-extrabold text-white">참전 크루</h2>
-              <span className="text-[11px] text-slate-400">크루를 누르면 팀전·크루원 랭킹이 보입니다</span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {participating.map((stat, i) => (
-                <Link
-                  key={stat.crew.id}
-                  href={`/crews/${stat.crew.id}`}
-                  className="panel group relative overflow-hidden p-4 transition-transform hover:-translate-y-0.5"
-                >
-                  <div
-                    className="absolute inset-x-0 top-0 h-1"
-                    style={{ background: stat.crew.color }}
-                  />
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-400">#{i + 1}</span>
-                    <span
-                      className="inline-flex h-6 items-center rounded-full px-2 text-[10px] font-bold"
-                      style={{ background: `${stat.crew.color}22`, color: stat.crew.color }}
-                    >
-                      {stat.crew.name}
-                    </span>
-                  </div>
-                  <div className="mt-3 text-[17px] font-extrabold text-white group-hover:text-ember-300">
-                    {stat.crew.name}
-                  </div>
-                  <div className="mt-0.5 line-clamp-1 text-[12px] text-slate-400">
-                    {stat.crew.tagline ?? "러닝 크루"}
-                  </div>
-                  <div className="mt-4 flex items-end justify-between">
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-400">총 누적 거리</div>
-                      <div className="text-2xl font-extrabold text-gold-300">
-                        {formatKm(stat.totalKm)}
-                        <span className="ml-0.5 text-[12px] font-bold text-slate-400">km</span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] font-semibold text-slate-400">1인 평균</div>
-                      <div className="text-[15px] font-bold text-white">
-                        {formatKm(stat.avgPerMemberKm)}km
-                      </div>
-                    </div>
-                  </div>
-                  {stat.targetKm ? (
-                    <div className="mt-3">
-                      <div className="mb-1 flex items-center justify-between text-[10px] text-slate-400">
-                        <span>팀 목표 {formatKm(stat.targetKm)}km</span>
-                        <span className="font-bold text-ember-300">
-                          {Math.round(stat.achievementPct ?? 0)}%
-                        </span>
-                      </div>
-                      <CrewBar pct={stat.achievementPct ?? 0} color={stat.crew.color} />
-                    </div>
-                  ) : null}
-                  <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-400">
-                    <span>크루원 {stat.memberCount}명</span>
-                    <span>·</span>
-                    <span>달린 기록 {stat.runCount}개</span>
-                    <span>·</span>
-                    <span>뛴 사람 {stat.activeMemberCount}명</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          {/* 피드 + 개인 랭킹 */}
-          <section className="grid gap-4 lg:grid-cols-5">
-            <div className="panel p-5 lg:col-span-3">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-[15px] font-extrabold text-white">🔥 최근 러닝 피드</h2>
-                <span className="text-[11px] text-slate-400">가민 자동 인증 · 직접 입력</span>
-              </div>
-              {recentLogs.length === 0 ? (
-                <p className="py-8 text-center text-[13px] text-slate-400">
-                  아직 기록이 없습니다. 첫 러닝을 올려 보세요!
-                </p>
-              ) : (
-                <ul className="divide-y divide-white/6">
-                  {recentLogs.map((log: CrewMileageLogRow) => {
-                    const member = memberById.get(log.member_id);
-                    const crew = crewById.get(log.crew_id);
-                    const garmin = log.source === "garmin";
-                    return (
-                      <li key={log.id} className="flex items-center gap-3 py-3">
-                        <span
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base"
-                          style={{ background: `${crew?.color ?? "#ff6a2a"}22` }}
-                        >
-                          {isActivityCategory(log.activity_type)
-                            ? CATEGORY_EMOJI[log.activity_type]
-                            : "🏃"}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]">
-                            {member ? (
-                              <MemberNameButton memberId={member.id} name={member.name} className="font-bold text-white" />
-                            ) : (
-                              <span className="font-bold text-white">크루원</span>
-                            )}
-                            {crew && (
-                              <span className="text-[11px]" style={{ color: crew.color }}>
-                                {crew.name}
-                              </span>
-                            )}
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                garmin
-                                  ? "bg-emerald-500/15 text-emerald-300"
-                                  : "bg-amber-500/15 text-amber-300"
-                              }`}
-                            >
-                              {garmin ? "⌚ 가민 자동 인증" : "✍️ 직접 입력"}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 truncate text-[11px] text-slate-400">
-                            {formatShortDate(log.activity_date)} ·{" "}
-                            {isActivityCategory(log.activity_type)
-                              ? CATEGORY_LABELS[log.activity_type]
-                              : log.activity_type}
-                            {log.duration_seconds ? ` · ${formatDuration(log.duration_seconds)}` : ""}
-                            {log.memo ? ` · ${log.memo}` : ""}
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className="font-mono text-[14px] font-bold text-gold-300">
-                            +{formatKm2(log.credited_km)}km
-                          </div>
-                          {Number(log.distance_km) !== Number(log.credited_km) && (
-                            <div className="text-[10px] text-slate-500">
-                              원거리 {formatKm2(log.distance_km)}km
-                            </div>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            <div className="panel p-5 lg:col-span-2">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-[15px] font-extrabold text-white">🥇 개인 마일리지 TOP 5</h2>
-              </div>
-              {topRunners.length === 0 ? (
-                <p className="py-8 text-center text-[13px] text-slate-400">기록이 없습니다.</p>
-              ) : (
-                <ol className="space-y-2">
-                  {topRunners.map((stat, i) => {
-                    const crew = crewById.get(stat.member.crew_id);
-                    return (
-                      <li key={stat.member.id} className="flex items-center gap-3">
-                        <RankBadge rank={i + 1} />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13px] font-bold text-white">
-                            <MemberNameButton memberId={stat.member.id} name={stat.member.name} className="max-w-full truncate font-bold text-white" />
-                          </div>
-                          <div className="text-[11px]" style={{ color: crew?.color ?? "#94a3b8" }}>
-                            {crew?.name ?? "크루"} · {stat.runCount}회
-                          </div>
-                        </div>
-                        <span className="font-mono text-[13px] font-bold text-gold-300">
-                          {formatKm(stat.totalKm)}km
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-
-              <div className="mt-5 rounded-xl border border-ember-500/25 bg-ember-500/8 p-4">
-                <div className="text-[13px] font-extrabold text-ember-200">
-                  {"\uD83D\uDC63"} 가민 시계만 차면 자동으로 올라갑니다
-                </div>
-                <p className="mt-1 text-[12px] leading-relaxed text-slate-300">
-                  가민 시계에 저장한 러닝이 크루대항전 룰에 맞춰 자동 인증됩니다. 가민이 없어도 직접
-                  입력으로 참여할 수 있어요.
-                </p>
-                <Link href="/login" className="btn-primary mt-3 w-full !py-2.5 !text-[13px]">
-                  참여하기
-                </Link>
-              </div>
-            </div>
-          </section>
-        </>
-      )}
+        ))}
+      </div>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. 이용 방법                                                                */
+/* -------------------------------------------------------------------------- */
+
+const STEPS = [
+  {
+    number: "1",
+    title: "새 크루 개설",
+    body: `14일 무료 체험으로 시작하면 고유 크루 코드가 자동으로 발급됩니다. 원하는 코드로 직접 정할 수도 있어요.`,
+    icon: IconFlag,
+  },
+  {
+    number: "2",
+    title: "크루원에게 코드 공유",
+    body: "카톡방에 크루 코드나 입장 링크를 그대로 붙여 넣으면 됩니다. 인원 걱정 없이 코드 하나면 끝.",
+    icon: IconLink,
+  },
+  {
+    number: "3",
+    title: "코드 입력 → 크루방 자동 입장",
+    body: "크루원은 크루 코드를 입력하고 이름·전화번호만 넣으면, 그 크루의 크루방으로 바로 들어갑니다.",
+    icon: IconCode,
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how" className="scroll-mt-20 bg-white py-20 sm:py-24">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-600">이용 방법</p>
+          <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
+            크루 코드 하나로, 입장은 3초면 끝납니다.
+          </h2>
+          <p className="mt-4 text-[15.5px] leading-relaxed text-slate-500 sm:text-[16.5px]">
+            크루를 여는 크루장도, 합류하는 크루원도 복잡한 절차 없이 바로 시작하세요.
+          </p>
+        </div>
+
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-3">
+          {STEPS.map((step) => {
+            const Icon = step.icon;
+            return (
+              <article
+                key={step.number}
+                className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-soft sm:p-7"
+              >
+                <span
+                  className="pointer-events-none absolute top-3 right-5 text-[52px] leading-none font-extrabold tracking-tighter text-slate-100"
+                  aria-hidden="true"
+                >
+                  {step.number}
+                </span>
+                <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                  <Icon className="h-6 w-6" />
+                </span>
+                <h3 className="relative mt-5 text-[18.5px] font-extrabold tracking-tight text-slate-950">
+                  {step.title}
+                </h3>
+                <p className="relative mt-2.5 text-[14.5px] leading-[1.75] text-slate-500">{step.body}</p>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 overflow-hidden rounded-3xl border border-brand-100 bg-brand-50/60 p-6 sm:p-8">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+            <div>
+              <h3 className="text-[20px] font-extrabold tracking-tight text-slate-950">
+                이미 크루 코드를 받으셨나요?
+              </h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
+                코드를 입력해 크루를 확인한 뒤, 이름·전화번호만 넣으면 해당 크루방으로 바로 이동합니다.
+              </p>
+              <Link
+                href="/login?tab=create"
+                className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700 underline-offset-4 hover:underline"
+              >
+                아직 크루가 없다면 — 새 크루 개설하기 ({PLAN_TRIAL_DAYS}일 무료)
+                <IconArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div>
+              <CrewCodeForm inputId="how-crew-code" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. 요금제                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function Pricing() {
+  return (
+    <section id="pricing" className="relative scroll-mt-20 overflow-hidden bg-night-950 py-20 text-white sm:py-28">
+      <div className="pointer-events-none absolute inset-0 bg-grid-soft opacity-40" aria-hidden="true" />
+      <div
+        className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-brand-600/25 blur-3xl"
+        aria-hidden="true"
+      />
+
+      <div className="relative mx-auto w-full max-w-6xl px-4 sm:px-5">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-300">요금제</p>
+          <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-white sm:text-[36px]">
+            크루 규모에 맞게 고르세요.
+            <br className="hidden sm:block" /> 모든 요금제 {PLAN_TRIAL_DAYS}일 무료 체험.
+          </h2>
+          <p className="mt-4 text-[15.5px] leading-relaxed text-slate-300 sm:text-[16.5px]">
+            카드 등록 없이 바로 시작하고, 체험 기간이 끝난 뒤 원하는 요금제로 이어가면 됩니다.
+          </p>
+        </div>
+
+        <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
+          {CREW_PLANS.map((plan) => {
+            const highlighted = plan.id === "standard";
+            return (
+              <article
+                key={plan.id}
+                className={`relative flex flex-col rounded-3xl bg-white p-7 text-slate-900 shadow-card sm:p-8 ${
+                  highlighted ? "ring-2 ring-brand-400" : ""
+                }`}
+              >
+                {highlighted && (
+                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-3.5 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-white shadow-[0_10px_20px_-10px_rgba(240,82,20,0.9)]">
+                    가장 인기 있는 선택
+                  </span>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[20px] font-extrabold tracking-tight text-slate-950">{plan.name}</h3>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[11.5px] font-bold ${
+                      highlighted ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {plan.memberLimit === null ? "크루원 무제한" : `크루원 ${plan.memberLimit}명까지`}
+                  </span>
+                </div>
+                <p className="mt-5 flex items-end gap-1.5">
+                  <span className="text-[13px] font-bold text-slate-400">월</span>
+                  <span className="text-[36px] leading-none font-extrabold tracking-tight text-slate-950">
+                    {plan.priceKrw.toLocaleString("ko-KR")}
+                  </span>
+                  <span className="text-[15px] font-bold text-slate-500">원</span>
+                </p>
+                <p className="mt-3 text-[14px] leading-relaxed text-slate-500">{plan.tagline}</p>
+
+                <ul className="mt-6 flex-1 space-y-3 text-[14px] font-semibold text-slate-700">
+                  {plan.features.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+                        <IconCheck className="h-3 w-3" strokeWidth={2.8} />
+                      </span>
+                      {feature}
+                    </li>
+                  ))}
+                  <li className="flex items-start gap-2.5 text-slate-400">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                      <IconCheck className="h-3 w-3" strokeWidth={2.8} />
+                    </span>
+                    {PLAN_TRIAL_DAYS}일 무료 체험 포함
+                  </li>
+                </ul>
+
+                <Link
+                  href={`/login?tab=create&plan=${plan.id}`}
+                  className={`mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-extrabold transition ${
+                    highlighted
+                      ? "bg-brand-600 text-white shadow-[0_14px_30px_-14px_rgba(240,82,20,0.9)] hover:bg-brand-700"
+                      : "border-2 border-slate-200 text-slate-800 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
+                  }`}
+                >
+                  {plan.name}으로 시작하기
+                  <IconArrowRight className="h-4 w-4" />
+                </Link>
+              </article>
+            );
+          })}
+        </div>
+
+        <p className="mx-auto mt-7 max-w-2xl text-center text-[13px] leading-relaxed text-slate-400">
+          모든 요금제는 {PLAN_TRIAL_DAYS}일 무료 체험 후 선택한 요금제로 월 구독이 이어집니다. 요금은 월
+          기준이며, 요금과 기능은 운영 상황에 따라 달라질 수 있습니다.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. 마무리 CTA                                                              */
+/* -------------------------------------------------------------------------- */
+
+function FinalCta() {
+  return (
+    <section className="bg-white py-16 sm:py-20">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
+        <div className="relative overflow-hidden rounded-[32px] border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-amber-50 px-6 py-10 text-center sm:px-10 sm:py-14">
+          <div
+            className="pointer-events-none absolute -top-20 left-1/2 h-56 w-[480px] -translate-x-1/2 rounded-full bg-brand-200/50 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative">
+            <CrewHubLogo href={null} tone="default" className="justify-center" markClassName="h-11 w-11" />
+            <h2 className="mt-5 text-[26px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[34px]">
+              우리 크루도 크루허브에서 시작해 볼까요?
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-slate-500 sm:text-[16px]">
+              크루 코드를 받으셨다면 바로 입장하고, 크루를 처음 연다면 {PLAN_TRIAL_DAYS}일 무료 체험으로
+              시작하세요.
+            </p>
+            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <CrewCodeJoinButton />
+              <Link
+                href="/login?tab=create"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
+              >
+                새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
+              </Link>
+            </div>
+            <p className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] font-semibold text-slate-400">
+              <span className="inline-flex items-center gap-1">
+                <IconShield className="h-3.5 w-3.5 text-brand-500" /> 크루별 공간 분리
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <IconCalendar className="h-3.5 w-3.5 text-brand-500" /> 시즌제 크루대항전
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <IconUsers className="h-3.5 w-3.5 text-brand-500" /> 팀전·프로필 카드
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Footer                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function LandingFooter() {
+  return (
+    <footer className="border-t border-slate-100 bg-white">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+        <div>
+          <CrewHubLogo href="/" tone="default" className="shrink-0" />
+          <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
+            크루허브(CrewHub) — 전국 러닝 크루가 모이는 크루대항전·크루방 플랫폼
+          </p>
+        </div>
+        <nav
+          className="flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-semibold text-slate-500"
+          aria-label="바닥글 메뉴"
+        >
+          <a href="#features" className="transition hover:text-brand-700">
+            핵심 기능
+          </a>
+          <a href="#live" className="transition hover:text-brand-700">
+            실시간 대항전
+          </a>
+          <a href="#pricing" className="transition hover:text-brand-700">
+            요금제
+          </a>
+          <Link href="/lounge" className="transition hover:text-brand-700">
+            크루 광장
+          </Link>
+          <Link href="/hall" className="transition hover:text-brand-700">
+            명예의 전당
+          </Link>
+          <Link href="/board" className="transition hover:text-brand-700">
+            대항전 보드
+          </Link>
+          <Link href="/login" className="transition hover:text-brand-700">
+            로그인
+          </Link>
+          <Link href="/login?tab=create" className="font-bold text-brand-700 transition hover:text-brand-800">
+            새 크루 개설
+          </Link>
+        </nav>
+      </div>
+      <div className="border-t border-slate-100">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p>© 2026 크루허브 CrewHub. All rights reserved.</p>
+          <p>운영: 원스텝 트레이닝 센터 · 가민 자동 인증 크루대항전</p>
+        </div>
+      </div>
+    </footer>
   );
 }

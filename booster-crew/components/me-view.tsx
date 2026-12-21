@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
-import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
+import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
   ACTIVITY_CATEGORIES,
   CATEGORY_EMOJI,
@@ -31,6 +31,9 @@ type Props = {
     startDate: string;
     endDate: string;
     joined: boolean;
+    phase: "scheduled" | "active" | "ended";
+    startsAt: string | null;
+    endsAt: string | null;
     rules: {
       allowedTypes: string[];
       minDistanceKm: number;
@@ -375,11 +378,15 @@ export function MeView({
         {/* 수동 기록 */}
         <section className="panel p-5">
           <h2 className="text-[15px] font-extrabold text-white">✍️ 직접 입력 (비가민 러너)</h2>
-          {!season || !season.joined ? (
+          {!season || !season.joined || season.phase !== "active" ? (
             <p className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-3 text-[12px] text-amber-200">
               {!season
                 ? "진행 중인 시즌이 없어 지금은 기록을 올릴 수 없습니다."
-                : "소속 크루가 이번 시즌에 참전하면 직접 입력을 할 수 있습니다. 크루장에게 참전을 요청하세요."}
+                : season.phase === "scheduled"
+                  ? `⏳ 시즌이 아직 시작되지 않았습니다. ${formatKstDateTime(season.startsAt)}에 시작되며, 그 시각부터 기록이 집계됩니다.`
+                  : season.phase === "ended"
+                    ? "🏁 종료된 시즌입니다. 종료된 시즌에는 새 기록이 집계되지 않습니다."
+                    : "소속 크루가 이번 시즌에 참전하면 직접 입력을 할 수 있습니다. 크루장에게 참전을 요청하세요."}
             </p>
           ) : (
             <form onSubmit={onSubmitRecord} className="mt-3 space-y-3">

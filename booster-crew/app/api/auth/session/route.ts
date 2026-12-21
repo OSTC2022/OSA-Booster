@@ -6,7 +6,7 @@ import type { CrewMemberRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 간편 로그인 — 이름 + 전화번호. 없으면 needsOnboarding=true */
+/** 간편 로그인 — 이름 + 전화번호. 없으면 needsOnboarding=true. 있으면 소속 크루방으로 바로 이동 */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const name = str(body.name);
@@ -43,11 +43,8 @@ export async function POST(request: Request) {
       crewRole: member.crew_role,
       platformRole: member.platform_role,
     },
-    redirect: ["owner", "manager"].includes(member.crew_role)
-      ? "/crew"
-      : member.platform_role === "admin"
-        ? "/admin"
-        : "/me",
+    // 소속 크루가 있으면 로그인 직후 그 크루방으로 자동 이동 (next 파라미터는 클라이언트에서 우선 적용)
+    redirect: `/crews/${member.crew_id}/room`,
   });
   setSessionCookie(response, token);
   return response;

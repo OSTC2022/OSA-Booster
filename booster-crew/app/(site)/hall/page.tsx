@@ -1,0 +1,73 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { SeasonPodium, rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";
+import { buildCrewStats } from "@/lib/stats";
+import { getDb } from "@/lib/supabase";
+import type { CrewMemberRow, CrewRow, CrewSeasonRow } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "명예의 전당" };
+
+export default async function HallPage() {
+  const seasons = await getEndedSeasons();
+  const db = getDb();
+  const [{ data: crewsData }, { data: membersData }] = await Promise.all([
+    db.from("crews").select("*").order("created_at", { ascending: true }),
+    db.from("crew_members").select("id, crew_id, name, team_id"),
+  ]);
+  const crews = (crewsData as CrewRow[]) ?? [];
+  const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
+
+  const items: { season: CrewSeasonRow; ranked: PodiumEntry[] }[] = [];
+  for (const season of seasons) {
+    const [entries, logs] = await Promise.all([getSeasonEntries(season.id), getSeasonLogs(season)]);
+    const ranked = rankCrewStats(buildCrewStats({ crews, entries, members, logs }));
+    items.push({ season, ranked });
+  }
+
+  return (
+    <div className="space-y-5">
+      <section className="panel relative overflow-hidden p-5 text-center sm:p-7">
+        <div className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[460px] -translate-x-1/2 rounded-full bg-gold-400/15 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-400/35 bg-gold-400/10 px-3 py-1 text-[11px] font-extrabold tracking-wide text-gold-300">
+            HALL OF FAME
+          </span>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+            🏆 크루허브 명예의 전당
+          </h1>
+          <p className="mx-auto mt-2 max-w-xl text-[13px] leading-relaxed text-slate-300 sm:text-[14px]">
+            종료된 시즌의 최종 순위를 포디움으로 보관합니다. 1위(금) · 2위(은) · 3위(동) 주인공과
+            전체 순위를 한눈에 확인하세요.
+          </p>
+          <Link href="/board" className="btn-ghost mt-4 !text-[12.5px]">
+            ← 대항전 보드로
+          </Link>
+        </div>
+      </section>
+
+      {items.length === 0 ? (
+        <section className="panel p-10 text-center">
+          <p className="text-[15px] font-bold text-white">아직 종료된 시즌이 없습니다.</p>
+          <p className="mt-1 text-[13px] text-slate-400">
+            시즌이 끝나면 여기에 포디움과 최종 순위가 정리됩니다.
+          </p>
+          <Link href="/board" className="btn-primary mt-4">
+            진행 중인 대항전 보기
+          </Link>
+        </section>
+      ) : (
+        items.map((item, i) => (
+          <SeasonPodium
+            key={item.season.id}
+            season={item.season}
+            ranked={item.ranked}
+            badge={i === 0 ? "🏆 최신 명예의 전당" : "🏆 명예의 전당"}
+          />
+        ))
+      )}
+    </div>
+  );
+}

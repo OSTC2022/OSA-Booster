@@ -7,7 +7,7 @@
 }
 
 @theme {
-  /* BooSter night palette */
+  /* CrewHub night palette (앱 내부 다크 테마) */
   --color-night-950: #090b12;
   --color-night-900: #0b0f19;
   --color-night-850: #0e1420;
@@ -33,8 +33,48 @@
   --color-team-pink: #ec4899;
   --color-team-cyan: #06b6d4;
 
+  /* CrewHub 밝은 랜딩 테마 — 브랜드 오렌지 스케일 */
+  --color-brand-50: #fff5ee;
+  --color-brand-100: #ffe6d5;
+  --color-brand-200: #ffcba8;
+  --color-brand-300: #ffa873;
+  --color-brand-400: #ff8748;
+  --color-brand-500: #ff6a2a;
+  --color-brand-600: #f05214;
+  --color-brand-700: #c73f0f;
+  --color-brand-800: #9e3411;
+  --color-brand-900: #7d2c12;
+
+  --shadow-soft: 0 1px 2px rgba(9, 11, 18, 0.04), 0 8px 24px -12px rgba(9, 11, 18, 0.16);
+  --shadow-card: 0 2px 4px rgba(9, 11, 18, 0.04), 0 18px 40px -20px rgba(9, 11, 18, 0.28);
+  --shadow-float: 0 12px 32px -12px rgba(9, 11, 18, 0.32);
+
   --animate-live-pulse: live-pulse 1.8s ease-in-out infinite;
   --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-slow: float 8.5s ease-in-out infinite;
+  --animate-pop: pop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes live-pulse {
@@ -172,5 +212,31 @@
     font-size: 0.78rem;
     color: rgba(226, 232, 244, 0.86);
     white-space: nowrap;
+  }
+}
+
+@utility bg-grid-soft {
+  background-image:
+    linear-gradient(to right, rgba(240, 82, 20, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(240, 82, 20, 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+@utility bg-grid-fade {
+  background-image:
+    linear-gradient(to right, rgba(240, 82, 20, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(240, 82, 20, 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, #000 35%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

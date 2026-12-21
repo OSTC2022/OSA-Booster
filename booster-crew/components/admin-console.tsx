@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -12,7 +13,9 @@ import {
   formatKrw,
   getPlan,
 } from "@/lib/plans";
+import { SeasonCountdown } from "@/components/season-countdown";
 import { ACTIVITY_CATEGORIES, CATEGORY_LABELS } from "@/lib/rules";
+import { SEASON_PHASE_LABEL, type SeasonPhase } from "@/lib/season";
 import type { CrewSubscriptionStatus } from "@/lib/types";
 
 type CrewRowView = {
@@ -35,6 +38,12 @@ type SeasonView = {
   name: string;
   startDate: string;
   endDate: string;
+  startsAt: string;
+  endsAt: string;
+  startsAtLocal: string;
+  endsAtLocal: string;
+  status: string;
+  phase: SeasonPhase;
   allowedTypes: string[];
   minDistanceKm: number;
   dailyMaxKm: number;
@@ -69,8 +78,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
   const current = seasons.find((s) => s.current) ?? seasons[0] ?? null;
   const [editId, setEditId] = useState<string>(current?.id ?? "");
   const [name, setName] = useState(current?.name ?? "");
-  const [startDate, setStartDate] = useState(current?.startDate ?? "2026-12-01");
-  const [endDate, setEndDate] = useState(current?.endDate ?? "2026-12-31");
+  const [startsAtLocal, setStartsAtLocal] = useState(current?.startsAtLocal ?? "2027-01-01T00:00");
+  const [endsAtLocal, setEndsAtLocal] = useState(current?.endsAtLocal ?? "2027-01-31T23:59");
   const [allowedTypes, setAllowedTypes] = useState<string[]>(
     current?.allowedTypes ?? [...ACTIVITY_CATEGORIES],
   );
@@ -79,11 +88,13 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
   const [weekendBonus, setWeekendBonus] = useState(String(current?.weekendBonusMultiplier ?? 1.2));
   const [isActive, setIsActive] = useState(current?.isActive ?? true);
 
+  const selectedSeason = seasons.find((s) => s.id === editId) ?? null;
+
   function loadSeason(s: SeasonView) {
     setEditId(s.id);
     setName(s.name);
-    setStartDate(s.startDate);
-    setEndDate(s.endDate);
+    setStartsAtLocal(s.startsAtLocal);
+    setEndsAtLocal(s.endsAtLocal);
     setAllowedTypes(s.allowedTypes);
     setMinDistance(String(s.minDistanceKm));
     setDailyMax(String(s.dailyMaxKm));
@@ -95,8 +106,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
   function resetSeasonForm() {
     setEditId("");
     setName("");
-    setStartDate("2027-01-01");
-    setEndDate("2027-01-31");
+    setStartsAtLocal("2027-01-01T00:00");
+    setEndsAtLocal("2027-01-31T23:59");
     setAllowedTypes([...ACTIVITY_CATEGORIES]);
     setMinDistance("1");
     setDailyMax("20");
@@ -132,8 +143,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
           action: editId ? "update" : "create",
           id: editId || undefined,
           name,
-          startDate,
-          endDate,
+          startsAt: startsAtLocal,
+          endsAt: endsAtLocal,
           allowedTypes,
           minDistanceKm: Number(minDistance),
           dailyMaxKm: Number(dailyMax),
@@ -143,6 +154,28 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         "season-save",
       );
       setMessage({ type: "ok", text: editId ? "시즌을 수정했습니다." : "새 시즌을 만들었습니다." });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  async function changeSeasonStatus(action: "start" | "end") {
+    if (!editId) return;
+    if (
+      action === "end" &&
+      !window.confirm(
+        "지금 종료하면 이 시각으로 시즌 결과가 확정되고, 이후 기록은 집계되지 않습니다. 지금 종료할까요?",
+      )
+    ) {
+      return;
+    }
+    try {
+      await post("/api/admin/seasons", { action, id: editId }, `season-${action}`);
+      setMessage({
+        type: "ok",
+        text: action === "start" ? "시즌을 지금 바로 시작했습니다. 지금부터 기록이 집계됩니다." : "시즌을 지금 종료하고 결과를 확정했습니다.",
+      });
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
@@ -317,7 +350,18 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
             >
               <span className="block font-extrabold text-white">{s.name}</span>
               <span className="mt-0.5 block text-[11px] text-slate-400">
-                {s.startDate} ~ {s.endDate} · {s.isActive ? "활성" : "중지"}
+                {formatKstDateTime(s.startsAt)} ~ {formatKstDateTime(s.endsAt)} ·{" "}
+                <span
+                  className={
+                    s.phase === "active"
+                      ? "font-bold text-emerald-300"
+                      : s.phase === "scheduled"
+                        ? "font-bold text-amber-300"
+                        : "font-bold text-slate-300"
+                  }
+                >
+                  {SEASON_PHASE_LABEL[s.phase]}
+                </span>
                 {s.current ? " · 현재" : ""}
               </span>
             </button>
@@ -342,27 +386,29 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-start">
-                시작일
+              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-starts-at">
+                시작 일시 (한국 시간)
               </label>
               <input
-                id="season-start"
-                type="date"
+                id="season-starts-at"
+                type="datetime-local"
+                step={60}
                 className="field"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                value={startsAtLocal}
+                onChange={(e) => setStartsAtLocal(e.target.value)}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-end">
-                종료일
+              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-ends-at">
+                종료 일시 (한국 시간)
               </label>
               <input
-                id="season-end"
-                type="date"
+                id="season-ends-at"
+                type="datetime-local"
+                step={60}
                 className="field"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                value={endsAtLocal}
+                onChange={(e) => setEndsAtLocal(e.target.value)}
               />
             </div>
             <div className="flex items-end">
@@ -373,10 +419,97 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
                 />
-                시즌 활성화
+                시즌 사용 (끄면 종료 처리)
               </label>
             </div>
           </div>
+
+          {/* 예약 현황 · 수동 시작/종료 */}
+          {editId && selectedSeason && (
+            <div className="rounded-xl border border-ember-500/25 bg-ember-500/8 p-3.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-[12px] leading-relaxed text-slate-300">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                        selectedSeason.phase === "active"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : selectedSeason.phase === "scheduled"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-white/10 text-slate-300"
+                      }`}
+                    >
+                      {SEASON_PHASE_LABEL[selectedSeason.phase]}
+                    </span>
+                    <span>
+                      <b className="text-white">{formatKstDateTime(selectedSeason.startsAt)}</b> ~{" "}
+                      <b className="text-white">{formatKstDateTime(selectedSeason.endsAt)}</b>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-400">
+                    {selectedSeason.phase === "scheduled" && (
+                      <SeasonCountdown
+                        targetIso={selectedSeason.startsAt}
+                        prefix="시작까지"
+                        className="font-bold text-amber-200"
+                        doneLabel="시작 시각 도래!"
+                      />
+                    )}
+                    {selectedSeason.phase === "active" && (
+                      <SeasonCountdown
+                        targetIso={selectedSeason.endsAt}
+                        prefix="종료까지"
+                        className="font-bold text-emerald-200"
+                        doneLabel="종료 시각 도래!"
+                      />
+                    )}
+                    <span>
+                      {selectedSeason.phase === "scheduled"
+                        ? "아직 시작 전 — 기록이 집계되지 않습니다. 시작 시각이 되면 자동으로 열립니다."
+                        : selectedSeason.phase === "active"
+                          ? "진행 중 — 시작 시각부터의 기록만 랭킹에 집계됩니다."
+                          : "종료 — 결과가 확정되어 포디움(명예의 전당)에 보관됩니다."}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {selectedSeason.phase === "scheduled" && (
+                    <button
+                      type="button"
+                      className="btn-primary !px-3.5 !py-2 !text-[12.5px]"
+                      disabled={busyKey === "season-start"}
+                      onClick={() => changeSeasonStatus("start")}
+                    >
+                      {busyKey === "season-start" ? "시작 중…" : "▶ 지금 바로 시작"}
+                    </button>
+                  )}
+                  {selectedSeason.phase === "active" && (
+                    <button
+                      type="button"
+                      className="btn-danger !px-3.5 !py-2 !text-[12.5px]"
+                      disabled={busyKey === "season-end"}
+                      onClick={() => changeSeasonStatus("end")}
+                    >
+                      {busyKey === "season-end" ? "종료 중…" : "■ 지금 종료"}
+                    </button>
+                  )}
+                  {(selectedSeason.phase === "scheduled" || selectedSeason.phase === "active") && (
+                    <Link
+                      href="/board"
+                      className="btn-ghost !px-3.5 !py-2 !text-[12.5px]"
+                    >
+                      대항전 보드 보기 →
+                    </Link>
+                  )}
+                  {selectedSeason.phase === "ended" && (
+                    <Link href="/hall" className="btn-ghost !px-3.5 !py-2 !text-[12.5px]">
+                      🏆 명예의 전당 보기 →
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
@@ -456,8 +589,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               <button
                 type="button"
                 className="btn-ghost !text-[12px]"
-                onClick={() => loadSeason(current ?? seasons[0])}
-                disabled={!current}
+                onClick={() => loadSeason(selectedSeason ?? current ?? seasons[0])}
+                disabled={!current && !selectedSeason}
               >
                 되돌리기
               </button>
@@ -466,6 +599,12 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               {busyKey === "season-save" ? "저장 중…" : editId ? "시즌 수정 저장" : "새 시즌 만들기"}
             </button>
           </div>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            · 예약: 시작 일시와 종료 일시를 저장하면 그 시각에 맞춰 자동으로 시작·종료됩니다. (한국 시간 기준)
+            <br />
+            · 수동: 시즌을 선택한 뒤 [지금 바로 시작]을 누르면 그 시각부터 집계가 열리고, [지금 종료]를 누르면 그
+            시각으로 결과가 확정됩니다. 시작 전·종료 후에는 가민 웹훅·직접 입력 모두 랭킹에 합산되지 않습니다.
+          </p>
         </div>
       </section>
 

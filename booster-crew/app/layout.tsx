@@ -1,9 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_KR } from "next/font/google";
 
-import { SiteHeader } from "@/components/site-header";
-import { SiteFooter } from "@/components/site-footer";
-
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,22 +22,33 @@ const notoSansKr = Noto_Sans_KR({
   display: "swap",
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app";
+const SITE_TITLE = "크루허브 CrewHub — 전국 러닝 크루가 모이는 크루대항전·크루방";
+const SITE_DESCRIPTION =
+  "가민 자동 연동 크루대항전, 크루방 카페, 전체 광장, 크루 내부 팀전까지. 전국 러닝 크루가 모여 달리고 겨루는 크루허브(CrewHub).";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "크루허브 CrewHub — 러닝 크루대항전",
+    default: SITE_TITLE,
     template: "%s · 크루허브",
   },
-  description:
-    "러닝 크루들이 모여 겨루는 크루허브(CrewHub) — 크루대항전 랭킹, 크루 내부 팀전, 크루 월 구독, 가민 자동 인증까지.",
+  description: SITE_DESCRIPTION,
   applicationName: "크루허브",
-  icons: {
-    icon: [{ url: "/brand/booster-mascot-icon.svg", type: "image/svg+xml" }],
-  },
   openGraph: {
-    title: "크루허브 CrewHub — 러닝 크루대항전",
-    description: "러닝 크루들이 모여 겨루는 크루허브 — 크루대항전·크루 내부 팀전·가민 자동 인증",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+    siteName: "크루허브 CrewHub",
     locale: "ko_KR",
     type: "website",
+    images: [{ url: "/brand/crewhub-og.png", width: 1200, height: 630, alt: "크루허브 CrewHub" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ["/brand/crewhub-og.png"],
   },
 };
 
@@ -56,15 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       lang="ko"
       className={`${geistSans.variable} ${geistMono.variable} ${notoSansKr.variable} h-full`}
     >
-      <body className="flex min-h-full flex-col bg-night-950 font-sans antialiased">
-        <div className="ember-glow min-h-full">
-          <SiteHeader />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-5 sm:px-6 lg:px-8">
-            {children}
-          </main>
-          <SiteFooter />
-        </div>
-      </body>
+      <body className="flex min-h-full flex-col bg-night-950 font-sans antialiased">{children}</body>
     </html>
   );
 }

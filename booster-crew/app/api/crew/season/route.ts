@@ -20,7 +20,10 @@ export async function POST(request: Request) {
   const joined = body.joined === true;
 
   const current = await getCurrentSeason();
-  if (!current) return jsonError("진행 중인 시즌이 없습니다.");
+  if (!current) return jsonError("진행 중이거나 예정된 시즌이 없습니다.");
+  if (current.phase === "ended") {
+    return jsonError("종료된 시즌에는 참전·룰 변경을 할 수 없습니다.", 409);
+  }
   const season = current.season;
   const db = getDb();
 

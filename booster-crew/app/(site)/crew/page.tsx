@@ -13,7 +13,12 @@ import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루 관리" };
 
-export default async function CrewConsolePage() {
+export default async function CrewConsolePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ created?: string }>;
+}) {
+  const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/crew");
   const { member, crew } = session;
@@ -35,6 +40,7 @@ export default async function CrewConsolePage() {
   const db = getDb();
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
+  const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
   const [teams, members, seasonLogs, events, connsRes] = await Promise.all([
@@ -96,6 +102,9 @@ export default async function CrewConsolePage() {
               name: season.name,
               startDate: season.start_date,
               endDate: season.end_date,
+              phase: seasonPhase ?? "ended",
+              startsAt: season.starts_at,
+              endsAt: season.ends_at,
               defaults: {
                 allowedTypes: season.allowed_types,
                 minDistanceKm: Number(season.min_distance_km),
@@ -125,6 +134,7 @@ export default async function CrewConsolePage() {
         createdAt: e.created_at,
       }))}
       teamTotalById={Object.fromEntries(teamTotalById)}
+      justCreated={sp.created === "1"}
     />
   );
 }

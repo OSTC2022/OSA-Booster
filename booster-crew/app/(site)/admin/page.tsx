@@ -6,6 +6,7 @@ import { AdminConsole } from "@/components/admin-console";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { getPlan } from "@/lib/plans";
+import { seasonPhase, seasonWindow, toKstLocalInput } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
 import type {
   CrewMemberRow,
@@ -27,7 +28,7 @@ export default async function AdminPage() {
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-white">플랫폼 관리자만 볼 수 있습니다</h1>
         <p className="mt-2 text-[13px] text-slate-400">크루허브 운영자 계정으로 로그인해 주세요.</p>
-        <Link href="/" className="btn-primary mt-5">
+        <Link href="/board" className="btn-primary mt-5">
           대항전 보드로
         </Link>
       </div>
@@ -88,18 +89,28 @@ export default async function AdminPage() {
     .filter((c) => c.subscription_status === "active")
     .reduce((sum, c) => sum + getPlan(c.plan).priceKrw, 0);
 
-  const seasonRows = seasons.map((s) => ({
-    id: s.id,
-    name: s.name,
-    startDate: s.start_date,
-    endDate: s.end_date,
-    allowedTypes: s.allowed_types,
-    minDistanceKm: Number(s.min_distance_km),
-    dailyMaxKm: Number(s.daily_max_km),
-    weekendBonusMultiplier: Number(s.weekend_bonus_multiplier),
-    isActive: s.is_active,
-    current: current?.season.id === s.id,
-  }));
+  const seasonRows = seasons.map((s) => {
+    const phase = seasonPhase(s);
+    const { startsAt, endsAt } = seasonWindow(s);
+    return {
+      id: s.id,
+      name: s.name,
+      startDate: s.start_date,
+      endDate: s.end_date,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      startsAtLocal: toKstLocalInput(startsAt.toISOString()),
+      endsAtLocal: toKstLocalInput(endsAt.toISOString()),
+      status: s.status,
+      phase,
+      allowedTypes: s.allowed_types,
+      minDistanceKm: Number(s.min_distance_km),
+      dailyMaxKm: Number(s.daily_max_km),
+      weekendBonusMultiplier: Number(s.weekend_bonus_multiplier),
+      isActive: s.is_active,
+      current: current?.season.id === s.id,
+    };
+  });
 
   return (
     <AdminConsole

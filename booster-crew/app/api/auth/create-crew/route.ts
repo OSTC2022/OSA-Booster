@@ -26,11 +26,15 @@ export async function POST(request: Request) {
   const tagline = str(body.tagline).slice(0, 80);
   const color = /^#[0-9a-fA-F]{6}$/.test(str(body.color)) ? str(body.color) : "#ff6a2a";
   const planId = str(body.plan) || "basic";
+  const desiredCode = str(body.inviteCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
   if (name.length < 2) return jsonError("이름을 2자 이상 입력해 주세요.");
   if (!isValidPhone(phone)) return jsonError("전화번호를 정확히 입력해 주세요.");
   if (crewName.length < 2) return jsonError("크루 이름을 2자 이상 입력해 주세요.");
   if (!CREW_PLANS.some((p) => p.id === planId)) return jsonError("요금제를 선택해 주세요.");
+  if (desiredCode && !/^[A-Z0-9]{4,8}$/.test(desiredCode)) {
+    return jsonError("크루 코드는 영문 대문자와 숫자 4~8자로 정해 주세요.");
+  }
 
   const db = getDb();
   const { data: existing } = await db
@@ -43,16 +47,25 @@ export async function POST(request: Request) {
     return jsonError("이미 가입된 이름·전화번호입니다. 로그인으로 들어와 주세요.", 409);
   }
 
-  // 초대 코드 발급 (중복 시 재시도)
-  let inviteCode = makeInviteCode();
-  for (let i = 0; i < 6; i += 1) {
-    const { data: clash } = await db
-      .from("crews")
-      .select("id")
-      .eq("invite_code", inviteCode)
-      .maybeSingle();
-    if (!clash) break;
+  // 크루 코드 — 크루장이 원하는 코드를 입력했으면 사용, 아니면 고유 코드 자동 발급
+  let inviteCode: string;
+  if (desiredCode) {
+    const { data: clash } = await db.from("crews").select("id").eq("invite_code", desiredCode).maybeSingle();
+    if (clash) {
+      return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+    }
+    inviteCode = desiredCode;
+  } else {
     inviteCode = makeInviteCode();
+    for (let i = 0; i < 6; i += 1) {
+      const { data: clash } = await db
+        .from("crews")
+        .select("id")
+        .eq("invite_code", inviteCode)
+        .maybeSingle();
+      if (!clash) break;
+      inviteCode = makeInviteCode();
+    }
   }
 
   const now = new Date();
@@ -72,6 +85,9 @@ export async function POST(request: Request) {
     .select("*")
     .single();
   if (crewError || !crewData) {
+    if (crewError?.code === "23505") {
+      return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+    }
     return jsonError(crewError?.message ?? "크루 개설에 실패했습니다.", 500);
   }
   const crew = crewData as CrewRow;
@@ -103,7 +119,7 @@ export async function POST(request: Request) {
   const response = jsonOk({
     crew: { id: crew.id, name: crew.name, inviteCode: crew.invite_code },
     member: { id: memberData.id, name },
-    redirect: "/crew",
+    redirect: "/crew?created=1",
   });
   setSessionCookie(response, token);
   return response;

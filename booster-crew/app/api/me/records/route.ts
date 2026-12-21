@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, num, readJsonBody, requireSession, str } from "@/lib/api";
-import { findActiveSeasonForDate, getSeasonEntry } from "@/lib/data";
+import { resolveManualRecordSeason, getSeasonEntry } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { evaluateRules, isActivityCategory, resolveRules } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
@@ -9,7 +9,7 @@ import type { CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 비가민 러너용 수동 기록 등록 — 등록 시점에 부스터 크루(크루대항전) 룰을 적용한다 */
+/** 비가민 러너용 수동 기록 등록 — 등록 시점에 크루 룰(크루대항전)을 적용한다 */
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
@@ -33,8 +33,9 @@ export async function POST(request: Request) {
   }
   if (!isActivityCategory(category)) return jsonError("종목을 선택해 주세요.");
 
-  const season = await findActiveSeasonForDate(dateKey);
-  if (!season) return jsonError("해당 날짜에 진행 중인 시즌이 없습니다.");
+  // 시작 전(scheduled)·종료 후(ended) 시즌에는 수동 기록을 집계하지 않는다 (서버단 차단)
+  const { season, reason: seasonReason } = await resolveManualRecordSeason(dateKey);
+  if (!season) return jsonError(seasonReason ?? "해당 날짜에 진행 중인 시즌이 없습니다.", 409);
   const entry = await getSeasonEntry(season.id, member.crew_id);
   if (!entry) return jsonError("소속 크루가 이번 시즌에 참전하지 않았습니다.");
 
