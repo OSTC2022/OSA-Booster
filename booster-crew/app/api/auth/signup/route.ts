@@ -225,6 +225,9 @@ export async function POST(request: Request) {
     }
 
     const crewIsPending = (crew.approval_status ?? "approved") !== "approved";
+    // 개설 승인 대기(pending) 크루는 코드로 모인 인원이 바로 10명 카운트에 포함되도록 즉시 승인,
+    // 정식 승인 크루는 크루장·운영진 승인 전까지 '승인 대기(pending)'
+    const joinStatus = crewIsPending ? "approved" : "pending";
     const { data: created, error } = await db
       .from("crew_members")
       .insert({
@@ -243,8 +246,7 @@ export async function POST(request: Request) {
         password_hash: passwordHash,
         team_id: validTeamId,
         crew_role: "member",
-        // 개설 승인 대기(pending) 크루는 코드로 모인 인원이 바로 10명 카운트에 포함되도록 즉시 승인
-        join_status: crewIsPending ? "approved" : "pending",
+        join_status: joinStatus,
         updated_at: now,
       })
       .select("id")
@@ -289,7 +291,7 @@ export async function POST(request: Request) {
       member: { id: created.id, name },
       crew: { id: crew.id, name: crew.name, approvalStatus },
       approvedNow,
-      pending: approvalStatus !== "approved",
+      pending: joinStatus !== "approved",
       redirect: approvedNow ? "/home?approved=1" : crewIsPending ? "/home?welcome=1" : "/home?pending=1",
     });
     const token = await issueSession(created.id, remember);
