@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
+import { CrewModal } from "@/components/crew-modal";
 import {
   CARD_BORDER_STYLES,
   CARD_FONT_STYLES,
@@ -82,12 +83,16 @@ type Props = {
     weekendBonusMultiplier: number | null;
   } | null;
   justCreated?: boolean;
+  /** 로그인한 본인(크루원 id·역할) — 역할 관리 버튼 표시용 */
+  viewerId: string;
+  viewerRole: string;
 };
 
 const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
-export function CrewConsole({ crew, siteUrl, teams, members, season, entry, justCreated = false }: Props) {
+export function CrewConsole({ crew, siteUrl, teams, members, season, entry, justCreated = false, viewerId, viewerRole }: Props) {
   const router = useRouter();
+  const isOwner = viewerRole === "owner";
   const plan = getPlan(crew.plan);
   const inviteLink = `${siteUrl}/login?code=${crew.inviteCode}`;
   const pending = crew.approvalStatus !== "approved";
@@ -96,6 +101,9 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // 크루장 위임 확인 모달
+  const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
+  const [transferDemote, setTransferDemote] = useState<"manager" | "member">("manager");
 
   // 크루 정보
   const [name, setName] = useState(crew.name);
@@ -162,6 +170,60 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
     }
   }
 
+  async function setMemberRole(m: { id: string; name: string }, role: "manager" | "member") {
+    try {
+      await post("/api/crew/roles", { action: "set-role", memberId: m.id, role }, `role-${m.id}`);
+      setMessage({
+        type: "ok",
+        text:
+          role === "manager"
+            ? `${m.name} 님을 운영진으로 임명했습니다.`
+            : `${m.name} 님의 운영진을 해제했습니다.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  async function confirmTransferOwner() {
+    const target = transferTarget;
+    if (!target) return;
+    try {
+      await post(
+        "/api/crew/roles",
+        { action: "transfer", memberId: target.id, demoteTo: transferDemote },
+        "transfer-owner",
+      );
+      setTransferTarget(null);
+      setMessage({
+        type: "ok",
+        text: `${target.name} 님에게 크루장을 넘겼습니다. 이제 ${target.name} 님이 크루장입니다.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  function roleBadge(role: string) {
+    if (role === "owner") {
+      return (
+        <span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[10.5px] font-extrabold text-white">
+          👑 크루장
+        </span>
+      );
+    }
+    if (role === "manager") {
+      return (
+        <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold text-blue-700">
+          운영진
+        </span>
+      );
+    }
+    return <span className="text-[11.5px] font-semibold text-slate-500">크루원</span>;
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -185,9 +247,17 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             크루 정보 · 요금제 · 시즌 참전과 크루 룰 · 팀과 크루원을 관리합니다.
           </p>
         </div>
-        <a href={`/crews/${crew.id}`} className="btn-ghost !text-[12px]">
-          공개 크루 페이지 보기 →
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`/crews/${crew.id}/training`} className="btn-primary !px-3 !py-1.5 !text-[12px]">
+            🏃 주간 훈련표 관리 →
+          </a>
+          <a href={`/crews/${crew.id}/marathon`} className="btn-primary !px-3 !py-1.5 !text-[12px]">
+            🏆 대회 일정 관리 →
+          </a>
+          <a href={`/crews/${crew.id}`} className="btn-ghost !text-[12px]">
+            공개 크루 페이지 보기 →
+          </a>
+        </div>
       </div>
 
       {pending && (
@@ -969,36 +1039,48 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
           </button>
         </div>
 
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[12px]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 text-[12px]">
+          <span className="font-bold text-slate-700">👑 역할 관리</span>
+          <span className="text-[11.5px] text-slate-500">
+            {isOwner
+              ? "크루원을 운영진으로 임명·해제하고, 다른 크루원에게 크루장을 넘길 수 있어요."
+              : "크루장만 운영진 임명·크루장 넘기기를 할 수 있어요."}
+          </span>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-[12px]">
             <thead className="text-[11px] text-slate-500">
               <tr className="border-b border-sky-100">
                 <th className="py-2 pr-3 font-bold">크루원</th>
+                <th className="py-2 pr-3 font-bold">역할</th>
                 <th className="py-2 pr-3 font-bold">연락처</th>
                 <th className="py-2 pr-3 font-bold">팀</th>
                 <th className="py-2 pr-3 font-bold">가민</th>
                 <th className="py-2 pr-3 text-right font-bold">이번 시즌</th>
-                <th className="py-2 font-bold">가입</th>
+                <th className="py-2 pr-3 font-bold">가입</th>
+                {isOwner ? <th className="py-2 font-bold">권한 관리</th> : null}
               </tr>
             </thead>
             <tbody>
               {members.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-500">
+                  <td colSpan={isOwner ? 8 : 7} className="py-6 text-center text-slate-500">
                     아직 크루원이 없습니다. 크루 코드를 공유해 보세요.
                   </td>
                 </tr>
               ) : (
                 members.map((m) => (
-                  <tr key={m.id} className="border-b border-sky-100">
+                  <tr key={m.id} className="border-b border-sky-100" data-member-row={m.id}>
                     <td className="py-2.5 pr-3">
                       <span className="font-bold text-slate-900">{m.name}</span>
-                      {m.crewRole !== "member" && (
-                        <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
-                          크루장
+                      {m.id === viewerId && (
+                        <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                          나
                         </span>
                       )}
                     </td>
+                    <td className="py-2.5 pr-3">{roleBadge(m.crewRole)}</td>
                     <td className="py-2.5 pr-3 font-mono text-slate-700">
                       {formatPhone(m.phone)}
                     </td>
@@ -1045,15 +1127,139 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                       {formatKm(m.totalKm)}km
                       <span className="ml-1 text-[10px] font-normal text-slate-500">{m.runCount}회</span>
                     </td>
-                    <td className="py-2.5 text-slate-500">
+                    <td className="py-2.5 pr-3 text-slate-500">
                       {formatKoreanDate(isoToKstDateKey(m.joinedAt))}
                     </td>
+                    {isOwner ? (
+                      <td className="py-2.5">
+                        {m.crewRole === "owner" ? (
+                          <span className="text-[11px] font-semibold text-slate-400">현재 크루장</span>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {m.crewRole === "manager" ? (
+                              <button
+                                type="button"
+                                data-testid={`demote-manager-${m.id}`}
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                disabled={busyKey === `role-${m.id}`}
+                                onClick={() => setMemberRole(m, "member")}
+                              >
+                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 해제"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`promote-manager-${m.id}`}
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                disabled={busyKey === `role-${m.id}`}
+                                onClick={() => setMemberRole(m, "manager")}
+                              >
+                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 임명"}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              data-testid={`transfer-owner-${m.id}`}
+                              className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                              disabled={busyKey === `role-${m.id}`}
+                              onClick={() => {
+                                setTransferDemote("manager");
+                                setTransferTarget({ id: m.id, name: m.name });
+                              }}
+                            >
+                              👑 크루장 넘기기
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+
+        {/* 크루장 위임(넘기기) 확인 모달 */}
+        <CrewModal
+          open={transferTarget != null}
+          onOpenChange={(open) => {
+            if (!open) setTransferTarget(null);
+          }}
+          title="👑 크루장 넘기기"
+          description={
+            transferTarget ? (
+              <>
+                <b className="text-slate-800">{transferTarget.name}</b> 님에게 {crew.name} 크루장을 넘깁니다.
+              </>
+            ) : undefined
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn-ghost !px-3.5 !py-2 !text-[12px]"
+                disabled={busyKey === "transfer-owner"}
+                onClick={() => setTransferTarget(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                data-testid="transfer-confirm-btn"
+                className="btn-primary !px-3.5 !py-2 !text-[12px]"
+                disabled={busyKey === "transfer-owner"}
+                onClick={confirmTransferOwner}
+              >
+                {busyKey === "transfer-owner" ? "넘기는 중…" : "크루장 넘기기 확인"}
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-800">
+              크루장을 넘기면 크루 정보·시즌·크루원·운영진 관리 권한이 {transferTarget?.name ?? "대상 크루원"} 님에게
+              이동합니다. 되돌리려면 새 크루장이 다시 넘겨주어야 해요.
+            </div>
+            <div>
+              <p className="mb-1.5 text-[12px] font-bold text-slate-700">위임 후 내 역할</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  data-testid="transfer-demote-manager"
+                  aria-pressed={transferDemote === "manager"}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-[12px] font-bold transition-colors ${
+                    transferDemote === "manager"
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-sky-100 bg-sky-50/60 text-slate-600 hover:border-sky-300"
+                  }`}
+                  onClick={() => setTransferDemote("manager")}
+                >
+                  운영진으로 전환
+                  <span className="mt-0.5 block text-[10.5px] font-normal text-slate-500">
+                    크루 운영을 계속 도울 수 있어요
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="transfer-demote-member"
+                  aria-pressed={transferDemote === "member"}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-[12px] font-bold transition-colors ${
+                    transferDemote === "member"
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-sky-100 bg-sky-50/60 text-slate-600 hover:border-sky-300"
+                  }`}
+                  onClick={() => setTransferDemote("member")}
+                >
+                  일반 크루원으로 전환
+                  <span className="mt-0.5 block text-[10.5px] font-normal text-slate-500">
+                    일반 크루원으로 남아요
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </CrewModal>
       </section>
     </div>
   );

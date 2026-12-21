@@ -131,6 +131,8 @@ export default async function CrewConsolePage({
           : null
       }
       justCreated={sp.created === "1"}
+      viewerId={member.id}
+      viewerRole={member.crew_role}
     />
   );
 }

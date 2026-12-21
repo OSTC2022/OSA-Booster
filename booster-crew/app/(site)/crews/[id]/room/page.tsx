@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getSession } from "@/lib/auth";
+import { getSession, isCrewAdmin } from "@/lib/auth";
 import { CopyButton } from "@/components/copy-button";
+import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import {
   ROOM_CATEGORIES,
@@ -72,6 +73,7 @@ export default async function CrewRoomPage({
 
   return (
     <div className="space-y-5">
+      <CrewRoomTabs crewId={crew.id} active="board" canManage={isCrewAdmin(session?.member)} />
       {sp.welcome && (
         <section className="panel relative overflow-hidden border-emerald-200 p-5 sm:p-6">
           <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-emerald-100 blur-3xl" />

@@ -328,7 +328,7 @@ export default async function CrewPage({
                         )}
                         {m.member.crew_role && m.member.crew_role !== "member" && (
                           <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] text-slate-700">
-                            크루장
+                            {m.member.crew_role === "owner" ? "크루장" : "운영진"}
                           </span>
                         )}
                       </div>

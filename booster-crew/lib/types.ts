@@ -6,6 +6,8 @@ export type CrewApprovalStatus = "pending" | "approved";
 export type CrewRow = {
   id: string;
   name: string;
+  /** 현재 크루장(crew_members.id) — crew_members.crew_role = owner 와 함께 갱신 */
+  owner_member_id?: string | null;
   tagline: string | null;
   color: string;
   invite_code: string;
@@ -171,4 +173,78 @@ export type CrewMeetupRsvpRow = {
   post_id: string;
   member_id: string;
   created_at: string;
+};
+
+export type CrewTrainingDayRow = {
+  id: string;
+  crew_id: string;
+  schedule_date: string;
+  weekday: number;
+  training_summary: string;
+  training_time: string | null;
+  target_distance: string;
+  target_pace: string;
+  location_label: string;
+  map_url: string;
+  is_hidden: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewTrainingSignupRow = {
+  id: string;
+  crew_id: string;
+  day_id: string;
+  schedule_date: string;
+  weekday: number;
+  member_id: string;
+  created_at: string;
+};
+
+export type CrewTrainingPlaceRow = {
+  id: string;
+  crew_id: string;
+  location_label: string;
+  map_url: string;
+  saved_at: string;
+  created_at: string;
+};
+
+export type CrewTrainingSnapshotRow = {
+  id: string;
+  crew_id: string;
+  name: string;
+  week_start_date: string | null;
+  is_template: boolean;
+  days: unknown;
+  saved_at: string;
+  created_at: string;
+};
+
+export type CrewMarathonEventRow = {
+  id: string;
+  crew_id: string;
+  title: string;
+  event_date: string;
+  location_label: string;
+  region: string;
+  registration_url: string;
+  registration_end_date: string | null;
+  distances: string[];
+  notes: string;
+  is_pinned: boolean;
+  is_hidden: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewMarathonSignupRow = {
+  id: string;
+  crew_id: string;
+  event_id: string;
+  member_id: string;
+  distances: string[];
+  created_at: string;
+  updated_at: string;
 };

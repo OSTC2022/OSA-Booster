@@ -1,0 +1,631 @@
+import { todayKstDateKey } from "@/lib/kst";
+import { getDb } from "@/lib/supabase";
+import {
+  TRAINING_WEEKDAY_LABELS,
+  addDays,
+  buildWeekPayload,
+  formatDateShort,
+  formatDateWithWeekdayLabel,
+  formatWeekRangeLabel,
+  getMondayKeyForDateKey,
+  isTrainingDayVotable,
+  mergeDaysIntoWeek,
+  normalizeDateKey,
+  normalizeSnapshotDays,
+  resolveTrainingMapHref,
+  trainingDayHasContent,
+  type TrainingDayInput,
+  type TrainingDayView,
+  type TrainingMemberOption,
+  type TrainingPlaceView,
+  type TrainingSignup,
+  type TrainingSnapshotView,
+  type TrainingWeekBundle,
+  type TrainingWeekday,
+} from "@/lib/training-shared";
+import type {
+  CrewMemberRow,
+  CrewRow,
+  CrewTrainingDayRow,
+  CrewTrainingPlaceRow,
+  CrewTrainingSignupRow,
+  CrewTrainingSnapshotRow,
+} from "@/lib/types";
+
+type SignupJoinRow = CrewTrainingSignupRow & {
+  member: { name: string } | { name: string }[] | null;
+};
+
+export function isCrewManager(member: Pick<CrewMemberRow, "crew_role"> | null | undefined): boolean {
+  return Boolean(member && (member.crew_role === "owner" || member.crew_role === "manager"));
+}
+
+function memberNameOf(raw: SignupJoinRow["member"]): string {
+  if (!raw) return "크루원";
+  const name = Array.isArray(raw) ? raw[0]?.name : raw.name;
+  return typeof name === "string" && name.trim() ? name.trim() : "크루원";
+}
+
+function signupView(row: SignupJoinRow): TrainingSignup {
+  return {
+    member_id: row.member_id,
+    member_name: memberNameOf(row.member),
+    signed_at: row.created_at,
+  };
+}
+
+function toDayInput(row: CrewTrainingDayRow): TrainingDayInput {
+  return {
+    weekday: row.weekday as TrainingWeekday,
+    schedule_date: normalizeDateKey(row.schedule_date),
+    training_summary: row.training_summary ?? "",
+    training_time: row.training_time ?? null,
+    target_distance: row.target_distance ?? "",
+    target_pace: row.target_pace ?? "",
+    location_label: row.location_label ?? "",
+    map_url: row.map_url ?? "",
+    is_hidden: Boolean(row.is_hidden),
+  };
+}
+
+function sortMembers(rows: CrewMemberRow[]): TrainingMemberOption[] {
+  const order: Record<string, number> = { owner: 0, manager: 1, member: 2 };
+  return rows
+    .map((m) => ({ id: m.id, name: m.name, crew_role: m.crew_role }))
+    .sort((a, b) => (order[a.crew_role] ?? 3) - (order[b.crew_role] ?? 3) || a.name.localeCompare(b.name, "ko"));
+}
+
+async function fetchDaySignups(crewId: string, dayId: string): Promise<TrainingSignup[]> {
+  const db = getDb();
+  const { data, error } = await db
+    .from("crew_training_signups")
+    .select("id, crew_id, day_id, schedule_date, weekday, member_id, created_at, member:crew_members(name)")
+    .eq("crew_id", crewId)
+    .eq("day_id", dayId)
+    .order("created_at", { ascending: true });
+  if (error) {
+    console.error("[crew-training] fetchDaySignups", error.message);
+    return [];
+  }
+  return ((data ?? []) as SignupJoinRow[]).map(signupView);
+}
+
+export async function loadTrainingWeekBundle(
+  crew: CrewRow,
+  viewer: CrewMemberRow,
+  weekStartInput?: string | null,
+): Promise<TrainingWeekBundle> {
+  const db = getDb();
+  const todayKey = todayKstDateKey();
+  const rawDate = normalizeDateKey(weekStartInput) ?? todayKey;
+  const weekStart = getMondayKeyForDateKey(rawDate);
+  const weekLabel = formatWeekRangeLabel(weekStart);
+  const dates = TRAINING_WEEKDAY_LABELS.map((_, i) => addDays(weekStart, i));
+
+  const [daysRes, signupsRes, snapsRes, placesRes, membersRes, prevRes] = await Promise.all([
+    db.from("crew_training_days").select("*").eq("crew_id", crew.id).in("schedule_date", dates),
+    db
+      .from("crew_training_signups")
+      .select("id, crew_id, day_id, schedule_date, weekday, member_id, created_at, member:crew_members(name)")
+      .eq("crew_id", crew.id)
+      .in("schedule_date", dates)
+      .order("created_at", { ascending: true }),
+    db
+      .from("crew_training_snapshots")
+      .select("*")
+      .eq("crew_id", crew.id)
+      .order("saved_at", { ascending: false })
+      .limit(40),
+    db
+      .from("crew_training_places")
+      .select("*")
+      .eq("crew_id", crew.id)
+      .order("saved_at", { ascending: false })
+      .limit(40),
+    db
+      .from("crew_members")
+      .select("id, name, crew_role")
+      .eq("crew_id", crew.id)
+      .order("created_at", { ascending: true }),
+    // 직전 작성 주 — 이번 주 시작일 이전의 가장 최근 훈련일
+    db
+      .from("crew_training_days")
+      .select("schedule_date")
+      .eq("crew_id", crew.id)
+      .lt("schedule_date", weekStart)
+      .order("schedule_date", { ascending: false })
+      .limit(1),
+  ]);
+
+  if (daysRes.error) console.error("[crew-training] load days", daysRes.error.message);
+  if (signupsRes.error) console.error("[crew-training] load signups", signupsRes.error.message);
+  if (snapsRes.error) console.error("[crew-training] load snapshots", snapsRes.error.message);
+  if (placesRes.error) console.error("[crew-training] load places", placesRes.error.message);
+
+  const dayRows = (daysRes.data ?? []) as CrewTrainingDayRow[];
+  const dayByDate = new Map(dayRows.map((row) => [String(row.schedule_date).slice(0, 10), row]));
+  const signupRows = (signupsRes.data ?? []) as SignupJoinRow[];
+  const signupsByDate = new Map<string, TrainingSignup[]>();
+  for (const row of signupRows) {
+    const key = String(row.schedule_date).slice(0, 10);
+    const list = signupsByDate.get(key) ?? [];
+    list.push(signupView(row));
+    signupsByDate.set(key, list);
+  }
+
+  const days: TrainingDayView[] = TRAINING_WEEKDAY_LABELS.map((label, i) => {
+    const date = dates[i];
+    const row = dayByDate.get(date);
+    const signups = signupsByDate.get(date) ?? [];
+    if (!row) {
+      return {
+        id: null,
+        weekday: i as TrainingWeekday,
+        weekday_label: label,
+        schedule_date: date,
+        schedule_date_label: formatDateWithWeekdayLabel(date),
+        training_summary: "",
+        training_time: null,
+        target_distance: "",
+        target_pace: "",
+        location_label: "",
+        map_url: "",
+        is_hidden: false,
+        map_href: null,
+        signup_count: 0,
+        signups: [],
+        is_signed_up: false,
+      };
+    }
+    const input = toDayInput(row);
+    return {
+      ...input,
+      id: row.id,
+      weekday_label: label,
+      schedule_date: date,
+      schedule_date_label: formatDateWithWeekdayLabel(date),
+      map_href: resolveTrainingMapHref({ map_url: input.map_url, location_label: input.location_label }),
+      signup_count: signups.length,
+      signups,
+      is_signed_up: signups.some((s) => s.member_id === viewer.id),
+    };
+  });
+
+  // 직전 작성 주
+  let previousWritten: TrainingWeekBundle["previousWritten"] = null;
+  const latestPrevDate = prevRes.data?.[0]?.schedule_date
+    ? String(prevRes.data[0].schedule_date).slice(0, 10)
+    : null;
+  if (latestPrevDate) {
+    const prevWeekStart = getMondayKeyForDateKey(latestPrevDate);
+    const prevDates = TRAINING_WEEKDAY_LABELS.map((_, i) => addDays(prevWeekStart, i));
+    const { data: prevDaysData, error: prevDaysError } = await db
+      .from("crew_training_days")
+      .select("*")
+      .eq("crew_id", crew.id)
+      .in("schedule_date", prevDates);
+    if (prevDaysError) console.error("[crew-training] load prev days", prevDaysError.message);
+    const prevDays = ((prevDaysData ?? []) as CrewTrainingDayRow[])
+      .map(toDayInput)
+      .filter((day) => trainingDayHasContent(day) || day.is_hidden);
+    if (prevDays.length > 0) {
+      previousWritten = {
+        weekStart: prevWeekStart,
+        weekLabel: formatWeekRangeLabel(prevWeekStart),
+        days: prevDays,
+      };
+    }
+  }
+
+  const snapshotRows = (snapsRes.data ?? []) as CrewTrainingSnapshotRow[];
+  const toSnapshotView = (row: CrewTrainingSnapshotRow): TrainingSnapshotView => ({
+    id: row.id,
+    name: row.name,
+    week_start_date: row.week_start_date ? String(row.week_start_date).slice(0, 10) : null,
+    is_template: Boolean(row.is_template),
+    days: normalizeSnapshotDays(row.days),
+    saved_at: row.saved_at,
+  });
+  const templates = snapshotRows.filter((row) => row.is_template).map(toSnapshotView);
+  const weekSnapshots = snapshotRows
+    .filter((row) => !row.is_template)
+    .map(toSnapshotView)
+    .filter((snap) => snap.days.some((day) => trainingDayHasContent(day)))
+    .slice(0, 8);
+
+  const places: TrainingPlaceView[] = ((placesRes.data ?? []) as CrewTrainingPlaceRow[]).map((row) => ({
+    id: row.id,
+    location_label: row.location_label ?? "",
+    map_url: row.map_url ?? "",
+    saved_at: row.saved_at,
+  }));
+
+  const members = sortMembers((membersRes.data ?? []) as CrewMemberRow[]);
+
+  return {
+    crewId: crew.id,
+    crewName: crew.name,
+    weekStart,
+    weekLabel,
+    currentWeekStart: getMondayKeyForDateKey(todayKey),
+    isCurrentWeek: weekStart === getMondayKeyForDateKey(todayKey),
+    days,
+    previousWritten,
+    library: { weekSnapshots, templates, places },
+    canEdit: isCrewManager(viewer),
+    members,
+    viewerMemberId: viewer.id,
+    viewerName: viewer.name,
+  };
+}
+
+export type TrainingResult<T = Record<string, unknown>> =
+  | ({ ok: true } & T)
+  | { ok: false; error: string };
+
+function weekFingerprint(day: { training_summary?: string | null; is_hidden?: boolean | null }): string {
+  return `${(day.training_summary ?? "").trim()}|${day.is_hidden ? "1" : "0"}`;
+}
+
+/** 주간 훈련표 저장 (크루장·운영진) + 그 주 자동 스냅샷 보관 */
+export async function saveTrainingWeek(
+  crewId: string,
+  actor: CrewMemberRow,
+  weekStartInput: string | null | undefined,
+  rawDays: unknown,
+): Promise<TrainingResult<{ weekStart: string }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 훈련표를 수정할 수 있습니다." };
+  }
+  const weekStartRaw = normalizeDateKey(weekStartInput) ?? todayKstDateKey();
+  const weekStart = getMondayKeyForDateKey(weekStartRaw);
+  const dates = TRAINING_WEEKDAY_LABELS.map((_, i) => addDays(weekStart, i));
+
+  // 클라이언트 초안 → 7요일 정규화 (날짜는 서버가 주차 기준으로 고정)
+  const loaded = Array.isArray(rawDays)
+    ? normalizeSnapshotDays(
+        (rawDays as unknown[]).map((item) => ({
+          ...(item as Record<string, unknown>),
+        })),
+      )
+    : [];
+  const merged = mergeDaysIntoWeek(loaded, weekStart).map((day) => ({
+    ...day,
+    schedule_date: addDays(weekStart, day.weekday),
+  }));
+  const payload = buildWeekPayload(merged);
+
+  const db = getDb();
+  const { data: existingData, error: existingError } = await db
+    .from("crew_training_days")
+    .select("*")
+    .eq("crew_id", crewId)
+    .in("schedule_date", dates);
+  if (existingError) {
+    console.error("[crew-training] save existing", existingError.message);
+    return { ok: false, error: "훈련표를 저장하지 못했습니다." };
+  }
+  const existingByDate = new Map(
+    ((existingData ?? []) as CrewTrainingDayRow[]).map((row) => [String(row.schedule_date).slice(0, 10), row]),
+  );
+
+  const now = new Date().toISOString();
+  const upserts: Array<Record<string, unknown>> = [];
+  const datesToDelete: string[] = [];
+  const changedDayIds: string[] = [];
+
+  for (const day of payload) {
+    const date = day.schedule_date!;
+    const existing = existingByDate.get(date);
+    if (!trainingDayHasContent(day)) {
+      if (existing) datesToDelete.push(date);
+      continue;
+    }
+    upserts.push({
+      crew_id: crewId,
+      schedule_date: date,
+      weekday: day.weekday,
+      training_summary: day.training_summary,
+      training_time: day.training_time,
+      target_distance: day.target_distance,
+      target_pace: day.target_pace,
+      location_label: day.location_label,
+      map_url: day.map_url,
+      is_hidden: day.is_hidden,
+      updated_at: now,
+    });
+    // 같은 주 내용이 바뀌면 그날 참여 신청은 초기화 (OneStep 스케줄과 동일 규칙)
+    if (existing && weekFingerprint(existing) !== weekFingerprint(day)) {
+      changedDayIds.push(existing.id);
+    }
+  }
+
+  if (upserts.length > 0) {
+    const { data: savedRows, error: upsertError } = await db
+      .from("crew_training_days")
+      .upsert(upserts, { onConflict: "crew_id,schedule_date" })
+      .select("id, schedule_date");
+    if (upsertError) {
+      console.error("[crew-training] save upsert", upsertError.message);
+      return { ok: false, error: "훈련표를 저장하지 못했습니다." };
+    }
+    // 새로 만들어진 행도 이전 내용 없음 → changedDayIds 는 기존 행 기준
+    void savedRows;
+  }
+  if (datesToDelete.length > 0) {
+    const { error: delError } = await db
+      .from("crew_training_days")
+      .delete()
+      .eq("crew_id", crewId)
+      .in("schedule_date", datesToDelete);
+    if (delError) console.error("[crew-training] save delete", delError.message);
+  }
+  if (changedDayIds.length > 0) {
+    const { error: signupDelError } = await db
+      .from("crew_training_signups")
+      .delete()
+      .eq("crew_id", crewId)
+      .in("day_id", changedDayIds);
+    if (signupDelError) console.error("[crew-training] reset signups", signupDelError.message);
+  }
+
+  // 그 주 자동 스냅샷(주차별 1개) — 라이브러리의 '저장된 주간 스케줄'
+  const contentDays = payload.filter((day) => trainingDayHasContent(day));
+  const snapshotName = `${formatWeekRangeLabel(weekStart)} 주차`;
+  try {
+    const { data: existingSnap } = await db
+      .from("crew_training_snapshots")
+      .select("id")
+      .eq("crew_id", crewId)
+      .eq("is_template", false)
+      .eq("week_start_date", weekStart)
+      .maybeSingle();
+    if (contentDays.length === 0) {
+      if (existingSnap?.id) {
+        await db.from("crew_training_snapshots").delete().eq("id", existingSnap.id);
+      }
+    } else if (existingSnap?.id) {
+      await db
+        .from("crew_training_snapshots")
+        .update({ name: snapshotName, days: contentDays, saved_at: now })
+        .eq("id", existingSnap.id);
+    } else {
+      await db.from("crew_training_snapshots").insert({
+        crew_id: crewId,
+        name: snapshotName,
+        week_start_date: weekStart,
+        is_template: false,
+        days: contentDays,
+        saved_at: now,
+      });
+    }
+  } catch (error) {
+    console.error("[crew-training] snapshot", error instanceof Error ? error.message : error);
+  }
+
+  return { ok: true, weekStart };
+}
+
+/** 크루원 본인 참여/참여 취소 토글 */
+export async function toggleTrainingSignup(
+  crewId: string,
+  actor: CrewMemberRow,
+  dayId: string,
+): Promise<TrainingResult<{ signedUp: boolean; signupCount: number; signups: TrainingSignup[] }>> {
+  if (actor.crew_id !== crewId) return { ok: false, error: "이 크루의 크루원만 참여할 수 있습니다." };
+  const db = getDb();
+  const { data: dayData, error: dayError } = await db
+    .from("crew_training_days")
+    .select("*")
+    .eq("id", dayId)
+    .eq("crew_id", crewId)
+    .maybeSingle();
+  if (dayError || !dayData) return { ok: false, error: "훈련 일정을 찾을 수 없습니다." };
+  const day = dayData as CrewTrainingDayRow;
+  if (!isTrainingDayVotable(day)) return { ok: false, error: "참여할 수 없는 훈련입니다." };
+
+  const { data: existing } = await db
+    .from("crew_training_signups")
+    .select("id")
+    .eq("day_id", day.id)
+    .eq("member_id", actor.id)
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { error } = await db.from("crew_training_signups").delete().eq("id", existing.id);
+    if (error) return { ok: false, error: "참여 취소에 실패했습니다." };
+    const signups = await fetchDaySignups(crewId, day.id);
+    return { ok: true, signedUp: false, signupCount: signups.length, signups };
+  }
+
+  const { error: insertError } = await db.from("crew_training_signups").insert({
+    crew_id: crewId,
+    day_id: day.id,
+    schedule_date: String(day.schedule_date).slice(0, 10),
+    weekday: day.weekday,
+    member_id: actor.id,
+  });
+  if (insertError) {
+    console.error("[crew-training] toggle insert", insertError.message);
+    return { ok: false, error: "참여 신청에 실패했습니다." };
+  }
+  const signups = await fetchDaySignups(crewId, day.id);
+  return { ok: true, signedUp: true, signupCount: signups.length, signups };
+}
+
+/** 운영진 — 크루원 대리 참여 처리 */
+export async function staffAddTrainingSignup(
+  crewId: string,
+  actor: CrewMemberRow,
+  dayId: string,
+  memberId: string,
+): Promise<TrainingResult<{ alreadySignedUp: boolean; signupCount: number; signups: TrainingSignup[] }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 참여자를 추가할 수 있습니다." };
+  }
+  const db = getDb();
+  const { data: dayData } = await db
+    .from("crew_training_days")
+    .select("*")
+    .eq("id", dayId)
+    .eq("crew_id", crewId)
+    .maybeSingle();
+  if (!dayData) return { ok: false, error: "훈련 일정을 찾을 수 없습니다." };
+  const day = dayData as CrewTrainingDayRow;
+  const { data: target } = await db
+    .from("crew_members")
+    .select("id")
+    .eq("id", memberId)
+    .eq("crew_id", crewId)
+    .maybeSingle();
+  if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
+
+  const { data: existing } = await db
+    .from("crew_training_signups")
+    .select("id")
+    .eq("day_id", day.id)
+    .eq("member_id", memberId)
+    .maybeSingle();
+  if (existing?.id) {
+    const signups = await fetchDaySignups(crewId, day.id);
+    return { ok: true, alreadySignedUp: true, signupCount: signups.length, signups };
+  }
+  const { error } = await db.from("crew_training_signups").insert({
+    crew_id: crewId,
+    day_id: day.id,
+    schedule_date: String(day.schedule_date).slice(0, 10),
+    weekday: day.weekday,
+    member_id: memberId,
+  });
+  if (error) return { ok: false, error: "참여자 추가에 실패했습니다." };
+  const signups = await fetchDaySignups(crewId, day.id);
+  return { ok: true, alreadySignedUp: false, signupCount: signups.length, signups };
+}
+
+export async function staffRemoveTrainingSignup(
+  crewId: string,
+  actor: CrewMemberRow,
+  dayId: string,
+  memberId: string,
+): Promise<TrainingResult<{ signupCount: number; signups: TrainingSignup[] }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 참여자를 삭제할 수 있습니다." };
+  }
+  const db = getDb();
+  const { error } = await db
+    .from("crew_training_signups")
+    .delete()
+    .eq("crew_id", crewId)
+    .eq("day_id", dayId)
+    .eq("member_id", memberId);
+  if (error) return { ok: false, error: "참여자 삭제에 실패했습니다." };
+  const signups = await fetchDaySignups(crewId, dayId);
+  return { ok: true, signupCount: signups.length, signups };
+}
+
+/** 장소 저장 (크루별 장소 라이브러리) */
+export async function saveTrainingPlace(
+  crewId: string,
+  actor: CrewMemberRow,
+  input: { location_label: string; map_url: string },
+): Promise<TrainingResult<{ place: TrainingPlaceView }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 장소를 저장할 수 있습니다." };
+  }
+  const label = input.location_label.trim();
+  const mapUrl = input.map_url.trim();
+  if (!label) return { ok: false, error: "장소 이름을 먼저 입력해주세요." };
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("crew_training_places")
+    .upsert({ crew_id: crewId, location_label: label, map_url: mapUrl, saved_at: now }, { onConflict: "crew_id,location_label,map_url" })
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    console.error("[crew-training] save place", error.message);
+    return { ok: false, error: "장소 저장에 실패했습니다." };
+  }
+  const row = data as CrewTrainingPlaceRow | null;
+  const place: TrainingPlaceView = row
+    ? { id: row.id, location_label: row.location_label, map_url: row.map_url, saved_at: row.saved_at }
+    : { id: `${label}-${mapUrl}`, location_label: label, map_url: mapUrl, saved_at: now };
+  return { ok: true, place };
+}
+
+export async function deleteTrainingPlace(
+  crewId: string,
+  actor: CrewMemberRow,
+  placeId: string,
+): Promise<TrainingResult> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 장소를 삭제할 수 있습니다." };
+  }
+  const db = getDb();
+  const { error } = await db.from("crew_training_places").delete().eq("id", placeId).eq("crew_id", crewId);
+  if (error) return { ok: false, error: "장소 삭제에 실패했습니다." };
+  return { ok: true };
+}
+
+/** 훈련 세트(템플릿) 저장 */
+export async function saveTrainingTemplate(
+  crewId: string,
+  actor: CrewMemberRow,
+  nameInput: string,
+  rawDays: unknown,
+): Promise<TrainingResult<{ snapshot: TrainingSnapshotView }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 훈련 세트를 저장할 수 있습니다." };
+  }
+  const name = nameInput.trim().slice(0, 40);
+  if (!name) return { ok: false, error: "훈련 세트 이름을 입력해주세요." };
+  const days = buildWeekPayload(normalizeSnapshotDays(rawDays)).filter((day) => trainingDayHasContent(day));
+  if (days.length === 0) return { ok: false, error: "저장할 훈련 내용이 없습니다." };
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("crew_training_snapshots")
+    .insert({ crew_id: crewId, name, week_start_date: null, is_template: true, days, saved_at: now })
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    console.error("[crew-training] save template", error.message);
+    return { ok: false, error: "훈련 세트 저장에 실패했습니다." };
+  }
+  const row = data as CrewTrainingSnapshotRow;
+  return {
+    ok: true,
+    snapshot: {
+      id: row.id,
+      name: row.name,
+      week_start_date: null,
+      is_template: true,
+      days: normalizeSnapshotDays(row.days),
+      saved_at: row.saved_at,
+    },
+  };
+}
+
+export async function deleteTrainingSnapshot(
+  crewId: string,
+  actor: CrewMemberRow,
+  snapshotId: string,
+): Promise<TrainingResult> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 저장 항목을 삭제할 수 있습니다." };
+  }
+  const db = getDb();
+  const { error } = await db
+    .from("crew_training_snapshots")
+    .delete()
+    .eq("id", snapshotId)
+    .eq("crew_id", crewId);
+  if (error) return { ok: false, error: "삭제에 실패했습니다." };
+  return { ok: true };
+}
+
+export function trainingDateLabel(dateKey: string | null | undefined): string | null {
+  return formatDateShort(dateKey);
+}

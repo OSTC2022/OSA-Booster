@@ -1,0 +1,295 @@
+/**
+ * 크루 주간 훈련표 — 클라이언트·서버 공용 순수 타입/헬퍼
+ * (OneStep-Coach 주간 러닝 훈련 스케줄 구조를 크루허브 크루 단위로 이식)
+ */
+
+export const TRAINING_WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"] as const;
+export type TrainingWeekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type TrainingSignup = {
+  member_id: string;
+  member_name: string;
+  signed_at: string;
+};
+
+export type TrainingDayInput = {
+  weekday: TrainingWeekday;
+  schedule_date: string | null;
+  training_summary: string;
+  /** "19:00" 또는 "19:00,21:00" (쉼표 구분) */
+  training_time: string | null;
+  target_distance: string;
+  target_pace: string;
+  location_label: string;
+  map_url: string;
+  is_hidden: boolean;
+};
+
+export type TrainingDayView = TrainingDayInput & {
+  /** 저장된 행이 없으면 null */
+  id: string | null;
+  weekday_label: string;
+  schedule_date_label: string | null;
+  map_href: string | null;
+  signup_count: number;
+  signups: TrainingSignup[];
+  is_signed_up: boolean;
+};
+
+export type TrainingPlaceView = {
+  id: string;
+  location_label: string;
+  map_url: string;
+  saved_at: string;
+};
+
+export type TrainingSnapshotView = {
+  id: string;
+  name: string;
+  week_start_date: string | null;
+  is_template: boolean;
+  days: TrainingDayInput[];
+  saved_at: string;
+};
+
+export type TrainingMemberOption = {
+  id: string;
+  name: string;
+  crew_role: string;
+};
+
+export type TrainingWeekBundle = {
+  crewId: string;
+  crewName: string;
+  weekStart: string;
+  weekLabel: string;
+  currentWeekStart: string;
+  isCurrentWeek: boolean;
+  days: TrainingDayView[];
+  /** 직전에 작성된 주(이전 주차) — [지난주 훈련 불러오기]용 */
+  previousWritten: { weekStart: string; weekLabel: string; days: TrainingDayInput[] } | null;
+  library: {
+    weekSnapshots: TrainingSnapshotView[];
+    templates: TrainingSnapshotView[];
+    places: TrainingPlaceView[];
+  };
+  canEdit: boolean;
+  members: TrainingMemberOption[];
+  viewerMemberId: string;
+  viewerName: string;
+};
+
+export function normalizeDateKey(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
+/** YYYY-MM-DD → 그 주의 월요일 (한국 날짜 기준, 요일 계산은 UTC 정오 안전 방식) */
+export function getMondayKeyForDateKey(dateKey: string): string {
+  const [y, m, d] = dateKey.slice(0, 10).split("-").map(Number);
+  const utcDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=일 … 6=토
+  const offsetToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+  return addDays(dateKey, offsetToMonday);
+}
+
+export function addDays(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.slice(0, 10).split("-").map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, d + days));
+  const yyyy = shifted.getUTCFullYear();
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/** MM/DD */
+export function formatDateShort(dateKey: string | null | undefined): string | null {
+  const raw = normalizeDateKey(dateKey ?? "");
+  if (!raw) return null;
+  const [, mm, dd] = raw.split("-");
+  return `${mm}/${dd}`;
+}
+
+/** MM/DD(월) */
+export function formatDateWithWeekdayLabel(dateKey: string | null | undefined): string | null {
+  const raw = normalizeDateKey(dateKey ?? "");
+  if (!raw) return null;
+  const short = formatDateShort(raw);
+  const [y, m, d] = raw.split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${short}(${["일", "월", "화", "수", "목", "금", "토"][wd]})`;
+}
+
+/** 예: 12.21(월) ~ 12.27(일) */
+export function formatWeekRangeLabel(weekStart: string): string {
+  const sunday = addDays(weekStart, 6);
+  const [sy, sm, sd] = weekStart.split("-").map(Number);
+  const [, em, ed] = sunday.split("-").map(Number);
+  const startWd = new Date(Date.UTC(sy, sm - 1, sd)).getUTCDay();
+  const endWd = new Date(Date.UTC(Number(sunday.slice(0, 4)), em - 1, ed)).getUTCDay();
+  const wdLabel = (w: number) => ["일", "월", "화", "수", "목", "금", "토"][w];
+  const startText = `${sm}.${String(sd).padStart(2, "0")}(${wdLabel(startWd)})`;
+  const endText =
+    sy !== Number(sunday.slice(0, 4))
+      ? `${sunday.slice(0, 4)}.${em}.${String(ed).padStart(2, "0")}(${wdLabel(endWd)})`
+      : `${em}.${String(ed).padStart(2, "0")}(${wdLabel(endWd)})`;
+  return `${startText} ~ ${endText}`;
+}
+
+/** HH:MM 정규화 */
+export function normalizeTrainingTime(value: string | null | undefined): string | null {
+  const raw = value?.trim() ?? "";
+  if (!raw) return null;
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(raw);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+export function parseTrainingTimeList(value: string | null | undefined): string[] {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const times: string[] = [];
+  for (const part of raw.split(/[,，\n/|·]+/)) {
+    const normalized = normalizeTrainingTime(part);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    times.push(normalized);
+  }
+  return times.sort((a, b) => a.localeCompare(b));
+}
+
+/** "19:00" / "19:00, 21:00" → "19:00,21:00" (비면 null) */
+export function serializeTrainingTimes(value: string | null | undefined): string | null {
+  const times = parseTrainingTimeList(value);
+  return times.length > 0 ? times.join(",") : null;
+}
+
+/** "19:00,21:00" → "19:00 · 21:00" */
+export function formatTrainingTimesLabel(value: string | null | undefined): string {
+  return parseTrainingTimeList(value).join(" · ");
+}
+
+export function buildNaverMapSearchUrl(query: string): string | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  return `https://map.naver.com/v5/search/${encodeURIComponent(trimmed)}`;
+}
+
+/** 지도 URL이 있으면 그대로(또는 검색어 변환), 없으면 장소명으로 네이버 지도 검색 */
+export function resolveTrainingMapHref(input: {
+  map_url?: string | null;
+  location_label?: string | null;
+}): string | null {
+  const custom = input.map_url?.trim() ?? "";
+  if (custom) {
+    if (/^https?:\/\//i.test(custom)) return custom;
+    return buildNaverMapSearchUrl(custom);
+  }
+  return buildNaverMapSearchUrl(input.location_label ?? "");
+}
+
+export function createEmptyTrainingDays(weekStart: string): TrainingDayInput[] {
+  return TRAINING_WEEKDAY_LABELS.map((_, weekday) => ({
+    weekday: weekday as TrainingWeekday,
+    schedule_date: addDays(weekStart, weekday),
+    training_summary: "",
+    training_time: null,
+    target_distance: "",
+    target_pace: "",
+    location_label: "",
+    map_url: "",
+    is_hidden: false,
+  }));
+}
+
+/** 훈련 내용이 하나라도 있는 요일인지 */
+export function trainingDayHasContent(day: {
+  training_summary?: string | null;
+  training_time?: string | null;
+  target_distance?: string | null;
+  target_pace?: string | null;
+  location_label?: string | null;
+  map_url?: string | null;
+}): boolean {
+  return Boolean(
+    (day.training_summary ?? "").trim() ||
+      (day.training_time ?? "").trim() ||
+      (day.target_distance ?? "").trim() ||
+      (day.target_pace ?? "").trim() ||
+      (day.location_label ?? "").trim() ||
+      (day.map_url ?? "").trim(),
+  );
+}
+
+/** 크루원 화면에 보여줄(= 참여 가능한) 요일인지 */
+export function isTrainingDayVotable(day: {
+  is_hidden?: boolean | null;
+  training_summary?: string | null;
+}): boolean {
+  return !day.is_hidden && (day.training_summary ?? "").trim().length > 0;
+}
+
+export function normalizeSnapshotDays(raw: unknown): TrainingDayInput[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TrainingDayInput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const weekday = Number(row.weekday);
+    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) continue;
+    out.push({
+      weekday: weekday as TrainingWeekday,
+      schedule_date: normalizeDateKey(typeof row.schedule_date === "string" ? row.schedule_date : null),
+      training_summary: String(row.training_summary ?? ""),
+      training_time: serializeTrainingTimes(typeof row.training_time === "string" ? row.training_time : null),
+      target_distance: String(row.target_distance ?? ""),
+      target_pace: String(row.target_pace ?? ""),
+      location_label: String(row.location_label ?? ""),
+      map_url: String(row.map_url ?? ""),
+      is_hidden: Boolean(row.is_hidden),
+    });
+  }
+  return out.sort((a, b) => a.weekday - b.weekday);
+}
+
+/** 불러온 요일들을 지정한 주차의 7일(월~일) 초안으로 병합 — 날짜는 대상 주차 날짜로 재배치 */
+export function mergeDaysIntoWeek(loaded: TrainingDayInput[], weekStart: string): TrainingDayInput[] {
+  const byWeekday = new Map(loaded.map((day) => [day.weekday, day]));
+  return createEmptyTrainingDays(weekStart).map((empty) => {
+    const found = byWeekday.get(empty.weekday);
+    if (!found) return empty;
+    return {
+      ...empty,
+      training_summary: found.training_summary ?? "",
+      training_time: found.training_time ?? null,
+      target_distance: found.target_distance ?? "",
+      target_pace: found.target_pace ?? "",
+      location_label: found.location_label ?? "",
+      map_url: found.map_url ?? "",
+      is_hidden: Boolean(found.is_hidden),
+    };
+  });
+}
+
+/** 저장 시 서버로 보낼 요일 초안 정리 */
+export function buildWeekPayload(days: TrainingDayInput[]): TrainingDayInput[] {
+  return TRAINING_WEEKDAY_LABELS.map((_, weekday) => {
+    const found = days.find((day) => day.weekday === weekday);
+    return {
+      weekday: weekday as TrainingWeekday,
+      schedule_date: found?.schedule_date ?? null,
+      training_summary: (found?.training_summary ?? "").trim(),
+      training_time: serializeTrainingTimes(found?.training_time ?? null),
+      target_distance: (found?.target_distance ?? "").trim(),
+      target_pace: (found?.target_pace ?? "").trim(),
+      location_label: (found?.location_label ?? "").trim(),
+      map_url: (found?.map_url ?? "").trim(),
+      is_hidden: Boolean(found?.is_hidden),
+    };
+  });
+}

@@ -2,7 +2,7 @@ import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api"
 import { isPlatformAdmin } from "@/lib/auth";
 import { isPlanAvailable } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
-import type { CrewApprovalStatus, CrewRow, CrewSubscriptionStatus } from "@/lib/types";
+import type { CrewApprovalStatus, CrewMemberRow, CrewRow, CrewSubscriptionStatus } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +30,42 @@ export async function POST(request: Request) {
   const notes: string[] = [];
   let eventType = "status_changed";
   let eventNote = "";
+
+  // 플랫폼 총괄 관리자 — 어떤 크루든 크루장 지정/변경 (예: 실제 크루장이 따로 가입했을 때 양도)
+  const ownerMemberId = str(body.ownerMemberId);
+  if (ownerMemberId) {
+    const { data: target } = await db
+      .from("crew_members")
+      .select("id, name")
+      .eq("id", ownerMemberId)
+      .eq("crew_id", crewId)
+      .maybeSingle();
+    if (!target) return jsonError("같은 크루의 크루원만 크루장으로 지정할 수 있습니다.", 404);
+    const demoteTo = str(body.demoteTo) === "member" ? "member" : "manager";
+    const { error: transferError } = await db.rpc("crew_transfer_owner", {
+      p_crew_id: crewId,
+      p_actor_member_id: auth.session.member.id,
+      p_target_member_id: ownerMemberId,
+      p_demote_to: demoteTo,
+    });
+    if (transferError) {
+      console.error("[admin/crews] transfer owner", transferError.message);
+      return jsonError("크루장 지정에 실패했습니다.", 500);
+    }
+    await db.from("crew_subscription_events").insert({
+      crew_id: crewId,
+      event_type: "status_changed",
+      plan: crew.plan,
+      note: `플랫폼 관리자: 크루장 → ${(target as Pick<CrewMemberRow, "name">).name}`,
+    });
+    if (Object.keys(patch).length <= 1) {
+      return jsonOk({
+        ownerMemberId,
+        ownerName: (target as Pick<CrewMemberRow, "name">).name,
+        demotedTo: demoteTo,
+      });
+    }
+  }
 
   const approval = str(body.approvalStatus);
   if (approval) {

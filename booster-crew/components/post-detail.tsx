@@ -217,7 +217,7 @@ export function PostDetail({
           )}
           {author && author.crew_role !== "member" && (
             <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
-              운영진
+              {author.crew_role === "owner" ? "크루장" : "운영진"}
             </span>
           )}
           <span>{formatKstDateTime(post.created_at)}</span>

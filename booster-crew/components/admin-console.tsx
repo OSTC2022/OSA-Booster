@@ -124,6 +124,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberCrew, setMemberCrew] = useState<string>("전체");
+  // 크루장 지정(양도) — 크루별 선택한 크루원 id / 이전 크루장 전환 역할
+  const [ownerPicks, setOwnerPicks] = useState<Record<string, string>>({});
+  const [ownerDemotes, setOwnerDemotes] = useState<Record<string, "manager" | "member">>({});
 
   // 시즌 폼
   const current = seasons.find((s) => s.current) ?? seasons[0] ?? null;
@@ -247,6 +250,33 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     try {
       await post("/api/admin/crews", { crewId, approvalStatus: "approved" }, `approve-${crewId}`);
       setMessage({ type: "ok", text: `${crewName} 크루를 예외 수동 승인했습니다.` });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  async function assignCrewOwner(crew: CrewRowView) {
+    const memberId = ownerPicks[crew.id];
+    if (!memberId) {
+      setMessage({ type: "err", text: "크루장으로 지정할 크루원을 선택해 주세요." });
+      return;
+    }
+    const target = memberRows.find((m) => m.id === memberId);
+    const demoteTo = ownerDemotes[crew.id] ?? "manager";
+    try {
+      await post(
+        "/api/admin/crews",
+        { crewId: crew.id, ownerMemberId: memberId, demoteTo },
+        `owner-${crew.id}`,
+      );
+      setOwnerPicks((cur) => ({ ...cur, [crew.id]: "" }));
+      setMessage({
+        type: "ok",
+        text: `${crew.name} 크루장을 ${target?.name ?? "선택한 크루원"} 님으로 지정했습니다. 이전 크루장은 ${
+          demoteTo === "manager" ? "운영진" : "일반 크루원"
+        }으로 전환됐습니다.`,
+      });
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
@@ -530,6 +560,57 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   <dd className="inline text-slate-700">{c.description || "-"}</dd>
                 </div>
               </dl>
+
+              {/* 플랫폼 관리자 — 어떤 크루든 크루장 지정/변경 (실제 크루장이 따로 가입했을 때 양도) */}
+              <div className="mt-3 rounded-xl border border-sky-100 bg-white p-2.5" data-testid={`admin-owner-box-${c.id}`}>
+                <p className="text-[11px] font-extrabold text-slate-600">👑 크루장 지정 / 변경</p>
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                  <select
+                    aria-label={`${c.name} 크루장 지정 크루원`}
+                    data-testid={`admin-owner-select-${c.id}`}
+                    className="field !py-1.5 !text-[12px]"
+                    value={ownerPicks[c.id] ?? ""}
+                    onChange={(e) =>
+                      setOwnerPicks((cur) => ({ ...cur, [c.id]: e.target.value }))
+                    }
+                  >
+                    <option value="">크루장으로 지정할 크루원 선택</option>
+                    {memberRows
+                      .filter((m) => m.crewId === c.id && m.crewRole !== "owner")
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                          {m.crewRole === "manager" ? " (운영진)" : " (크루원)"}
+                        </option>
+                      ))}
+                  </select>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label={`${c.name} 이전 크루장 전환 역할`}
+                      className="field !w-auto !py-1.5 !text-[11.5px]"
+                      value={ownerDemotes[c.id] ?? "manager"}
+                      onChange={(e) =>
+                        setOwnerDemotes((cur) => ({
+                          ...cur,
+                          [c.id]: e.target.value === "member" ? "member" : "manager",
+                        }))
+                      }
+                    >
+                      <option value="manager">이전 크루장 → 운영진</option>
+                      <option value="member">이전 크루장 → 일반 크루원</option>
+                    </select>
+                    <button
+                      type="button"
+                      data-testid={`admin-owner-btn-${c.id}`}
+                      className="btn-primary ml-auto !px-2.5 !py-1.5 !text-[11.5px]"
+                      disabled={busyKey === `owner-${c.id}` || !(ownerPicks[c.id] ?? "")}
+                      onClick={() => assignCrewOwner(c)}
+                    >
+                      {busyKey === `owner-${c.id}` ? "지정 중…" : "크루장 지정"}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           ))}
         </div>
