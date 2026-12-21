@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { CrewHubMark } from "@/components/crewhub-logo";
+import { CREW_REGIONS } from "@/lib/card-styles";
 import { CREW_PLANS, PLAN_TRIAL_DAYS, formatKrw } from "@/lib/plans";
 
 const COLOR_OPTIONS = ["#ff6a2a", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
@@ -42,6 +43,7 @@ export function LoginView({
 
   const [crewName, setCrewName] = useState("");
   const [tagline, setTagline] = useState("");
+  const [region, setRegion] = useState<string>("서울");
   const [color, setColor] = useState(COLOR_OPTIONS[0]);
   const [plan, setPlan] = useState(initialPlan);
   const [crewCode, setCrewCode] = useState("");
@@ -166,6 +168,7 @@ export function LoginView({
         phone,
         crewName,
         tagline,
+        region,
         color,
         plan,
         inviteCode: crewCode ? normalizeCode(crewCode) : "",
@@ -382,17 +385,36 @@ export function LoginView({
                   required
                 />
               </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-tagline">
-                  한 줄 소개 (선택)
-                </label>
-                <input
-                  id="crew-tagline"
-                  className="field"
-                  placeholder="예) 매주 토요일 호수공원 러닝"
-                  value={tagline}
-                  onChange={(e) => setTagline(e.target.value)}
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_140px]">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-tagline">
+                    한 줄 소개 (선택)
+                  </label>
+                  <input
+                    id="crew-tagline"
+                    className="field"
+                    placeholder="예) 매주 토요일 호수공원 러닝"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-region">
+                    활동 지역
+                  </label>
+                  <select
+                    id="crew-region"
+                    className="field"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                  >
+                    {CREW_REGIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-code">

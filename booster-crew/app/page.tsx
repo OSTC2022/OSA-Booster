@@ -22,7 +22,7 @@ import { CrewHubLogo } from "@/components/crewhub-logo";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { rankCrewStats, type PodiumEntry } from "@/components/season-podium";
 import { getSession } from "@/lib/auth";
-import { getCurrentSeason, getLatestEndedSeason, getSeasonEntries, getSeasonLogs } from "@/lib/data";
+import { getCurrentSeason, getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";
 import { formatKm } from "@/lib/format";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { seasonWindow, type SeasonPhase } from "@/lib/season";
@@ -99,8 +99,8 @@ async function loadLiveSummary(): Promise<LiveSummary> {
     const phase = current?.phase ?? "ended";
     let defending: LiveSummary["defending"] = null;
     if (phase !== "ended") {
-      const prev = await getLatestEndedSeason(season.id);
-      if (prev) {
+      for (const prev of await getEndedSeasons()) {
+        if (prev.id === season.id) continue;
         const [prevEntries, prevLogs] = await Promise.all([
           getSeasonEntries(prev.id),
           getSeasonLogs(prev),
@@ -110,6 +110,7 @@ async function loadLiveSummary(): Promise<LiveSummary> {
         );
         if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
           defending = { seasonName: prev.name, ranked: prevRanked };
+          break;
         }
       }
     }

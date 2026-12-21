@@ -5,6 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
+import {
+  CARD_BORDER_STYLES,
+  CARD_FONT_STYLES,
+  CREW_REGIONS,
+  cardBorderClass,
+  cardFontClass,
+  canUseCardStyles,
+  normalizeBorderStyle,
+  normalizeFontStyle,
+} from "@/lib/card-styles";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
@@ -25,6 +35,11 @@ type Props = {
     tagline: string;
     color: string;
     inviteCode: string;
+    region: string;
+    description: string;
+    regularRunInfo: string;
+    cardBorderStyle: string;
+    cardFontStyle: string;
     plan: CrewPlan;
     status: CrewSubscriptionStatus;
     trialEndsAt: string | null;
@@ -86,6 +101,12 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
   const [name, setName] = useState(crew.name);
   const [tagline, setTagline] = useState(crew.tagline);
   const [color, setColor] = useState(crew.color);
+  const [region, setRegion] = useState(crew.region || "기타");
+  const [description, setDescription] = useState(crew.description ?? "");
+  const [regularRunInfo, setRegularRunInfo] = useState(crew.regularRunInfo ?? "");
+  const [cardBorder, setCardBorder] = useState(normalizeBorderStyle(crew.cardBorderStyle));
+  const [cardFont, setCardFont] = useState(normalizeFontStyle(crew.cardFontStyle));
+  const subscribedForStyle = canUseCardStyles(crew.status);
 
   // 시즌 룰
   const [useDefaults, setUseDefaults] = useState(
@@ -285,11 +306,174 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             className="btn-primary"
             disabled={busyKey === "settings"}
             onClick={() =>
-              run("settings", "/api/crew/settings", { name, tagline, color }, "크루 정보를 저장했습니다.")
+              run(
+                "settings",
+                "/api/crew/settings",
+                { name, tagline, color, region, description, regularRunInfo },
+                "크루 정보를 저장했습니다.",
+              )
             }
           >
             {busyKey === "settings" ? "저장 중…" : "정보 저장"}
           </button>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-[160px_1fr]">
+          <div>
+            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-region">
+              활동 지역
+            </label>
+            <select
+              id="crew-edit-region"
+              className="field"
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+            >
+              {CREW_REGIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-run">
+              정기런 안내
+            </label>
+            <input
+              id="crew-edit-run"
+              className="field"
+              placeholder="예) 매주 토요일 07:00 · 오산 호수공원"
+              value={regularRunInfo}
+              onChange={(e) => setRegularRunInfo(e.target.value)}
+              maxLength={120}
+            />
+          </div>
+        </div>
+        <div className="mt-3">
+          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-desc">
+            크루 소개
+          </label>
+          <textarea
+            id="crew-edit-desc"
+            rows={3}
+            className="field resize-y"
+            placeholder="어떤 크루인지, 어떤 러닝을 함께하는지 자유롭게 소개해 주세요."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={500}
+          />
+          <div className="mt-1 text-right text-[10.5px] text-slate-500">{description.length}/500</div>
+        </div>
+      </section>
+
+      {/* 구독 전용 — 크루 소개 카드 꾸미기 */}
+      <section className="panel p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-white">🎨 크루 소개 카드 꾸미기</h2>
+          <span
+            className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
+              subscribedForStyle
+                ? "bg-emerald-500/15 text-emerald-300"
+                : "bg-white/8 text-slate-400"
+            }`}
+          >
+            {subscribedForStyle ? "구독 전용 기능 · 사용 가능" : "🔒 구독 전용 · 잠금"}
+          </span>
+        </div>
+        <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
+          광장의 크루 탐색 카드와 크루 소개 카드에 적용됩니다.{" "}
+          {subscribedForStyle
+            ? "테두리와 글씨체를 골라 우리 크루만의 분위기를 만들어 보세요."
+            : "무료 체험 또는 구독 중인 크루만 적용할 수 있어요. 미리 골라 두고 구독 후 저장할 수 있습니다."}
+        </p>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <div>
+            <div className="mb-1.5 text-[10.5px] font-bold tracking-wide text-slate-500">미리보기</div>
+            <div className={`crew-card ${cardBorderClass(cardBorder)} p-4`}>
+              <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-400">
+                <span>📍 {region}</span>
+                <span className="text-ember-200">⚡ 활성 점수</span>
+              </div>
+              <div className={`mt-2 truncate text-[18px] font-extrabold text-white ${cardFontClass(cardFont)}`}>
+                {name || crew.name}
+              </div>
+              <div className="mt-0.5 truncate text-[12px] text-slate-400">{tagline || "한 줄 소개"}</div>
+              <div className="mt-3 border-t border-white/8 pt-2.5 text-[11px] text-slate-400">
+                크루원 {members.length}명 · 정기런 {regularRunInfo || "미등록"}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="mb-1.5 text-[11.5px] font-bold text-slate-300">테두리 테마</div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {CARD_BORDER_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={!subscribedForStyle}
+                    onClick={() => setCardBorder(st.id)}
+                    className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      cardBorder === st.id
+                        ? "border-ember-500/70 bg-ember-500/12"
+                        : "border-white/10 bg-white/3 hover:border-white/25"
+                    }`}
+                  >
+                    <span className="block text-[12px] font-extrabold text-white">{st.label}</span>
+                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-400">{st.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="mb-1.5 text-[11.5px] font-bold text-slate-300">글씨체 스타일</div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {CARD_FONT_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={!subscribedForStyle}
+                    onClick={() => setCardFont(st.id)}
+                    className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      cardFont === st.id
+                        ? "border-ember-500/70 bg-ember-500/12"
+                        : "border-white/10 bg-white/3 hover:border-white/25"
+                    }`}
+                  >
+                    <span className={`block truncate text-[13px] font-extrabold text-white ${cardFontClass(st.id)}`}>
+                      {st.sample}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-400">
+                      {st.label} · {st.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              {!subscribedForStyle && (
+                <span className="text-[11px] font-semibold text-amber-300">🔒 구독 후 적용 가능</span>
+              )}
+              <button
+                type="button"
+                className="btn-primary !py-2 !text-[12.5px]"
+                disabled={!subscribedForStyle || busyKey === "card-style"}
+                onClick={() =>
+                  run(
+                    "card-style",
+                    "/api/crew/settings",
+                    { cardBorderStyle: cardBorder, cardFontStyle: cardFont },
+                    "크루 소개 카드 스타일을 저장했습니다.",
+                  )
+                }
+              >
+                {busyKey === "card-style" ? "저장 중…" : "꾸미기 저장"}
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

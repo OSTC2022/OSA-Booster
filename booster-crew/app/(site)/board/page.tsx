@@ -8,7 +8,6 @@ import { DefendingChampionBanner, SeasonPodium, rankCrewStats, type PodiumEntry 
 import {
   getCurrentSeason,
   getEndedSeasons,
-  getLatestEndedSeason,
   getSeasonEntries,
   getSeasonLogs,
 } from "@/lib/data";
@@ -203,10 +202,12 @@ export default async function BoardPage() {
     phase === "scheduled" ? 0 : Math.min(100, Math.max(0, (elapsed / Math.max(1, seasonLen)) * 100));
 
   // 지난 시즌 챔피언(디펜딩 챔피언) — 새 시즌이 진행 중이거나 시작 전일 때 상단에 노출
+  // · 가장 최근에 끝난 시즌부터 거슬러 올라가며, 실제 기록(1위 총 거리 > 0)이 있는 시즌을 찾는다.
   let defending: { season: CrewSeasonRow; ranked: PodiumEntry[] } | null = null;
+  const endedSeasons = await getEndedSeasons();
   if (season && phase !== "ended") {
-    const previous = await getLatestEndedSeason(season.id);
-    if (previous) {
+    for (const previous of endedSeasons) {
+      if (previous.id === season.id) continue;
       const [prevEntries, prevLogs] = await Promise.all([
         getSeasonEntries(previous.id),
         getSeasonLogs(previous),
@@ -215,10 +216,10 @@ export default async function BoardPage() {
       const prevRanked = rankCrewStats(prevStats);
       if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
         defending = { season: previous, ranked: prevRanked };
+        break;
       }
     }
   }
-  const endedSeasons = phase === "active" ? await getEndedSeasons() : [];
 
   return (
     <div className="space-y-5">

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { getSession } from "@/lib/auth";
+import { cardBorderClass, cardFontClass, normalizeRegion } from "@/lib/card-styles";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getCrewRoomPreview } from "@/lib/room-data";
 import { categoryBadgeClass, formatKstShort, roomCategoryMeta } from "@/lib/room";
@@ -147,6 +148,34 @@ export default async function CrewPage({
             <span className="chip">주말 {rules.weekendBonusMultiplier}배</span>
           </div>
         )}
+      </section>
+
+      {/* 크루 소개 카드 (구독 꾸미기 반영) */}
+      <section className={`crew-card ${cardBorderClass(crew.card_border_style)} p-5 sm:p-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold tracking-wide text-ember-300">CREW INTRO</span>
+          <span className="rounded-full bg-white/8 px-2.5 py-1 text-[11px] font-bold text-slate-200">
+            📍 {normalizeRegion(crew.region)}
+          </span>
+        </div>
+        <h2 className={`mt-2.5 text-[19px] font-extrabold tracking-tight text-white sm:text-[21px] ${cardFontClass(crew.card_font_style)}`}>
+          {crew.name}
+        </h2>
+        {crew.tagline && <p className="mt-0.5 text-[13px] font-semibold text-slate-300">{crew.tagline}</p>}
+        <p className={`mt-3 text-[13.5px] leading-[1.8] whitespace-pre-line text-slate-200 ${cardFontClass(crew.card_font_style)}`}>
+          {crew.description ?? "아직 크루 소개글이 등록되지 않았습니다."}
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/8 pt-3.5 text-[12px] text-slate-400">
+          <span>
+            🏃 정기런 <b className="font-semibold text-slate-200">{crew.regular_run_info ?? "미등록"}</b>
+          </span>
+          <span>
+            👥 크루원 <b className="font-semibold text-slate-200">{stat.memberCount}명</b>
+          </span>
+          <span>
+            📅 결성 <b className="font-semibold text-slate-200">{formatKoreanDate(crew.created_at.slice(0, 10))}</b>
+          </span>
+        </div>
       </section>
 
       {/* 크루방 (카페) */}

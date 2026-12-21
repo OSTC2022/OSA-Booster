@@ -8,6 +8,11 @@ export type CrewRow = {
   tagline: string | null;
   color: string;
   invite_code: string;
+  region: string;
+  description: string | null;
+  regular_run_info: string | null;
+  card_border_style: string;
+  card_font_style: string;
   plan: CrewPlan;
   subscription_status: CrewSubscriptionStatus;
   trial_ends_at: string | null;

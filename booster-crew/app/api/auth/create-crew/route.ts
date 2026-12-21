@@ -2,6 +2,7 @@ import { randomInt } from "crypto";
 
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { CREW_REGIONS } from "@/lib/card-styles";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { CREW_PLANS, PLAN_TRIAL_DAYS, getPlan } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
@@ -27,6 +28,10 @@ export async function POST(request: Request) {
   const color = /^#[0-9a-fA-F]{6}$/.test(str(body.color)) ? str(body.color) : "#ff6a2a";
   const planId = str(body.plan) || "basic";
   const desiredCode = str(body.inviteCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const regionRaw = str(body.region);
+  const region = (CREW_REGIONS as readonly string[]).includes(regionRaw) ? regionRaw : "기타";
+  const description = str(body.description).slice(0, 500) || null;
+  const regularRunInfo = str(body.regularRunInfo).slice(0, 120) || null;
 
   if (name.length < 2) return jsonError("이름을 2자 이상 입력해 주세요.");
   if (!isValidPhone(phone)) return jsonError("전화번호를 정확히 입력해 주세요.");
@@ -77,6 +82,9 @@ export async function POST(request: Request) {
       name: crewName,
       tagline: tagline || null,
       color,
+      region,
+      description,
+      regular_run_info: regularRunInfo,
       invite_code: inviteCode,
       plan: planId,
       subscription_status: "trialing",

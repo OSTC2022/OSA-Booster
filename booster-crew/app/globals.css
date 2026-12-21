@@ -215,6 +215,52 @@
   }
 }
 
+/* ── 크루 소개 카드 꾸미기 (구독 전용) ─────────────────────────── */
+.crew-card {
+  border-radius: 1rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(16, 24, 39, 0.72);
+}
+.crew-card--default {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.crew-card--gradient {
+  border-color: transparent !important;
+  background:
+    linear-gradient(180deg, #101a2b 0%, #0c1220 100%) padding-box,
+    linear-gradient(135deg, #ff8a3d 0%, #ffc44d 48%, #ff5f1f 100%) border-box !important;
+}
+.crew-card--neon {
+  border-color: #22d3ee !important;
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.45),
+    0 0 24px rgba(34, 211, 238, 0.32),
+    inset 0 0 20px rgba(34, 211, 238, 0.1);
+}
+.crew-card--gold {
+  border-color: #ffc44d !important;
+  background: linear-gradient(180deg, rgba(255, 196, 77, 0.12) 0%, rgba(13, 18, 30, 0.94) 100%) !important;
+  box-shadow:
+    0 0 0 1px rgba(255, 196, 77, 0.35),
+    0 0 26px rgba(255, 196, 77, 0.2);
+}
+.crew-font-sans {
+  font-family: inherit;
+}
+.crew-font-sport {
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.crew-font-serif {
+  font-family: ui-serif, Georgia, "Nanum Myeongjo", "Noto Serif KR", "Noto Serif CJK KR", serif;
+  font-weight: 700;
+}
+.crew-font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: -0.02em;
+}
+
 @utility bg-grid-soft {
   background-image:
     linear-gradient(to right, rgba(240, 82, 20, 0.055) 1px, transparent 1px),
