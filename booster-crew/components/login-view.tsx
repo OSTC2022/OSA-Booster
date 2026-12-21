@@ -876,7 +876,7 @@ export function LoginView({
                   </div>
                 )}
               </div>
-            ) : (
+            ) : mode === "create" ? (
               <div className="space-y-3 rounded-2xl border border-sky-100 bg-sky-50/60 p-3.5">
                 <div>
                   <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-name">
@@ -994,7 +994,7 @@ export function LoginView({
                   크루 안에서만 확인할 수 있어요.
                 </div>
               </div>
-            )}
+            ) : null}
 
             {mode === "solo" ? (
               <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
