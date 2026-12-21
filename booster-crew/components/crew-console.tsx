@@ -438,7 +438,9 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
           {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
           <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-3">
-              <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={56} />
+              <div data-testid="console-crew-avatar-preview">
+                <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={56} />
+              </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-extrabold text-slate-800">크루 대표 사진</div>
                 <div className="mt-0.5 text-[11px] text-slate-500">크루장·운영진이 등록·변경할 수 있어요 · 카드 상단 원형 프로필</div>

@@ -39,13 +39,16 @@ export const metadata: Metadata = {
   // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
   icons: {
     icon: [
-      { url: "/crewhub-icon.svg?v=4", type: "image/svg+xml", sizes: "any" },
-      { url: "/crewhub-logo.png?v=4", type: "image/png", sizes: "any" },
+      { url: "/crewhub-icon.svg?v=5", type: "image/svg+xml", sizes: "any" },
+      { url: "/icon-192.png?v=5", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png?v=5", type: "image/png", sizes: "512x512" },
+      { url: "/crewhub-logo.png?v=5", type: "image/png", sizes: "any" },
       { url: "/favicon.ico?v=4", sizes: "any" },
     ],
     shortcut: [{ url: "/favicon.ico?v=4", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=4", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png?v=5", sizes: "180x180", type: "image/png" }],
   },
+  manifest: "/manifest.webmanifest",
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
@@ -64,7 +67,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f2f7ff",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
 };
