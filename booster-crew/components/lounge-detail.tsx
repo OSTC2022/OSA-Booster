@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ContentBody } from "@/components/content-body";
+import { ImageGallery } from "@/components/image-gallery";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { loungeBadgeClass, loungeCategoryMeta, type LoungeCategory } from "@/lib/lounge";
 import { formatKstDateTime, formatKstShort } from "@/lib/room";
@@ -26,6 +28,9 @@ type Props = {
     title: string;
     content: string;
     pinned: boolean;
+    pin_order?: number;
+    images?: string[];
+    view_count?: number;
     created_at: string;
     updated_at: string;
   };
@@ -58,6 +63,7 @@ export function LoungeDetail({
   const loggedIn = Boolean(viewer.memberId);
   const isPostAuthor = Boolean(viewer.memberId && post.author_id === viewer.memberId);
   const canManage = loggedIn && (isPostAuthor || viewer.isPlatformAdmin);
+  const isNotice = post.category === "notice";
 
   async function api(url: string, method: string, body?: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -132,7 +138,7 @@ export function LoungeDetail({
     setBusy("delete");
     try {
       await api(`/api/lounge/posts/${post.id}`, "DELETE");
-      router.push("/lounge");
+      router.push("/lounge?tab=feed");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
@@ -141,10 +147,14 @@ export function LoungeDetail({
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4" data-testid="lounge-detail-page">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/lounge" className="text-[12px] font-bold text-slate-500 hover:text-blue-700">
-          ← 크루허브 광장
+        <Link
+          href="/lounge?tab=feed"
+          data-testid="lounge-back-list"
+          className="inline-flex items-center gap-1 rounded-xl border border-sky-100 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 transition-colors hover:border-sky-300 hover:text-blue-700"
+        >
+          ← 목록으로
         </Link>
         {loggedIn && (
           <Link href={`/lounge/new?category=${post.category}`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
@@ -155,9 +165,15 @@ export function LoungeDetail({
 
       <article className="panel overflow-hidden p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          <span className={`rounded-full border px-2.5 py-1 ${loungeBadgeClass(post.category)}`}>
-            {meta.icon} {meta.label}
-          </span>
+          {isNotice ? (
+            <span className="rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-extrabold text-white">
+              [공지]
+            </span>
+          ) : (
+            <span className={`rounded-full border px-2.5 py-1 ${loungeBadgeClass(post.category)}`}>
+              {meta.icon} {meta.label}
+            </span>
+          )}
           {pinned && (
             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">📌 상단 고정</span>
           )}
@@ -169,11 +185,7 @@ export function LoungeDetail({
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
           {post.author_id ? (
-            <MemberNameButton
-              memberId={post.author_id}
-              name={author.name}
-              className="font-bold text-slate-800"
-            />
+            <MemberNameButton memberId={post.author_id} name={author.name} className="font-bold text-slate-800" />
           ) : (
             <span className="font-bold text-slate-800">{author.name}</span>
           )}
@@ -187,11 +199,13 @@ export function LoungeDetail({
           )}
           <span>{formatKstDateTime(post.created_at)}</span>
           {post.updated_at !== post.created_at && <span>· 수정됨</span>}
+          {typeof post.view_count === "number" ? <span>· 조회 {post.view_count}</span> : null}
         </div>
 
-        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-800">
-          {post.content || "(내용 없음)"}
+        <div className="mt-4">
+          <ContentBody content={post.content} />
         </div>
+        <ImageGallery images={post.images ?? []} altPrefix="광장 사진" />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-4">
           {loggedIn ? (
@@ -199,6 +213,7 @@ export function LoungeDetail({
               type="button"
               onClick={toggleLike}
               disabled={busy === "like"}
+              data-testid="lounge-detail-like-btn"
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold transition-colors ${
                 liked
                   ? "border-rose-300 bg-rose-50 text-rose-600"
@@ -221,6 +236,7 @@ export function LoungeDetail({
               {viewer.isPlatformAdmin && (
                 <button
                   type="button"
+                  data-testid="lounge-detail-pin-btn"
                   onClick={togglePin}
                   disabled={busy === "pin"}
                   className="btn-ghost !px-3 !py-1.5 !text-[12px]"
@@ -327,6 +343,16 @@ export function LoungeDetail({
           </div>
         )}
       </section>
+
+      <div className="pb-2 text-center">
+        <Link
+          href="/lounge?tab=feed"
+          data-testid="lounge-back-list-bottom"
+          className="inline-flex items-center gap-1 rounded-xl border border-sky-100 bg-white px-4 py-2 text-[12.5px] font-bold text-slate-600 transition-colors hover:border-sky-300 hover:text-blue-700"
+        >
+          ← 목록으로 돌아가기
+        </Link>
+      </div>
     </div>
   );
 }

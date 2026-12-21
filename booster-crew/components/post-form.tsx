@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ImageUploader } from "@/components/image-uploader";
 import { ROOM_CATEGORIES, categoryBadgeClass, isRoomCategory } from "@/lib/room";
 
 type Initial = {
@@ -11,6 +12,7 @@ type Initial = {
   title?: string;
   content?: string;
   pinned?: boolean;
+  images?: string[];
   meetupAt?: string;
   meetupPlace?: string;
   meetupPace?: string;
@@ -46,6 +48,7 @@ export function PostForm({
   );
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState(initial?.content ?? "");
+  const [images, setImages] = useState<string[]>(initial?.images ?? []);
   const [pinned, setPinned] = useState(initial?.pinned ?? false);
   const [meetupAt, setMeetupAt] = useState(initial?.meetupAt ?? "");
   const [meetupPlace, setMeetupPlace] = useState(initial?.meetupPlace ?? "");
@@ -65,6 +68,7 @@ export function PostForm({
         category,
         title,
         content,
+        images,
         pinned: category === "notice" ? pinned || true : pinned,
         meetupAt: category === "meetup" ? meetupAt : undefined,
         meetupPlace: category === "meetup" ? meetupPlace : undefined,
@@ -238,11 +242,15 @@ export function PostForm({
           <textarea
             id="post-content"
             className="field min-h-40"
-            placeholder="내용을 입력하세요"
+            placeholder="내용을 입력하세요 (유튜브 주소를 넣으면 본문에 자동 미리보기로 보여요)"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             maxLength={5000}
           />
+        </div>
+
+        <div className="rounded-xl border border-sky-100 bg-sky-50/40 p-3">
+          <ImageUploader value={images} onChange={setImages} />
         </div>
 
         {canNotice && (

@@ -4,9 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ImageUploader } from "@/components/image-uploader";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
 
-type Initial = { category?: string; title?: string; content?: string; pinned?: boolean };
+type Initial = {
+  category?: string;
+  title?: string;
+  content?: string;
+  pinned?: boolean;
+  images?: string[];
+};
 
 export function LoungeForm({
   mode,
@@ -22,12 +29,18 @@ export function LoungeForm({
   initial?: Initial;
 }) {
   const router = useRouter();
-  const [category, setCategory] = useState(
-    initial?.category ?? (initialCategory && isLoungeCategory(initialCategory) ? initialCategory : "question"),
-  );
+  const categories = LOUNGE_CATEGORIES.filter((c) => !c.adminOnly || canPin);
+  const initialCat =
+    initial?.category && isLoungeCategory(initial.category) && (initial.category !== "notice" || canPin)
+      ? initial.category
+      : initialCategory && isLoungeCategory(initialCategory) && (initialCategory !== "notice" || canPin)
+        ? initialCategory
+        : "question";
+  const [category, setCategory] = useState(initialCat);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState(initial?.content ?? "");
-  const [pinned, setPinned] = useState(initial?.pinned ?? false);
+  const [images, setImages] = useState<string[]>(initial?.images ?? []);
+  const [pinned, setPinned] = useState(Boolean(initial?.pinned) || initial?.category === "notice");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +52,13 @@ export function LoungeForm({
       const res = await fetch(mode === "edit" ? `/api/lounge/posts/${postId}` : "/api/lounge/posts", {
         method: mode === "edit" ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category, title, content, pinned: canPin ? pinned : false }),
+        body: JSON.stringify({
+          category,
+          title,
+          content,
+          images,
+          pinned: canPin ? (category === "notice" ? true : pinned) : false,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
@@ -57,8 +76,8 @@ export function LoungeForm({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-        <Link href="/lounge" className="text-slate-500 hover:text-blue-700">
-          ← 크루허브 광장
+        <Link href="/lounge?tab=feed" className="text-slate-500 hover:text-blue-700">
+          ← 소통 피드
         </Link>
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">
           {mode === "edit" ? "글 수정" : "광장에 글 쓰기"}
@@ -67,16 +86,21 @@ export function LoungeForm({
 
       <form onSubmit={onSubmit} className="panel space-y-4 p-5 sm:p-6">
         <div>
-          <span className="mb-2 block text-[12px] font-bold text-slate-700">게시판</span>
+          <span className="mb-2 block text-[12px] font-bold text-slate-700">말머리</span>
           <div className="flex flex-wrap gap-2">
-            {LOUNGE_CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <button
                 key={c.id}
                 type="button"
-                onClick={() => setCategory(c.id)}
+                onClick={() => {
+                  setCategory(c.id);
+                  if (c.id === "notice") setPinned(true);
+                }}
                 className={`rounded-xl border px-3 py-2 text-[12px] font-bold transition-colors ${
                   category === c.id
-                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    ? c.id === "notice"
+                      ? "border-red-400 bg-red-50 text-red-600"
+                      : "border-blue-500 bg-blue-50 text-blue-700"
                     : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
                 }`}
               >
@@ -86,6 +110,7 @@ export function LoungeForm({
           </div>
           <p className="mt-1.5 text-[11px] text-slate-500">
             {LOUNGE_CATEGORIES.find((c) => c.id === category)?.desc}
+            {category === "notice" ? " · 공지는 목록 최상단에 고정되어 표시됩니다." : ""}
           </p>
         </div>
 
@@ -111,14 +136,18 @@ export function LoungeForm({
           <textarea
             id="lounge-content"
             className="field min-h-44"
-            placeholder="내용을 입력하세요"
+            placeholder="내용을 입력하세요 (유튜브 주소를 넣으면 본문에 자동 미리보기로 보여요)"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             maxLength={5000}
           />
         </div>
 
-        {canPin && (
+        <div className="rounded-xl border border-sky-100 bg-sky-50/40 p-3">
+          <ImageUploader value={images} onChange={setImages} />
+        </div>
+
+        {canPin && category !== "notice" && (
           <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-700">
             <input
               type="checkbox"
@@ -126,7 +155,7 @@ export function LoungeForm({
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
             />
-            📌 광장 상단 고정 (플랫폼 관리자)
+            📌 상단 고정 (플랫폼 총관리자)
           </label>
         )}
 
@@ -137,7 +166,7 @@ export function LoungeForm({
         )}
 
         <div className="flex justify-end gap-2">
-          <Link href={mode === "edit" && postId ? `/lounge/${postId}` : "/lounge"} className="btn-ghost">
+          <Link href={mode === "edit" && postId ? `/lounge/${postId}` : "/lounge?tab=feed"} className="btn-ghost">
             취소
           </Link>
           <button type="submit" className="btn-primary" disabled={busy}>

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CrewMarathonBoard } from "@/components/crew-marathon-board";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
+import { SharedMarathonBoard } from "@/components/shared-marathon-board";
 import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
-import { loadMarathonBundle } from "@/lib/crew-marathon-data";
+import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -43,17 +43,20 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
               로그인 / 크루 합류
             </Link>
           )}
+          <Link href="/lounge?tab=marathon" className="btn-ghost">
+            🏆 광장 대회 일정 가기 →
+          </Link>
         </div>
       </div>
     );
   }
 
-  const bundle = await loadMarathonBundle(crew, session.member);
+  const bundle = await loadSharedMarathonBundle(session.member, crew);
 
   return (
     <div className="space-y-5">
       <CrewRoomTabs crewId={crew.id} active="marathon" canManage={isCrewAdmin(session.member)} />
-      <CrewMarathonBoard initialBundle={bundle} />
+      <SharedMarathonBoard initialBundle={bundle} />
     </div>
   );
 }

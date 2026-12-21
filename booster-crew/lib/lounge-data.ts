@@ -1,4 +1,5 @@
 import { LOUNGE_PAGE_SIZE, type LoungeCategory } from "@/lib/lounge";
+import { parseImageUrls } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
 
 export type LoungeAuthor = {
@@ -15,9 +16,13 @@ export type LoungePostSummary = {
   title: string;
   content: string;
   pinned: boolean;
+  pin_order: number;
+  images: string[];
   view_count: number;
   created_at: string;
   updated_at: string;
+  /** 게시판 글번호 (고정 글은 0, 일반 글은 최신 글이 가장 큰 번호) */
+  number: number;
   author: LoungeAuthor;
   commentCount: number;
   likeCount: number;
@@ -39,6 +44,8 @@ export type LoungePostDetailData = {
     title: string;
     content: string;
     pinned: boolean;
+    pin_order: number;
+    images: string[];
     view_count: number;
     created_at: string;
     updated_at: string;
@@ -57,32 +64,63 @@ export type LoungePostDetailData = {
   likedMemberIds: string[];
 };
 
+type RawLoungePostRow = {
+  id: string;
+  author_id: string | null;
+  category: LoungeCategory;
+  title: string;
+  content: string;
+  pinned: boolean | null;
+  pin_order: number | null;
+  images: unknown;
+  view_count: number | null;
+  created_at: string;
+  updated_at: string | null;
+};
+
 async function getAuthorLookup(): Promise<(authorId: string | null) => LoungeAuthor> {
   const db = getDb();
   const [{ data: membersData }, { data: crewsData }] = await Promise.all([
-    db.from("crew_members").select("id, name, crew_id, crew_role").eq("join_status", "approved").order("created_at", { ascending: true }),
+    db
+      .from("crew_members")
+      .select("id, name, crew_id, crew_role")
+      .eq("join_status", "approved")
+      .order("created_at", { ascending: true }),
     db.from("crews").select("id, name, color"),
   ]);
   const crewById = new Map(
     ((crewsData as { id: string; name: string; color: string }[]) ?? []).map((c) => [c.id, c]),
   );
   const memberById = new Map(
-    (
-      (membersData as { id: string; name: string; crew_id: string }[]) ?? []
-    ).map((m) => [m.id, m]),
+    ((membersData as { id: string; name: string; crew_id: string | null }[]) ?? []).map((m) => [
+      m.id,
+      m,
+    ]),
   );
   return (authorId: string | null) => {
     if (!authorId) return { id: null, name: "크루원", crewName: null, crewColor: null };
     const m = memberById.get(authorId);
     if (!m) return { id: authorId, name: "크루원", crewName: null, crewColor: null };
-    const c = crewById.get(m.crew_id);
+    const c = m.crew_id ? crewById.get(m.crew_id) : null;
     return { id: m.id, name: m.name, crewName: c?.name ?? null, crewColor: c?.color ?? null };
   };
 }
 
+function compareLoungePosts(a: RawLoungePostRow, b: RawLoungePostRow): number {
+  const ap = Boolean(a.pinned);
+  const bp = Boolean(b.pinned);
+  if (ap !== bp) return ap ? -1 : 1;
+  if (ap && bp) {
+    const ao = Number(a.pin_order ?? 0);
+    const bo = Number(b.pin_order ?? 0);
+    if (ao !== bo) return ao - bo;
+  }
+  return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+}
+
 /**
- * 광장 소통 피드 — 게시판형 목록 (카테고리 필터 · 검색 · 페이지네이션)
- *  · 고정 글 우선, 최신순. 페이지당 15개(LOUNGE_PAGE_SIZE).
+ * 광장 소통 피드 — 네이버 카페형 게시판 목록 (공지 고정 우선 + pin_order 순서, 일반 글 최신순)
+ *  · 카테고리 필터 · 검색 · 페이지네이션 지원. 페이지당 15개(LOUNGE_PAGE_SIZE).
  */
 export async function getLoungeBoardPosts(input: {
   category?: string | null;
@@ -97,8 +135,8 @@ export async function getLoungeBoardPosts(input: {
     .select("*")
     .order("pinned", { ascending: false })
     .order("created_at", { ascending: false });
-  const posts = (postsData as Omit<LoungePostSummary, "author" | "commentCount" | "likeCount">[]) ?? [];
-  const ids = posts.map((p) => p.id);
+  const rawPosts = ((postsData ?? []) as RawLoungePostRow[]).slice().sort(compareLoungePosts);
+  const ids = rawPosts.map((p) => p.id);
   const [{ data: commentsData }, { data: likesData }] = ids.length
     ? await Promise.all([
         db.from("crew_lounge_comments").select("post_id").in("post_id", ids),
@@ -115,9 +153,19 @@ export async function getLoungeBoardPosts(input: {
   }
   const authorOf = await getAuthorLookup();
 
-  let list: LoungePostSummary[] = posts.map((p) => ({
-    ...p,
+  let list: LoungePostSummary[] = rawPosts.map((p) => ({
+    id: p.id,
+    author_id: p.author_id,
+    category: p.category,
+    title: p.title,
+    content: p.content,
+    pinned: Boolean(p.pinned),
+    pin_order: Number(p.pin_order ?? 0),
+    images: parseImageUrls(p.images),
     view_count: Number(p.view_count ?? 0),
+    created_at: p.created_at,
+    updated_at: p.updated_at ?? p.created_at,
+    number: 0,
     author: authorOf(p.author_id),
     commentCount: commentCount.get(p.id) ?? 0,
     likeCount: likeCount.get(p.id) ?? 0,
@@ -132,6 +180,16 @@ export async function getLoungeBoardPosts(input: {
       return tokens.every((t) => hay.includes(t));
     });
   }
+
+  // 일반 글 번호: 최신 글이 가장 큰 번호 (공지 고정 글은 번호 대신 [공지] 배지)
+  const regularCount = list.filter((p) => !p.pinned).length;
+  let regularSeen = 0;
+  list = list.map((p) => {
+    if (p.pinned) return p;
+    const number = regularCount - regularSeen;
+    regularSeen += 1;
+    return { ...p, number };
+  });
 
   const total = list.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -159,7 +217,20 @@ export async function getLoungePostDetail(postId: string): Promise<LoungePostDet
   const db = getDb();
   const { data: postData } = await db.from("crew_lounge_posts").select("*").eq("id", postId).maybeSingle();
   if (!postData) return null;
-  const post = postData as LoungePostDetailData["post"];
+  const row = postData as RawLoungePostRow;
+  const post: LoungePostDetailData["post"] = {
+    id: row.id,
+    author_id: row.author_id,
+    category: row.category,
+    title: row.title,
+    content: row.content,
+    pinned: Boolean(row.pinned),
+    pin_order: Number(row.pin_order ?? 0),
+    images: parseImageUrls(row.images),
+    view_count: Number(row.view_count ?? 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? row.created_at,
+  };
   const [{ data: commentsData }, { data: likesData }] = await Promise.all([
     db.from("crew_lounge_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
     db.from("crew_lounge_likes").select("member_id").eq("post_id", postId),
@@ -181,7 +252,7 @@ export async function getLoungePostDetail(postId: string): Promise<LoungePostDet
   });
   const likedMemberIds = ((likesData as { member_id: string }[]) ?? []).map((l) => l.member_id);
   return {
-    post: { ...post, view_count: Number(post.view_count ?? 0) },
+    post,
     author: authorOf(post.author_id),
     comments,
     likeCount: likedMemberIds.length,

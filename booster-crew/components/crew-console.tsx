@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewModal } from "@/components/crew-modal";
 import {
   CARD_BORDER_STYLES,
@@ -92,36 +94,6 @@ type Props = {
 
 const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
-function readSquareAvatar(file: File, size: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("이미지를 처리하지 못했습니다.");
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        const sx = (img.naturalWidth - side) / 2;
-        const sy = (img.naturalHeight - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL("image/jpeg", 0.86));
-      } catch (err) {
-        URL.revokeObjectURL(url);
-        reject(err);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("이미지를 읽지 못했습니다."));
-    };
-    img.src = url;
-  });
-}
-
 export function CrewConsole({ crew, siteUrl, teams, members, season, entry, justCreated = false, viewerId, viewerRole }: Props) {
   const router = useRouter();
   const isOwner = viewerRole === "owner";
@@ -133,9 +105,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  /** 대표 사진 원형 크롭·줌 편집 모달에 올린 원본 파일 */
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   // 크루장 위임 확인 모달
   const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferDemote, setTransferDemote] = useState<"manager" | "member">("manager");
+  const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
+  const canRemoveMembers = isOwner || viewerRole === "manager";
 
   // 크루 정보
   const [name, setName] = useState(crew.name);
@@ -203,8 +179,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
     }
   }
 
-  /** 대표 사진 업로드 — 브라우저에서 256px 정사각형 JPEG 로 리사이즈 후 바로 저장 */
-  async function handleAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
+  /** 대표 사진 선택 — 바로 저장하지 않고 원형 미리보기 편집 모달을 띄운다 */
+  function handleAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -216,12 +192,19 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
       setMessage({ type: "err", text: "8MB 이하 이미지를 올려 주세요." });
       return;
     }
+    setAvatarFile(file);
+  }
+
+  /** 원형 틀에 맞춘 256×256 JPEG(data URL)를 서버에 저장 */
+  async function applyCroppedAvatar(dataUrl: string) {
+    setAvatarUrl(dataUrl);
     try {
-      const dataUrl = await readSquareAvatar(file, 256);
-      setAvatarUrl(dataUrl);
-      await run("avatar", "/api/crew/settings", { avatarUrl: dataUrl }, "크루 대표 사진을 저장했습니다.");
+      await post("/api/crew/settings", { avatarUrl: dataUrl }, "avatar");
+      setAvatarFile(null);
+      setMessage({ type: "ok", text: "크루 대표 사진을 저장했습니다." });
+      router.refresh();
     } catch (err) {
-      setMessage({ type: "err", text: err instanceof Error ? err.message : "사진을 처리하지 못했습니다." });
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "사진을 저장하지 못했습니다." });
     }
   }
 
@@ -255,6 +238,19 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
         type: "ok",
         text: `${target.name} 님에게 크루장을 넘겼습니다. 이제 ${target.name} 님이 크루장입니다.`,
       });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  async function confirmRemoveMember() {
+    const target = removeTarget;
+    if (!target) return;
+    try {
+      await post("/api/crew/members/remove", { memberId: target.id }, "remove-member");
+      setRemoveTarget(null);
+      setMessage({ type: "ok", text: `${target.name} 님을 크루에서 내보냈습니다.` });
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
@@ -335,26 +331,15 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                 style={{ width: `${approvalPct}%` }}
               />
             </div>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-                <div>
-                  <div className="text-[10px] font-bold text-blue-600">크루 코드 (크루 내부 전용)</div>
-                  <div className="font-mono text-3xl font-extrabold tracking-[0.22em] text-slate-900">
-                    {crew.inviteCode}
-                  </div>
-                </div>
-                <CopyButton
-                  value={crew.inviteCode}
-                  label="코드 복사"
-                  className="btn-primary !px-3.5 !py-2 !text-[12.5px]"
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+              <div className="text-[10px] font-bold text-blue-600">크루 초대 (크루 코드·링크는 버튼을 눌러 복사)</div>
+              <div className="mt-1.5">
+                <CrewCodeReveal
+                  code={crew.inviteCode}
+                  inviteLink={inviteLink}
+                  testIdPrefix="console-pending-code"
+                  buttonClassName="btn-primary !px-3.5 !py-2 !text-[12.5px]"
                 />
-              </div>
-              <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
-                <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>
-                <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
-                <div className="mt-1.5">
-                  <CopyButton value={inviteLink} label="링크 복사" />
-                </div>
               </div>
             </div>
             <div className="mt-4 rounded-xl border border-sky-100 bg-white p-3.5">
@@ -403,30 +388,21 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
               <b className="text-slate-900">{crew.name}</b> 크루방으로 바로 들어옵니다. 첫 신청자 포함{" "}
               {CREW_APPROVAL_THRESHOLD}명이 모이면 자동으로 정식 승인됩니다.
             </p>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-                <div>
-                  <div className="text-[10px] font-bold text-blue-600">내 크루 코드</div>
-                  <div className="font-mono text-3xl font-extrabold tracking-[0.22em] text-slate-900">
-                    {crew.inviteCode}
-                  </div>
-                </div>
-                <CopyButton
-                  value={crew.inviteCode}
-                  label="코드 복사"
-                  className="btn-primary !px-3.5 !py-2 !text-[12.5px]"
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+              <div className="text-[10px] font-bold text-blue-600">내 크루 초대 (크루 코드·링크는 버튼을 눌러 복사)</div>
+              <div className="mt-1.5">
+                <CrewCodeReveal
+                  code={crew.inviteCode}
+                  inviteLink={inviteLink}
+                  testIdPrefix="console-created-code"
+                  buttonClassName="btn-primary !px-3.5 !py-2 !text-[12.5px]"
                 />
               </div>
-              <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
-                <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>
-                <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  <CopyButton value={inviteLink} label="링크 복사" />
-                  <Link href={`/crews/${crew.id}/room`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
-                    우리 크루방 입장 →
-                  </Link>
-                </div>
-              </div>
+            </div>
+            <div className="mt-3">
+              <Link href={`/crews/${crew.id}/room`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
+                우리 크루방 입장 →
+              </Link>
             </div>
           </div>
         </section>
@@ -449,13 +425,12 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
         <h2 className="text-[15px] font-extrabold text-slate-900">🔑 크루 코드 &amp; 크루 정보</h2>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-            <div>
-              <div className="text-[10px] font-bold text-blue-600">크루 코드</div>
-              <div className="font-mono text-2xl font-extrabold tracking-[0.2em] text-slate-900">
-                {crew.inviteCode}
-              </div>
-            </div>
-            <CopyButton value={crew.inviteCode} label="코드 복사" />
+            <CrewCodeReveal
+              code={crew.inviteCode}
+              testIdPrefix="console-crew-code"
+              label="🔑 크루 코드"
+              buttonClassName="btn-ghost !px-3 !py-1.5 !text-[12px]"
+            />
           </div>
           {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
           <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
@@ -1154,8 +1129,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
           <span className="font-bold text-slate-700">👑 역할 관리</span>
           <span className="text-[11.5px] text-slate-500">
             {isOwner
-              ? "크루원을 운영진으로 임명·해제하고, 다른 크루원에게 크루장을 넘길 수 있어요."
-              : "크루장만 운영진 임명·크루장 넘기기를 할 수 있어요."}
+              ? "크루원을 운영진으로 선임·해임하고, 다른 크루원에게 크루장을 양도할 수 있어요."
+              : "운영진은 일반 크루원 내보내기가 가능하며, 선임·해임·크루장 양도는 크루장만 할 수 있어요."}
           </span>
         </div>
 
@@ -1170,13 +1145,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                 <th className="py-2 pr-3 font-bold">가민</th>
                 <th className="py-2 pr-3 text-right font-bold">이번 시즌</th>
                 <th className="py-2 pr-3 font-bold">가입</th>
-                {isOwner ? <th className="py-2 font-bold">권한 관리</th> : null}
+                {canRemoveMembers ? <th className="py-2 font-bold">역할 · 관리</th> : null}
               </tr>
             </thead>
             <tbody>
               {members.length === 0 ? (
                 <tr>
-                  <td colSpan={isOwner ? 8 : 7} className="py-6 text-center text-slate-500">
+                  <td colSpan={canRemoveMembers ? 8 : 7} className="py-6 text-center text-slate-500">
                     아직 크루원이 없습니다. 크루 코드를 공유해 보세요.
                   </td>
                 </tr>
@@ -1241,13 +1216,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                     <td className="py-2.5 pr-3 text-slate-500">
                       {formatKoreanDate(isoToKstDateKey(m.joinedAt))}
                     </td>
-                    {isOwner ? (
+                    {canRemoveMembers ? (
                       <td className="py-2.5">
                         {m.crewRole === "owner" ? (
                           <span className="text-[11px] font-semibold text-slate-400">현재 크루장</span>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {m.crewRole === "manager" ? (
+                            {isOwner && m.crewRole === "manager" ? (
                               <button
                                 type="button"
                                 data-testid={`demote-manager-${m.id}`}
@@ -1255,9 +1230,10 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                                 disabled={busyKey === `role-${m.id}`}
                                 onClick={() => setMemberRole(m, "member")}
                               >
-                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 해제"}
+                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 해임"}
                               </button>
-                            ) : (
+                            ) : null}
+                            {isOwner && m.crewRole !== "manager" ? (
                               <button
                                 type="button"
                                 data-testid={`promote-manager-${m.id}`}
@@ -1265,21 +1241,34 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                                 disabled={busyKey === `role-${m.id}`}
                                 onClick={() => setMemberRole(m, "manager")}
                               >
-                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 임명"}
+                                {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 선임"}
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              data-testid={`transfer-owner-${m.id}`}
-                              className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
-                              disabled={busyKey === `role-${m.id}`}
-                              onClick={() => {
-                                setTransferDemote("manager");
-                                setTransferTarget({ id: m.id, name: m.name });
-                              }}
-                            >
-                              👑 크루장 넘기기
-                            </button>
+                            ) : null}
+                            {isOwner ? (
+                              <button
+                                type="button"
+                                data-testid={`transfer-owner-${m.id}`}
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                disabled={busyKey === `role-${m.id}`}
+                                onClick={() => {
+                                  setTransferDemote("manager");
+                                  setTransferTarget({ id: m.id, name: m.name });
+                                }}
+                              >
+                                👑 크루장 양도
+                              </button>
+                            ) : null}
+                            {m.id !== viewerId && (m.crewRole !== "manager" || isOwner) ? (
+                              <button
+                                type="button"
+                                data-testid={`console-remove-member-${m.id}`}
+                                className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11.5px] font-bold text-rose-600 transition hover:bg-rose-50"
+                                disabled={busyKey === `remove-${m.id}`}
+                                onClick={() => setRemoveTarget({ id: m.id, name: m.name })}
+                              >
+                                내보내기
+                              </button>
+                            ) : null}
                           </div>
                         )}
                       </td>
@@ -1371,7 +1360,55 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             </div>
           </div>
         </CrewModal>
+
+        {/* 크루원 내보내기 확인 모달 */}
+        <CrewModal
+          open={removeTarget != null}
+          onOpenChange={(open) => {
+            if (!open && busyKey !== "remove-member") setRemoveTarget(null);
+          }}
+          title="👥 크루원 내보내기"
+          description={
+            removeTarget
+              ? `${removeTarget.name} 님을 이 크루에서 내보낼까요? 계정은 유지되고 무소속 회원이 됩니다.`
+              : undefined
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn-ghost !px-3.5 !py-2 !text-[12px]"
+                disabled={busyKey === "remove-member"}
+                onClick={() => setRemoveTarget(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                data-testid="console-remove-confirm"
+                className="rounded-xl bg-rose-500 px-3.5 py-2 text-[12px] font-extrabold text-white transition hover:bg-rose-600 disabled:opacity-50"
+                disabled={busyKey === "remove-member"}
+                onClick={() => void confirmRemoveMember()}
+              >
+                {busyKey === "remove-member" ? "내보내는 중…" : "내보내기"}
+              </button>
+            </>
+          }
+        >
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-rose-700">
+            내보낸 크루원은 무소속 회원이 되며, 다시 크루 코드로 가입 신청할 수 있습니다.
+          </p>
+        </CrewModal>
       </section>
+
+      {/* 크루 대표 사진 — 인스타그램형 원형 크롭·줌 편집 모달 */}
+      <AvatarCropModal
+        file={avatarFile}
+        open={avatarFile != null}
+        pending={busyKey === "avatar"}
+        onClose={() => setAvatarFile(null)}
+        onApply={(dataUrl) => void applyCroppedAvatar(dataUrl)}
+      />
     </div>
   );
 }

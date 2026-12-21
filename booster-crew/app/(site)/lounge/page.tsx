@@ -3,13 +3,17 @@ import Link from "next/link";
 
 import { CrewDirectory } from "@/components/crew-directory";
 import { LoungeBoard } from "@/components/lounge-board";
+import { SharedMarathonBoard } from "@/components/shared-marathon-board";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
 import { getLoungeBoardPosts } from "@/lib/lounge-data";
+import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루허브 광장" };
+
+type LoungeTab = "crews" | "marathon" | "feed";
 
 export default async function LoungePage({
   searchParams,
@@ -17,16 +21,24 @@ export default async function LoungePage({
   searchParams: Promise<{ category?: string; q?: string; tab?: string; page?: string }>;
 }) {
   const sp = await searchParams;
-  const tab: "crews" | "feed" = sp.tab === "feed" ? "feed" : "crews";
+  const tab: LoungeTab = sp.tab === "marathon" ? "marathon" : sp.tab === "feed" ? "feed" : "crews";
   const category = isLoungeCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const session = await getSession();
-  const [directory, board] = await Promise.all([
+
+  const [directory, board, marathonBundle] = await Promise.all([
     tab === "crews" ? getCrewDirectory() : Promise.resolve(null),
     tab === "feed" ? getLoungeBoardPosts({ category, q, page }) : Promise.resolve(null),
+    tab === "marathon" ? loadSharedMarathonBundle(session?.member ?? null, null) : Promise.resolve(null),
   ]);
   const qs = q ? `q=${encodeURIComponent(q)}` : "";
+
+  const tabItems: { id: LoungeTab; href: string; label: string; testId: string }[] = [
+    { id: "crews", href: "/lounge?tab=crews", label: "🏟️ 크루 탐색", testId: "lounge-tab-crews" },
+    { id: "marathon", href: "/lounge?tab=marathon", label: "🏆 대회 일정", testId: "lounge-tab-marathon" },
+    { id: "feed", href: "/lounge?tab=feed", label: "💬 소통 피드", testId: "lounge-tab-feed" },
+  ];
 
   return (
     <div className="space-y-5">
@@ -38,8 +50,8 @@ export default async function LoungePage({
               🏟️ 크루허브 광장
             </h1>
             <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500">
-              지역별 인기 크루를 구경하고, 합동런·대회 정보·러닝팁·훈련 기록을 나누며 함께 동기부여 받는 러닝
-              커뮤니티 광장입니다.
+              지역별 인기 크루를 둘러보고, 전국 공용 마라톤 대회 일정에서 종목을 골라 참여 신청하며, 네이버
+              카페형 소통 피드에서 러닝 소식을 나누는 커뮤니티 광장입니다.
             </p>
           </div>
           <div className="shrink-0">
@@ -55,28 +67,29 @@ export default async function LoungePage({
           </div>
         </div>
 
-        {/* 서브 탭 — 크루 탐색 / 소통 피드 */}
-        <div className="relative mt-4 inline-flex w-full max-w-sm gap-1 rounded-2xl bg-sky-100/70 p-1" role="tablist" aria-label="광장 메뉴">
-          <Link
-            href="/lounge?tab=crews"
-            role="tab"
-            aria-selected={tab === "crews"}
-            className={`flex-1 rounded-xl px-4 py-2.5 text-center text-[13px] font-extrabold transition-colors ${
-              tab === "crews" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
-            }`}
-          >
-            🏟️ 크루 탐색
-          </Link>
-          <Link
-            href="/lounge?tab=feed"
-            role="tab"
-            aria-selected={tab === "feed"}
-            className={`flex-1 rounded-xl px-4 py-2.5 text-center text-[13px] font-extrabold transition-colors ${
-              tab === "feed" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
-            }`}
-          >
-            💬 소통 피드
-          </Link>
+        {/* 서브 탭 — 크루 탐색 → 대회 일정 → 소통 피드 (순서 고정) */}
+        <div
+          className="relative mt-4 grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl bg-sky-100/70 p-1"
+          role="tablist"
+          aria-label="광장 메뉴"
+        >
+          {tabItems.map((item) => {
+            const active = tab === item.id;
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                role="tab"
+                aria-selected={active}
+                data-testid={item.testId}
+                className={`flex items-center justify-center whitespace-nowrap rounded-xl px-1.5 py-2.5 text-center text-[11.5px] font-extrabold transition-colors sm:px-4 sm:text-[13px] ${
+                  active ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -89,10 +102,16 @@ export default async function LoungePage({
             memberStatus: session?.member.join_status ?? "approved",
           }}
         />
-      ) : (
+      ) : null}
+
+      {tab === "marathon" && marathonBundle ? (
+        <SharedMarathonBoard initialBundle={marathonBundle} />
+      ) : null}
+
+      {tab === "feed" ? (
         <>
           <section className="space-y-3">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="게시판 카테고리">
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="게시판 말머리">
               <Link
                 href={`/lounge?tab=feed${qs ? `&${qs}` : ""}`}
                 aria-current={!category ? "page" : undefined}
@@ -113,8 +132,12 @@ export default async function LoungePage({
                   data-testid={`lounge-cat-${c.id}`}
                   className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
                     category === c.id
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
+                      ? c.id === "notice"
+                        ? "border-red-400 bg-red-50 text-red-600"
+                        : "border-blue-500 bg-blue-50 text-blue-700"
+                      : c.id === "notice"
+                        ? "border-red-100 bg-red-50/50 text-red-600 hover:border-red-300"
+                        : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
                   }`}
                 >
                   {c.icon} {c.label}
@@ -152,7 +175,7 @@ export default async function LoungePage({
             />
           ) : null}
         </>
-      )}
+      ) : null}
     </div>
   );
 }

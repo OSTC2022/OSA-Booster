@@ -36,7 +36,30 @@ export function SiteNav({
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const adminRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  // 링크 이동(라우터 전환)이 시작된 뒤에 모바일 메뉴를 닫는다
+  function closeMobileSoon() {
+    window.setTimeout(() => setMobileOpen(false), 0);
+  }
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setProfileOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [profileOpen]);
 
   useEffect(() => {
     if (!adminOpen) return;
@@ -144,22 +167,64 @@ export function SiteNav({
           {isLoggedIn ? (
             <>
               <span className="mx-1.5 h-5 w-px bg-sky-200" />
-              <Link
-                href="/me"
-                title="내 프로필 · 정보 수정"
-                aria-label="내 프로필 · 정보 수정"
-                data-testid="header-profile-link"
-                className="hidden max-w-[12rem] items-center gap-1 truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] font-bold text-blue-600 transition-colors hover:bg-blue-100 hover:text-blue-700 xl:inline-flex"
-              >
-                <span className="truncate">
-                  {memberName}
-                  {crewName ? ` · ${crewName}` : ""}
-                </span>
-                <span className="shrink-0 text-[10px] leading-none" aria-hidden="true">
-                  ✎
-                </span>
-              </Link>
-              <LogoutButton />
+              <div ref={profileRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={profileOpen}
+                  title="내 메뉴 · 프로필 · 내 기록 · 로그아웃"
+                  aria-label="내 메뉴 열기"
+                  data-testid="header-profile-button"
+                  className={`inline-flex max-w-[9.5rem] items-center gap-1 truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] font-bold transition-colors xl:max-w-[12rem] ${
+                    profileOpen ? "bg-blue-100 text-blue-700" : "text-blue-600 hover:bg-blue-100 hover:text-blue-700"
+                  }`}
+                >
+                  <span className="truncate">
+                    {memberName}
+                    {crewName ? ` · ${crewName}` : ""}
+                  </span>
+                  <span className="shrink-0 text-[9px] leading-none text-blue-400" aria-hidden="true">
+                    ▼
+                  </span>
+                </button>
+                {profileOpen && (
+                  <div
+                    role="menu"
+                    data-testid="header-profile-menu"
+                    className="absolute right-0 mt-1.5 w-56 overflow-hidden rounded-2xl border border-sky-100 bg-white p-1.5 shadow-[0_18px_44px_-18px_rgba(37,99,235,0.45)]"
+                  >
+                    <div className="rounded-xl bg-blue-50 px-3 py-2">
+                      <div className="truncate text-[12.5px] font-extrabold text-slate-900">{memberName}</div>
+                      {crewName ? <div className="truncate text-[10.5px] font-bold text-blue-600">{crewName}</div> : null}
+                    </div>
+                    <Link
+                      role="menuitem"
+                      href="/account"
+                      data-testid="header-menu-account"
+                      onClick={() => setProfileOpen(false)}
+                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                    >
+                      ⚙️ 프로필 · 기본정보 수정
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/me"
+                      data-testid="header-menu-me"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                    >
+                      🏃 내 기록
+                    </Link>
+                    <div className="mt-1 border-t border-sky-100 pt-1">
+                      <LogoutButton
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-bold text-slate-600 hover:bg-red-50 hover:text-red-600"
+                        label="🚪 로그아웃"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <>
@@ -228,10 +293,10 @@ export function SiteNav({
           <div className="mx-auto max-w-6xl">
             <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3.5 py-2.5">
               <Link
-                href="/me"
-                onClick={() => setMobileOpen(false)}
-                title="내 프로필 · 정보 수정"
-                aria-label="내 프로필 · 정보 수정"
+                href="/account"
+                onClick={closeMobileSoon}
+                title="프로필 · 기본정보 수정"
+                aria-label="프로필 · 기본정보 수정"
                 data-testid="mobile-profile-link"
                 className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold text-blue-700"
               >
@@ -250,7 +315,7 @@ export function SiteNav({
                 <Link
                   key={l.href}
                   href={l.href}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMobileSoon}
                   className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
                     isActivePath(pathname, l.href)
                       ? "bg-blue-50 text-blue-700"
@@ -263,7 +328,7 @@ export function SiteNav({
               {isCrewAdmin && (
                 <Link
                   href="/crew"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMobileSoon}
                   className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
                     isActivePath(pathname, "/crew") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
                   }`}
@@ -274,7 +339,7 @@ export function SiteNav({
               {isPlatformAdmin && (
                 <Link
                   href="/admin"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMobileSoon}
                   className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
                     isActivePath(pathname, "/admin") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
                   }`}

@@ -2,6 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
 import { isCrewAdmin } from "@/lib/auth";
+import { deleteMediaUrls } from "@/lib/media-server";
+import { parseImageUrls } from "@/lib/media-shared";
+import { nextPinOrder } from "@/lib/pin-order";
 import { getDb } from "@/lib/supabase";
 import { parseRoomPostBody } from "@/lib/room-validate";
 import type { CrewPostRow } from "@/lib/types";
@@ -33,17 +36,18 @@ export async function PATCH(
   }
 
   const body = await readJsonBody(request);
+  const db = getDb();
 
   // 상단 고정 토글만 보내는 경우
   if (Object.keys(body).length === 1 && typeof body.pinned === "boolean") {
     if (!admin) return jsonError("상단 고정은 크루장·운영진만 할 수 있습니다.", 403);
-    const db = getDb();
+    const pinOrder = body.pinned ? await nextPinOrder({ crewId: post.crew_id }) : 0;
     const { error } = await db
       .from("crew_posts")
-      .update({ pinned: body.pinned, updated_at: new Date().toISOString() })
+      .update({ pinned: body.pinned, pin_order: pinOrder, updated_at: new Date().toISOString() })
       .eq("id", id);
     if (error) return jsonError(error.message, 500);
-    return jsonOk({ pinned: body.pinned });
+    return jsonOk({ pinned: body.pinned, pin_order: pinOrder });
   }
 
   const parsed = parseRoomPostBody({ ...post, ...body });
@@ -57,14 +61,22 @@ export async function PATCH(
     }
   }
 
-  const db = getDb();
+  let pinOrder = Number(post.pin_order ?? 0);
+  if (admin && value.pinned !== post.pinned) {
+    pinOrder = value.pinned ? await nextPinOrder({ crewId: post.crew_id }) : 0;
+  }
+
+  const prevImages = parseImageUrls(post.images);
+  const removedImages = prevImages.filter((url) => !value.images.includes(url));
+
   const { data, error } = await db
     .from("crew_posts")
-    .update({ ...value, updated_at: new Date().toISOString() })
+    .update({ ...value, pin_order: pinOrder, updated_at: new Date().toISOString() })
     .eq("id", id)
     .select("*")
     .single();
   if (error || !data) return jsonError(error?.message ?? "수정하지 못했습니다.", 500);
+  if (removedImages.length > 0) void deleteMediaUrls(removedImages);
   return jsonOk({ post: data as CrewPostRow });
 }
 
@@ -85,8 +97,10 @@ export async function DELETE(
     return jsonError("작성자 또는 크루 운영진만 삭제할 수 있습니다.", 403);
   }
 
+  const images = parseImageUrls(post.images);
   const db = getDb();
   const { error } = await db.from("crew_posts").delete().eq("id", id);
   if (error) return jsonError(error.message, 500);
+  if (images.length > 0) void deleteMediaUrls(images);
   return jsonOk();
 }

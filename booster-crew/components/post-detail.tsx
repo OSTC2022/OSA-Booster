@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ContentBody } from "@/components/content-body";
+import { ImageGallery } from "@/components/image-gallery";
 import { MemberNameButton } from "@/components/member-profile-modal";
+import { parseImageUrls } from "@/lib/media-shared";
 import {
   categoryBadgeClass,
   formatKstDateTime,
@@ -292,9 +295,10 @@ export function PostDetail({
           </div>
         ) : null}
 
-        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-800">
-          {post.content || "(내용 없음)"}
+        <div className="mt-4">
+          <ContentBody content={post.content} />
         </div>
+        <ImageGallery images={parseImageUrls(post.images)} altPrefix="크루방 사진" />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-4">
           <button

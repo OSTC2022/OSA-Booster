@@ -1,5 +1,6 @@
 import { isEmailLike, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { normalizeFeaturedPb } from "@/lib/pb";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
   if (has("pb10k")) update.pb_10k = str(body.pb10k).slice(0, 20) || null;
   if (has("pbHalf")) update.pb_half = str(body.pbHalf).slice(0, 20) || null;
   if (has("pbFull")) update.pb_full = str(body.pbFull).slice(0, 20) || null;
+  if (has("featuredPb")) update.featured_pb = normalizeFeaturedPb(body.featuredPb);
 
   if (has("birthDate6") || has("genderDigit")) {
     const birthDate6 = digitOnly(body.birthDate6 ?? member.birth_date6 ?? "", 6);

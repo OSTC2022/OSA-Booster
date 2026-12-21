@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { CrewCard, CREW_BADGE_TONES, CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { CrewCard, CREW_BADGE_TONES, CrewStatsRow, MonthlyMileageGauge, crewAchievementGlow } from "@/components/crew-card";
 import { IconX } from "@/components/crewhub-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";
@@ -251,7 +251,7 @@ export function CrewIntroModal({
           <IconX className="h-4.5 w-4.5" />
         </button>
 
-        <div className={`crew-card ${entry.borderClass} overflow-hidden !rounded-3xl`}>
+        <div className={`crew-card ${entry.borderClass} ${crewAchievementGlow(entry) ? `crew-card-glow crew-card-glow--${crewAchievementGlow(entry)}` : ""} overflow-hidden !rounded-3xl`}>
           <div
             className="relative px-5 pt-5 pb-4 sm:px-6"
             style={{ background: `linear-gradient(135deg, ${entry.color}3d 0%, #eff6ff 55%, #ffffff 100%)` }}
@@ -288,7 +288,6 @@ export function CrewIntroModal({
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
               <CrewStatsRow entry={entry} size="lg" />
-              {entry.sub3Count > 0 ? <Sub3Badge count={entry.sub3Count} compact /> : null}
             </div>
 
             {/* Sub-3 프리미엄 하이라이트 */}
@@ -372,27 +371,25 @@ export function CrewIntroModal({
             ) : null}
           </div>
 
-          <div className="border-t border-sky-100 px-5 py-4 sm:px-6">
-            {viewer?.loggedIn && viewer.myCrewId === entry.id ? (
-              <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-center text-[12.5px] font-extrabold text-blue-700">
-                ✅ 내 크루입니다
-              </div>
-            ) : viewer?.loggedIn ? (
-              <CrewApplyBox entryId={entry.id} crewName={entry.name} canApply={(viewer.memberStatus ?? "approved") === "approved"} />
-            ) : (
-              <>
-                <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
-                    로그인 · 회원가입
-                  </Link>
-                  <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-                    크루 페이지 보기 →
-                  </Link>
-                </div>
-              </>
-            )}
-          </div>
+          {viewer?.loggedIn && viewer.myCrewId === entry.id ? null : (
+            <div className="border-t border-sky-100 px-5 py-4 sm:px-6">
+              {viewer?.loggedIn ? (
+                <CrewApplyBox entryId={entry.id} crewName={entry.name} canApply={(viewer.memberStatus ?? "approved") === "approved"} />
+              ) : (
+                <>
+                  <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
+                      로그인 · 회원가입
+                    </Link>
+                    <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
+                      크루 페이지 보기 →
+                    </Link>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>,

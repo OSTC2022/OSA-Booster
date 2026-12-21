@@ -168,6 +168,7 @@ export async function getSeasonLogs(
     .from("crew_mileage_logs")
     .select("*")
     .eq("season_id", season.id)
+    .eq("mileage_counted", true)
     .gte("activity_date", startKey)
     .lte("activity_date", endKey)
     .gte("created_at", startsAt.toISOString())

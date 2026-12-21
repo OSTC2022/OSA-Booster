@@ -45,7 +45,8 @@ export async function POST(request: Request) {
     .from("crew_mileage_logs")
     .select("credited_km")
     .eq("member_id", member.id)
-    .eq("activity_date", dateKey);
+    .eq("activity_date", dateKey)
+    .eq("mileage_counted", true);
   const creditedSoFarKm = ((todayLogs as { credited_km: number | string }[]) ?? []).reduce(
     (sum, row) => sum + Number(row.credited_km ?? 0),
     0,

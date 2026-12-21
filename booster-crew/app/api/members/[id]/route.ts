@@ -1,5 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getCurrentSeason } from "@/lib/data";
+import { normalizeFeaturedPb } from "@/lib/pb";
 import { categoryLabel } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
 import { todayKstDateKey } from "@/lib/kst";
@@ -20,6 +21,7 @@ type ProfileMember = Pick<
   | "pb_10k"
   | "pb_half"
   | "pb_full"
+  | "featured_pb"
   | "created_at"
 >;
 
@@ -43,25 +45,44 @@ export async function GET(
   const db = getDb();
   const { data: memberData } = await db
     .from("crew_members")
-    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, pb_5k, pb_10k, pb_half, pb_full, created_at")
+    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, pb_5k, pb_10k, pb_half, pb_full, featured_pb, created_at")
     .eq("id", id)
     .maybeSingle();
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
   const member = memberData as ProfileMember;
 
   const [crewRes, garminRes, logsRes, season] = await Promise.all([
-    db.from("crews").select("id, name, color").eq("id", member.crew_id).maybeSingle(),
+    member.crew_id
+      ? db
+          .from("crews")
+          .select("id, name, color, tagline, region, region_city, avatar_url")
+          .eq("id", member.crew_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
     db.from("crew_garmin_connections").select("connected_at").eq("member_id", member.id).maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("id, season_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, rule_note, memo, created_at")
+      .select("id, season_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, rule_note, memo, created_at, mileage_counted")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false }),
     getCurrentSeason(),
   ]);
 
-  const crew = (crewRes.data as Pick<CrewRow, "id" | "name" | "color"> | null) ?? null;
+  const crewRow = (crewRes.data as
+    | Pick<CrewRow, "id" | "name" | "color" | "tagline" | "region" | "region_city" | "avatar_url">
+    | null) ?? null;
+  const crew = crewRow
+    ? {
+        id: crewRow.id,
+        name: crewRow.name,
+        color: crewRow.color,
+        tagline: crewRow.tagline ?? null,
+        region: crewRow.region ?? null,
+        regionCity: crewRow.region_city ?? null,
+        avatarUrl: crewRow.avatar_url ?? null,
+      }
+    : null;
   let team: Pick<CrewTeamRow, "name" | "color"> | null = null;
   if (member.team_id) {
     const { data: teamData } = await db
@@ -85,6 +106,7 @@ export async function GET(
     | "rule_note"
     | "memo"
     | "created_at"
+    | "mileage_counted"
   >[]) ?? [];
 
   const monthKey = todayKstDateKey().slice(0, 7);
@@ -96,6 +118,8 @@ export async function GET(
   let paceKm = 0;
 
   for (const log of logs) {
+    // 연동 전 가민 활동은 훈련 분석용으로만 보관 → 마일리지 통계에는 연동 이후 집계분만 합산
+    if (log.mileage_counted === false) continue;
     const credited = Number(log.credited_km ?? 0);
     const distance = Number(log.distance_km ?? 0);
     totalKm += credited;
@@ -124,7 +148,17 @@ export async function GET(
     profile: {
       id: member.id,
       name: member.name,
-      crew: crew ? { id: crew.id, name: crew.name, color: crew.color } : null,
+      crew: crew
+        ? {
+            id: crew.id,
+            name: crew.name,
+            color: crew.color,
+            tagline: crew.tagline,
+            region: crew.region,
+            regionCity: crew.regionCity,
+            avatarUrl: crew.avatarUrl,
+          }
+        : null,
       team: team ? { name: team.name, color: team.color } : null,
       crewRole: member.crew_role,
       platformRole: member.platform_role,
@@ -136,6 +170,7 @@ export async function GET(
         pbHalf: member.pb_half ?? null,
         pbFull: member.pb_full ?? null,
       },
+      featuredPb: normalizeFeaturedPb(member.featured_pb),
       stats: {
         seasonName: season?.season.name ?? null,
         seasonKm: round2(seasonKm),

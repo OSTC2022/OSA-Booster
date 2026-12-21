@@ -1,5 +1,7 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { checkPostRateLimit } from "@/lib/anti-spam";
 import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { nextPinOrder } from "@/lib/pin-order";
 import { parseRoomPostBody } from "@/lib/room-validate";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostRow } from "@/lib/types";
@@ -27,10 +29,15 @@ export async function POST(request: Request) {
   }
   if (value.category !== "notice") value.pinned = value.pinned && isCrewAdmin(member);
 
+  // 도배 방지·글쓰기 제한 (실제 DB 작성 이력 기준)
+  const guard = await checkPostRateLimit(member, { title: value.title, content: value.content });
+  if (!guard.ok) return jsonError(guard.error, guard.status);
+
+  const pinOrder = value.pinned ? await nextPinOrder({ crewId }) : 0;
   const db = getDb();
   const { data, error } = await db
     .from("crew_posts")
-    .insert({ ...value, crew_id: crewId, author_id: member.id })
+    .insert({ ...value, crew_id: crewId, author_id: member.id, pin_order: pinOrder })
     .select("*")
     .single();
   if (error || !data) return jsonError(error?.message ?? "글을 저장하지 못했습니다.", 500);

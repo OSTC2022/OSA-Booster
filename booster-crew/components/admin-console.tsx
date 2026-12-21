@@ -432,11 +432,6 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   <tr key={m.id} className="border-b border-sky-100 align-top" data-member-id={m.id}>
                     <td className="py-2.5 pr-3">
                       <span className="font-bold text-slate-900">{m.name}</span>
-                      {m.platformRole === "admin" && (
-                        <span className="ml-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
-                          운영자
-                        </span>
-                      )}
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">{m.username || "-"}</td>
                     <td className="py-2.5 pr-3">

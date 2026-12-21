@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SeasonPodium, rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { getSession } from "@/lib/auth";
+import { getCrewDirectory } from "@/lib/crew-directory";
 import { getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";
 import { buildCrewStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
@@ -11,7 +13,17 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "명예의 전당" };
 
 export default async function HallPage() {
-  const seasons = await getEndedSeasons();
+  const [seasons, directory, session] = await Promise.all([
+    getEndedSeasons(),
+    getCrewDirectory(),
+    getSession(),
+  ]);
+  const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
+  const modalViewer = {
+    loggedIn: Boolean(session),
+    myCrewId: session?.crew?.id ?? null,
+    memberStatus: session?.member.join_status ?? "approved",
+  };
   const db = getDb();
   const [{ data: crewsData }, { data: membersData }] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
@@ -67,6 +79,11 @@ export default async function HallPage() {
             season={item.season}
             ranked={item.ranked}
             badge={i === 0 ? "🏆 최신 명예의 전당" : "🏆 명예의 전당"}
+            entryMap={entryMap}
+            viewer={modalViewer}
+            seasonName={directory.seasonName}
+            seasonCrewCount={directory.seasonCrewCount}
+            windowDays={directory.windowDays}
           />
         ))
       )}

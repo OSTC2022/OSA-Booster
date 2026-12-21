@@ -3,7 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function LogoutButton() {
+export function LogoutButton({
+  className = "rounded-lg px-2 py-1.5 text-[12px] font-semibold text-slate-500 hover:bg-sky-50 hover:text-blue-700",
+  label = "로그아웃",
+}: {
+  className?: string;
+  label?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -21,9 +27,9 @@ export function LogoutButton() {
           setBusy(false);
         }
       }}
-      className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-slate-500 hover:bg-sky-50 hover:text-blue-700"
+      className={className}
     >
-      {busy ? "…" : "로그아웃"}
+      {busy ? "…" : label}
     </button>
   );
 }

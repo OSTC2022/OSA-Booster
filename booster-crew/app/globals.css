@@ -245,6 +245,43 @@
     0 0 0 1px rgba(245, 166, 35, 0.35),
     0 12px 28px -18px rgba(245, 166, 35, 0.55);
 }
+
+/* 목표 마일리지 달성 크루 — 카드 외부에서 은은하게 빛나는 글로우 */
+.crew-card-glow {
+  position: relative;
+  animation: crew-glow-pulse 3.6s ease-in-out infinite;
+}
+.crew-card-glow--blue {
+  box-shadow:
+    0 0 0 1.5px rgba(59, 130, 246, 0.38),
+    0 0 18px -2px rgba(56, 189, 248, 0.55),
+    0 0 42px -8px rgba(37, 99, 235, 0.45),
+    0 14px 34px -20px rgba(37, 99, 235, 0.55) !important;
+}
+.crew-card-glow--gold {
+  box-shadow:
+    0 0 0 1.5px rgba(245, 166, 35, 0.48),
+    0 0 18px -2px rgba(251, 191, 36, 0.58),
+    0 0 44px -8px rgba(245, 158, 11, 0.42),
+    0 14px 34px -20px rgba(217, 119, 6, 0.5) !important;
+}
+.crew-card-glow:hover {
+  animation-play-state: paused;
+}
+@keyframes crew-glow-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(56, 189, 248, 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.28));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crew-card-glow {
+    animation: none;
+  }
+}
 .crew-font-sans {
   font-family: inherit;
 }

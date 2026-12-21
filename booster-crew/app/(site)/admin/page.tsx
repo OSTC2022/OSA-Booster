@@ -95,7 +95,7 @@ export default async function AdminPage() {
       .order("created_at", { ascending: false })
       .limit(20),
     db.from("crew_garmin_connections").select("member_id"),
-    db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at"),
+    db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at").eq("mileage_counted", true),
   ]);
   const crews = (crewsRes.data as CrewRow[]) ?? [];
   const members = (membersRes.data as AdminMemberRow[]) ?? [];

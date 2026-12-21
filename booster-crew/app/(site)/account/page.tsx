@@ -1,0 +1,81 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+
+import { AccountView } from "@/components/account-view";
+import { MyJoinApplications } from "@/components/my-join-applications";
+import { getSession, isApprovedMember } from "@/lib/auth";
+import { getMembersByCrew } from "@/lib/data";
+import { getMyJoinApplications } from "@/lib/join-requests";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "프로필 · 기본정보 수정" };
+
+export default async function AccountPage() {
+  const session = await getSession();
+  if (!session) redirect("/login?next=/account");
+  const { member } = session;
+  const crew = session.crew;
+  const approvedCrew = Boolean(crew && isApprovedMember(member));
+  const myJoin = await getMyJoinApplications(member, crew);
+
+  let otherMemberCount = 0;
+  if (approvedCrew && crew) {
+    const members = await getMembersByCrew(crew.id);
+    otherMemberCount = Math.max(0, members.length - 1);
+  }
+
+  const placeholderCrew = {
+    id: "",
+    name:
+      member.join_status === "pending" && crew
+        ? `${crew.name} · 승인 대기`
+        : crew
+          ? `${crew.name} · 승인 대기`
+          : "무소속",
+    color: crew?.color ?? "#2563eb",
+    inviteCode: "",
+  };
+
+  return (
+    <div className="space-y-5">
+      <MyJoinApplications
+        items={myJoin.applications}
+        canApply={isApprovedMember(member)}
+        showApplyForm={!crew}
+      />
+      <AccountView
+        crewless={!approvedCrew}
+        otherMemberCount={otherMemberCount}
+        member={{
+          name: member.name,
+          phone: member.phone,
+          crewRole: member.crew_role,
+          platformRole: member.platform_role,
+        }}
+        info={{
+          birthDate6: member.birth_date6 ?? "",
+          genderDigit: member.gender_digit ?? "",
+          address: member.address ?? "",
+          email: member.email ?? "",
+        }}
+        crew={
+          approvedCrew && crew
+            ? { id: crew.id, name: crew.name, color: crew.color, inviteCode: crew.invite_code }
+            : placeholderCrew
+        }
+        profile={{
+          bio: member.bio ?? "",
+          pb5k: member.pb_5k ?? "",
+          pb10k: member.pb_10k ?? "",
+          pbHalf: member.pb_half ?? "",
+          pbFull: member.pb_full ?? "",
+          featuredPb: member.featured_pb ?? "full",
+        }}
+        account={{
+          username: member.username ?? "",
+          hasPassword: Boolean(member.password_hash),
+        }}
+      />
+    </div>
+  );
+}

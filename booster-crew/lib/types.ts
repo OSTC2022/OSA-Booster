@@ -107,6 +107,8 @@ export type CrewMemberRow = {
   pb_10k?: string | null;
   pb_half?: string | null;
   pb_full?: string | null;
+  /** 대표 PB 종목 (5k | 10k | half | full) — 내 카드·공개 프로필 상단에 크게 표시 */
+  featured_pb?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -142,6 +144,8 @@ export type CrewMileageLogRow = {
   garmin_summary_id: string | null;
   verification_status: "garmin_verified" | "manual";
   rule_note: string | null;
+  /** 크루 마일리지/랭킹 집계 포함 여부 (가민 연동 connected_at 이후 활동만 true) */
+  mileage_counted?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -154,6 +158,10 @@ export type CrewPostRow = {
   title: string;
   content: string;
   pinned: boolean;
+  /** 상단 고정 순서 (고정 글이 여러 개일 때 ▲/▼ 정렬) */
+  pin_order?: number | null;
+  /** 첨부 사진 URL 목록 (최대 4장, 브라우저 압축 후 Storage 저장) */
+  images?: string[] | null;
   meetup_at: string | null;
   meetup_place: string | null;
   meetup_pace: string | null;
@@ -246,6 +254,45 @@ export type CrewMarathonEventRow = {
 export type CrewMarathonSignupRow = {
   id: string;
   crew_id: string;
+  event_id: string;
+  member_id: string;
+  distances: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewSharedMarathonRow = {
+  id: string;
+  source_key: string | null;
+  catalog_key: string | null;
+  title: string;
+  event_date: string;
+  location_label: string;
+  region: string;
+  registration_url: string | null;
+  registration_end_date: string | null;
+  registration_period: string | null;
+  distances: string[] | null;
+  notes: string;
+  status: "open" | "closed" | "cancelled" | "unknown";
+  homepage_url: string | null;
+  detail_url: string | null;
+  organizer: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  is_manual: boolean;
+  is_hidden: boolean;
+  is_featured: boolean;
+  is_pinned: boolean;
+  custom_labels: unknown;
+  registration_open: boolean;
+  synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewSharedMarathonSignupRow = {
+  id: string;
   event_id: string;
   member_id: string;
   distances: string[];

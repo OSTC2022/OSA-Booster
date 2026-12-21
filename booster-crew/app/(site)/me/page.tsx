@@ -1,19 +1,44 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { MeView } from "@/components/me-view";
-import { MyJoinApplications } from "@/components/my-join-applications";
+import { MeView, type MyMarathonItem } from "@/components/me-view";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
-import { getMyJoinApplications } from "@/lib/join-requests";
-import { todayKstDateKey } from "@/lib/kst";
+import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { buildMemberStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
+import { computeVdotTrainingSummary, type GarminTrainingLog } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "내 기록" };
+
+type SharedEventRow = {
+  id: string;
+  title: string;
+  event_date: string | null;
+  location_label: string | null;
+  region: string | null;
+  status: string | null;
+  detail_url: string | null;
+  homepage_url: string | null;
+  registration_url: string | null;
+};
+
+type SignupRow = {
+  event_id: string;
+  distances: string[] | null;
+};
+
+function distanceLabel(d: string): string {
+  const raw = String(d ?? "").trim().toLowerCase();
+  if (raw === "5km" || raw === "5k") return "5K";
+  if (raw === "10km" || raw === "10k") return "10K";
+  if (raw === "half" || raw === "21km" || raw === "하프") return "Half";
+  if (raw === "full" || raw === "42km" || raw === "풀") return "Full";
+  return String(d ?? "");
+}
 
 export default async function MePage({
   searchParams,
@@ -25,59 +50,50 @@ export default async function MePage({
   if (!session) redirect("/login?next=/me");
   const { member } = session;
   const crew = session.crew;
+  const today = todayKstDateKey();
 
-  // 무소속 회원·가입 승인 대기 회원 — 기본 정보·프로필·계정 수정 + 가입 신청 현황
+  const pbInput = {
+    pb5k: member.pb_5k ?? "",
+    pb10k: member.pb_10k ?? "",
+    pbHalf: member.pb_half ?? "",
+    pbFull: member.pb_full ?? "",
+  };
+
+  // 무소속 회원·가입 승인 대기 회원 — PB 기반 VDOT만 보여주고 계정 설정은 /account 로 안내
   if (!crew || !isApprovedMember(member)) {
-    const myJoin = await getMyJoinApplications(member, crew);
     const placeholderCrew = {
       id: "",
-      name: member.join_status === "pending" && crew ? `${crew.name} · 승인 대기` : crew ? `${crew.name} · 승인 대기` : "무소속",
+      name:
+        member.join_status === "pending" && crew
+          ? `${crew.name} · 승인 대기`
+          : crew
+            ? `${crew.name} · 승인 대기`
+            : "무소속",
       color: crew?.color ?? "#2563eb",
-      inviteCode: "",
     };
+    const vdot = computeVdotTrainingSummary({ pbs: pbInput, garminLogs: [] });
     return (
-      <div className="space-y-5">
-        <MyJoinApplications
-          items={myJoin.applications}
-          canApply={isApprovedMember(member)}
-          showApplyForm={!crew}
-        />
-        <MeView
-          today={todayKstDateKey()}
-          crewless
-          otherMemberCount={0}
-          member={{
-            name: member.name,
-            phone: member.phone,
-            crewRole: member.crew_role,
-            platformRole: member.platform_role,
-          }}
-          info={{
-            birthDate6: member.birth_date6 ?? "",
-            genderDigit: member.gender_digit ?? "",
-            address: member.address ?? "",
-            email: member.email ?? "",
-          }}
-          crew={placeholderCrew}
-          team={null}
-          garmin={{ connected: false, connectedAt: null, garminUserId: null }}
-          season={null}
-          summary={{ totalKm: 0, runCount: 0, rank: null, memberCount: 0 }}
-          records={[]}
-          banner={null}
-          profile={{
-            bio: member.bio ?? "",
-            pb5k: member.pb_5k ?? "",
-            pb10k: member.pb_10k ?? "",
-            pbHalf: member.pb_half ?? "",
-            pbFull: member.pb_full ?? "",
-          }}
-          account={{
-            username: member.username ?? "",
-            hasPassword: Boolean(member.password_hash),
-          }}
-        />
-      </div>
+      <MeView
+        today={today}
+        crewless
+        member={{ name: member.name, crewRole: member.crew_role, platformRole: member.platform_role }}
+        crew={placeholderCrew}
+        team={null}
+        garmin={{ connected: false, connectedAt: null, garminUserId: null }}
+        season={null}
+        summary={{ totalKm: 0, runCount: 0, rank: null, memberCount: 0 }}
+        records={[]}
+        banner={null}
+        vdot={vdot}
+        marathons={[]}
+        pb={{
+          featuredPb: member.featured_pb ?? "full",
+          pb5k: pbInput.pb5k,
+          pb10k: pbInput.pb10k,
+          pbHalf: pbInput.pbHalf,
+          pbFull: pbInput.pbFull,
+        }}
+      />
     );
   }
 
@@ -87,7 +103,7 @@ export default async function MePage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
-  const [teams, members, seasonLogs, connRes, myLogsRes] = await Promise.all([
+  const [teams, members, seasonLogs, connRes, myLogsRes, garminLogsRes, signupsRes] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
@@ -102,7 +118,20 @@ export default async function MePage({
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(60),
+      .limit(120),
+    db
+      .from("crew_mileage_logs")
+      .select("activity_date, distance_km, duration_seconds, activity_type")
+      .eq("member_id", member.id)
+      .eq("source", "garmin")
+      .order("activity_date", { ascending: false })
+      .limit(300),
+    db
+      .from("crew_shared_marathon_signups")
+      .select("event_id, distances, created_at")
+      .eq("member_id", member.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
 
   const conn = (connRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at" | "permissions"> | null) ?? null;
@@ -112,23 +141,57 @@ export default async function MePage({
   const myRank = memberStats.findIndex((s) => s.member.id === member.id) + 1;
   const rules = season ? resolveRules(season, entry) : null;
 
+  const garminLogs = (garminLogsRes.data as GarminTrainingLog[]) ?? [];
+  const vdot = computeVdotTrainingSummary({ pbs: pbInput, garminLogs });
+
+  const signups = (signupsRes.data as SignupRow[]) ?? [];
+  const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
+  let eventRows: SharedEventRow[] = [];
+  if (eventIds.length > 0) {
+    const { data } = await db
+      .from("crew_shared_marathons")
+      .select("id, title, event_date, location_label, region, status, detail_url, homepage_url, registration_url")
+      .in("id", eventIds);
+    eventRows = (data as SharedEventRow[]) ?? [];
+  }
+  const eventMap = new Map(eventRows.map((e) => [e.id, e]));
+  const marathons: MyMarathonItem[] = signups
+    .map((s) => {
+      const ev = eventMap.get(s.event_id);
+      if (!ev) return null;
+      const dateKey = ev.event_date ? String(ev.event_date).slice(0, 10) : "";
+      const past = dateKey ? dateKey < today : false;
+      const diff = dateKey ? diffDateKeys(today, dateKey) : null;
+      const ddayLabel = past ? null : diff === 0 ? "D-DAY" : diff !== null ? `D-${Math.max(0, diff)}` : null;
+      return {
+        id: ev.id,
+        title: ev.title,
+        eventDate: dateKey,
+        dateLabel: dateKey ? formatKoreanDate(dateKey) : "날짜 미정",
+        region: ev.region ?? null,
+        location: ev.location_label ?? null,
+        distances: (s.distances ?? []).map(distanceLabel),
+        status: past ? "past" : (ev.status ?? "upcoming"),
+        ddayLabel,
+        detailUrl: ev.detail_url ?? ev.homepage_url ?? ev.registration_url ?? null,
+      } satisfies MyMarathonItem;
+    })
+    .filter((m): m is MyMarathonItem => m !== null)
+    .sort((a, b) => {
+      if (a.status === "past" && b.status !== "past") return 1;
+      if (a.status !== "past" && b.status === "past") return -1;
+      return a.status === "past" ? b.eventDate.localeCompare(a.eventDate) : a.eventDate.localeCompare(b.eventDate);
+    });
+
   return (
     <MeView
-      today={todayKstDateKey()}
-      otherMemberCount={Math.max(0, members.length - 1)}
+      today={today}
       member={{
         name: member.name,
-        phone: member.phone,
         crewRole: member.crew_role,
         platformRole: member.platform_role,
       }}
-      info={{
-        birthDate6: member.birth_date6 ?? "",
-        genderDigit: member.gender_digit ?? "",
-        address: member.address ?? "",
-        email: member.email ?? "",
-      }}
-      crew={{ id: crew.id, name: crew.name, color: crew.color, inviteCode: crew.invite_code }}
+      crew={{ id: crew.id, name: crew.name, color: crew.color }}
       team={team ? { name: team.name, color: team.color } : null}
       garmin={
         conn
@@ -163,16 +226,14 @@ export default async function MePage({
       }}
       records={(myLogsRes.data as CrewMileageLogRow[]) ?? []}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "" } : null}
-      profile={{
-        bio: member.bio ?? "",
-        pb5k: member.pb_5k ?? "",
-        pb10k: member.pb_10k ?? "",
-        pbHalf: member.pb_half ?? "",
-        pbFull: member.pb_full ?? "",
-      }}
-      account={{
-        username: member.username ?? "",
-        hasPassword: Boolean(member.password_hash),
+      vdot={vdot}
+      marathons={marathons}
+      pb={{
+        featuredPb: member.featured_pb ?? "full",
+        pb5k: pbInput.pb5k,
+        pb10k: pbInput.pb10k,
+        pbHalf: pbInput.pbHalf,
+        pbFull: pbInput.pbFull,
       }}
     />
   );

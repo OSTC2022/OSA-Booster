@@ -1,4 +1,5 @@
 import type { RoomPostSummary } from "@/lib/room";
+import { parseImageUrls } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
 import type {
   CrewMemberRow,
@@ -54,11 +55,24 @@ export async function getCrewRoomPosts(input: {
 
   let posts = ((postsData as CrewPostRow[]) ?? []).map((p) => ({
     ...p,
+    images: parseImageUrls(p.images),
+    pin_order: Number(p.pin_order ?? 0),
     authorName: p.author_id ? (members.get(p.author_id)?.name ?? "크루원") : "크루원",
     commentCount: commentCount.get(p.id) ?? 0,
     likeCount: likeCount.get(p.id) ?? 0,
     rsvpCount: rsvpCount.get(p.id) ?? 0,
   }));
+
+  // 고정 글이 먼저, 고정 글끼리는 pin_order 오름차순(▲/▼ 순서), 나머지는 최신순
+  posts.sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    if (a.pinned && b.pinned) {
+      const ao = Number(a.pin_order ?? 0);
+      const bo = Number(b.pin_order ?? 0);
+      if (ao !== bo) return ao - bo;
+    }
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
 
   if (input.category) posts = posts.filter((p) => p.category === input.category);
   const q = (input.q ?? "").trim().toLowerCase();
@@ -85,6 +99,8 @@ export async function getCrewPostDetail(postId: string): Promise<{
   const { data: postData } = await db.from("crew_posts").select("*").eq("id", postId).maybeSingle();
   if (!postData) return null;
   const post = postData as CrewPostRow;
+  post.images = parseImageUrls(post.images);
+  post.pin_order = Number(post.pin_order ?? 0);
   const members = await getCrewMemberMap(post.crew_id);
 
   const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }] = await Promise.all([

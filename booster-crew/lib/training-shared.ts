@@ -58,6 +58,12 @@ export type TrainingMemberOption = {
   crew_role: string;
 };
 
+export type TrainingRecentWeek = {
+  weekStart: string;
+  weekLabel: string;
+  days: TrainingDayInput[];
+};
+
 export type TrainingWeekBundle = {
   crewId: string;
   crewName: string;
@@ -66,8 +72,10 @@ export type TrainingWeekBundle = {
   currentWeekStart: string;
   isCurrentWeek: boolean;
   days: TrainingDayView[];
-  /** 직전에 작성된 주(이전 주차) — [지난주 훈련 불러오기]용 */
+  /** 직전에 작성된 주(이전 주차) — [지난 훈련 불러오기] 호환용 */
   previousWritten: { weekStart: string; weekLabel: string; days: TrainingDayInput[] } | null;
+  /** 최근 작성된 훈련 주차 목록 (최신 날짜순) — [지난 훈련 불러오기] 모달에서 선택 */
+  recentWeeks: TrainingRecentWeek[];
   library: {
     weekSnapshots: TrainingSnapshotView[];
     templates: TrainingSnapshotView[];

@@ -102,7 +102,7 @@ export async function loadTrainingWeekBundle(
   const weekLabel = formatWeekRangeLabel(weekStart);
   const dates = TRAINING_WEEKDAY_LABELS.map((_, i) => addDays(weekStart, i));
 
-  const [daysRes, signupsRes, snapsRes, placesRes, membersRes, prevRes] = await Promise.all([
+  const [daysRes, signupsRes, snapsRes, placesRes, membersRes, prevRes, recentDaysRes] = await Promise.all([
     db.from("crew_training_days").select("*").eq("crew_id", crew.id).in("schedule_date", dates),
     db
       .from("crew_training_signups")
@@ -136,12 +136,20 @@ export async function loadTrainingWeekBundle(
       .lt("schedule_date", weekStart)
       .order("schedule_date", { ascending: false })
       .limit(1),
+    // 최근에 작성된 훈련일 전체 — [지난 훈련 불러오기] 목록을 최신 날짜순으로 보여 주기 위함
+    db
+      .from("crew_training_days")
+      .select("*")
+      .eq("crew_id", crew.id)
+      .order("schedule_date", { ascending: false })
+      .limit(400),
   ]);
 
   if (daysRes.error) console.error("[crew-training] load days", daysRes.error.message);
   if (signupsRes.error) console.error("[crew-training] load signups", signupsRes.error.message);
   if (snapsRes.error) console.error("[crew-training] load snapshots", snapsRes.error.message);
   if (placesRes.error) console.error("[crew-training] load places", placesRes.error.message);
+  if (recentDaysRes.error) console.error("[crew-training] load recent days", recentDaysRes.error.message);
 
   const dayRows = (daysRes.data ?? []) as CrewTrainingDayRow[];
   const dayByDate = new Map(dayRows.map((row) => [String(row.schedule_date).slice(0, 10), row]));
@@ -218,6 +226,27 @@ export async function loadTrainingWeekBundle(
     }
   }
 
+  // 최근 작성된 훈련 주차 목록 (최신 날짜순) — 날짜/주를 골라 현재 주에 불러오기
+  const recentGroups = new Map<string, TrainingDayInput[]>();
+  for (const row of (recentDaysRes.data ?? []) as CrewTrainingDayRow[]) {
+    const dateKey = normalizeDateKey(row.schedule_date);
+    if (!dateKey) continue;
+    const input = toDayInput(row);
+    if (!trainingDayHasContent(input) && !input.is_hidden) continue;
+    const ws = getMondayKeyForDateKey(dateKey);
+    const list = recentGroups.get(ws) ?? [];
+    list.push(input);
+    recentGroups.set(ws, list);
+  }
+  const recentWeeks = [...recentGroups.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 16)
+    .map(([ws, list]) => ({
+      weekStart: ws,
+      weekLabel: formatWeekRangeLabel(ws),
+      days: list.slice().sort((a, b) => a.weekday - b.weekday),
+    }));
+
   const snapshotRows = (snapsRes.data ?? []) as CrewTrainingSnapshotRow[];
   const toSnapshotView = (row: CrewTrainingSnapshotRow): TrainingSnapshotView => ({
     id: row.id,
@@ -252,6 +281,7 @@ export async function loadTrainingWeekBundle(
     isCurrentWeek: weekStart === getMondayKeyForDateKey(todayKey),
     days,
     previousWritten,
+    recentWeeks,
     library: { weekSnapshots, templates, places },
     canEdit: isCrewManager(viewer),
     members,

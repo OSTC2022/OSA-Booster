@@ -5,6 +5,8 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { DefendingChampionBanner, SeasonPodium, rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { getSession } from "@/lib/auth";
+import { getCrewDirectory } from "@/lib/crew-directory";
 import {
   getCurrentSeason,
   getEndedSeasons,
@@ -162,6 +164,13 @@ function CrewCard({ stat, rank }: { stat: CrewSeasonStats; rank: number | null }
 export default async function BoardPage() {
   const db = getDb();
   const today = todayKstDateKey();
+  const [directory, session] = await Promise.all([getCrewDirectory(), getSession()]);
+  const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
+  const modalViewer = {
+    loggedIn: Boolean(session),
+    myCrewId: session?.crew?.id ?? null,
+    memberStatus: session?.member.join_status ?? "approved",
+  };
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
   const phase: SeasonPhase | null = current?.phase ?? null;
@@ -394,7 +403,15 @@ export default async function BoardPage() {
         </>
       ) : phase === "ended" ? (
         <>
-          <SeasonPodium season={season} ranked={ranked} />
+          <SeasonPodium
+            season={season}
+            ranked={ranked}
+            entryMap={entryMap}
+            viewer={modalViewer}
+            seasonName={directory.seasonName}
+            seasonCrewCount={directory.seasonCrewCount}
+            windowDays={directory.windowDays}
+          />
 
           {endedSeasons.length > 1 && (
             <div className="flex justify-center">

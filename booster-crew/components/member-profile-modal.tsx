@@ -2,19 +2,30 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { CrewAvatar } from "@/components/crew-avatar";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
+import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
 import { formatKstShort } from "@/lib/room";
 
 type Profile = {
   id: string;
   name: string;
-  crew: { id: string; name: string; color: string } | null;
+  crew: {
+    id: string;
+    name: string;
+    color: string;
+    tagline?: string | null;
+    region?: string | null;
+    regionCity?: string | null;
+    avatarUrl?: string | null;
+  } | null;
   team: { name: string; color: string } | null;
   crewRole: string;
   platformRole: string;
   garminConnected: boolean;
   bio: string | null;
   pbs: { pb5k: string | null; pb10k: string | null; pbHalf: string | null; pbFull: string | null };
+  featuredPb?: string | null;
   stats: {
     seasonName: string | null;
     seasonKm: number;
@@ -40,8 +51,9 @@ type Profile = {
 const ROLE_LABEL: Record<string, string> = { owner: "크루장", manager: "운영진", member: "크루원" };
 
 /**
- * 크루원 이름 클릭 → 프로필 카드(모달).
- * 소속 크루·팀·역할·가민 배지 + 이번 시즌/월 기록 요약 + PB + 최근 러닝 기록.
+ * 크루원 이름 클릭 → 공개 프로필 카드(모달).
+ * 소속 크루 미니 카드 + 대표 PB 하이라이트 + 나머지 PB + 이번 달/누적 마일리지 + 최근 기록.
+ * (연락처·주소·생년월일 등 민감정보는 API에서도 내보내지 않는다)
  */
 export function MemberNameButton({
   memberId,
@@ -82,6 +94,23 @@ export function MemberNameButton({
     };
   }, [open, memberId, close]);
 
+  const featuredKey = profile ? normalizeFeaturedPb(profile.featuredPb) : "full";
+  const featuredVal = profile ? featuredPbValue(featuredKey, profile.pbs) : null;
+  const otherPbs = profile
+    ? FEATURED_PB_OPTIONS.filter((o) => o.id !== featuredKey).map((o) => ({
+        key: o.id,
+        label: o.label,
+        value:
+          o.id === "5k"
+            ? profile.pbs.pb5k
+            : o.id === "10k"
+              ? profile.pbs.pb10k
+              : o.id === "half"
+                ? profile.pbs.pbHalf
+                : profile.pbs.pbFull,
+      }))
+    : [];
+
   return (
     <>
       <button
@@ -112,7 +141,8 @@ export function MemberNameButton({
             role="dialog"
             aria-modal="true"
             aria-label={`${name} 프로필`}
-            className="panel max-h-[88vh] w-full max-w-lg overflow-y-auto p-5"
+            data-testid="member-profile-modal"
+            className="panel max-h-[90vh] w-full max-w-lg overflow-y-auto p-5"
             onClick={(e) => e.stopPropagation()}
           >
             {error ? (
@@ -140,21 +170,8 @@ export function MemberNameButton({
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
                           {ROLE_LABEL[profile.crewRole] ?? "크루원"}
                         </span>
-                        {profile.platformRole === "admin" && (
-                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-blue-600">
-                            플랫폼 관리자
-                          </span>
-                        )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                        {profile.crew && (
-                          <span
-                            className="rounded-full px-2 py-0.5"
-                            style={{ background: `${profile.crew.color}22`, color: profile.crew.color }}
-                          >
-                            {profile.crew.name}
-                          </span>
-                        )}
                         {profile.team && (
                           <span
                             className="rounded-full px-2 py-0.5"
@@ -168,15 +185,14 @@ export function MemberNameButton({
                             ⌚ 가민 연동 인증
                           </span>
                         ) : (
-                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">
-                            직접 입력
-                          </span>
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">직접 입력</span>
                         )}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
+                    data-testid="member-profile-close"
                     className="rounded-lg px-2 py-1 text-[18px] leading-none text-slate-500 hover:bg-sky-50 hover:text-blue-700"
                     onClick={close}
                     aria-label="닫기"
@@ -185,39 +201,102 @@ export function MemberNameButton({
                   </button>
                 </div>
 
+                {/* 소속 크루 미니 카드 */}
+                {profile.crew ? (
+                  <div
+                    data-testid="member-profile-crew-card"
+                    className="relative overflow-hidden rounded-2xl border border-sky-100 bg-sky-50/60 p-3.5"
+                  >
+                    <span
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{ background: `linear-gradient(90deg, ${profile.crew.color}, #38bdf8)` }}
+                    />
+                    <div className="flex items-center gap-3">
+                      <CrewAvatar
+                        name={profile.crew.name}
+                        color={profile.crew.color}
+                        avatarUrl={profile.crew.avatarUrl ?? null}
+                        size={44}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[13.5px] font-extrabold text-slate-900">{profile.crew.name}</span>
+                          <span
+                            className="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold"
+                            style={{ background: `${profile.crew.color}22`, color: profile.crew.color }}
+                          >
+                            소속 크루
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11.5px] text-slate-500">
+                          {profile.crew.tagline ?? "같이 달리는 사람들"}
+                        </p>
+                        {profile.crew.region ? (
+                          <p className="mt-0.5 text-[10.5px] font-bold text-slate-400">
+                            📍 {profile.crew.regionCity ? `${profile.crew.region} ${profile.crew.regionCity}` : profile.crew.region}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-sky-200 bg-sky-50/40 px-3.5 py-2.5 text-[12px] font-semibold text-slate-500">
+                    아직 소속 크루가 없는 회원입니다.
+                  </div>
+                )}
+
                 {profile.bio && (
                   <p className="rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-800">
                     “{profile.bio}”
                   </p>
                 )}
 
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    ["5K", profile.pbs.pb5k],
-                    ["10K", profile.pbs.pb10k],
-                    ["하프", profile.pbs.pbHalf],
-                    ["풀코스", profile.pbs.pbFull],
-                  ].map(([label, value]) => (
-                    <div key={label as string} className="panel-soft px-2 py-2.5 text-center">
-                      <div className="text-[10px] font-bold text-slate-500">PB {label}</div>
+                {/* 대표 PB 하이라이트 */}
+                <div
+                  data-testid="member-profile-featured-pb"
+                  className="rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.75)]"
+                >
+                  <div className="text-[11px] font-extrabold tracking-wide text-blue-50">
+                    🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-mono text-[28px] leading-none font-extrabold tracking-tight">
+                      {featuredVal ?? "-"}
+                    </span>
+                    <span className="text-[11.5px] font-bold text-blue-50">{featuredPbLabel(featuredKey)}</span>
+                  </div>
+                </div>
+
+                {/* 나머지 PB */}
+                <div className="grid grid-cols-3 gap-2">
+                  {otherPbs.map((pb) => (
+                    <div key={pb.key} className="panel-soft px-2 py-2.5 text-center">
+                      <div className="text-[10px] font-bold text-slate-500">PB {pb.label}</div>
                       <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">
-                        {value || "-"}
+                        {pb.value || "-"}
                       </div>
                     </div>
                   ))}
                 </div>
 
+                {/* 이번 달 / 누적 / 이번 시즌 마일리지 */}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-500">이번 시즌</div>
+                    <div className="text-[10px] font-bold text-slate-500">이번 달</div>
                     <div className="text-[17px] font-extrabold text-blue-600">
-                      {formatKm(profile.stats.seasonKm)}km
+                      {formatKm(profile.stats.monthKm)}km
                     </div>
                   </div>
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-500">이번 달</div>
+                    <div className="text-[10px] font-bold text-slate-500">누적 마일리지</div>
                     <div className="text-[17px] font-extrabold text-slate-900">
-                      {formatKm(profile.stats.monthKm)}km
+                      {formatKm(profile.stats.totalKm)}km
+                    </div>
+                  </div>
+                  <div className="panel-soft px-3 py-2.5 text-center">
+                    <div className="text-[10px] font-bold text-slate-500">이번 시즌</div>
+                    <div className="text-[17px] font-extrabold text-sky-600">
+                      {formatKm(profile.stats.seasonKm)}km
                     </div>
                   </div>
                   <div className="panel-soft px-3 py-2.5 text-center">
@@ -226,13 +305,12 @@ export function MemberNameButton({
                       {profile.stats.totalRuns}회
                     </div>
                   </div>
-                  <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-500">평균 페이스</div>
-                    <div className="text-[17px] font-extrabold text-slate-900">
-                      {profile.stats.avgPace ?? "-"}
-                    </div>
-                  </div>
                 </div>
+                {profile.stats.avgPace ? (
+                  <p className="text-center text-[11px] font-semibold text-slate-500">
+                    평균 페이스 <b className="text-slate-800">{profile.stats.avgPace}</b>
+                  </p>
+                ) : null}
 
                 <div>
                   <div className="mb-1.5 text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>
@@ -271,7 +349,7 @@ export function MemberNameButton({
                 </div>
 
                 <p className="text-center text-[10px] text-slate-500">
-                  프로필(한 줄 소개·PB)은 본인이 [내 기록]에서 수정할 수 있습니다.
+                  프로필(한 줄 소개·PB·대표 PB)은 본인이 [내 기록]에서 수정할 수 있습니다.
                 </p>
               </div>
             )}

@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { PostForm } from "@/components/post-form";
-import { getSession, isCrewAdmin } from "@/lib/auth";
-import { getCrewPostDetail } from "@/lib/room-data";
+import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { isoToKstLocalInput } from "@/lib/room";
+import { getCrewPostDetail } from "@/lib/room-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "글 수정" };
+export const metadata: Metadata = { title: "크루방 글 수정" };
 
 export default async function RoomPostEditPage({
   params,
@@ -25,42 +25,51 @@ export default async function RoomPostEditPage({
 
   const detail = await getCrewPostDetail(postId);
   if (!detail || detail.post.crew_id !== crew.id) notFound();
-  const post = detail.post;
 
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/${postId}/edit`)}`);
-  const canEdit =
-    session.member.crew_id === crew.id && (post.author_id === session.member.id || isCrewAdmin(session.member));
-  if (!canEdit) {
+  if (session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-slate-900">수정 권한이 없습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-500">작성자 본인 또는 크루 운영진만 수정할 수 있습니다.</p>
-        <Link href={`/crews/${crew.id}/room/${post.id}`} className="btn-primary mt-5">
+        <h1 className="text-lg font-extrabold text-slate-900">이 크루의 크루원만 글을 수정할 수 있습니다</h1>
+        <Link href={`/crews/${crew.id}/room/${postId}`} className="btn-primary mt-5">
+          글로 돌아가기
+        </Link>
+      </div>
+    );
+  }
+  const admin = isCrewAdmin(session.member);
+  if (detail.post.author_id !== session.member.id && !admin) {
+    return (
+      <div className="panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="text-lg font-extrabold text-slate-900">작성자 또는 크루 운영진만 수정할 수 있습니다</h1>
+        <Link href={`/crews/${crew.id}/room/${postId}`} className="btn-primary mt-5">
           글로 돌아가기
         </Link>
       </div>
     );
   }
 
+  const post = detail.post;
   return (
     <PostForm
       mode="edit"
       crewId={crew.id}
       crewName={crew.name}
       crewColor={crew.color}
-      postId={post.id}
-      canNotice={session.member.crew_id === crew.id && isCrewAdmin(session.member)}
+      postId={postId}
+      canNotice={admin}
       initial={{
         category: post.category,
         title: post.title,
         content: post.content,
         pinned: post.pinned,
+        images: post.images ?? [],
         meetupAt: isoToKstLocalInput(post.meetup_at),
         meetupPlace: post.meetup_place ?? "",
         meetupPace: post.meetup_pace ?? "",
-        meetupCapacity: post.meetup_capacity ? String(post.meetup_capacity) : "",
-        courseKm: post.course_km ? String(post.course_km) : "",
+        meetupCapacity: post.meetup_capacity != null ? String(post.meetup_capacity) : "",
+        courseKm: post.course_km != null ? String(post.course_km) : "",
       }}
     />
   );

@@ -155,7 +155,7 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
     const [crewsRes, membersRes, logsRes, postsRes, rsvpsRes, loungeRes] = await Promise.all([
       db.from("crews").select("*").order("created_at", { ascending: true }),
       db.from("crew_members").select("id, crew_id, pb_full").eq("join_status", "approved"),
-      db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date"),
+      db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date").eq("mileage_counted", true),
       db.from("crew_posts").select("id, crew_id, created_at"),
       db.from("crew_meetup_rsvps").select("post_id, created_at").gte("created_at", cutoff),
       db.from("crew_lounge_posts").select("author_id, created_at").gte("created_at", cutoff),

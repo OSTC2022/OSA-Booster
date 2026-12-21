@@ -101,7 +101,7 @@ export function CrewBadgePills({ badges, max }: { badges: CrewBadge[]; max?: num
   );
 }
 
-/** 인스타 프로필 숫자 스탯 — 크루원 / 이번 달 / Sub-3 */
+/** 인스타 프로필 숫자 스탯 — 크루원 / 이번 달 (Sub-3는 배지로 한 번만 표시) */
 export function CrewStatsRow({ entry: e, size = "md" }: { entry: CrewDirectoryEntry; size?: "sm" | "md" | "lg" }) {
   const num = size === "lg" ? "text-[18px]" : size === "sm" ? "text-[13px]" : "text-[15px]";
   const lab = size === "lg" ? "text-[11px]" : "text-[10px]";
@@ -115,14 +115,18 @@ export function CrewStatsRow({ entry: e, size = "md" }: { entry: CrewDirectoryEn
         <span className={`${num} font-extrabold tabular-nums text-blue-600`}>{formatKm(e.monthlyKm)}km</span>
         <span className={`${lab} font-bold text-slate-400`}>이번 달</span>
       </div>
-      {e.sub3Count > 0 ? (
-        <div className="flex flex-col leading-tight">
-          <span className={`${num} font-extrabold tabular-nums text-orange-600`}>🔥 {e.sub3Count}명</span>
-          <span className={`${lab} font-bold text-orange-400`}>Sub-3</span>
-        </div>
-      ) : null}
     </div>
   );
+}
+
+/** 이번 달 목표 달성(100% 게이지) 또는 누적 100/500/1,000km 마일스톤을 이룬 크루인지 */
+export function crewAchievementGlow(entry: CrewDirectoryEntry): "blue" | "gold" | null {
+  const goalAchieved = entry.monthlyTargetKm > 0 && entry.monthlyKm >= entry.monthlyTargetKm;
+  const milestoneIds = new Set(entry.badges.map((b) => b.id));
+  const milestoneAchieved = milestoneIds.has("km100") || milestoneIds.has("km500") || milestoneIds.has("km1000");
+  if (!goalAchieved && !milestoneAchieved) return null;
+  const gold = milestoneIds.has("km1000") || milestoneIds.has("km500") || (goalAchieved && entry.monthlyKm >= 500);
+  return gold ? "gold" : "blue";
 }
 
 /** 홈·광장 크루 카드 — 인스타 프로필형 헤더(대표사진·크루명·숫자 스탯) + 게이지 바 + 뱃지 */
@@ -135,12 +139,15 @@ export function CrewCard({
   windowDays: number;
   onSelect: (entry: CrewDirectoryEntry) => void;
 }) {
+  const glow = crewAchievementGlow(e);
   return (
     <button
       type="button"
       data-testid={`crew-card-${e.id}`}
+      data-achieved-glow={glow ?? "false"}
+      title={glow ? "목표 마일리지 달성 크루" : undefined}
       onClick={() => onSelect(e)}
-      className={`crew-card ${e.borderClass} group relative overflow-hidden !p-0 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(37,99,235,0.4)]`}
+      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} group relative overflow-hidden !p-0 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(37,99,235,0.4)]`}
     >
       <span
         className="absolute inset-x-0 top-0 h-1.5"

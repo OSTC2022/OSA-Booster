@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { checkCommentRateLimit } from "@/lib/anti-spam";
 import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostCommentRow, CrewPostRow } from "@/lib/types";
@@ -31,6 +32,10 @@ export async function POST(
   if (content.length < 1 || content.length > 1000) {
     return jsonError("댓글을 1~1000자로 입력해 주세요.");
   }
+
+  // 도배 방지·댓글 작성 제한 (실제 DB 작성 이력 기준)
+  const guard = await checkCommentRateLimit(member, { content });
+  if (!guard.ok) return jsonError(guard.error, guard.status);
 
   const { data, error } = await db
     .from("crew_post_comments")

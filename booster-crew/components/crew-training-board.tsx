@@ -12,6 +12,7 @@ import {
   getMondayKeyForDateKey,
   isTrainingDayVotable,
   mergeDaysIntoWeek,
+  trainingDayHasContent,
   type TrainingDayInput,
   type TrainingDayView,
   type TrainingPlaceView,
@@ -102,6 +103,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
   const [staffMemberId, setStaffMemberId] = useState("");
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  const [loadPrevOpen, setLoadPrevOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const canEdit = bundle.canEdit;
@@ -205,14 +207,26 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
     showMessage({ type: "ok", text: "장소를 저장 목록에 추가했습니다." });
   }
 
-  async function loadPreviousWeek() {
-    const prev = bundle.previousWritten;
-    if (!prev) return;
-    setDraft(mergeDaysIntoWeek(prev.days, bundle.weekStart));
+  const recentWeeks = useMemo(() => {
+    if (bundle.recentWeeks.length > 0) return bundle.recentWeeks;
+    return bundle.previousWritten
+      ? [
+          {
+            weekStart: bundle.previousWritten.weekStart,
+            weekLabel: bundle.previousWritten.weekLabel,
+            days: bundle.previousWritten.days,
+          },
+        ]
+      : [];
+  }, [bundle.recentWeeks, bundle.previousWritten]);
+
+  function applyRecentWeek(week: TrainingWeekBundle["recentWeeks"][number]) {
+    setDraft(mergeDaysIntoWeek(week.days, bundle.weekStart));
     setDirty(true);
+    setLoadPrevOpen(false);
     showMessage({
       type: "ok",
-      text: `지난주(${prev.weekLabel}) 훈련을 불러왔습니다. 아래 [훈련표 저장]을 누르면 이번 주에 반영됩니다.`,
+      text: `[${week.weekLabel}] 훈련을 불러왔습니다. 아래 [훈련표 저장]을 누르면 현재 주(${bundle.weekLabel})에 반영됩니다.`,
     });
   }
 
@@ -372,42 +386,51 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="주차 이동">
-            <button
-              type="button"
-              data-testid="week-prev"
-              className="btn-ghost !px-3 !py-1.5 !text-[12px]"
-              disabled={loadingWeek}
-              onClick={() => goWeek(addDays(bundle.weekStart, -7))}
-            >
-              ◀ 지난주
-            </button>
+          <div className="mt-3 flex w-full flex-col gap-2 lg:mt-0 lg:w-auto lg:items-end">
             <span
               data-testid="week-label"
-              className="min-w-[11.5rem] rounded-xl border border-sky-100 bg-sky-50 px-3 py-1.5 text-center text-[12.5px] font-extrabold tabular-nums text-slate-800"
+              className="inline-flex w-fit items-center justify-center self-center rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-2 text-[13px] font-extrabold tabular-nums text-slate-800 lg:self-end"
             >
-              {bundle.weekLabel}
+              📅 {bundle.weekLabel}
             </span>
-            <button
-              type="button"
-              data-testid="week-next"
-              className="btn-ghost !px-3 !py-1.5 !text-[12px]"
-              disabled={loadingWeek}
-              onClick={() => goWeek(addDays(bundle.weekStart, 7))}
+            <div
+              className="grid w-full grid-cols-3 gap-1.5 lg:w-[21rem]"
+              role="group"
+              aria-label="주차 이동"
             >
-              다음주 ▶
-            </button>
-            {!bundle.isCurrentWeek ? (
+              <button
+                type="button"
+                data-testid="week-prev"
+                className="btn-ghost w-full whitespace-nowrap !px-2 !py-1.5 !text-[12px]"
+                disabled={loadingWeek}
+                onClick={() => goWeek(addDays(bundle.weekStart, -7))}
+              >
+                ◀ 지난주
+              </button>
               <button
                 type="button"
                 data-testid="week-today"
-                className="btn-ghost !px-3 !py-1.5 !text-[12px]"
+                aria-current={bundle.isCurrentWeek ? "date" : undefined}
+                className={`w-full whitespace-nowrap rounded-xl border px-2 py-1.5 text-[12px] font-bold transition-colors ${
+                  bundle.isCurrentWeek
+                    ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                    : "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+                }`}
                 disabled={loadingWeek}
                 onClick={() => goWeek(currentWeekStart)}
               >
-                이번 주
+                이번주
               </button>
-            ) : null}
+              <button
+                type="button"
+                data-testid="week-next"
+                className="btn-ghost w-full whitespace-nowrap !px-2 !py-1.5 !text-[12px]"
+                disabled={loadingWeek}
+                onClick={() => goWeek(addDays(bundle.weekStart, 7))}
+              >
+                다음주 ▶
+              </button>
+            </div>
           </div>
         </div>
 
@@ -436,15 +459,15 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               type="button"
               data-testid="load-last-week"
               className="btn-ghost !px-3 !py-1.5 !text-[12px]"
-              disabled={!bundle.previousWritten || busy === "save-week"}
+              disabled={recentWeeks.length === 0 || busy === "save-week"}
               title={
-                bundle.previousWritten
-                  ? `지난주(${bundle.previousWritten.weekLabel}) 훈련 불러오기`
-                  : "불러올 지난주 훈련이 없습니다"
+                recentWeeks.length > 0
+                  ? "최근 작성된 훈련 주차를 골라 불러오기"
+                  : "불러올 지난 훈련이 없습니다"
               }
-              onClick={loadPreviousWeek}
+              onClick={() => setLoadPrevOpen(true)}
             >
-              📋 지난주 훈련 불러오기
+              📋 지난 훈련 불러오기
             </button>
             <button
               type="button"
@@ -1010,6 +1033,67 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
             </div>
           </div>
         ) : null}
+      </CrewModal>
+
+      {/* 지난 훈련 불러오기 모달 — 최근 작성된 훈련 목록 최신 날짜순 */}
+      <CrewModal
+        open={loadPrevOpen}
+        onOpenChange={setLoadPrevOpen}
+        title="📋 지난 훈련 불러오기"
+        description={`최근 작성된 훈련 주차를 최신 날짜순으로 보여 줍니다. 불러올 주차를 선택하면 지금 보고 있는 주(${bundle.weekLabel})의 요일 자리에 채워집니다.`}
+        maxWidthClass="max-w-lg"
+      >
+        <div data-testid="recent-week-modal" className="space-y-2">
+          {recentWeeks.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-sky-100 bg-sky-50/40 py-5 text-center text-[12.5px] text-slate-500">
+              아직 저장된 지난 훈련이 없어요.
+            </p>
+          ) : (
+            <ul className="max-h-72 space-y-1.5 overflow-y-auto" data-testid="recent-week-list">
+              {recentWeeks.map((week, index) => {
+                const preview = week.days
+                  .filter((d) => trainingDayHasContent(d))
+                  .map((d) => `${TRAINING_WEEKDAY_LABELS[d.weekday]} ${d.training_summary || d.target_distance || "훈련"}`)
+                  .join(" · ");
+                const isCurrent = week.weekStart === bundle.weekStart;
+                return (
+                  <li
+                    key={week.weekStart}
+                    data-testid={`recent-week-item-${index}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-extrabold text-slate-900">
+                        <span className="tabular-nums">{week.weekLabel}</span>
+                        {index === 0 ? (
+                          <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700">
+                            최신
+                          </span>
+                        ) : null}
+                        {isCurrent ? (
+                          <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                            현재 보는 주
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-slate-500">
+                        {preview || "훈련 내용 없음"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`recent-week-load-${index}`}
+                      className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]"
+                      onClick={() => applyRecentWeek(week)}
+                    >
+                      불러오기
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </CrewModal>
 
       {/* 훈련 세트 저장 모달 */}

@@ -3,23 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
-import { CopyButton } from "@/components/copy-button";
+import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
-import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
+import { RoomBoardList } from "@/components/room-board-list";
+import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
 import { todayKstDateKey } from "@/lib/kst";
 import { getCrewRoomPosts } from "@/lib/room-data";
-import {
-  ROOM_CATEGORIES,
-  categoryBadgeClass,
-  formatKstDateTime,
-  formatKstShort,
-  isRoomCategory,
-  roomCategoryMeta,
-} from "@/lib/room";
+import { ROOM_CATEGORIES, isRoomCategory } from "@/lib/room";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -104,7 +98,7 @@ export default async function CrewRoomPage({
       getCrewDirectory(),
       canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
       getMembersByCrew(crew.id),
-      db.from("crew_mileage_logs").select("member_id, credited_km, activity_date").eq("crew_id", crew.id),
+      db.from("crew_mileage_logs").select("member_id, credited_km, activity_date").eq("crew_id", crew.id).eq("mileage_counted", true),
       db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
     ]);
     const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
@@ -139,7 +133,21 @@ export default async function CrewRoomPage({
     return (
       <div className="space-y-5">
         <CrewRoomTabs crewId={crew.id} active="members" canManage={canManage} memberCount={crewEntry?.memberCount} />
-        {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
+        {crewEntry ? (
+          <RoomUnifiedHeader
+            entry={crewEntry}
+            crew={{
+              id: crew.id,
+              name: crew.name,
+              invite_code: crew.invite_code,
+              approval_status: crew.approval_status,
+            }}
+            windowDays={directory.windowDays}
+            canWrite={isMember}
+            writeHref={`/crews/${crew.id}/room/new`}
+            pending={(crew.approval_status ?? "approved") !== "approved"}
+          />
+        ) : null}
         <CrewMembersPanel
           members={roomMembers}
           pendingRequests={pendingRequests}
@@ -163,7 +171,21 @@ export default async function CrewRoomPage({
   return (
     <div className="space-y-5">
       <CrewRoomTabs crewId={crew.id} active="board" canManage={canManage} memberCount={crewEntry?.memberCount} />
-      {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
+      {crewEntry ? (
+        <RoomUnifiedHeader
+          entry={crewEntry}
+          crew={{
+            id: crew.id,
+            name: crew.name,
+            invite_code: crew.invite_code,
+            approval_status: crew.approval_status,
+          }}
+          windowDays={directory.windowDays}
+          canWrite={isMember}
+          writeHref={`${base}/new${category ? `?category=${category}` : ""}`}
+          pending={(crew.approval_status ?? "approved") !== "approved"}
+        />
+      ) : null}
       {canManage && pendingJoinCount > 0 ? (
         <Link
           href="/crew#join-requests"
@@ -197,82 +219,35 @@ export default async function CrewRoomPage({
         </section>
       )}
 
-      <section className="panel relative overflow-hidden p-5 sm:p-6">
-        <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: crew.color }} />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <Link href={`/crews/${crew.id}`} className="text-slate-500 hover:text-blue-700">
-                ← {crew.name}
-              </Link>
-              <span className="rounded-full px-2.5 py-1" style={{ background: `${crew.color}22`, color: crew.color }}>
-                CREW ROOM
-              </span>
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              🏠 {crew.name} 크루방
-            </h1>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">
-              공지 · 정기런·번개 모임 참석 · 훈련인증 · 코스·대회 · 장비·질문까지 —
-              카톡방에서 놓치기 쉬운 것을 이곳에 쌓아 둡니다.
-            </p>
-            {/* 크루 코드 — 크루원 전용 공간(크루방)에서만 표시·복사 가능 */}
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-slate-600">
-              <span className="text-slate-500">우리 크루 코드</span>
-              <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-[13.5px] font-extrabold tracking-[0.16em] text-slate-900">
-                {crew.invite_code}
-              </span>
-              <CopyButton value={crew.invite_code} label="코드 복사" className="btn-ghost !px-2.5 !py-1 !text-[11.5px]" />
-              {crew.approval_status === "pending" && (
-                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
-                  ⏳ 개설 승인 대기 중
-                </span>
-              )}
-              <span className="text-[11px] font-normal text-slate-400">이 화면은 크루원만 볼 수 있어요</span>
-            </div>
-          </div>
-          <div className="shrink-0">
-            {isMember ? (
-              <Link href={`${base}/new${category ? `?category=${category}` : ""}`} className="btn-primary">
-                ✏️ 글쓰기
-              </Link>
-            ) : session ? (
-              <span className="chip text-slate-700">이 크루의 크루원만 글을 쓸 수 있습니다</span>
-            ) : (
-              <Link href={`/login?next=${encodeURIComponent(`${base}/new`)}`} className="btn-primary">
-                로그인하고 글쓰기
-              </Link>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 카테고리 탭 + 검색 */}
+      {/* 카테고리 탭 + 검색 + 보기 방식 전환 */}
       <section className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={`${base}${qs ? `?${qs}` : ""}`}
-            className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold transition-colors ${
-              !category
-                ? "border-blue-500 bg-blue-50 text-blue-700"
-                : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
-            }`}
-          >
-            전체
-          </Link>
-          {ROOM_CATEGORIES.map((c) => (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
-              key={c.id}
-              href={`${base}?category=${c.id}${q ? `&${qs}` : ""}`}
+              href={`${base}${qs ? `?${qs}` : ""}`}
               className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold transition-colors ${
-                category === c.id
+                !category
                   ? "border-blue-500 bg-blue-50 text-blue-700"
                   : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
               }`}
             >
-              {c.icon} {c.label}
+              전체
             </Link>
-          ))}
+            {ROOM_CATEGORIES.map((c) => (
+              <Link
+                key={c.id}
+                href={`${base}?category=${c.id}${q ? `&${qs}` : ""}`}
+                className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold transition-colors ${
+                  category === c.id
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
+                }`}
+              >
+                {c.icon} {c.label}
+              </Link>
+            ))}
+          </div>
+          <BoardViewSwitch testIdPrefix="room" />
         </div>
 
         <form action={base} method="get" className="flex gap-2">
@@ -290,75 +265,14 @@ export default async function CrewRoomPage({
         </form>
       </section>
 
-      {/* 글 목록 */}
-      <section className="space-y-2.5">
-        {posts.length === 0 ? (
-          <div className="panel p-10 text-center">
-            <p className="text-[15px] font-bold text-slate-900">
-              {q ? "검색 결과가 없습니다." : "아직 이 게시판에 글이 없습니다."}
-            </p>
-            <p className="mt-1 text-[13px] text-slate-500">
-              {isMember ? "첫 글을 남겨 크루방을 채워 보세요." : "크루원이 되면 글을 쓰고 참석할 수 있습니다."}
-            </p>
-            {isMember && (
-              <Link href={`${base}/new${category ? `?category=${category}` : ""}`} className="btn-primary mt-4">
-                ✏️ 첫 글 쓰기
-              </Link>
-            )}
-          </div>
-        ) : (
-          posts.map((post) => {
-            const meta = roomCategoryMeta(post.category);
-            const isMeetup = post.category === "meetup";
-            return (
-              <Link
-                key={post.id}
-                href={`${base}/${post.id}`}
-                className="panel block p-4 transition-colors hover:border-sky-200 sm:p-5"
-              >
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                  {post.pinned && (
-                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">📌 고정</span>
-                  )}
-                  <span className={`rounded-full border px-2 py-0.5 ${categoryBadgeClass(post.category)}`}>
-                    {meta.icon} {meta.label}
-                  </span>
-                  {post.category === "notice" && (
-                    <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                      필독
-                    </span>
-                  )}
-                  {isMeetup && post.meetup_at && (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
-                      📅 {formatKstDateTime(post.meetup_at)}
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-2 text-[16px] font-extrabold text-slate-900 sm:text-[17px]">{post.title}</h2>
-                {post.content && (
-                  <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{post.content}</p>
-                )}
-                {isMeetup && (
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-700">
-                    {post.meetup_place && <span>📍 {post.meetup_place}</span>}
-                    {post.meetup_pace && <span>⚡ {post.meetup_pace}</span>}
-                    <span>
-                      👥 참석 {post.rsvpCount}
-                      {post.meetup_capacity ? `/${post.meetup_capacity}` : ""}명
-                    </span>
-                  </div>
-                )}
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-700">{post.authorName}</span>
-                  <span>{formatKstShort(post.created_at)}</span>
-                  <span>💬 {post.commentCount}</span>
-                  <span>❤️ {post.likeCount}</span>
-                </div>
-              </Link>
-            );
-          })
-        )}
-      </section>
+      {/* 글 목록 (기본 목록형 · 개인별 카드형 전환) */}
+      <RoomBoardList
+        posts={posts}
+        crewId={crew.id}
+        base={base}
+        canManage={canManage}
+        isMember={isMember}
+      />
     </div>
   );
 }
