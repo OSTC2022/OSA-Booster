@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge, crewAchievementGlow } from "@/components/crew-card";
+import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 

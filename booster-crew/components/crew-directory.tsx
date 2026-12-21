@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { CrewCard, CREW_BADGE_TONES, CrewStatsRow, MonthlyMileageGauge, crewAchievementGlow } from "@/components/crew-card";
+import { CrewCard, CrewStatsRow, MonthlyMileageGauge } from "@/components/crew-card";
+import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { IconX } from "@/components/crewhub-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";

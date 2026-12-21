@@ -1,5 +1,6 @@
 import { CrewAvatar } from "@/components/crew-avatar";
-import { CREW_BADGE_TONES, CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { CREW_BADGE_TONES } from "@/components/crew-card-utils";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
 /** 크루방·크루 페이지 상단 — 인스타 프로필형 헤더 (대표사진 · 크루명 · 숫자 스탯 · 게이지 · 뱃지) */
