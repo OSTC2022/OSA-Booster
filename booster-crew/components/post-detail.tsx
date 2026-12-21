@@ -52,7 +52,10 @@ export function PostDetail({
 }: Props) {
   const router = useRouter();
   const base = `/crews/${crew.id}/room`;
-  const meta = roomCategoryMeta(post.category);
+  // router.refresh 반영 전에도 공지 전환 버튼/라벨이 즉시 정확히 동작하도록 낙관적 로컬 값을 둔다
+  const [noticeOverride, setNoticeOverride] = useState<boolean | null>(null);
+  const category = noticeOverride === null ? post.category : noticeOverride ? "notice" : "training";
+  const meta = roomCategoryMeta(category);
 
   const [liked, setLiked] = useState(initialLiked);
   const [likeCount, setLikeCount] = useState(initialLikeCount);
@@ -168,8 +171,9 @@ export function PostDetail({
     setError(null);
     setBusy("notice");
     try {
-      const next = post.category === "notice" ? "training" : "notice";
+      const next = category === "notice" ? "training" : "notice";
       await api(`/api/room/posts/${post.id}`, "PATCH", { category: next });
+      setNoticeOverride(next === "notice");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
@@ -200,7 +204,7 @@ export function PostDetail({
         </Link>
         <div className="flex items-center gap-2">
           {viewer.isMember && (
-            <Link href={`${base}/new?category=${post.category}`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
+            <Link href={`${base}/new?category=${category}`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
               ✏️ 새 글
             </Link>
           )}
@@ -209,13 +213,13 @@ export function PostDetail({
 
       <article className="panel overflow-hidden p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          <span className={`rounded-full border px-2.5 py-1 ${categoryBadgeClass(post.category)}`}>
+          <span className={`rounded-full border px-2.5 py-1 ${categoryBadgeClass(category)}`}>
             {meta.icon} {meta.label}
           </span>
           {pinned && (
             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">📌 상단 고정</span>
           )}
-          {post.category === "notice" && (
+          {category === "notice" && (
             <span className="rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-extrabold text-white">
               필독
             </span>
@@ -241,7 +245,7 @@ export function PostDetail({
           {post.updated_at !== post.created_at && <span>· 수정됨</span>}
         </div>
 
-        {post.category === "meetup" && (
+        {category === "meetup" && (
           <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <div className="grid gap-2 text-[13px] sm:grid-cols-2">
               <div>
@@ -303,7 +307,7 @@ export function PostDetail({
           </div>
         )}
 
-        {post.category === "course" && post.course_km ? (
+        {category === "course" && post.course_km ? (
           <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[12px] font-bold text-sky-700">
             🗺️ 코스 거리 {Number(post.course_km)}km
           </div>
@@ -349,7 +353,7 @@ export function PostDetail({
                   disabled={busy === "notice"}
                   className="btn-ghost !px-3 !py-1.5 !text-[12px]"
                 >
-                  {post.category === "notice" ? "📢 공지 해제" : "📢 공지 전환"}
+                  {category === "notice" ? "📢 공지 해제" : "📢 공지 전환"}
                 </button>
               )}
               <Link href={`${base}/${post.id}/edit`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
