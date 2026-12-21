@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 /** 크루방 게시글 관리 버튼 — 크루장·운영진 전용 (상단 고정/해제 · 공지 전환 · 삭제) */
 export function RoomPostAdminActions({
@@ -18,13 +18,12 @@ export function RoomPostAdminActions({
   const router = useRouter();
   const [busy, setBusy] = useState<"pin" | "notice" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // 서버 refresh가 끝나기 전에도 버튼 라벨이 즉시 바뀌도록 낙관적 로컬 상태를 둔다
-  const [localPinned, setLocalPinned] = useState(pinned);
-  const [localCategory, setLocalCategory] = useState(category);
-  useEffect(() => setLocalPinned(pinned), [pinned]);
-  useEffect(() => setLocalCategory(category), [category]);
-  const isPinned = localPinned;
-  const isNotice = localCategory === "notice";
+  // 서버 refresh가 끝나기 전에도 버튼 라벨이 즉시 바뀌도록 낙관적 로컬 값을 우선 사용한다.
+  // null이면 서버 prop을 그대로 쓰고, refresh로 서버 prop이 갱신되면 같은 값으로 자연스럽게 합쳐진다.
+  const [localPinned, setLocalPinned] = useState<boolean | null>(null);
+  const [localCategory, setLocalCategory] = useState<string | null>(null);
+  const isPinned = localPinned ?? pinned;
+  const isNotice = (localCategory ?? category) === "notice";
 
   async function request(url: string, method: string, body?: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -44,8 +43,8 @@ export function RoomPostAdminActions({
     setBusy("pin");
     setError(null);
     try {
-      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: !localPinned });
-      setLocalPinned(!localPinned);
+      await request(`/api/room/posts/${postId}`, "PATCH", { pinned: !isPinned });
+      setLocalPinned(!isPinned);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "상단 고정을 변경하지 못했습니다.");
