@@ -397,10 +397,6 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
                 ? "전국 공용 마라톤 대회 일정입니다. 함께 나갈 주요 대회를 골라 종목을 선택해 참여 신청하고, 크루장·운영진은 우리 크루 주요 대회를 ⭐ 상단 고정할 수 있어요."
                 : "전국의 마라톤 대회가 자동으로 업데이트됩니다. 종목을 골라 [참여 신청]을 누르면 어떤 크루원이 어느 종목으로 뛰는지 한눈에 확인할 수 있어요."}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400" data-testid="shared-marathon-sync-note">
-              원스텝(OneStep-Coach) 마라톤 자동 동기화 연동
-              {bundle.lastSyncedAt ? ` · 최근 동기화 ${bundle.lastSyncedAt.slice(0, 10).replace(/-/g, ".")}` : ""}
-            </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 text-[11.5px] font-bold text-slate-500">
             <span className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-1.5">

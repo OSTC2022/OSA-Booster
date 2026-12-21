@@ -1,3 +1,5 @@
+import { revalidatePath } from "next/cache";
+
 import { isEmailLike, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { normalizeFeaturedPb } from "@/lib/pb";
@@ -88,5 +90,12 @@ export async function POST(request: Request) {
   const db = getDb();
   const { error } = await db.from("crew_members").update(update).eq("id", member.id);
   if (error) return jsonError(error.message, 500);
+  // 프로필 사진·PB·한 줄 소개가 홈·광장·크루방·프로필 모달·/me 어디서나 즉시 최신 값으로 보이도록 캐시 무효화
+  revalidatePath("/", "layout");
+  revalidatePath("/home");
+  revalidatePath("/account");
+  revalidatePath("/me");
+  revalidatePath("/lounge");
+  revalidatePath("/board");
   return jsonOk();
 }

@@ -1,3 +1,5 @@
+import { revalidatePath } from "next/cache";
+
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isCrewAdmin } from "@/lib/auth";
 import { CREW_DESCRIPTION_MAX } from "@/lib/account";
@@ -110,5 +112,12 @@ export async function POST(request: Request) {
   const db = getDb();
   const { error } = await db.from("crews").update(update).eq("id", crew.id);
   if (error) return jsonError(error.message, 500);
+  // 홈·광장 크루 탐색·크루 소개 모달·크루방 헤더·크루 관리가 같은 최신 crews 값을 즉시 다시 읽도록 캐시 무효화
+  revalidatePath("/", "layout");
+  revalidatePath("/home");
+  revalidatePath("/lounge");
+  revalidatePath("/crew");
+  revalidatePath(`/crews/${crew.id}`);
+  revalidatePath(`/crews/${crew.id}/room`);
   return jsonOk();
 }

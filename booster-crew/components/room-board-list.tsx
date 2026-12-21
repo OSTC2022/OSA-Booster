@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useBoardViewMode } from "@/components/board-view-mode";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { PinOrderButtons } from "@/components/pin-order-buttons";
+import { RoomPostAdminActions } from "@/components/room-post-admin-actions";
 import {
   categoryBadgeClass,
   formatKstDateTime,
@@ -89,6 +90,7 @@ export function RoomBoardList({
                   <th className="w-28 px-3 py-2 font-bold">작성자</th>
                   <th className="w-12 px-2 py-2 text-center font-bold">❤️</th>
                   <th className="w-20 px-3 py-2 text-center font-bold">작성일</th>
+                  {canManage && <th className="w-44 px-2 py-2 text-center font-bold">관리</th>}
                 </tr>
               </thead>
               <tbody>
@@ -148,6 +150,11 @@ export function RoomBoardList({
                       <td className="px-3 py-2.5 text-center align-middle text-[11px] tabular-nums text-slate-400">
                         {formatKstShort(post.created_at)}
                       </td>
+                      {canManage && (
+                        <td className="px-2 py-2.5 text-center align-middle">
+                          <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-d" />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -196,6 +203,11 @@ export function RoomBoardList({
                       <td className="px-3 py-2.5 text-center text-[11px] tabular-nums text-slate-400">
                         {formatKstShort(post.created_at)}
                       </td>
+                      {canManage && (
+                        <td className="px-2 py-2.5 text-center align-middle">
+                          <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-d" />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -253,6 +265,11 @@ export function RoomBoardList({
                       />
                     ) : null}
                   </div>
+                  {canManage ? (
+                    <div className="mt-2 flex justify-end">
+                      <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-m" />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -287,6 +304,11 @@ export function RoomBoardList({
                     <span>· ❤️ {post.likeCount}</span>
                     <span>· {formatKstShort(post.created_at)}</span>
                   </div>
+                  {canManage ? (
+                    <div className="mt-2 flex justify-end">
+                      <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-m" />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -367,14 +389,19 @@ export function RoomBoardList({
                       <span>❤️ {post.likeCount}</span>
                     </div>
                   </div>
-                  {canReorder ? (
-                    <PinOrderButtons
-                      crewId={crewId}
-                      postId={post.id}
-                      canUp={pinIndex > 0}
-                      canDown={pinIndex < pinnedPosts.length - 1}
-                    />
-                  ) : null}
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    {canManage && (
+                      <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-c" />
+                    )}
+                    {canReorder ? (
+                      <PinOrderButtons
+                        crewId={crewId}
+                        postId={post.id}
+                        canUp={pinIndex > 0}
+                        canDown={pinIndex < pinnedPosts.length - 1}
+                      />
+                    ) : null}
+                  </div>
                 </div>
               </article>
             );

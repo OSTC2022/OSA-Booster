@@ -164,6 +164,20 @@ export function PostDetail({
     }
   }
 
+  async function toggleNotice() {
+    setError(null);
+    setBusy("notice");
+    try {
+      const next = post.category === "notice" ? "training" : "notice";
+      await api(`/api/room/posts/${post.id}`, "PATCH", { category: next });
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function deletePost() {
     if (!window.confirm("이 글을 삭제할까요? 댓글도 함께 삭제됩니다.")) return;
     setError(null);
@@ -325,6 +339,17 @@ export function PostDetail({
                   className="btn-ghost !px-3 !py-1.5 !text-[12px]"
                 >
                   {pinned ? "📌 고정 해제" : "📌 상단 고정"}
+                </button>
+              )}
+              {viewer.isCrewAdmin && (
+                <button
+                  type="button"
+                  data-testid="post-toggle-notice"
+                  onClick={toggleNotice}
+                  disabled={busy === "notice"}
+                  className="btn-ghost !px-3 !py-1.5 !text-[12px]"
+                >
+                  {post.category === "notice" ? "📢 공지 해제" : "📢 공지 전환"}
                 </button>
               )}
               <Link href={`${base}/${post.id}/edit`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">

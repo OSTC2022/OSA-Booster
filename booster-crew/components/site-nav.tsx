@@ -25,7 +25,8 @@ function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** 상단 헤더 내비게이션 — 로그인 시 홈·우리 크루방·대항전·광장·내 기록(+관리)만 깔끔하게, 모바일은 접힘 메뉴 */
+/** 상단 헤더 내비게이션 — 로그인 시 홈·광장·우리 크루방·대항전(+관리)만 깔끔하게, 모바일은 접힘 메뉴
+ * (내 기록은 우측 상단 프로필 드롭다운 메뉴 안에만 둔다) */
 export function SiteNav({
   isLoggedIn,
   pendingCrew = false,
@@ -88,9 +89,8 @@ export function SiteNav({
       : [
           { href: "/home", label: "홈" },
           { href: "/lounge", label: "광장" },
-          ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
-          { href: "/me", label: "내 기록" },
           { href: "/board", label: "대항전" },
+          ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
         ]
     : [{ href: "/lounge", label: "광장" }];
 

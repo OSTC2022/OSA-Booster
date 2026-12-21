@@ -92,7 +92,8 @@ export default async function CrewRoomPage({
     );
   }
 
-  const canManage = isCrewAdmin(session?.member);
+  const canManage =
+    session?.member.crew_id === crew.id && isApprovedMember(session?.member) && isCrewAdmin(session?.member);
   const tab = sp.tab === "members" ? "members" : "board";
 
   if (tab === "members") {

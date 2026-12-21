@@ -60,7 +60,7 @@ export default async function MePage({
     pbFull: member.pb_full ?? "",
   };
 
-  // 무소속 회원·가입 승인 대기 회원 — PB 기반 VDOT만 보여주고 계정 설정은 /account 로 안내
+  // 무소속 회원·가입 승인 대기 회원 — 가민 기록이 없으므로 VDOT는 안내만 보여주고 계정 설정은 /account 로 안내
   if (!crew || !isApprovedMember(member)) {
     const placeholderCrew = {
       id: "",
@@ -72,7 +72,7 @@ export default async function MePage({
             : "무소속",
       color: crew?.color ?? "#2563eb",
     };
-    const vdot = computeVdotTrainingSummary({ pbs: pbInput, garminLogs: [] });
+    const vdot = computeVdotTrainingSummary({ garminLogs: [], today });
     return (
       <MeView
         today={today}
@@ -143,7 +143,7 @@ export default async function MePage({
   const rules = season ? resolveRules(season, entry) : null;
 
   const garminLogs = (garminLogsRes.data as GarminTrainingLog[]) ?? [];
-  const vdot = computeVdotTrainingSummary({ pbs: pbInput, garminLogs });
+  const vdot = computeVdotTrainingSummary({ garminLogs, today });
 
   const signups = (signupsRes.data as SignupRow[]) ?? [];
   const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));

@@ -37,8 +37,6 @@ export default async function LoungePage({
     tab === "feed" ? getLoungeBoardPosts({ category, q, page }) : Promise.resolve(null),
     tab === "marathon" ? loadSharedMarathonBundle(session?.member ?? null, null) : Promise.resolve(null),
   ]);
-  const qs = q ? `q=${encodeURIComponent(q)}` : "";
-
   const tabItems: { id: LoungeTab; href: string; label: string; testId: string }[] = [
     { id: "crews", href: "/lounge?tab=crews", label: "🏟️ 크루 탐색", testId: "lounge-tab-crews" },
     { id: "marathon", href: "/lounge?tab=marathon", label: "🏆 대회 일정", testId: "lounge-tab-marathon" },
@@ -117,37 +115,33 @@ export default async function LoungePage({
         <>
           <section className="space-y-3">
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="게시판 말머리">
-              <Link
-                href={`/lounge?tab=feed${qs ? `&${qs}` : ""}`}
-                aria-current={!category ? "page" : undefined}
-                data-testid="lounge-cat-all"
-                className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
-                  !category
-                    ? "border-blue-500 bg-blue-50 text-blue-700"
-                    : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
-                }`}
-              >
-                전체
-              </Link>
-              {LOUNGE_CATEGORIES.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/lounge?tab=feed&category=${c.id}${q ? `&${qs}` : ""}`}
-                  aria-current={category === c.id ? "page" : undefined}
-                  data-testid={`lounge-cat-${c.id}`}
-                  className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
-                    category === c.id
-                      ? c.id === "notice"
-                        ? "border-red-400 bg-red-50 text-red-600"
-                        : "border-blue-500 bg-blue-50 text-blue-700"
-                      : c.id === "notice"
-                        ? "border-red-100 bg-red-50/50 text-red-600 hover:border-red-300"
-                        : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
-                  }`}
-                >
-                  {c.icon} {c.label}
-                </Link>
-              ))}
+              {LOUNGE_CATEGORIES.map((c) => {
+                const active = category === c.id;
+                // 선택된 말머리 칩을 한 번 더 누르면 토글 해제되어 전체 글 목록으로 돌아간다
+                const chipParams = new URLSearchParams({ tab: "feed" });
+                if (!active) chipParams.set("category", c.id);
+                if (q) chipParams.set("q", q);
+                return (
+                  <Link
+                    key={c.id}
+                    href={`/lounge?${chipParams.toString()}`}
+                    aria-current={active ? "page" : undefined}
+                    aria-pressed={active}
+                    data-testid={`lounge-cat-${c.id}`}
+                    className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
+                      active
+                        ? c.id === "notice"
+                          ? "border-red-400 bg-red-50 text-red-600"
+                          : "border-blue-500 bg-blue-50 text-blue-700"
+                        : c.id === "notice"
+                          ? "border-red-100 bg-red-50/50 text-red-600 hover:border-red-300"
+                          : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
+                    }`}
+                  >
+                    {c.icon} {c.label}
+                  </Link>
+                );
+              })}
             </div>
 
             <form action="/lounge" method="get" className="flex gap-2">
