@@ -33,14 +33,11 @@ export default async function LoungePage({
         <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-bold">
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">CREW LOUNGE</span>
-            </div>
-            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               🏟️ 크루허브 광장
             </h1>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-700">
-              지역별 인기 크루를 찾아보고, 크루 경계 없이 합동런·대회 정보·러닝팁을 나누는 곳입니다.
+            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500">
+              지역별 인기 크루를 찾아보고, 합동런·대회 정보·러닝팁을 나눠 보세요.
             </p>
           </div>
           <div className="shrink-0">

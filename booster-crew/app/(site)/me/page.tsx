@@ -105,6 +105,10 @@ export default async function MePage({
         pbHalf: member.pb_half ?? "",
         pbFull: member.pb_full ?? "",
       }}
+      account={{
+        username: member.username ?? "",
+        hasPassword: Boolean(member.password_hash),
+      }}
     />
   );
 }

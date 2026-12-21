@@ -200,7 +200,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
               🎉 크루가 개설되었습니다! 고유 크루 코드가 발급됐어요
             </h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">
-              아래 크루 코드를 크루원에게 공유하세요. 크루원이 크루 코드를 입력하고 이름·전화번호만 넣으면{" "}
+              아래 크루 코드를 크루원에게 공유하세요. 크루원이 회원가입하면서 크루 코드를 입력하면{" "}
               <b className="text-slate-900">{crew.name}</b> 크루방으로 바로 들어옵니다.
             </p>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">

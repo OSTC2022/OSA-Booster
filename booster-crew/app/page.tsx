@@ -134,7 +134,7 @@ async function loadLiveSummary(): Promise<LiveSummary> {
 
 export default async function LandingPage() {
   const session = await getSession();
-  if (session) redirect("/board");
+  if (session) redirect("/home");
 
   const live = await loadLiveSummary();
 
@@ -185,13 +185,13 @@ function LandingHeader() {
         </nav>
         <div className="flex items-center gap-1 sm:gap-2">
           <Link
-            href="/login"
+            href="/login?tab=login"
             className="inline-flex items-center rounded-full px-2.5 py-2.5 text-[13px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-brand-700 sm:px-3.5 sm:text-[13.5px]"
           >
             로그인
           </Link>
           <Link
-            href="/login?tab=create"
+            href="/login?tab=signup&mode=create"
             className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-[0_8px_18px_-8px_rgba(37,99,235,0.6)] transition hover:bg-brand-700 sm:px-4 sm:text-[13.5px]"
           >
             새 크루 개설
@@ -257,7 +257,7 @@ function Hero() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <CrewCodeJoinButton />
             <Link
-              href="/login?tab=create"
+              href="/login?tab=signup&mode=create"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
             >
               새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
@@ -782,7 +782,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
             <p className="mt-1.5 text-[13.5px] text-slate-500">
               첫 번째 크루가 되어 대항전 보드를 채워 보세요. 새 크루는 {PLAN_TRIAL_DAYS}일 무료로 시작합니다.
             </p>
-            <Link href="/login?tab=create" className="mt-5 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3 text-[14px] font-extrabold text-white transition hover:bg-brand-700">
+            <Link href="/login?tab=signup&mode=create" className="mt-5 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3 text-[14px] font-extrabold text-white transition hover:bg-brand-700">
               첫 크루 개설하기
               <IconArrowRight className="h-4 w-4" />
             </Link>
@@ -901,7 +901,7 @@ const STEPS = [
   {
     number: "3",
     title: "코드 입력 → 크루방 자동 입장",
-    body: "크루원은 크루 코드를 입력하고 이름·전화번호만 넣으면, 그 크루의 크루방으로 바로 들어갑니다.",
+    body: "크루원은 회원가입하면서 크루 코드를 입력하면, 그 크루의 크루방으로 바로 들어갑니다.",
     icon: IconCode,
   },
 ];
@@ -913,10 +913,10 @@ function HowItWorks() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-600">이용 방법</p>
           <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
-            크루 코드 하나로, 입장은 3초면 끝납니다.
+            크루 코드 하나로, 입장은 간단하게.
           </h2>
           <p className="mt-4 text-[15.5px] leading-relaxed text-slate-500 sm:text-[16.5px]">
-            크루를 여는 크루장도, 합류하는 크루원도 복잡한 절차 없이 바로 시작하세요.
+            크루를 여는 크루장도, 합류하는 크루원도 아이디 하나로 바로 시작하세요.
           </p>
         </div>
 
@@ -953,10 +953,10 @@ function HowItWorks() {
                 이미 크루 코드를 받으셨나요?
               </h3>
               <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
-                코드를 입력해 크루를 확인한 뒤, 이름·전화번호만 넣으면 해당 크루방으로 바로 이동합니다.
+                코드를 입력해 크루를 확인한 뒤 회원가입하면, 해당 크루방으로 바로 이동합니다.
               </p>
               <Link
-                href="/login?tab=create"
+                href="/login?tab=signup&mode=create"
                 className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700 underline-offset-4 hover:underline"
               >
                 아직 크루가 없다면 — 새 크루 개설하기 ({PLAN_TRIAL_DAYS}일 무료)
@@ -1050,7 +1050,7 @@ function Pricing() {
                 </ul>
 
                 <Link
-                  href={`/login?tab=create&plan=${plan.id}`}
+                  href={`/login?tab=signup&mode=create&plan=${plan.id}`}
                   className={`mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-extrabold transition ${
                     highlighted
                       ? "bg-brand-600 text-white shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)] hover:bg-brand-700"
@@ -1099,7 +1099,7 @@ function FinalCta() {
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <CrewCodeJoinButton />
               <Link
-                href="/login?tab=create"
+                href="/login?tab=signup&mode=create"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
               >
                 새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
@@ -1159,10 +1159,10 @@ function LandingFooter() {
           <Link href="/board" className="transition hover:text-brand-700">
             대항전 보드
           </Link>
-          <Link href="/login" className="transition hover:text-brand-700">
+          <Link href="/login?tab=login" className="transition hover:text-brand-700">
             로그인
           </Link>
-          <Link href="/login?tab=create" className="font-bold text-brand-700 transition hover:text-brand-800">
+          <Link href="/login?tab=signup&mode=create" className="font-bold text-brand-700 transition hover:text-brand-800">
             새 크루 개설
           </Link>
         </nav>

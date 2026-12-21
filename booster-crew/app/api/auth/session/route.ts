@@ -6,11 +6,12 @@ import type { CrewMemberRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 간편 로그인 — 이름 + 전화번호. 없으면 needsOnboarding=true. 있으면 소속 크루방으로 바로 이동 */
+/** 기존 회원 간편 입장 — 이름 + 연락처. 없으면 needsOnboarding=true. 있으면 크루허브 메인 홈으로 이동 */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));
+  const remember = body.remember !== false;
 
   if (name.length < 2) return jsonError("이름을 2자 이상 입력해 주세요.");
   if (!isValidPhone(phone)) return jsonError("전화번호를 정확히 입력해 주세요.");
@@ -43,9 +44,9 @@ export async function POST(request: Request) {
       crewRole: member.crew_role,
       platformRole: member.platform_role,
     },
-    // 소속 크루가 있으면 로그인 직후 그 크루방으로 자동 이동 (next 파라미터는 클라이언트에서 우선 적용)
-    redirect: `/crews/${member.crew_id}/room`,
+    // 로그인 직후 크루허브 메인 홈으로 이동 (next 파라미터는 클라이언트에서 우선 적용)
+    redirect: "/home",
   });
-  setSessionCookie(response, token);
+  setSessionCookie(response, token, remember);
   return response;
 }

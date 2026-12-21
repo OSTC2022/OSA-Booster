@@ -45,6 +45,7 @@ type Props = {
   records: CrewMileageLogRow[];
   banner: { status: string; reason: string } | null;
   profile: { bio: string; pb5k: string; pb10k: string; pbHalf: string; pbFull: string };
+  account: { username: string; hasPassword: boolean };
 };
 
 export function MeView({
@@ -58,6 +59,7 @@ export function MeView({
   records,
   banner,
   profile,
+  account,
 }: Props) {
   const router = useRouter();
   const [date, setDate] = useState(today);
@@ -79,6 +81,58 @@ export function MeView({
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [accUsername, setAccUsername] = useState(account.username);
+  const [accPassword, setAccPassword] = useState("");
+  const [accPassword2, setAccPassword2] = useState("");
+  const [accCurrent, setAccCurrent] = useState("");
+  const [accHasPassword, setAccHasPassword] = useState(account.hasPassword);
+  const [accBusy, setAccBusy] = useState(false);
+  const [accMsg, setAccMsg] = useState<string | null>(null);
+  const [accErr, setAccErr] = useState<string | null>(null);
+
+  async function onSaveAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setAccErr(null);
+    setAccMsg(null);
+    if (accPassword.length < 6) {
+      setAccErr("비밀번호는 6자 이상 입력해 주세요.");
+      return;
+    }
+    if (accPassword !== accPassword2) {
+      setAccErr("비밀번호와 비밀번호 확인이 서로 달라요.");
+      return;
+    }
+    setAccBusy(true);
+    try {
+      const res = await fetch("/api/auth/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: accUsername,
+          password: accPassword,
+          currentPassword: accCurrent,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "로그인 계정을 저장하지 못했습니다.");
+      }
+      setAccMsg(
+        accHasPassword
+          ? "로그인 계정을 변경했습니다."
+          : "아이디·비밀번호를 등록했습니다. 이제 아이디로 로그인할 수 있어요.",
+      );
+      setAccHasPassword(true);
+      setAccPassword("");
+      setAccPassword2("");
+      setAccCurrent("");
+      router.refresh();
+    } catch (err) {
+      setAccErr(err instanceof Error ? err.message : "오류가 발생했습니다.");
+    } finally {
+      setAccBusy(false);
+    }
+  }
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -258,6 +312,107 @@ export function MeView({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 로그인 계정 — 기존 회원도 여기서 아이디·비밀번호를 등록한다 */}
+      <section id="account" className="panel p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🔐 로그인 계정</h2>
+          {accHasPassword ? (
+            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
+              아이디 로그인 사용 중
+            </span>
+          ) : (
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+              아이디·비밀번호 미등록
+            </span>
+          )}
+        </div>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+          {accHasPassword
+            ? "아이디와 비밀번호를 바꾸려면 현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."
+            : "지금은 이름·연락처로만 입장할 수 있어요. 아이디와 비밀번호를 한 번 등록해 두면 다음부터 아이디로 간편하게 로그인할 수 있습니다."}
+        </p>
+        <form onSubmit={onSaveAccount} className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="acc-username" className="mb-1 block text-[12px] font-bold text-slate-700">
+                아이디 (이메일 가능)
+              </label>
+              <input
+                id="acc-username"
+                className="field"
+                placeholder="영문·숫자 4자 이상"
+                value={accUsername}
+                onChange={(e) => setAccUsername(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="acc-password" className="mb-1 block text-[12px] font-bold text-slate-700">
+                {accHasPassword ? "새 비밀번호" : "비밀번호"}
+              </label>
+              <input
+                id="acc-password"
+                type="password"
+                className="field"
+                placeholder="6자 이상"
+                value={accPassword}
+                onChange={(e) => setAccPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="acc-password2" className="mb-1 block text-[12px] font-bold text-slate-700">
+                비밀번호 확인
+              </label>
+              <input
+                id="acc-password2"
+                type="password"
+                className="field"
+                placeholder="다시 입력"
+                value={accPassword2}
+                onChange={(e) => setAccPassword2(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+          </div>
+          {accHasPassword && (
+            <div className="sm:max-w-xs">
+              <label htmlFor="acc-current" className="mb-1 block text-[12px] font-bold text-slate-700">
+                현재 비밀번호
+              </label>
+              <input
+                id="acc-current"
+                type="password"
+                className="field"
+                placeholder="현재 비밀번호"
+                value={accCurrent}
+                onChange={(e) => setAccCurrent(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </div>
+          )}
+          {accErr && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{accErr}</div>
+          )}
+          {accMsg && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
+              {accMsg}
+            </div>
+          )}
+          <div className="flex justify-end">
+            <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={accBusy}>
+              {accBusy ? "저장 중…" : accHasPassword ? "계정 변경" : "아이디·비밀번호 등록"}
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* 내 프로필 (다른 크루원에게 보이는 카드) */}

@@ -53,16 +53,12 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
       <div className="relative flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold">
-            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">CREW DIRECTORY</span>
-          </div>
-          <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+          <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             🏟️ 지역별 인기 크루
           </h2>
-          <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-700">
-            크루 규모(인원) + 최근 {data.windowDays}일 러닝 기록·거리 + 크루방·광장 게시글 + 정기런 참석을{" "}
-            <b className="text-slate-900">활성 점수</b>로 환산해 지역별 상위 크루를 보여 드립니다. 카드를 누르면
-            크루 소개가 열립니다.
+          <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-500">
+            최근 {data.windowDays}일 러닝·게시글·정기런 참석과 크루 규모를{" "}
+            <b className="text-slate-700">활성 점수</b>로 환산했어요. 카드를 누르면 크루 소개가 열립니다.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -84,9 +80,9 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
         </div>
       </div>
 
-      {/* 지역 필터 칩 */}
+      {/* 지역 필터 칩 — 크루가 있는 지역만 간단히 */}
       <div className="relative mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="지역 선택">
-        {REGION_FILTERS.map((r) => {
+        {(["전체", ...REGION_FILTERS.filter((r) => r !== "전체" && (counts.get(r) ?? 0) > 0)] as RegionFilter[]).map((r) => {
           const active = region === r;
           const count = r === "전체" ? data.entries.length : (counts.get(r) ?? 0);
           return (
@@ -96,14 +92,14 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
               role="tab"
               aria-selected={active}
               onClick={() => setRegion(r)}
-              className={`rounded-xl border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+              className={`rounded-full border px-3 py-1.5 text-[12px] font-bold transition-colors ${
                 active
-                  ? "border-blue-500 bg-blue-50 text-blue-700"
-                  : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
+                  ? "border-blue-500 bg-blue-600 text-white"
+                  : "border-sky-100 bg-white text-slate-600 hover:border-sky-300"
               }`}
             >
               {r}
-              <span className={`ml-1 text-[10.5px] ${active ? "text-blue-700" : "text-slate-500"}`}>{count}</span>
+              <span className={`ml-1 text-[10.5px] ${active ? "text-blue-100" : "text-slate-400"}`}>{count}</span>
             </button>
           );
         })}
@@ -116,14 +112,14 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
           </p>
           <p className="mt-1 text-[12px] text-slate-500">
             새 크루는 14일 무료 체험으로 시작할 수 있어요.{" "}
-            <Link href="/login?tab=create" className="font-bold text-blue-600 hover:underline">
+            <Link href="/login?tab=signup&mode=create" className="font-bold text-blue-600 hover:underline">
               새 크루 개설하기 →
             </Link>
           </p>
         </div>
       ) : (
         <div className="relative mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((e, i) => (
+          {filtered.map((e) => (
             <button
               key={e.id}
               type="button"
@@ -132,13 +128,8 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
             >
               <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.color }} />
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-100 text-[10.5px] text-slate-900">
-                    {i + 1}
-                  </span>
-                  <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] text-slate-800">
-                    📍 {e.region}
-                  </span>
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-slate-700">
+                  {e.region}
                 </span>
                 <ScoreBadge score={e.score} />
               </div>
@@ -148,19 +139,14 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
               <div className="mt-0.5 line-clamp-1 text-[12px] text-slate-500">
                 {e.tagline ?? "러닝 크루"}
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-sky-100 pt-3 text-[11.5px] text-slate-500">
+              <div className="mt-3 flex items-center gap-3 border-t border-sky-100 pt-3 text-[11.5px] text-slate-500">
                 <span>
                   크루원 <b className="text-slate-800">{e.memberCount}명</b>
                 </span>
                 <span>
                   최근 {data.windowDays}일 <b className="text-slate-800">{formatKm(e.recentKm)}km</b>
                 </span>
-                {e.seasonTotalKm !== null && (
-                  <span>
-                    이번 시즌 <b className="text-blue-600">{formatKm(e.seasonTotalKm)}km</b>
-                  </span>
-                )}
-                <IconArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600" />
+                <IconArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600" />
               </div>
             </button>
           ))}
@@ -292,20 +278,18 @@ export function CrewIntroModal({
             )}
           </div>
 
-          <div className="border-t border-sky-100 px-4 py-3.5 text-[11.5px] text-slate-500 sm:px-5">
-            <span className="font-bold text-slate-700">활성 점수 {entry.score}점</span> · 규모 +{entry.breakdown.members} ·
-            러닝 +{entry.breakdown.runs} · 거리 +{entry.breakdown.km} · 게시글 +{entry.breakdown.posts} · 참석 +
-            {entry.breakdown.rsvps}
+          <div className="border-t border-sky-100 px-4 py-3 text-[11.5px] text-slate-500 sm:px-5">
+            <span className="font-bold text-slate-700">활성 점수 {entry.score}점</span> · 최근 {windowDays}일 활동 기준
           </div>
 
           <div className="border-t border-sky-100 px-4 py-4 sm:px-5">
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
               <b className="text-blue-700">입단 안내</b> — 크루장에게 <b className="text-slate-900">크루 코드</b>를 받아
-              입장하세요. 크루 코드를 입력하고 이름·전화번호만 넣으면 이 크루의 크루방으로 바로 들어갑니다.
+              회원가입(또는 로그인)하면서 코드를 입력하면 이 크루의 크루방으로 바로 들어갑니다.
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">
-                크루 코드 입력하고 입장
+                로그인 · 회원가입
               </Link>
               <Link href={`/crews/${entry.id}`} className="btn-ghost flex-1 !py-2.5 !text-[13px]">
                 크루 페이지 보기 →

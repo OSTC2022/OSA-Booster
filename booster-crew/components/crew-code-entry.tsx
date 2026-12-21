@@ -92,7 +92,7 @@ export function CrewCodeForm({
         </p>
       ) : (
         <p className="mt-2 text-[12px] text-slate-400">
-          코드가 확인되면 이름·전화번호만 입력하고 바로 그 크루방으로 들어갑니다.
+          코드가 확인되면 회원가입(또는 로그인) 후 바로 그 크루방으로 들어갑니다.
         </p>
       )}
     </form>
@@ -100,7 +100,7 @@ export function CrewCodeForm({
 }
 
 export function CrewCodeJoinButton({
-  label = "크루 코드로 바로 입장",
+  label = "크루 코드로 시작하기",
   className = "group inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-4 text-[14.5px] leading-snug font-extrabold text-white shadow-[0_18px_36px_-16px_rgba(37,99,235,0.55)] transition hover:bg-brand-700 active:scale-[0.99] sm:px-6 sm:text-[16px]",
 }: {
   label?: string;
@@ -149,11 +149,11 @@ export function CrewCodeJoinButton({
               <IconCode className="h-6 w-6" />
             </span>
             <h2 id="crew-code-dialog-title" className="mt-4 text-[22px] font-extrabold tracking-tight text-slate-950">
-              크루 코드로 입장
+              크루 코드로 시작하기
             </h2>
             <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
-              크루장에게 받은 <b className="text-slate-800">크루 코드</b>를 입력하면 확인 후, 이름·전화번호만
-              넣고 <b className="text-slate-800">그 크루방으로 바로</b> 들어갑니다.
+              크루장에게 받은 <b className="text-slate-800">크루 코드</b>를 입력하면 확인 후, 회원가입 화면에서
+              계정을 만들고 <b className="text-slate-800">그 크루방으로 바로</b> 들어갑니다.
             </p>
             <div className="mt-5">
               <CrewCodeForm autoFocus inputId="dialog-crew-code" onDone={() => setOpen(false)} />

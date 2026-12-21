@@ -1,0 +1,268 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { CrewHubLogo } from "@/components/crewhub-logo";
+import { LogoutButton } from "@/components/logout-button";
+
+type NavItem = { href: string; label: string };
+
+export type SiteNavProps = {
+  isLoggedIn: boolean;
+  crewId: string | null;
+  isCrewAdmin: boolean;
+  isPlatformAdmin: boolean;
+  memberName: string;
+  crewName: string;
+};
+
+function isActivePath(pathname: string, href: string): boolean {
+  if (href === "/home") return pathname === "/home" || pathname === "/";
+  if (href === "/me") return pathname === "/me";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** 상단 헤더 내비게이션 — 로그인 시 홈·우리 크루방·대항전·광장·내 기록(+관리)만 깔끔하게, 모바일은 접힘 메뉴 */
+export function SiteNav({
+  isLoggedIn,
+  crewId,
+  isCrewAdmin,
+  isPlatformAdmin,
+  memberName,
+  crewName,
+}: SiteNavProps) {
+  const pathname = usePathname() ?? "";
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const adminRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!adminOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (adminRef.current && !adminRef.current.contains(e.target as Node)) setAdminOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setAdminOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [adminOpen]);
+
+  const links: NavItem[] = isLoggedIn
+    ? [
+        { href: "/home", label: "홈" },
+        ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
+        { href: "/board", label: "대항전" },
+        { href: "/lounge", label: "광장" },
+        { href: "/me", label: "내 기록" },
+      ]
+    : [
+        { href: "/board", label: "대항전" },
+        { href: "/lounge", label: "광장" },
+        { href: "/hall", label: "명예의 전당" },
+      ];
+
+  const hasAdminMenu = isLoggedIn && (isCrewAdmin || isPlatformAdmin);
+  const linkClass = (href: string) =>
+    `whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors ${
+      isActivePath(pathname, href) ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+    }`;
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-sky-100/80 bg-white/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <CrewHubLogo href={isLoggedIn ? "/home" : "/"} compact markClassName="h-8 w-8" className="shrink-0" />
+
+        {/* 데스크톱 메뉴 */}
+        <nav
+          className="ml-auto hidden items-center gap-0.5 text-[13px] font-semibold lg:flex"
+          aria-label="주요 메뉴"
+        >
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className={linkClass(l.href)}
+              onClick={() => {
+                setMobileOpen(false);
+                setAdminOpen(false);
+              }}
+            >
+              {l.label}
+            </Link>
+          ))}
+          {hasAdminMenu && (
+            <div ref={adminRef} className="relative ml-0.5">
+              <button
+                type="button"
+                onClick={() => setAdminOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={adminOpen}
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors ${
+                  adminOpen ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                }`}
+              >
+                관리
+                <span className="text-[9px] text-slate-400">▼</span>
+              </button>
+              {adminOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-40 overflow-hidden rounded-xl border border-sky-100 bg-white p-1 shadow-[0_18px_40px_-20px_rgba(37,99,235,0.45)]"
+                >
+                  {isCrewAdmin && (
+                    <Link
+                      role="menuitem"
+                      href="/crew"
+                      onClick={() => setAdminOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                    >
+                      크루 관리
+                    </Link>
+                  )}
+                  {isPlatformAdmin && (
+                    <Link
+                      role="menuitem"
+                      href="/admin"
+                      onClick={() => setAdminOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                    >
+                      플랫폼 관리
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {isLoggedIn ? (
+            <>
+              <span className="mx-1.5 h-5 w-px bg-sky-200" />
+              <span className="hidden max-w-[10rem] truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] text-blue-600 xl:inline-block">
+                {memberName}
+                {crewName ? ` · ${crewName}` : ""}
+              </span>
+              <LogoutButton />
+            </>
+          ) : (
+            <>
+              <Link href="/login?tab=login" className={`${linkClass("/login")} ml-2`}>
+                로그인
+              </Link>
+              <Link
+                href="/login?tab=signup"
+                className="ml-1 whitespace-nowrap rounded-lg bg-blue-600 px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-blue-700"
+              >
+                회원가입
+              </Link>
+            </>
+          )}
+        </nav>
+
+        {/* 모바일·태블릿 메뉴 버튼 */}
+        {isLoggedIn ? (
+          <button
+            type="button"
+            aria-label={mobileOpen ? "메뉴 닫기" : "메뉴 열기"}
+            aria-expanded={mobileOpen}
+            aria-controls="site-mobile-menu"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-700 lg:hidden"
+          >
+            <span className="relative block h-3.5 w-4.5">
+              <span
+                className={`absolute left-0 block h-0.5 w-full rounded bg-current transition-transform ${
+                  mobileOpen ? "top-1.5 rotate-45" : "top-0"
+                }`}
+              />
+              <span
+                className={`absolute top-1.5 left-0 block h-0.5 w-full rounded bg-current transition-opacity ${
+                  mobileOpen ? "opacity-0" : "opacity-100"
+                }`}
+              />
+              <span
+                className={`absolute left-0 block h-0.5 w-full rounded bg-current transition-transform ${
+                  mobileOpen ? "top-1.5 -rotate-45" : "top-3"
+                }`}
+              />
+            </span>
+          </button>
+        ) : (
+          <div className="ml-auto flex items-center gap-1.5 lg:hidden">
+            <Link
+              href="/login?tab=login"
+              className="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50"
+            >
+              로그인
+            </Link>
+            <Link
+              href="/login?tab=signup"
+              className="whitespace-nowrap rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-bold text-white"
+            >
+              회원가입
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* 모바일 펼침 메뉴 */}
+      {isLoggedIn && mobileOpen && (
+        <div id="site-mobile-menu" className="border-t border-sky-100 bg-white/95 px-4 py-3 lg:hidden">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3.5 py-2.5">
+              <span className="min-w-0 truncate text-[12.5px] font-bold text-blue-700">
+                {memberName}
+                {crewName ? ` · ${crewName}` : ""}
+              </span>
+              <LogoutButton />
+            </div>
+            <nav className="grid grid-cols-2 gap-1.5" aria-label="모바일 메뉴">
+              {links.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
+                    isActivePath(pathname, l.href)
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-slate-700 hover:bg-sky-50"
+                  }`}
+                >
+                  {l.label}
+                </Link>
+              ))}
+              {isCrewAdmin && (
+                <Link
+                  href="/crew"
+                  onClick={() => setMobileOpen(false)}
+                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
+                    isActivePath(pathname, "/crew") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
+                  }`}
+                >
+                  크루 관리
+                </Link>
+              )}
+              {isPlatformAdmin && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileOpen(false)}
+                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
+                    isActivePath(pathname, "/admin") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
+                  }`}
+                >
+                  플랫폼 관리
+                </Link>
+              )}
+            </nav>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}

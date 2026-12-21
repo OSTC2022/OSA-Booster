@@ -6,7 +6,7 @@ import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
 export const SESSION_COOKIE = "crew_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 60; // 60일
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 60; // 60일 (로그인 상태 유지)
 
 export type SessionContext = {
   member: CrewMemberRow;
@@ -17,14 +17,16 @@ export function createSessionToken(): string {
   return randomBytes(24).toString("hex");
 }
 
-export function setSessionCookie(response: NextResponse, token: string): void {
-  response.cookies.set(SESSION_COOKIE, token, {
+/** 로그인 상태 유지(remember=true)면 60일 쿠키, 아니면 브라우저를 닫으면 끊기는 세션 쿠키 */
+export function setSessionCookie(response: NextResponse, token: string, remember = true): void {
+  const options: Parameters<NextResponse["cookies"]["set"]>[2] = {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
+  };
+  if (remember) options.maxAge = SESSION_MAX_AGE;
+  response.cookies.set(SESSION_COOKIE, token, options);
 }
 
 export function clearSessionCookie(response: NextResponse): void {

@@ -13,6 +13,29 @@ export function isValidPhone(normalized: string): boolean {
   return /^0\d{8,10}$/.test(normalized);
 }
 
+/**
+ * 입력창용 전화번호 자동 하이픈 포맷터.
+ *  · 숫자만 입력해도 11자리 3-4-4 (010-5682-6161), 10자리 3-3-4 (02는 2-4-4/2-3-4)로 변환
+ *  · 숫자 외 문자는 제거하고 11자리까지만 받는다 → 백스페이스도 숫자 하나씩 자연스럽게 지워진다
+ */
+export function formatPhoneInput(raw: string | null | undefined): string {
+  let d = String(raw ?? "").replace(/\D/g, "");
+  if (d.startsWith("82") && d.length >= 12) d = `0${d.slice(2)}`;
+  d = d.slice(0, 11);
+  if (!d) return "";
+  if (d.startsWith("02")) {
+    if (d.length <= 2) return d;
+    if (d.length <= 5) return `${d.slice(0, 2)}-${d.slice(2)}`;
+    if (d.length <= 9) return `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}`;
+    return `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6, 10)}`;
+  }
+  if (d.length <= 3) return d;
+  if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  // 휴대폰(010)은 항상 3-4-4 — 타이핑·백스페이스 중에도 자리가 바뀌지 않는다
+  if (!d.startsWith("010") && d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+}
+
 export function formatPhone(normalized: string): string {
   if (normalized.length === 11) {
     return `${normalized.slice(0, 3)}-${normalized.slice(3, 7)}-${normalized.slice(7)}`;

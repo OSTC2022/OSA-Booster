@@ -79,6 +79,8 @@ export type CrewMemberRow = {
   name: string;
   phone: string;
   email: string | null;
+  username?: string | null;
+  password_hash?: string | null;
   team_id: string | null;
   crew_role: CrewRole;
   platform_role: "member" | "admin";

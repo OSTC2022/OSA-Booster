@@ -237,9 +237,6 @@ export default async function BoardPage() {
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-wide">
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">
-                CREW BATTLE
-              </span>
               {season && phase ? (
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
@@ -259,7 +256,7 @@ export default async function BoardPage() {
                           : "bg-slate-400"
                     }`}
                   />
-                  {phase === "active" ? "LIVE · 진행 중" : phase === "scheduled" ? "시작 전 · 예약됨" : "종료 · 결과 확정"}
+                  {phase === "active" ? "진행 중" : phase === "scheduled" ? "시작 전" : "종료"}
                 </span>
               ) : null}
               {season ? (
@@ -272,9 +269,8 @@ export default async function BoardPage() {
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
               {season ? season.name : "크루허브 · 크루대항전"}
             </h1>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-700 sm:text-[14px]">
-              크루허브는 러닝 크루들이 모여 한 시즌 동안 달린 거리로 겨루는 크루대항전 플랫폼입니다. 크루 총 누적 거리와 1인당 평균 거리
-              두 가지 랭킹으로 공정하게 비교하고, 크루 안에서는 A팀 vs B팀 팀전을 벌입니다.
+            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
+              한 시즌 동안 달린 거리로 겨루는 크루대항전. 총 누적 거리와 1인 평균 거리, 두 랭킹으로 비교합니다.
             </p>
           </div>
           {season && phase === "scheduled" && (
@@ -336,7 +332,6 @@ export default async function BoardPage() {
               <span className="chip">최소 거리 {rules.minDistanceKm}km</span>
               <span className="chip">일일 최대 인정 {rules.dailyMaxKm}km</span>
               <span className="chip">주말 {rules.weekendBonusMultiplier}배 보너스</span>
-              <span className="chip text-slate-500">크루별 룰 조정 가능</span>
             </div>
           </div>
         )}
@@ -349,7 +344,7 @@ export default async function BoardPage() {
             운영자가 시즌을 열면 여기에 크루 랭킹이 표시됩니다.
           </p>
           <Link href="/login" className="btn-primary mt-4">
-            크루 코드로 입장 / 크루 개설
+            로그인 · 회원가입
           </Link>
         </section>
       ) : phase === "scheduled" ? (
@@ -434,7 +429,7 @@ export default async function BoardPage() {
                 크루 관리 화면에서 시즌에 참전하면 여기에 랭킹이 올라갑니다.
               </p>
               <Link href="/login" className="btn-primary mt-4">
-                크루 코드로 입장 / 크루 개설
+                로그인 · 회원가입
               </Link>
             </section>
           ) : (
