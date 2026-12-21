@@ -93,7 +93,7 @@ export function PostForm({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-        <Link href={base} className="text-slate-400 hover:text-white">
+        <Link href={base} className="text-slate-500 hover:text-blue-700">
           ← {crewName} 크루방
         </Link>
         <span className="rounded-full px-2.5 py-1" style={{ background: `${crewColor}22`, color: crewColor }}>
@@ -103,7 +103,7 @@ export function PostForm({
 
       <form onSubmit={onSubmit} className="panel space-y-4 p-5 sm:p-6">
         <div>
-          <span className="mb-2 block text-[12px] font-bold text-slate-300">게시판</span>
+          <span className="mb-2 block text-[12px] font-bold text-slate-700">게시판</span>
           <div className="flex flex-wrap gap-2">
             {categories.map((c) => (
               <button
@@ -115,8 +115,8 @@ export function PostForm({
                 }}
                 className={`rounded-xl border px-3 py-2 text-[12px] font-bold transition-colors ${
                   category === c.id
-                    ? `border-ember-500/70 bg-ember-500/15 text-white`
-                    : `border-white/10 bg-white/3 text-slate-300 hover:border-white/25 ${categoryBadgeClass(c.id)}`
+                    ? `border-blue-500 bg-blue-50 text-blue-700`
+                    : `border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300 ${categoryBadgeClass(c.id)}`
                 }`}
               >
                 {c.icon} {c.label}
@@ -129,7 +129,7 @@ export function PostForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="post-title">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="post-title">
             제목
           </label>
           <input
@@ -154,11 +154,11 @@ export function PostForm({
         </div>
 
         {category === "meetup" && (
-          <div className="space-y-3 rounded-xl border border-emerald-400/25 bg-emerald-500/6 p-4">
-            <div className="text-[12px] font-extrabold text-emerald-200">🏃 모임 정보</div>
+          <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <div className="text-[12px] font-extrabold text-emerald-700">🏃 모임 정보</div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-300" htmlFor="meetup-at">
+                <label className="mb-1 block text-[11px] font-bold text-slate-700" htmlFor="meetup-at">
                   모임 일시 (한국 시간)
                 </label>
                 <input
@@ -171,7 +171,7 @@ export function PostForm({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-300" htmlFor="meetup-capacity">
+                <label className="mb-1 block text-[11px] font-bold text-slate-700" htmlFor="meetup-capacity">
                   정원 (명, 비우면 제한 없음)
                 </label>
                 <input
@@ -186,7 +186,7 @@ export function PostForm({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-300" htmlFor="meetup-place">
+                <label className="mb-1 block text-[11px] font-bold text-slate-700" htmlFor="meetup-place">
                   집결 장소
                 </label>
                 <input
@@ -198,7 +198,7 @@ export function PostForm({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-300" htmlFor="meetup-pace">
+                <label className="mb-1 block text-[11px] font-bold text-slate-700" htmlFor="meetup-pace">
                   페이스 그룹
                 </label>
                 <input
@@ -215,7 +215,7 @@ export function PostForm({
 
         {category === "course" && (
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="course-km">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="course-km">
               코스 거리 (km, 선택)
             </label>
             <input
@@ -232,7 +232,7 @@ export function PostForm({
         )}
 
         <div>
-          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="post-content">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="post-content">
             내용
           </label>
           <textarea
@@ -246,10 +246,10 @@ export function PostForm({
         </div>
 
         {canNotice && (
-          <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-orange-500"
+              className="h-4 w-4 accent-blue-600"
               checked={category === "notice" ? true : pinned}
               disabled={category === "notice"}
               onChange={(e) => setPinned(e.target.checked)}
@@ -259,7 +259,7 @@ export function PostForm({
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
             {error}
           </div>
         )}

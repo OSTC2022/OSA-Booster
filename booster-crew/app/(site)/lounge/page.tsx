@@ -30,16 +30,16 @@ export default async function LoungePage({
   return (
     <div className="space-y-5">
       <section className="panel relative overflow-hidden p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-ember-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-[11px] font-bold">
-              <span className="rounded-full bg-ember-500/15 px-2.5 py-1 text-ember-300">CREW LOUNGE</span>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">CREW LOUNGE</span>
             </div>
-            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               🏟️ 크루허브 광장
             </h1>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-300">
+            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-700">
               지역별 인기 크루를 찾아보고, 크루 경계 없이 합동런·대회 정보·러닝팁을 나누는 곳입니다.
             </p>
           </div>
@@ -57,13 +57,13 @@ export default async function LoungePage({
         </div>
 
         {/* 서브 탭 — 크루 탐색 / 소통 피드 */}
-        <div className="relative mt-4 inline-flex w-full max-w-sm gap-1 rounded-2xl bg-black/30 p-1" role="tablist" aria-label="광장 메뉴">
+        <div className="relative mt-4 inline-flex w-full max-w-sm gap-1 rounded-2xl bg-sky-100/70 p-1" role="tablist" aria-label="광장 메뉴">
           <Link
             href="/lounge?tab=crews"
             role="tab"
             aria-selected={tab === "crews"}
             className={`flex-1 rounded-xl px-4 py-2.5 text-center text-[13px] font-extrabold transition-colors ${
-              tab === "crews" ? "bg-ember-500 text-night-950" : "text-slate-300 hover:bg-white/6"
+              tab === "crews" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
             }`}
           >
             🏟️ 크루 탐색
@@ -73,7 +73,7 @@ export default async function LoungePage({
             role="tab"
             aria-selected={tab === "feed"}
             className={`flex-1 rounded-xl px-4 py-2.5 text-center text-[13px] font-extrabold transition-colors ${
-              tab === "feed" ? "bg-ember-500 text-night-950" : "text-slate-300 hover:bg-white/6"
+              tab === "feed" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
             }`}
           >
             💬 소통 피드
@@ -91,8 +91,8 @@ export default async function LoungePage({
                 href={`/lounge?tab=feed${qs ? `&${qs}` : ""}`}
                 className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
                   !category
-                    ? "border-ember-500/70 bg-ember-500/15 text-white"
-                    : "border-white/10 bg-white/3 text-slate-300 hover:border-white/25"
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
                 }`}
               >
                 전체
@@ -103,8 +103,8 @@ export default async function LoungePage({
                   href={`/lounge?tab=feed&category=${c.id}${q ? `&${qs}` : ""}`}
                   className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold ${
                     category === c.id
-                      ? "border-ember-500/70 bg-ember-500/15 text-white"
-                      : "border-white/10 bg-white/3 text-slate-300 hover:border-white/25"
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
                   }`}
                 >
                   {c.icon} {c.label}
@@ -131,10 +131,10 @@ export default async function LoungePage({
           <section className="space-y-2.5">
             {posts.length === 0 ? (
               <div className="panel p-10 text-center">
-                <p className="text-[15px] font-bold text-white">
+                <p className="text-[15px] font-bold text-slate-900">
                   {q ? "검색 결과가 없습니다." : "아직 광장에 글이 없습니다."}
                 </p>
-                <p className="mt-1 text-[13px] text-slate-400">
+                <p className="mt-1 text-[13px] text-slate-500">
                   첫 글을 남겨 다른 크루 러너들과 교류를 시작해 보세요.
                 </p>
                 {session && (
@@ -150,28 +150,28 @@ export default async function LoungePage({
                   <Link
                     key={post.id}
                     href={`/lounge/${post.id}`}
-                    className="panel block p-4 transition-colors hover:border-white/20 sm:p-5"
+                    className="panel block p-4 transition-colors hover:border-sky-200 sm:p-5"
                   >
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                       {post.pinned && (
-                        <span className="rounded-full bg-gold-400/15 px-2 py-0.5 text-gold-300">📌 고정</span>
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">📌 고정</span>
                       )}
                       <span className={`rounded-full border px-2 py-0.5 ${loungeBadgeClass(post.category)}`}>
                         {meta.icon} {meta.label}
                       </span>
                     </div>
-                    <h2 className="mt-2 text-[16px] font-extrabold text-white sm:text-[17px]">{post.title}</h2>
+                    <h2 className="mt-2 text-[16px] font-extrabold text-slate-900 sm:text-[17px]">{post.title}</h2>
                     {post.content && (
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-400">{post.content}</p>
+                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{post.content}</p>
                     )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
-                      <span className="font-semibold text-slate-200">{post.author.name}</span>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                      <span className="font-semibold text-slate-800">{post.author.name}</span>
                       {post.author.crewName && (
                         <span
                           className="rounded-full px-2 py-0.5 text-[10px] font-bold"
                           style={{
-                            background: `${post.author.crewColor ?? "#ff6a2a"}22`,
-                            color: post.author.crewColor ?? "#ff6a2a",
+                            background: `${post.author.crewColor ?? "#2563eb"}22`,
+                            color: post.author.crewColor ?? "#2563eb",
                           }}
                         >
                           {post.author.crewName}

@@ -195,9 +195,9 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <span className="chip text-ember-300">PLATFORM ADMIN</span>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-white">크루허브 플랫폼 관리</h1>
-        <p className="mt-1 text-[12px] text-slate-400">
+        <span className="chip text-blue-600">PLATFORM ADMIN</span>
+        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루허브 플랫폼 관리</h1>
+        <p className="mt-1 text-[12px] text-slate-500">
           크루·구독 현황을 보고, 시즌과 기본 룰을 관리합니다. (원장님 전용)
         </p>
       </div>
@@ -206,8 +206,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold ${
             message.type === "ok"
-              ? "border-emerald-400/40 bg-emerald-500/12 text-emerald-200"
-              : "border-red-400/40 bg-red-500/12 text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-red-200 bg-red-50 text-red-600"
           }`}
         >
           {message.text}
@@ -217,39 +217,39 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
       {/* 요약 */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-400">전체 크루</div>
-          <div className="mt-1 text-2xl font-extrabold text-white">{summary.totalCrews}</div>
+          <div className="text-[10px] font-bold text-slate-500">전체 크루</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.totalCrews}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-400">이번 시즌 참전</div>
-          <div className="mt-1 text-2xl font-extrabold text-gold-300">{summary.joinedCrews}</div>
+          <div className="text-[10px] font-bold text-slate-500">이번 시즌 참전</div>
+          <div className="mt-1 text-2xl font-extrabold text-blue-600">{summary.joinedCrews}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-400">구독 중</div>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-300">{summary.active}</div>
+          <div className="text-[10px] font-bold text-slate-500">구독 중</div>
+          <div className="mt-1 text-2xl font-extrabold text-emerald-700">{summary.active}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-400">무료 체험</div>
-          <div className="mt-1 text-2xl font-extrabold text-ember-300">{summary.trialing}</div>
+          <div className="text-[10px] font-bold text-slate-500">무료 체험</div>
+          <div className="mt-1 text-2xl font-extrabold text-blue-600">{summary.trialing}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-400">예상 월 구독 매출</div>
-          <div className="mt-1 text-2xl font-extrabold text-white">{formatKrw(summary.mrr)}</div>
+          <div className="text-[10px] font-bold text-slate-500">예상 월 구독 매출</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{formatKrw(summary.mrr)}</div>
         </div>
       </section>
 
       {/* 크루·구독 현황 */}
       <section className="panel p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-white">크루 &amp; 구독 현황</h2>
-          <span className="text-[11px] text-slate-400">
+          <h2 className="text-[15px] font-extrabold text-slate-900">크루 &amp; 구독 현황</h2>
+          <span className="text-[11px] text-slate-500">
             {summary.currentSeasonName ? `${summary.currentSeasonName} 기준` : "진행 중인 시즌 없음"}
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-[12px]">
-            <thead className="text-[11px] text-slate-400">
-              <tr className="border-b border-white/10">
+            <thead className="text-[11px] text-slate-500">
+              <tr className="border-b border-sky-100">
                 <th className="py-2 pr-3 font-bold">크루</th>
                 <th className="py-2 pr-3 font-bold">크루장</th>
                 <th className="py-2 pr-3 font-bold">멤버</th>
@@ -262,19 +262,19 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
             </thead>
             <tbody>
               {crewRows.map((c) => (
-                <tr key={c.id} className="border-b border-white/5">
+                <tr key={c.id} className="border-b border-sky-100">
                   <td className="py-2.5 pr-3">
-                    <span className="font-bold text-white">{c.name}</span>
+                    <span className="font-bold text-slate-900">{c.name}</span>
                     <span className="ml-1.5 font-mono text-[10px] text-slate-500">{c.inviteCode}</span>
                     {c.joinedSeason && (
-                      <span className="ml-1.5 rounded-full bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
+                      <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
                         참전
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 text-slate-300">{c.ownerName}</td>
-                  <td className="py-2.5 pr-3 text-slate-300">{c.memberCount}명</td>
-                  <td className="py-2.5 pr-3 text-slate-300">
+                  <td className="py-2.5 pr-3 text-slate-700">{c.ownerName}</td>
+                  <td className="py-2.5 pr-3 text-slate-700">{c.memberCount}명</td>
+                  <td className="py-2.5 pr-3 text-slate-700">
                     {getPlan(c.plan).name}
                     <span className="ml-1 text-[10px] text-slate-500">
                       {formatKrw(getPlan(c.plan).priceKrw)}
@@ -295,7 +295,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                       ))}
                     </select>
                   </td>
-                  <td className="py-2.5 pr-3 text-slate-400">
+                  <td className="py-2.5 pr-3 text-slate-500">
                     {c.trialEndsAt
                       ? `체험 ${formatKoreanDate(c.trialEndsAt.slice(0, 10))}까지`
                       : c.currentPeriodEnd
@@ -304,12 +304,12 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                   </td>
                   <td className="py-2.5 pr-3">
                     {c.cancelAtPeriodEnd ? (
-                      <span className="text-red-300">예약됨</span>
+                      <span className="text-red-600">예약됨</span>
                     ) : (
                       <span className="text-slate-500">-</span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono font-bold text-gold-300">
+                  <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
                     {formatKm(c.totalKm)}km
                   </td>
                 </tr>
@@ -319,7 +319,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         </div>
         <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-500">
           {CREW_PLANS.map((p) => (
-            <span key={p.id} className="chip text-slate-400">
+            <span key={p.id} className="chip text-slate-500">
               {p.name} 월 {formatKrw(p.priceKrw)} ·{" "}
               {p.memberLimit === null ? "무제한" : `${p.memberLimit}명`}
             </span>
@@ -330,7 +330,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
       {/* 시즌 관리 */}
       <section className="panel p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-white">시즌 &amp; 기본 룰 관리</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">시즌 &amp; 기본 룰 관리</h2>
           <button type="button" className="btn-ghost !px-3 !py-1.5 !text-[12px]" onClick={resetSeasonForm}>
             + 새 시즌 만들기
           </button>
@@ -344,20 +344,20 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               onClick={() => loadSeason(s)}
               className={`rounded-xl border px-3 py-2 text-left text-[12px] ${
                 editId === s.id
-                  ? "border-ember-500/60 bg-ember-500/10"
-                  : "border-white/10 bg-white/3 hover:border-white/25"
+                  ? "border-blue-400 bg-blue-50"
+                  : "border-sky-100 bg-sky-50 hover:border-sky-300"
               }`}
             >
-              <span className="block font-extrabold text-white">{s.name}</span>
-              <span className="mt-0.5 block text-[11px] text-slate-400">
+              <span className="block font-extrabold text-slate-900">{s.name}</span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">
                 {formatKstDateTime(s.startsAt)} ~ {formatKstDateTime(s.endsAt)} ·{" "}
                 <span
                   className={
                     s.phase === "active"
-                      ? "font-bold text-emerald-300"
+                      ? "font-bold text-emerald-700"
                       : s.phase === "scheduled"
-                        ? "font-bold text-amber-300"
-                        : "font-bold text-slate-300"
+                        ? "font-bold text-amber-600"
+                        : "font-bold text-slate-700"
                   }
                 >
                   {SEASON_PHASE_LABEL[s.phase]}
@@ -368,13 +368,13 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
           ))}
         </div>
 
-        <div className="space-y-3 rounded-xl border border-white/10 bg-white/3 p-4">
-          <div className="text-[12px] font-extrabold text-ember-300">
+        <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50 p-4">
+          <div className="text-[12px] font-extrabold text-blue-600">
             {editId ? "시즌 수정" : "새 시즌 만들기"}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-3">
-              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-name">
+              <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="season-name">
                 시즌 이름
               </label>
               <input
@@ -386,7 +386,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-starts-at">
+              <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="season-starts-at">
                 시작 일시 (한국 시간)
               </label>
               <input
@@ -399,7 +399,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="season-ends-at">
+              <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="season-ends-at">
                 종료 일시 (한국 시간)
               </label>
               <input
@@ -412,10 +412,10 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div className="flex items-end">
-              <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-300">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-700">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-orange-500"
+                  className="h-4 w-4 accent-blue-600"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
                 />
@@ -426,32 +426,32 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
 
           {/* 예약 현황 · 수동 시작/종료 */}
           {editId && selectedSeason && (
-            <div className="rounded-xl border border-ember-500/25 bg-ember-500/8 p-3.5">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-[12px] leading-relaxed text-slate-300">
+                <div className="text-[12px] leading-relaxed text-slate-700">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
                         selectedSeason.phase === "active"
-                          ? "bg-emerald-500/20 text-emerald-300"
+                          ? "bg-emerald-100 text-emerald-700"
                           : selectedSeason.phase === "scheduled"
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-white/10 text-slate-300"
+                            ? "bg-amber-100 text-amber-600"
+                            : "bg-sky-100 text-slate-700"
                       }`}
                     >
                       {SEASON_PHASE_LABEL[selectedSeason.phase]}
                     </span>
                     <span>
-                      <b className="text-white">{formatKstDateTime(selectedSeason.startsAt)}</b> ~{" "}
-                      <b className="text-white">{formatKstDateTime(selectedSeason.endsAt)}</b>
+                      <b className="text-slate-900">{formatKstDateTime(selectedSeason.startsAt)}</b> ~{" "}
+                      <b className="text-slate-900">{formatKstDateTime(selectedSeason.endsAt)}</b>
                     </span>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-400">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-500">
                     {selectedSeason.phase === "scheduled" && (
                       <SeasonCountdown
                         targetIso={selectedSeason.startsAt}
                         prefix="시작까지"
-                        className="font-bold text-amber-200"
+                        className="font-bold text-amber-700"
                         doneLabel="시작 시각 도래!"
                       />
                     )}
@@ -459,7 +459,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                       <SeasonCountdown
                         targetIso={selectedSeason.endsAt}
                         prefix="종료까지"
-                        className="font-bold text-emerald-200"
+                        className="font-bold text-emerald-700"
                         doneLabel="종료 시각 도래!"
                       />
                     )}
@@ -513,7 +513,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
 
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="season-min">
+              <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="season-min">
                 최소 거리 (km)
               </label>
               <input
@@ -526,7 +526,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="season-max">
+              <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="season-max">
                 일일 최대 인정 (km)
               </label>
               <input
@@ -539,7 +539,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="season-bonus">
+              <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="season-bonus">
                 주말 보너스 배율
               </label>
               <input
@@ -554,7 +554,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
           </div>
 
           <div>
-            <span className="mb-1 block text-[11px] font-bold text-slate-400">기본 인정 종목</span>
+            <span className="mb-1 block text-[11px] font-bold text-slate-500">기본 인정 종목</span>
             <div className="flex flex-wrap gap-2">
               {ACTIVITY_CATEGORIES.map((c) => {
                 const checked = allowedTypes.includes(c);
@@ -563,13 +563,13 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                     key={c}
                     className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-semibold ${
                       checked
-                        ? "border-ember-500/60 bg-ember-500/12 text-white"
-                        : "border-white/12 bg-white/3 text-slate-400"
+                        ? "border-blue-400 bg-blue-50 text-blue-700"
+                        : "border-sky-200 bg-sky-50 text-slate-500"
                     }`}
                   >
                     <input
                       type="checkbox"
-                      className="h-3.5 w-3.5 accent-orange-500"
+                      className="h-3.5 w-3.5 accent-blue-600"
                       checked={checked}
                       onChange={(e) =>
                         setAllowedTypes((prev) =>
@@ -610,15 +610,15 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
 
       {/* 최근 구독 이벤트 */}
       <section className="panel p-5">
-        <h2 className="mb-2 text-[15px] font-extrabold text-white">최근 구독 변동</h2>
+        <h2 className="mb-2 text-[15px] font-extrabold text-slate-900">최근 구독 변동</h2>
         {events.length === 0 ? (
-          <p className="text-[12px] text-slate-400">기록이 없습니다.</p>
+          <p className="text-[12px] text-slate-500">기록이 없습니다.</p>
         ) : (
-          <ul className="space-y-1.5 text-[12px] text-slate-300">
+          <ul className="space-y-1.5 text-[12px] text-slate-700">
             {events.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-x-2">
-                <span className="font-bold text-white">{e.crewName}</span>
-                <span className="text-slate-400">
+                <span className="font-bold text-slate-900">{e.crewName}</span>
+                <span className="text-slate-500">
                   {SUBSCRIPTION_EVENT_LABEL[e.eventType] ?? e.eventType}
                 </span>
                 {e.note && <span className="text-slate-500">— {e.note}</span>}

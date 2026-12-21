@@ -34,8 +34,8 @@ export default async function RoomPostEditPage({
   if (!canEdit) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-white">수정 권한이 없습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-400">작성자 본인 또는 크루 운영진만 수정할 수 있습니다.</p>
+        <h1 className="text-lg font-extrabold text-slate-900">수정 권한이 없습니다</h1>
+        <p className="mt-2 text-[13px] text-slate-500">작성자 본인 또는 크루 운영진만 수정할 수 있습니다.</p>
         <Link href={`/crews/${crew.id}/room/${post.id}`} className="btn-primary mt-5">
           글로 돌아가기
         </Link>

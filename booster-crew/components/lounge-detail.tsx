@@ -143,7 +143,7 @@ export function LoungeDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/lounge" className="text-[12px] font-bold text-slate-400 hover:text-white">
+        <Link href="/lounge" className="text-[12px] font-bold text-slate-500 hover:text-blue-700">
           ← 크루허브 광장
         </Link>
         {loggedIn && (
@@ -159,28 +159,28 @@ export function LoungeDetail({
             {meta.icon} {meta.label}
           </span>
           {pinned && (
-            <span className="rounded-full bg-gold-400/15 px-2.5 py-1 text-gold-300">📌 상단 고정</span>
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">📌 상단 고정</span>
           )}
         </div>
 
-        <h1 className="mt-3 text-2xl font-extrabold leading-snug tracking-tight text-white">
+        <h1 className="mt-3 text-2xl font-extrabold leading-snug tracking-tight text-slate-900">
           {post.title}
         </h1>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-400">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
           {post.author_id ? (
             <MemberNameButton
               memberId={post.author_id}
               name={author.name}
-              className="font-bold text-slate-100"
+              className="font-bold text-slate-800"
             />
           ) : (
-            <span className="font-bold text-slate-200">{author.name}</span>
+            <span className="font-bold text-slate-800">{author.name}</span>
           )}
           {author.crewName && (
             <span
               className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-              style={{ background: `${author.crewColor ?? "#ff6a2a"}22`, color: author.crewColor ?? "#ff6a2a" }}
+              style={{ background: `${author.crewColor ?? "#2563eb"}22`, color: author.crewColor ?? "#2563eb" }}
             >
               {author.crewName}
             </span>
@@ -189,11 +189,11 @@ export function LoungeDetail({
           {post.updated_at !== post.created_at && <span>· 수정됨</span>}
         </div>
 
-        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-200">
+        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-800">
           {post.content || "(내용 없음)"}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-4">
           {loggedIn ? (
             <button
               type="button"
@@ -201,8 +201,8 @@ export function LoungeDetail({
               disabled={busy === "like"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold transition-colors ${
                 liked
-                  ? "border-rose-400/50 bg-rose-500/15 text-rose-200"
-                  : "border-white/15 bg-white/4 text-slate-200 hover:border-white/30"
+                  ? "border-rose-300 bg-rose-50 text-rose-600"
+                  : "border-sky-200 bg-sky-50 text-slate-800 hover:border-sky-300"
               }`}
             >
               {liked ? "❤️" : "🤍"} 응원 {likeCount}
@@ -245,19 +245,19 @@ export function LoungeDetail({
       </article>
 
       {error && (
-        <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-[12px] text-red-200">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] text-red-600">
           {error}
         </div>
       )}
 
       <section className="panel p-5 sm:p-6">
-        <h2 className="text-[15px] font-extrabold text-white">💬 댓글 {comments.length}</h2>
+        <h2 className="text-[15px] font-extrabold text-slate-900">💬 댓글 {comments.length}</h2>
         {comments.length === 0 ? (
-          <p className="py-5 text-center text-[12px] text-slate-400">
+          <p className="py-5 text-center text-[12px] text-slate-500">
             첫 댓글을 남겨 다른 크루 러너와 인사를 나눠 보세요.
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-white/6">
+          <ul className="mt-3 divide-y divide-sky-100">
             {comments.map((c) => {
               const canDelete =
                 loggedIn && (c.authorId === viewer.memberId || isPostAuthor || viewer.isPlatformAdmin);
@@ -266,16 +266,16 @@ export function LoungeDetail({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[12px]">
                       {c.authorId ? (
-                        <MemberNameButton memberId={c.authorId} name={c.authorName} className="font-bold text-white" />
+                        <MemberNameButton memberId={c.authorId} name={c.authorName} className="font-bold text-slate-900" />
                       ) : (
-                        <span className="font-bold text-white">{c.authorName}</span>
+                        <span className="font-bold text-slate-900">{c.authorName}</span>
                       )}
                       {c.authorCrewName && (
                         <span
                           className="rounded-full px-2 py-0.5 text-[10px] font-bold"
                           style={{
-                            background: `${c.authorCrewColor ?? "#ff6a2a"}22`,
-                            color: c.authorCrewColor ?? "#ff6a2a",
+                            background: `${c.authorCrewColor ?? "#2563eb"}22`,
+                            color: c.authorCrewColor ?? "#2563eb",
                           }}
                         >
                           {c.authorCrewName}
@@ -287,13 +287,13 @@ export function LoungeDetail({
                       <button
                         type="button"
                         onClick={() => deleteComment(c.id)}
-                        className="rounded-lg px-2 py-0.5 text-[11px] text-slate-400 hover:bg-white/8 hover:text-red-300"
+                        className="rounded-lg px-2 py-0.5 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
                       >
                         삭제
                       </button>
                     )}
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-[13px] text-slate-200">{c.content}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[13px] text-slate-800">{c.content}</p>
                 </li>
               );
             })}
@@ -317,10 +317,10 @@ export function LoungeDetail({
             </div>
           </form>
         ) : (
-          <div className="mt-4 rounded-xl border border-white/10 bg-white/4 px-3.5 py-3 text-[12px] text-slate-300">
+          <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-3 text-[12px] text-slate-700">
             <Link
               href={`/login?next=${encodeURIComponent(`/lounge/${post.id}`)}`}
-              className="font-bold text-ember-300 hover:underline"
+              className="font-bold text-blue-600 hover:underline"
             >
               로그인하고 댓글 쓰기 →
             </Link>

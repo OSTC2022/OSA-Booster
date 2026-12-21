@@ -57,17 +57,17 @@ export function LoungeForm({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-        <Link href="/lounge" className="text-slate-400 hover:text-white">
+        <Link href="/lounge" className="text-slate-500 hover:text-blue-700">
           ← 크루허브 광장
         </Link>
-        <span className="rounded-full bg-ember-500/15 px-2.5 py-1 text-ember-300">
+        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">
           {mode === "edit" ? "글 수정" : "광장에 글 쓰기"}
         </span>
       </div>
 
       <form onSubmit={onSubmit} className="panel space-y-4 p-5 sm:p-6">
         <div>
-          <span className="mb-2 block text-[12px] font-bold text-slate-300">게시판</span>
+          <span className="mb-2 block text-[12px] font-bold text-slate-700">게시판</span>
           <div className="flex flex-wrap gap-2">
             {LOUNGE_CATEGORIES.map((c) => (
               <button
@@ -76,8 +76,8 @@ export function LoungeForm({
                 onClick={() => setCategory(c.id)}
                 className={`rounded-xl border px-3 py-2 text-[12px] font-bold transition-colors ${
                   category === c.id
-                    ? "border-ember-500/70 bg-ember-500/15 text-white"
-                    : "border-white/10 bg-white/3 text-slate-300 hover:border-white/25"
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
                 }`}
               >
                 {c.icon} {c.label}
@@ -90,7 +90,7 @@ export function LoungeForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="lounge-title">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="lounge-title">
             제목
           </label>
           <input
@@ -105,7 +105,7 @@ export function LoungeForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="lounge-content">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="lounge-content">
             내용
           </label>
           <textarea
@@ -119,10 +119,10 @@ export function LoungeForm({
         </div>
 
         {canPin && (
-          <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-orange-500"
+              className="h-4 w-4 accent-blue-600"
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
             />
@@ -131,7 +131,7 @@ export function LoungeForm({
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
             {error}
           </div>
         )}

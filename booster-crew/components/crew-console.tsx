@@ -87,7 +87,7 @@ type Props = {
   justCreated?: boolean;
 };
 
-const TEAM_COLORS = ["#ff6a2a", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
+const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
 export function CrewConsole({ crew, siteUrl, teams, members, season, entry, events, justCreated = false }: Props) {
   const router = useRouter();
@@ -172,12 +172,12 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             >
               {crew.name}
             </span>
-            <span className="rounded-full bg-white/8 px-2.5 py-1 text-slate-300">
+            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-slate-700">
               {plan.name} · {SUBSCRIPTION_STATUS_LABEL[crew.status]}
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-white">크루 관리</h1>
-          <p className="mt-1 text-[12px] text-slate-400">
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루 관리</h1>
+          <p className="mt-1 text-[12px] text-slate-500">
             크루 정보 · 월 구독 · 시즌 참전과 크루 룰 · 팀과 크루원을 관리합니다.
           </p>
         </div>
@@ -187,27 +187,27 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
       </div>
 
       {justCreated && (
-        <section className="panel relative overflow-hidden border-ember-500/40 p-5 sm:p-6">
-          <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-ember-500/20 blur-3xl" />
+        <section className="panel relative overflow-hidden border-blue-200 p-5 sm:p-6">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-sky-100 blur-3xl" />
           <div className="relative">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-emerald-300">개설 완료</span>
-              <span className="rounded-full bg-white/8 px-2.5 py-1 text-slate-300">
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">개설 완료</span>
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-slate-700">
                 {plan.name} · {PLAN_TRIAL_DAYS}일 무료 체험 시작
               </span>
             </div>
-            <h2 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">
+            <h2 className="mt-3 text-xl font-extrabold text-slate-900 sm:text-2xl">
               🎉 크루가 개설되었습니다! 고유 크루 코드가 발급됐어요
             </h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-300">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">
               아래 크루 코드를 크루원에게 공유하세요. 크루원이 크루 코드를 입력하고 이름·전화번호만 넣으면{" "}
-              <b className="text-white">{crew.name}</b> 크루방으로 바로 들어옵니다.
+              <b className="text-slate-900">{crew.name}</b> 크루방으로 바로 들어옵니다.
             </p>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3 rounded-xl border border-ember-500/40 bg-ember-500/10 px-4 py-3">
+              <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
                 <div>
-                  <div className="text-[10px] font-bold text-ember-300">내 크루 코드</div>
-                  <div className="font-mono text-3xl font-extrabold tracking-[0.22em] text-white">
+                  <div className="text-[10px] font-bold text-blue-600">내 크루 코드</div>
+                  <div className="font-mono text-3xl font-extrabold tracking-[0.22em] text-slate-900">
                     {crew.inviteCode}
                   </div>
                 </div>
@@ -217,9 +217,9 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                   className="btn-primary !px-3.5 !py-2 !text-[12.5px]"
                 />
               </div>
-              <div className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/4 px-4 py-3">
-                <div className="text-[10px] font-bold text-slate-400">크루 입장 링크</div>
-                <div className="truncate text-[12px] text-slate-200">{inviteLink}</div>
+              <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
+                <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>
+                <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <CopyButton value={inviteLink} label="링크 복사" />
                   <Link href={`/crews/${crew.id}/room`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
@@ -236,8 +236,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold ${
             message.type === "ok"
-              ? "border-emerald-400/40 bg-emerald-500/12 text-emerald-200"
-              : "border-red-400/40 bg-red-500/12 text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-red-200 bg-red-50 text-red-600"
           }`}
         >
           {message.text}
@@ -246,20 +246,20 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
       {/* 크루 코드 & 크루 정보 */}
       <section className="panel p-5">
-        <h2 className="text-[15px] font-extrabold text-white">🔑 크루 코드 &amp; 크루 정보</h2>
+        <h2 className="text-[15px] font-extrabold text-slate-900">🔑 크루 코드 &amp; 크루 정보</h2>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3 rounded-xl border border-ember-500/35 bg-ember-500/10 px-4 py-3">
+          <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
             <div>
-              <div className="text-[10px] font-bold text-ember-300">크루 코드</div>
-              <div className="font-mono text-2xl font-extrabold tracking-[0.2em] text-white">
+              <div className="text-[10px] font-bold text-blue-600">크루 코드</div>
+              <div className="font-mono text-2xl font-extrabold tracking-[0.2em] text-slate-900">
                 {crew.inviteCode}
               </div>
             </div>
             <CopyButton value={crew.inviteCode} label="코드 복사" />
           </div>
-          <div className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/4 px-4 py-3">
-            <div className="text-[10px] font-bold text-slate-400">크루 입장 링크</div>
-            <div className="truncate text-[12px] text-slate-200">{inviteLink}</div>
+          <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
+            <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>
+            <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
             <div className="mt-1.5">
               <CopyButton value={inviteLink} label="링크 복사" />
             </div>
@@ -268,7 +268,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-name">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-name">
               크루 이름
             </label>
             <input
@@ -279,7 +279,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             />
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-tagline">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-tagline">
               한 줄 소개
             </label>
             <input
@@ -290,13 +290,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             />
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-color">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-color">
               대표 색상
             </label>
             <input
               id="crew-edit-color"
               type="color"
-              className="h-10 w-14 cursor-pointer rounded-lg border border-white/15 bg-transparent"
+              className="h-10 w-14 cursor-pointer rounded-lg border border-sky-200 bg-transparent"
               value={color}
               onChange={(e) => setColor(e.target.value)}
             />
@@ -320,7 +320,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         <div className="mt-4 grid gap-3 sm:grid-cols-[160px_1fr]">
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-region">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-region">
               활동 지역
             </label>
             <select
@@ -337,7 +337,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-run">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-run">
               정기런 안내
             </label>
             <input
@@ -351,7 +351,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
           </div>
         </div>
         <div className="mt-3">
-          <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="crew-edit-desc">
+          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-desc">
             크루 소개
           </label>
           <textarea
@@ -370,18 +370,18 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
       {/* 구독 전용 — 크루 소개 카드 꾸미기 */}
       <section className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-white">🎨 크루 소개 카드 꾸미기</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">🎨 크루 소개 카드 꾸미기</h2>
           <span
             className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
               subscribedForStyle
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-white/8 text-slate-400"
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-sky-50 text-slate-500"
             }`}
           >
             {subscribedForStyle ? "구독 전용 기능 · 사용 가능" : "🔒 구독 전용 · 잠금"}
           </span>
         </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
+        <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
           광장의 크루 탐색 카드와 크루 소개 카드에 적용됩니다.{" "}
           {subscribedForStyle
             ? "테두리와 글씨체를 골라 우리 크루만의 분위기를 만들어 보세요."
@@ -392,15 +392,15 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
           <div>
             <div className="mb-1.5 text-[10.5px] font-bold tracking-wide text-slate-500">미리보기</div>
             <div className={`crew-card ${cardBorderClass(cardBorder)} p-4`}>
-              <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-400">
+              <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-500">
                 <span>📍 {region}</span>
-                <span className="text-ember-200">⚡ 활성 점수</span>
+                <span className="text-blue-700">⚡ 활성 점수</span>
               </div>
-              <div className={`mt-2 truncate text-[18px] font-extrabold text-white ${cardFontClass(cardFont)}`}>
+              <div className={`mt-2 truncate text-[18px] font-extrabold text-slate-900 ${cardFontClass(cardFont)}`}>
                 {name || crew.name}
               </div>
-              <div className="mt-0.5 truncate text-[12px] text-slate-400">{tagline || "한 줄 소개"}</div>
-              <div className="mt-3 border-t border-white/8 pt-2.5 text-[11px] text-slate-400">
+              <div className="mt-0.5 truncate text-[12px] text-slate-500">{tagline || "한 줄 소개"}</div>
+              <div className="mt-3 border-t border-sky-100 pt-2.5 text-[11px] text-slate-500">
                 크루원 {members.length}명 · 정기런 {regularRunInfo || "미등록"}
               </div>
             </div>
@@ -408,7 +408,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
           <div className="space-y-3">
             <div>
-              <div className="mb-1.5 text-[11.5px] font-bold text-slate-300">테두리 테마</div>
+              <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">테두리 테마</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {CARD_BORDER_STYLES.map((st) => (
                   <button
@@ -418,18 +418,18 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                     onClick={() => setCardBorder(st.id)}
                     className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       cardBorder === st.id
-                        ? "border-ember-500/70 bg-ember-500/12"
-                        : "border-white/10 bg-white/3 hover:border-white/25"
+                        ? "border-blue-500 bg-blue-50"
+                        : "border-sky-100 bg-sky-50 hover:border-sky-300"
                     }`}
                   >
-                    <span className="block text-[12px] font-extrabold text-white">{st.label}</span>
-                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-400">{st.desc}</span>
+                    <span className="block text-[12px] font-extrabold text-slate-900">{st.label}</span>
+                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{st.desc}</span>
                   </button>
                 ))}
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-[11.5px] font-bold text-slate-300">글씨체 스타일</div>
+              <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">글씨체 스타일</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {CARD_FONT_STYLES.map((st) => (
                   <button
@@ -439,14 +439,14 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                     onClick={() => setCardFont(st.id)}
                     className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       cardFont === st.id
-                        ? "border-ember-500/70 bg-ember-500/12"
-                        : "border-white/10 bg-white/3 hover:border-white/25"
+                        ? "border-blue-500 bg-blue-50"
+                        : "border-sky-100 bg-sky-50 hover:border-sky-300"
                     }`}
                   >
-                    <span className={`block truncate text-[13px] font-extrabold text-white ${cardFontClass(st.id)}`}>
+                    <span className={`block truncate text-[13px] font-extrabold text-slate-900 ${cardFontClass(st.id)}`}>
                       {st.sample}
                     </span>
-                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-400">
+                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">
                       {st.label} · {st.desc}
                     </span>
                   </button>
@@ -455,7 +455,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             </div>
             <div className="flex items-center justify-end gap-2">
               {!subscribedForStyle && (
-                <span className="text-[11px] font-semibold text-amber-300">🔒 구독 후 적용 가능</span>
+                <span className="text-[11px] font-semibold text-amber-600">🔒 구독 후 적용 가능</span>
               )}
               <button
                 type="button"
@@ -480,8 +480,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
       {/* 구독 관리 */}
       <section className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-white">💳 크루 월 구독</h2>
-          <span className="chip text-slate-300">
+          <h2 className="text-[15px] font-extrabold text-slate-900">💳 크루 월 구독</h2>
+          <span className="chip text-slate-700">
             {plan.name} · 월 {formatKrw(plan.priceKrw)} ·{" "}
             {plan.memberLimit === null ? "크루원 무제한" : `크루원 ${plan.memberLimit}명까지`}
           </span>
@@ -489,11 +489,11 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <div className="panel-soft p-3.5">
-            <div className="text-[10px] font-bold text-slate-400">구독 상태</div>
-            <div className="mt-1 text-[17px] font-extrabold text-white">
+            <div className="text-[10px] font-bold text-slate-500">구독 상태</div>
+            <div className="mt-1 text-[17px] font-extrabold text-slate-900">
               {SUBSCRIPTION_STATUS_LABEL[crew.status]}
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               {crew.status === "trialing" && trialDaysLeft !== null
                 ? `무료 체험 ${Math.max(0, trialDaysLeft)}일 남음 (${formatKoreanDate(crew.trialEndsAt?.slice(0, 10))}까지)`
                 : crew.currentPeriodEnd
@@ -502,18 +502,18 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             </div>
           </div>
           <div className="panel-soft p-3.5">
-            <div className="text-[10px] font-bold text-slate-400">해지 예약</div>
-            <div className="mt-1 text-[17px] font-extrabold text-white">
+            <div className="text-[10px] font-bold text-slate-500">해지 예약</div>
+            <div className="mt-1 text-[17px] font-extrabold text-slate-900">
               {crew.cancelAtPeriodEnd ? "해지 예약됨" : "해당 없음"}
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               {crew.cancelAtPeriodEnd
                 ? "현재 이용 기간이 끝나면 구독이 종료됩니다."
                 : "기간 만료 후 자동 갱신됩니다."}
             </div>
           </div>
           <div className="panel-soft p-3.5">
-            <div className="text-[10px] font-bold text-slate-400">구독 관리</div>
+            <div className="text-[10px] font-bold text-slate-500">구독 관리</div>
             <div className="mt-2 flex flex-wrap gap-2">
               {crew.status !== "active" ? (
                 <button
@@ -576,25 +576,25 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
               <div
                 key={p.id}
                 className={`rounded-xl border p-4 ${
-                  current ? "border-ember-500/60 bg-ember-500/10" : "border-white/10 bg-white/3"
+                  current ? "border-blue-400 bg-blue-50" : "border-sky-100 bg-sky-50"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[14px] font-extrabold text-white">{p.name}</span>
+                  <span className="text-[14px] font-extrabold text-slate-900">{p.name}</span>
                   {current && (
-                    <span className="rounded-full bg-ember-500 px-2 py-0.5 text-[10px] font-extrabold text-night-950">
+                    <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
                       현재 플랜
                     </span>
                   )}
                 </div>
-                <div className="mt-1 text-xl font-extrabold text-gold-300">
+                <div className="mt-1 text-xl font-extrabold text-blue-600">
                   {formatKrw(p.priceKrw)}
-                  <span className="text-[11px] font-semibold text-slate-400"> /월</span>
+                  <span className="text-[11px] font-semibold text-slate-500"> /월</span>
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-slate-500">
                   {p.memberLimit === null ? "크루원 무제한" : `크루원 ${p.memberLimit}명까지`}
                 </div>
-                <ul className="mt-2 space-y-1 text-[11px] text-slate-300">
+                <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
                   {p.features.map((f) => (
                     <li key={f}>· {f}</li>
                   ))}
@@ -625,8 +625,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         {events.length > 0 && (
           <div className="mt-4">
-            <div className="mb-1.5 text-[11px] font-bold text-slate-400">최근 구독 기록</div>
-            <ul className="space-y-1 text-[11px] text-slate-400">
+            <div className="mb-1.5 text-[11px] font-bold text-slate-500">최근 구독 기록</div>
+            <ul className="space-y-1 text-[11px] text-slate-500">
               {events.slice(0, 6).map((e) => (
                 <li key={e.id}>
                   · {formatKstDateTime(e.createdAt)} —{" "}
@@ -642,17 +642,17 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
       {/* 시즌 참전 + 크루 룰 */}
       <section className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-white">🏁 시즌 참전 &amp; 크루 룰</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">🏁 시즌 참전 &amp; 크루 룰</h2>
           {season && (
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-slate-500">
               {season.name} · {formatKoreanDate(season.startDate)} ~ {formatKoreanDate(season.endDate)} ·{" "}
               <span
                 className={
                   season.phase === "active"
-                    ? "font-bold text-emerald-300"
+                    ? "font-bold text-emerald-700"
                     : season.phase === "scheduled"
-                      ? "font-bold text-amber-300"
-                      : "font-bold text-slate-300"
+                      ? "font-bold text-amber-600"
+                      : "font-bold text-slate-700"
                 }
               >
                 {season.phase === "active" ? "진행 중" : season.phase === "scheduled" ? "시작 전" : "종료"}
@@ -662,13 +662,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
         </div>
 
         {!season ? (
-          <p className="mt-3 text-[13px] text-slate-400">진행 중인 시즌이 없습니다.</p>
+          <p className="mt-3 text-[13px] text-slate-500">진행 중인 시즌이 없습니다.</p>
         ) : (
           <>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <span
                 className={`rounded-full px-3 py-1 text-[12px] font-extrabold ${
-                  entry ? "bg-emerald-500/15 text-emerald-300" : "bg-white/8 text-slate-300"
+                  entry ? "bg-emerald-50 text-emerald-700" : "bg-sky-50 text-slate-700"
                 }`}
               >
                 {season.phase === "ended"
@@ -722,13 +722,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
               )}
             </div>
 
-            <div className="mt-4 space-y-3 rounded-xl border border-white/10 bg-white/3 p-4">
+            <div className="mt-4 space-y-3 rounded-xl border border-sky-100 bg-sky-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] font-extrabold text-white">크루 전용 룰 (시즌 기본 룰 덮어쓰기)</span>
-                <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-300">
+                <span className="text-[13px] font-extrabold text-slate-900">크루 전용 룰 (시즌 기본 룰 덮어쓰기)</span>
+                <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-700">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-orange-500"
+                    className="h-4 w-4 accent-blue-600"
                     checked={useDefaults}
                     onChange={(e) => setUseDefaults(e.target.checked)}
                   />
@@ -738,7 +738,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="target-km">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="target-km">
                     팀 목표 거리 (km)
                   </label>
                   <input
@@ -752,7 +752,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="min-dist">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="min-dist">
                     최소 거리 (km)
                   </label>
                   <input
@@ -768,7 +768,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="daily-max">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="daily-max">
                     일일 최대 인정 (km)
                   </label>
                   <input
@@ -784,7 +784,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-400" htmlFor="weekend-bonus">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="weekend-bonus">
                     주말 보너스 배율
                   </label>
                   <input
@@ -803,7 +803,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
               </div>
 
               <div>
-                <span className="mb-1 block text-[11px] font-bold text-slate-400">인정 종목</span>
+                <span className="mb-1 block text-[11px] font-bold text-slate-500">인정 종목</span>
                 <div className="flex flex-wrap gap-2">
                   {ACTIVITY_CATEGORIES.map((c) => {
                     const checked = useDefaults
@@ -814,13 +814,13 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                         key={c}
                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-semibold ${
                           checked
-                            ? "border-ember-500/60 bg-ember-500/12 text-white"
-                            : "border-white/12 bg-white/3 text-slate-400"
+                            ? "border-blue-400 bg-blue-50 text-blue-700"
+                            : "border-sky-200 bg-sky-50 text-slate-500"
                         } ${useDefaults ? "opacity-70" : ""}`}
                       >
                         <input
                           type="checkbox"
-                          className="h-3.5 w-3.5 accent-orange-500"
+                          className="h-3.5 w-3.5 accent-blue-600"
                           disabled={useDefaults}
                           checked={checked}
                           onChange={(e) => {
@@ -867,21 +867,21 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
       {/* 팀 & 크루원 */}
       <section className="panel p-5">
-        <h2 className="text-[15px] font-extrabold text-white">⚔️ 팀 &amp; 크루원</h2>
+        <h2 className="text-[15px] font-extrabold text-slate-900">⚔️ 팀 &amp; 크루원</h2>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {teams.map((t) => (
             <div key={t.id} className="panel-soft p-3.5">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-[14px] font-extrabold text-white">
+                <span className="inline-flex items-center gap-2 text-[14px] font-extrabold text-slate-900">
                   <span className="h-3 w-3 rounded-full" style={{ background: t.color }} />
                   {t.name}
                 </span>
-                <span className="text-[11px] text-slate-400">{t.memberCount}명</span>
+                <span className="text-[11px] text-slate-500">{t.memberCount}명</span>
               </div>
               <div className="mt-1 text-xl font-extrabold" style={{ color: t.color }}>
                 {formatKm(t.totalKm)}
-                <span className="ml-1 text-[11px] font-bold text-slate-400">km</span>
+                <span className="ml-1 text-[11px] font-bold text-slate-500">km</span>
               </div>
             </div>
           ))}
@@ -889,7 +889,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="new-team-name">
+            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="new-team-name">
               새 팀 이름 (예: A팀)
             </label>
             <input
@@ -901,7 +901,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             />
           </div>
           <div>
-            <span className="mb-1 block text-[12px] font-bold text-slate-300">색상</span>
+            <span className="mb-1 block text-[12px] font-bold text-slate-700">색상</span>
             <div className="flex gap-1.5">
               {TEAM_COLORS.map((c) => (
                 <button
@@ -909,7 +909,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                   type="button"
                   aria-label={`팀 색상 ${c}`}
                   onClick={() => setNewTeamColor(c)}
-                  className={`h-8 w-8 rounded-full ring-2 ring-offset-2 ring-offset-night-900 ${
+                  className={`h-8 w-8 rounded-full ring-2 ring-offset-2 ring-offset-white ${
                     newTeamColor === c ? "ring-white" : "ring-transparent"
                   }`}
                   style={{ background: c }}
@@ -945,8 +945,8 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
 
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-[12px]">
-            <thead className="text-[11px] text-slate-400">
-              <tr className="border-b border-white/10">
+            <thead className="text-[11px] text-slate-500">
+              <tr className="border-b border-sky-100">
                 <th className="py-2 pr-3 font-bold">크루원</th>
                 <th className="py-2 pr-3 font-bold">연락처</th>
                 <th className="py-2 pr-3 font-bold">팀</th>
@@ -958,22 +958,22 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
             <tbody>
               {members.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                  <td colSpan={6} className="py-6 text-center text-slate-500">
                     아직 크루원이 없습니다. 크루 코드를 공유해 보세요.
                   </td>
                 </tr>
               ) : (
                 members.map((m) => (
-                  <tr key={m.id} className="border-b border-white/5">
+                  <tr key={m.id} className="border-b border-sky-100">
                     <td className="py-2.5 pr-3">
-                      <span className="font-bold text-white">{m.name}</span>
+                      <span className="font-bold text-slate-900">{m.name}</span>
                       {m.crewRole !== "member" && (
-                        <span className="ml-1.5 rounded-full bg-ember-500/15 px-1.5 py-0.5 text-[10px] font-bold text-ember-300">
+                        <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
                           크루장
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-300">
+                    <td className="py-2.5 pr-3 font-mono text-slate-700">
                       {formatPhone(m.phone)}
                     </td>
                     <td className="py-2.5 pr-3">
@@ -1008,18 +1008,18 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, even
                     </td>
                     <td className="py-2.5 pr-3">
                       {m.garminConnected ? (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           ⌚ 연동됨
                         </span>
                       ) : (
                         <span className="text-slate-500">-</span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-gold-300">
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
                       {formatKm(m.totalKm)}km
                       <span className="ml-1 text-[10px] font-normal text-slate-500">{m.runCount}회</span>
                     </td>
-                    <td className="py-2.5 text-slate-400">
+                    <td className="py-2.5 text-slate-500">
                       {formatKoreanDate(isoToKstDateKey(m.joinedAt))}
                     </td>
                   </tr>

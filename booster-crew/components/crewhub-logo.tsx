@@ -10,15 +10,15 @@ const GRADIENT_ID = "crewhub-mark-bg";
 export function CrewHubMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[28%] shadow-[0_6px_16px_-6px_rgba(240,82,20,0.6)] ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[28%] shadow-[0_6px_18px_-6px_rgba(37,99,235,0.55)] ${className}`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 64 64" className="h-full w-full" fill="none">
         <defs>
           <linearGradient id={GRADIENT_ID} x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#ff8a3d" />
-            <stop offset="0.55" stopColor="#ff5f1f" />
-            <stop offset="1" stopColor="#d63a0c" />
+            <stop stopColor="#38bdf8" />
+            <stop offset="0.55" stopColor="#2563eb" />
+            <stop offset="1" stopColor="#1d4ed8" />
           </linearGradient>
         </defs>
         <rect width="64" height="64" fill={`url(#${GRADIENT_ID})`} />
@@ -43,7 +43,7 @@ export function CrewHubMark({ className = "h-9 w-9" }: { className?: string }) {
         <circle cx="46.5" cy="42.5" r="4.2" fill="#ffffff" />
         <circle cx="17.5" cy="42.5" r="4.2" fill="#ffffff" />
         <circle cx="32" cy="32" r="6.4" fill="#ffffff" />
-        <circle cx="32" cy="32" r="2.6" fill="#ff5f1f" />
+        <circle cx="32" cy="32" r="2.6" fill="#2563eb" />
       </svg>
     </span>
   );
@@ -79,7 +79,7 @@ export function CrewHubLogo({
         {!compact && (
           <span
             className={`mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${
-              tone === "light" ? "text-ember-300" : "text-brand-600"
+              tone === "light" ? "text-sky-200" : "text-brand-600"
             }`}
           >
             {BRAND_EN}

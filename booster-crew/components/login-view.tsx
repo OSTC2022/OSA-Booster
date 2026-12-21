@@ -7,7 +7,7 @@ import { CrewHubMark } from "@/components/crewhub-logo";
 import { CREW_REGIONS } from "@/lib/card-styles";
 import { CREW_PLANS, PLAN_TRIAL_DAYS, formatKrw } from "@/lib/plans";
 
-const COLOR_OPTIONS = ["#ff6a2a", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
+const COLOR_OPTIONS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
 type LookupCrew = {
   crew: { id: string; name: string; tagline: string | null; color: string };
@@ -183,18 +183,18 @@ export function LoginView({
 
   return (
     <div className="panel relative overflow-hidden p-5 sm:p-7">
-      <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-ember-500/20 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
       <div className="relative flex flex-col items-center text-center">
         <CrewHubMark className="h-14 w-14" />
-        <div className="mt-1 text-[10px] font-bold tracking-[0.22em] text-ember-400">CREWHUB</div>
-        <h1 className="mt-2 text-xl font-extrabold text-white sm:text-2xl">크루허브에 입장하세요</h1>
-        <p className="mt-1 text-[13px] text-slate-400">
+        <div className="mt-1 text-[10px] font-bold tracking-[0.22em] text-blue-500">CREWHUB</div>
+        <h1 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">크루허브에 입장하세요</h1>
+        <p className="mt-1 text-[13px] text-slate-500">
           크루 코드로 합류하거나 새 크루를 개설해 시작합니다.
         </p>
       </div>
 
       {error && (
-        <div className="mt-4 rounded-xl border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-200">
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-600">
           {error}
         </div>
       )}
@@ -202,24 +202,24 @@ export function LoginView({
       {step === "identify" ? (
         <form onSubmit={onIdentify} className="relative mt-6 space-y-4">
           {initialCode && (
-            <div className="rounded-xl border border-ember-500/30 bg-ember-500/8 px-3.5 py-2.5 text-[12px] text-slate-300">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] text-slate-700">
               {lookup ? (
                 <span className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: lookup.crew.color }} />
                   <span className="min-w-0 truncate">
-                    크루 코드 <b className="font-mono text-white">{initialCode}</b> ·{" "}
-                    <b className="text-white">{lookup.crew.name}</b>
+                    크루 코드 <b className="font-mono text-slate-900">{initialCode}</b> ·{" "}
+                    <b className="text-slate-900">{lookup.crew.name}</b>
                   </span>
                 </span>
               ) : (
                 <span>
-                  크루 코드 <b className="font-mono text-white">{initialCode}</b>로 입장합니다.
+                  크루 코드 <b className="font-mono text-slate-900">{initialCode}</b>로 입장합니다.
                 </span>
               )}
             </div>
           )}
           <div>
-            <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="login-name">
+            <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="login-name">
               이름
             </label>
             <input
@@ -233,7 +233,7 @@ export function LoginView({
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="login-phone">
+            <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="login-phone">
               전화번호
             </label>
             <input
@@ -253,18 +253,18 @@ export function LoginView({
           <p className="text-center text-[11px] leading-relaxed text-slate-500">
             이미 크루에 가입한 크루원이면 소속 크루방으로 바로 이동합니다.
             <br />
-            처음이면 이어서 <b className="text-slate-300">크루 코드로 입장</b> 또는{" "}
-            <b className="text-slate-300">새 크루 개설</b>을 진행합니다.
+            처음이면 이어서 <b className="text-slate-700">크루 코드로 입장</b> 또는{" "}
+            <b className="text-slate-700">새 크루 개설</b>을 진행합니다.
           </p>
         </form>
       ) : (
         <div className="relative mt-6">
-          <div className="mb-1 rounded-xl border border-white/10 bg-white/4 px-3.5 py-2.5 text-[12px] text-slate-300">
-            <b className="text-white">{name}</b> · {phone} — 처음 오셨네요! 아래에서 크루 코드로 입장하거나
+          <div className="mb-1 rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-2.5 text-[12px] text-slate-700">
+            <b className="text-slate-900">{name}</b> · {phone} — 처음 오셨네요! 아래에서 크루 코드로 입장하거나
             새 크루를 열어 주세요.
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1">
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-sky-100/70 p-1">
             <button
               type="button"
               onClick={() => {
@@ -272,7 +272,7 @@ export function LoginView({
                 setError(null);
               }}
               className={`rounded-lg py-2 text-[13px] font-bold transition-colors ${
-                tab === "join" ? "bg-ember-500 text-night-950" : "text-slate-300 hover:bg-white/6"
+                tab === "join" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
               }`}
             >
               크루 코드로 입장
@@ -284,7 +284,7 @@ export function LoginView({
                 setError(null);
               }}
               className={`rounded-lg py-2 text-[13px] font-bold transition-colors ${
-                tab === "create" ? "bg-ember-500 text-night-950" : "text-slate-300 hover:bg-white/6"
+                tab === "create" ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
               }`}
             >
               새 크루 만들기
@@ -294,7 +294,7 @@ export function LoginView({
           {tab === "join" ? (
             <form onSubmit={onJoin} className="mt-4 space-y-4">
               <div>
-                <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="invite-code">
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="invite-code">
                   크루 코드
                 </label>
                 <div className="flex gap-2">
@@ -326,14 +326,14 @@ export function LoginView({
                       className="h-3 w-3 rounded-full"
                       style={{ background: lookup.crew.color }}
                     />
-                    <span className="text-[14px] font-extrabold text-white">{lookup.crew.name}</span>
+                    <span className="text-[14px] font-extrabold text-slate-900">{lookup.crew.name}</span>
                   </div>
                   {lookup.crew.tagline && (
-                    <p className="mt-1 text-[12px] text-slate-400">{lookup.crew.tagline}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">{lookup.crew.tagline}</p>
                   )}
                   {lookup.teams.length > 0 && (
                     <div className="mt-3">
-                      <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="team-select">
+                      <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="team-select">
                         팀 선택 (나중에 크루장이 바꿀 수 있어요)
                       </label>
                       <select
@@ -351,7 +351,7 @@ export function LoginView({
                       </select>
                     </div>
                   )}
-                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-300">
+                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-700">
                     ✓ 입장하면 <b>{lookup.crew.name}</b> 크루방으로 바로 이동합니다.
                   </p>
                 </div>
@@ -373,7 +373,7 @@ export function LoginView({
           ) : (
             <form onSubmit={onCreate} className="mt-4 space-y-4">
               <div>
-                <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-name">
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="crew-name">
                   크루 이름
                 </label>
                 <input
@@ -387,7 +387,7 @@ export function LoginView({
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_140px]">
                 <div>
-                  <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-tagline">
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="crew-tagline">
                     한 줄 소개 (선택)
                   </label>
                   <input
@@ -399,7 +399,7 @@ export function LoginView({
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-region">
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="crew-region">
                     활동 지역
                   </label>
                   <select
@@ -417,7 +417,7 @@ export function LoginView({
                 </div>
               </div>
               <div>
-                <label className="mb-1.5 block text-[12px] font-bold text-slate-300" htmlFor="crew-code">
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="crew-code">
                   크루 코드 (선택)
                 </label>
                 <input
@@ -436,7 +436,7 @@ export function LoginView({
                 </p>
               </div>
               <div>
-                <span className="mb-1.5 block text-[12px] font-bold text-slate-300">대표 색상</span>
+                <span className="mb-1.5 block text-[12px] font-bold text-slate-700">대표 색상</span>
                 <div className="flex flex-wrap gap-2">
                   {COLOR_OPTIONS.map((c) => (
                     <button
@@ -444,7 +444,7 @@ export function LoginView({
                       type="button"
                       aria-label={`색상 ${c}`}
                       onClick={() => setColor(c)}
-                      className={`h-8 w-8 rounded-full ring-2 ring-offset-2 ring-offset-night-900 ${
+                      className={`h-8 w-8 rounded-full ring-2 ring-offset-2 ring-offset-white ${
                         color === c ? "ring-white" : "ring-transparent"
                       }`}
                       style={{ background: c }}
@@ -454,7 +454,7 @@ export function LoginView({
               </div>
 
               <div>
-                <span className="mb-1.5 block text-[12px] font-bold text-slate-300">
+                <span className="mb-1.5 block text-[12px] font-bold text-slate-700">
                   월 요금제 선택 — {PLAN_TRIAL_DAYS}일 무료 체험으로 시작
                 </span>
                 <div className="space-y-2">
@@ -465,20 +465,20 @@ export function LoginView({
                       onClick={() => setPlan(p.id)}
                       className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors ${
                         plan === p.id
-                          ? "border-ember-500 bg-ember-500/12"
-                          : "border-white/10 bg-white/3 hover:border-white/25"
+                          ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200"
+                          : "border-sky-100 bg-sky-50 hover:border-sky-300"
                       }`}
                     >
                       <span>
-                        <span className="block text-[13px] font-extrabold text-white">
+                        <span className="block text-[13px] font-extrabold text-slate-900">
                           {p.name}{" "}
-                          <span className="text-[11px] font-semibold text-slate-400">
+                          <span className="text-[11px] font-semibold text-slate-500">
                             {p.memberLimit === null ? "크루원 무제한" : `크루원 ${p.memberLimit}명`}
                           </span>
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-slate-400">{p.tagline}</span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500">{p.tagline}</span>
                       </span>
-                      <span className="text-[13px] font-extrabold text-gold-300">
+                      <span className="text-[13px] font-extrabold text-blue-600">
                         월 {formatKrw(p.priceKrw)}
                       </span>
                     </button>
@@ -498,7 +498,7 @@ export function LoginView({
 
           <button
             type="button"
-            className="mt-4 w-full text-center text-[12px] text-slate-400 hover:text-white"
+            className="mt-4 w-full text-center text-[12px] text-slate-500 hover:text-blue-700"
             onClick={() => {
               setStep("identify");
               setError(null);

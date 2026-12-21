@@ -7,47 +7,33 @@
 }
 
 @theme {
-  /* CrewHub night palette (앱 내부 다크 테마) */
-  --color-night-950: #090b12;
-  --color-night-900: #0b0f19;
-  --color-night-850: #0e1420;
-  --color-night-800: #101827;
-  --color-night-700: #162033;
-  --color-night-600: #1f2c44;
-  --color-night-500: #2c3d5c;
+  /* CrewHub brand blue scale — 산뜻한 클리어·스카이 블루 */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
 
-  /* ember accent */
-  --color-ember-200: #ffd9bf;
-  --color-ember-300: #ffb27d;
-  --color-ember-400: #ff8a4c;
-  --color-ember-500: #ff6a2a;
-  --color-ember-600: #f0501a;
-
+  /* 포디움 금·은·동 메달 전용 팔레트 */
   --color-gold-300: #ffe08a;
   --color-gold-400: #ffc44d;
   --color-gold-500: #f5a623;
 
+  /* 팀 구분 색상 */
   --color-team-blue: #3b82f6;
   --color-team-green: #22c55e;
   --color-team-violet: #a855f7;
   --color-team-pink: #ec4899;
   --color-team-cyan: #06b6d4;
 
-  /* CrewHub 밝은 랜딩 테마 — 브랜드 오렌지 스케일 */
-  --color-brand-50: #fff5ee;
-  --color-brand-100: #ffe6d5;
-  --color-brand-200: #ffcba8;
-  --color-brand-300: #ffa873;
-  --color-brand-400: #ff8748;
-  --color-brand-500: #ff6a2a;
-  --color-brand-600: #f05214;
-  --color-brand-700: #c73f0f;
-  --color-brand-800: #9e3411;
-  --color-brand-900: #7d2c12;
-
-  --shadow-soft: 0 1px 2px rgba(9, 11, 18, 0.04), 0 8px 24px -12px rgba(9, 11, 18, 0.16);
-  --shadow-card: 0 2px 4px rgba(9, 11, 18, 0.04), 0 18px 40px -20px rgba(9, 11, 18, 0.28);
-  --shadow-float: 0 12px 32px -12px rgba(9, 11, 18, 0.32);
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -14px rgba(37, 99, 235, 0.18);
+  --shadow-card: 0 2px 4px rgba(15, 23, 42, 0.03), 0 18px 40px -22px rgba(37, 99, 235, 0.22);
+  --shadow-float: 0 12px 32px -12px rgba(37, 99, 235, 0.28);
 
   --animate-live-pulse: live-pulse 1.8s ease-in-out infinite;
   --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -104,51 +90,55 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
-    color-scheme: dark;
+    color-scheme: light;
   }
   body {
-    background-color: var(--color-night-950);
-    color: #e8ecf5;
+    background-color: #f2f7ff;
+    color: #0f172a;
   }
   ::selection {
-    background: rgba(255, 106, 42, 0.35);
+    background: rgba(37, 99, 235, 0.18);
   }
 }
 
 @layer utilities {
-  .ember-glow {
+  /* 산뜻한 스카이·아이스 블루 기본 배경 */
+  .crewhub-bg {
     background:
-      radial-gradient(1200px 480px at 12% -10%, rgba(255, 106, 42, 0.22), transparent 60%),
-      radial-gradient(900px 420px at 90% 0%, rgba(255, 196, 77, 0.12), transparent 55%);
+      radial-gradient(1100px 480px at 10% -12%, rgba(56, 189, 248, 0.22), transparent 60%),
+      radial-gradient(900px 420px at 92% -4%, rgba(37, 99, 235, 0.12), transparent 55%),
+      linear-gradient(180deg, #eaf4ff 0%, #f4f9ff 46%, #f2f7ff 100%);
   }
   .panel {
-    background: linear-gradient(180deg, rgba(22, 32, 51, 0.86) 0%, rgba(13, 18, 30, 0.92) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #ffffff;
+    border: 1px solid #dbeafe;
     border-radius: 1.25rem;
-    box-shadow: 0 18px 48px -28px rgba(0, 0, 0, 0.9);
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.03),
+      0 14px 36px -26px rgba(37, 99, 235, 0.32);
   }
   .panel-soft {
-    background: rgba(16, 24, 39, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: #f7fbff;
+    border: 1px solid #e0ecfd;
     border-radius: 1rem;
   }
   .field {
     width: 100%;
     border-radius: 0.75rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(9, 11, 18, 0.72);
+    border: 1px solid #cfe2fb;
+    background: #ffffff;
     padding: 0.65rem 0.85rem;
     font-size: 0.925rem;
-    color: #eef2fa;
+    color: #0f172a;
     outline: none;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
   .field::placeholder {
-    color: rgba(190, 200, 220, 0.4);
+    color: #94a3b8;
   }
   .field:focus {
-    border-color: rgba(255, 106, 42, 0.75);
-    box-shadow: 0 0 0 3px rgba(255, 106, 42, 0.18);
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
   }
   .btn-primary {
     display: inline-flex;
@@ -156,11 +146,12 @@
     justify-content: center;
     gap: 0.4rem;
     border-radius: 0.75rem;
-    background: linear-gradient(90deg, #ff6a2a 0%, #ffb03a 100%);
-    color: #1a0d05;
+    background: linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%);
+    color: #ffffff;
     font-weight: 800;
     padding: 0.7rem 1.1rem;
     font-size: 0.925rem;
+    box-shadow: 0 10px 22px -12px rgba(37, 99, 235, 0.7);
     transition: filter 0.15s ease, transform 0.15s ease;
   }
   .btn-primary:hover {
@@ -176,17 +167,18 @@
     justify-content: center;
     gap: 0.4rem;
     border-radius: 0.75rem;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.04);
-    color: #e8ecf5;
+    border: 1px solid #cfe2fb;
+    background: #ffffff;
+    color: #334155;
     font-weight: 600;
     padding: 0.65rem 1rem;
     font-size: 0.9rem;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
   .btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.09);
-    border-color: rgba(255, 255, 255, 0.28);
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
   }
   .btn-danger {
     display: inline-flex;
@@ -194,23 +186,28 @@
     justify-content: center;
     gap: 0.4rem;
     border-radius: 0.75rem;
-    border: 1px solid rgba(248, 113, 113, 0.4);
-    background: rgba(248, 113, 113, 0.12);
-    color: #fecaca;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
     font-weight: 600;
     padding: 0.6rem 0.95rem;
     font-size: 0.875rem;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn-danger:hover {
+    background: #fee2e2;
+    border-color: #fca5a5;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
     border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid #dbeafe;
+    background: #f7fbff;
     padding: 0.28rem 0.7rem;
     font-size: 0.78rem;
-    color: rgba(226, 232, 244, 0.86);
+    color: #475569;
     white-space: nowrap;
   }
 }
@@ -218,31 +215,35 @@
 /* ── 크루 소개 카드 꾸미기 (구독 전용) ─────────────────────────── */
 .crew-card {
   border-radius: 1rem;
-  border: 1.5px solid rgba(255, 255, 255, 0.1);
-  background-color: rgba(16, 24, 39, 0.72);
+  border: 1.5px solid #dbeafe;
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 12px 26px -22px rgba(37, 99, 235, 0.35);
 }
 .crew-card--default {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: #dbeafe;
 }
 .crew-card--gradient {
   border-color: transparent !important;
   background:
-    linear-gradient(180deg, #101a2b 0%, #0c1220 100%) padding-box,
-    linear-gradient(135deg, #ff8a3d 0%, #ffc44d 48%, #ff5f1f 100%) border-box !important;
+    linear-gradient(180deg, #ffffff 0%, #eef7ff 100%) padding-box,
+    linear-gradient(135deg, #2563eb 0%, #38bdf8 48%, #0ea5e9 100%) border-box !important;
 }
 .crew-card--neon {
-  border-color: #22d3ee !important;
+  border-color: #38bdf8 !important;
+  background-color: #ffffff !important;
   box-shadow:
-    0 0 0 1px rgba(34, 211, 238, 0.45),
-    0 0 24px rgba(34, 211, 238, 0.32),
-    inset 0 0 20px rgba(34, 211, 238, 0.1);
+    0 0 0 1px rgba(56, 189, 248, 0.45),
+    0 0 22px rgba(14, 165, 233, 0.28),
+    inset 0 0 18px rgba(56, 189, 248, 0.08);
 }
 .crew-card--gold {
-  border-color: #ffc44d !important;
-  background: linear-gradient(180deg, rgba(255, 196, 77, 0.12) 0%, rgba(13, 18, 30, 0.94) 100%) !important;
+  border-color: #f2b63c !important;
+  background: linear-gradient(180deg, #fffaf0 0%, #ffffff 100%) !important;
   box-shadow:
-    0 0 0 1px rgba(255, 196, 77, 0.35),
-    0 0 26px rgba(255, 196, 77, 0.2);
+    0 0 0 1px rgba(245, 166, 35, 0.35),
+    0 12px 28px -18px rgba(245, 166, 35, 0.55);
 }
 .crew-font-sans {
   font-family: inherit;
@@ -263,15 +264,15 @@
 
 @utility bg-grid-soft {
   background-image:
-    linear-gradient(to right, rgba(240, 82, 20, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(240, 82, 20, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
   background-size: 44px 44px;
 }
 
 @utility bg-grid-fade {
   background-image:
-    linear-gradient(to right, rgba(240, 82, 20, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(240, 82, 20, 0.07) 1px, transparent 1px);
+    linear-gradient(to right, rgba(37, 99, 235, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(37, 99, 235, 0.07) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, #000 35%, transparent 100%);
 }

@@ -30,8 +30,8 @@ export default async function RoomPostNewPage({
   if (session.member.crew_id !== crew.id) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-white">이 크루의 크루원만 글을 쓸 수 있습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-400">
+        <h1 className="text-lg font-extrabold text-slate-900">이 크루의 크루원만 글을 쓸 수 있습니다</h1>
+        <p className="mt-2 text-[13px] text-slate-500">
           크루 코드로 {crew.name}에 합류하면 공지·정기런·훈련인증 글을 쓸 수 있습니다.
         </p>
         <Link href={`/crews/${crew.id}/room`} className="btn-primary mt-5">

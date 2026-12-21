@@ -8,14 +8,14 @@ export async function SiteHeader() {
   const session = await getSession();
   const member = session?.member ?? null;
   const crew = session?.crew ?? null;
-  const navLink = "rounded-lg px-2.5 py-1.5 hover:bg-white/8 hover:text-white";
+  const navLink = "rounded-lg px-2.5 py-1.5 hover:bg-sky-50 hover:text-blue-700";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-night-950/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-sky-100/80 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <CrewHubLogo href={member ? "/board" : "/"} tone="light" markClassName="h-8 w-8" />
+        <CrewHubLogo href={member ? "/board" : "/"} markClassName="h-8 w-8" />
 
-        <nav className="ml-auto flex flex-wrap items-center justify-end gap-0.5 text-[12.5px] font-semibold text-slate-300 sm:gap-1.5 sm:text-[13px]">
+        <nav className="ml-auto flex flex-wrap items-center justify-end gap-0.5 text-[12.5px] font-semibold text-slate-700 sm:gap-1.5 sm:text-[13px]">
           <Link href="/board" className={navLink}>
             대항전
           </Link>
@@ -45,8 +45,8 @@ export async function SiteHeader() {
                   플랫폼 관리
                 </Link>
               )}
-              <span className="mx-1 hidden h-5 w-px bg-white/15 sm:block" />
-              <span className="max-w-[9rem] truncate rounded-full bg-ember-500/15 px-2.5 py-1 text-[12px] text-ember-300">
+              <span className="mx-1 hidden h-5 w-px bg-sky-200 sm:block" />
+              <span className="max-w-[9rem] truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] text-blue-600">
                 {member.name}
                 {crew ? ` · ${crew.name}` : ""}
               </span>

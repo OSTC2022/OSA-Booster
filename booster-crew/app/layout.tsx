@@ -53,7 +53,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#090b12",
+  themeColor: "#f2f7ff",
   width: "device-width",
   initialScale: 1,
 };
@@ -64,7 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       lang="ko"
       className={`${geistSans.variable} ${geistMono.variable} ${notoSansKr.variable} h-full`}
     >
-      <body className="flex min-h-full flex-col bg-night-950 font-sans antialiased">{children}</body>
+      <body className="flex min-h-full flex-col bg-[#f2f7ff] font-sans text-slate-900 antialiased">{children}</body>
     </html>
   );
 }

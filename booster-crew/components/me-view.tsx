@@ -178,10 +178,10 @@ export function MeView({
         <div
           className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
             banner.status === "connected"
-              ? "border-emerald-400/40 bg-emerald-500/12 text-emerald-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
               : banner.status === "disconnected"
-                ? "border-white/15 bg-white/6 text-slate-200"
-                : "border-red-400/40 bg-red-500/12 text-red-200"
+                ? "border-sky-200 bg-sky-50 text-slate-800"
+                : "border-red-200 bg-red-50 text-red-600"
           }`}
         >
           {banner.status === "connected"
@@ -216,42 +216,42 @@ export function MeView({
                 </span>
               )}
               {isCrewAdmin && (
-                <Link href="/crew" className="chip hover:text-white">
+                <Link href="/crew" className="chip hover:text-blue-700">
                   크루 관리 →
                 </Link>
               )}
-              <Link href={`/crews/${crew.id}/room`} className="chip hover:text-white">
+              <Link href={`/crews/${crew.id}/room`} className="chip hover:text-blue-700">
                 🏠 크루방 →
               </Link>
               {member.platformRole === "admin" && (
-                <Link href="/admin" className="chip hover:text-white">
+                <Link href="/admin" className="chip hover:text-blue-700">
                   플랫폼 관리 →
                 </Link>
               )}
             </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-white">
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
               {member.name}
             </h1>
-            <p className="mt-1 text-[12px] text-slate-400">
+            <p className="mt-1 text-[12px] text-slate-500">
               {season ? season.name : "진행 중인 시즌 없음"}
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-400">이번 시즌</div>
-              <div className="mt-0.5 text-xl font-extrabold text-gold-300">
+              <div className="text-[10px] font-semibold text-slate-500">이번 시즌</div>
+              <div className="mt-0.5 text-xl font-extrabold text-blue-600">
                 {formatKm(summary.totalKm)}
               </div>
               <div className="text-[10px] text-slate-500">km</div>
             </div>
             <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-400">기록</div>
-              <div className="mt-0.5 text-xl font-extrabold text-white">{summary.runCount}</div>
+              <div className="text-[10px] font-semibold text-slate-500">기록</div>
+              <div className="mt-0.5 text-xl font-extrabold text-slate-900">{summary.runCount}</div>
               <div className="text-[10px] text-slate-500">회</div>
             </div>
             <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-400">크루 내 순위</div>
-              <div className="mt-0.5 text-xl font-extrabold text-white">
+              <div className="text-[10px] font-semibold text-slate-500">크루 내 순위</div>
+              <div className="mt-0.5 text-xl font-extrabold text-slate-900">
                 {summary.rank ? `${summary.rank}위` : "-"}
               </div>
               <div className="text-[10px] text-slate-500">/{summary.memberCount}명</div>
@@ -262,15 +262,15 @@ export function MeView({
 
       {/* 내 프로필 (다른 크루원에게 보이는 카드) */}
       <section className="panel p-5">
-        <h2 className="text-[15px] font-extrabold text-white">
+        <h2 className="text-[15px] font-extrabold text-slate-900">
           🙋 내 프로필{" "}
-          <span className="text-[11px] font-semibold text-slate-400">
+          <span className="text-[11px] font-semibold text-slate-500">
             — 크루원이 내 이름을 누르면 이 프로필이 보입니다
           </span>
         </h2>
         <form onSubmit={onSaveProfile} className="mt-3 space-y-3">
           <div>
-            <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-300">
+            <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-700">
               한 줄 소개
             </label>
             <input
@@ -284,37 +284,37 @@ export function MeView({
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
-              <label htmlFor="prof-pb5k" className="mb-1 block text-[12px] font-bold text-slate-300">
+              <label htmlFor="prof-pb5k" className="mb-1 block text-[12px] font-bold text-slate-700">
                 PB 5K
               </label>
               <input id="prof-pb5k" className="field" maxLength={20} placeholder="예) 19:30" value={pb5k} onChange={(e) => setPb5k(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="prof-pb10k" className="mb-1 block text-[12px] font-bold text-slate-300">
+              <label htmlFor="prof-pb10k" className="mb-1 block text-[12px] font-bold text-slate-700">
                 PB 10K
               </label>
               <input id="prof-pb10k" className="field" maxLength={20} placeholder="예) 41:20" value={pb10k} onChange={(e) => setPb10k(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="prof-pbhalf" className="mb-1 block text-[12px] font-bold text-slate-300">
+              <label htmlFor="prof-pbhalf" className="mb-1 block text-[12px] font-bold text-slate-700">
                 PB 하프
               </label>
               <input id="prof-pbhalf" className="field" maxLength={20} placeholder="예) 1:32:10" value={pbHalf} onChange={(e) => setPbHalf(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="prof-pbfull" className="mb-1 block text-[12px] font-bold text-slate-300">
+              <label htmlFor="prof-pbfull" className="mb-1 block text-[12px] font-bold text-slate-700">
                 PB 풀코스
               </label>
               <input id="prof-pbfull" className="field" maxLength={20} placeholder="예) 3:15:00" value={pbFull} onChange={(e) => setPbFull(e.target.value)} />
             </div>
           </div>
           {profileErr && (
-            <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
               {profileErr}
             </div>
           )}
           {profileMsg && (
-            <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
               {profileMsg}
             </div>
           )}
@@ -329,9 +329,9 @@ export function MeView({
       <div className="grid gap-4 lg:grid-cols-2">
         {/* 가민 연동 */}
         <section className="panel p-5">
-          <h2 className="text-[15px] font-extrabold text-white">⌚ 가민 자동 연동</h2>
-          <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
-            가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-200">크루허브 룰</b>에 맞춰 자동으로
+          <h2 className="text-[15px] font-extrabold text-slate-900">⌚ 가민 자동 연동</h2>
+          <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+            가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-800">크루허브 룰</b>에 맞춰 자동으로
             인증됩니다. 원스텝(onesteptc.com)과 가민 연동을 함께 쓰는 경우 양쪽에 각자의 룰로 동시에
             반영됩니다.
           </p>
@@ -339,20 +339,20 @@ export function MeView({
           <div
             className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${
               garmin.connected
-                ? "border-emerald-400/35 bg-emerald-500/10"
-                : "border-white/12 bg-white/4"
+                ? "border-emerald-200 bg-emerald-50"
+                : "border-sky-200 bg-sky-50"
             }`}
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[13px] font-bold text-white">
+              <div className="flex items-center gap-2 text-[13px] font-bold text-slate-900">
                 <span
                   className={`inline-block h-2.5 w-2.5 rounded-full ${
-                    garmin.connected ? "bg-emerald-400" : "bg-slate-500"
+                    garmin.connected ? "bg-emerald-500" : "bg-slate-500"
                   }`}
                 />
                 {garmin.connected ? "가민 자동 연동 중" : "가민 연동 안 됨"}
               </div>
-              <div className="mt-0.5 truncate text-[11px] text-slate-400">
+              <div className="mt-0.5 truncate text-[11px] text-slate-500">
                 {garmin.connected
                   ? `연결 ${garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : ""} · ID ${garmin.garminUserId?.slice(0, 8)}…`
                   : "가민 커넥트 OAuth 승인만 하면 자동으로 연결됩니다."}
@@ -377,9 +377,9 @@ export function MeView({
 
         {/* 수동 기록 */}
         <section className="panel p-5">
-          <h2 className="text-[15px] font-extrabold text-white">✍️ 직접 입력 (비가민 러너)</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">✍️ 직접 입력 (비가민 러너)</h2>
           {!season || !season.joined || season.phase !== "active" ? (
-            <p className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-3 text-[12px] text-amber-200">
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12px] text-amber-700">
               {!season
                 ? "진행 중인 시즌이 없어 지금은 기록을 올릴 수 없습니다."
                 : season.phase === "scheduled"
@@ -392,7 +392,7 @@ export function MeView({
             <form onSubmit={onSubmitRecord} className="mt-3 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="rec-date">
+                  <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-date">
                     날짜
                   </label>
                   <input
@@ -406,7 +406,7 @@ export function MeView({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="rec-type">
+                  <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-type">
                     종목
                   </label>
                   <select
@@ -425,7 +425,7 @@ export function MeView({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="rec-distance">
+                  <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-distance">
                     거리 (km)
                   </label>
                   <input
@@ -441,7 +441,7 @@ export function MeView({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="rec-minutes">
+                  <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-minutes">
                     시간 (분, 선택)
                   </label>
                   <input
@@ -457,7 +457,7 @@ export function MeView({
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-bold text-slate-300" htmlFor="rec-memo">
+                <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-memo">
                   메모 (선택)
                 </label>
                 <input
@@ -468,17 +468,17 @@ export function MeView({
                   onChange={(e) => setMemo(e.target.value)}
                 />
               </div>
-              <div className="rounded-xl bg-white/4 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+              <div className="rounded-xl bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
                 적용 룰 · 최소 {season.rules.minDistanceKm}km · 일일 최대 {season.rules.dailyMaxKm}km ·
                 주말 {season.rules.weekendBonusMultiplier}배
               </div>
               {formError && (
-                <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
                   {formError}
                 </div>
               )}
               {formSuccess && (
-                <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
                   {formSuccess}
                 </div>
               )}
@@ -493,46 +493,46 @@ export function MeView({
       {/* 내 기록 */}
       <section className="panel p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-extrabold text-white">내 기록</h2>
-          <span className="text-[11px] text-slate-400">{records.length}개</span>
+          <h2 className="text-[15px] font-extrabold text-slate-900">내 기록</h2>
+          <span className="text-[11px] text-slate-500">{records.length}개</span>
         </div>
         {records.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-slate-400">아직 기록이 없습니다.</p>
+          <p className="py-8 text-center text-[13px] text-slate-500">아직 기록이 없습니다.</p>
         ) : (
-          <ul className="divide-y divide-white/6">
+          <ul className="divide-y divide-sky-100">
             {records.map((log) => {
               const garminLog = log.source === "garmin";
               return (
                 <li key={log.id} className="flex items-center gap-3 py-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/6 text-base">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-base">
                     {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                      <span className="font-bold text-white">
+                      <span className="font-bold text-slate-900">
                         {formatKoreanDate(log.activity_date)}
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-slate-500">
                         {categoryLabel(log.activity_type)}
                       </span>
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                           garminLog
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-amber-500/15 text-amber-300"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-600"
                         }`}
                       >
                         {garminLog ? "⌚ 가민 자동 인증" : "✍️ 직접 입력"}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                    <div className="mt-0.5 truncate text-[11px] text-slate-500">
                       {log.duration_seconds ? `${formatDuration(log.duration_seconds)} · ` : ""}
                       {log.rule_note ? `${log.rule_note}` : ""}
                       {log.memo ? ` · ${log.memo}` : ""}
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="font-mono text-[14px] font-bold text-gold-300">
+                    <div className="font-mono text-[14px] font-bold text-blue-600">
                       +{formatKm2(log.credited_km)}km
                     </div>
                     {Number(log.distance_km) !== Number(log.credited_km) && (
@@ -544,7 +544,7 @@ export function MeView({
                   {log.source === "manual" && (
                     <button
                       type="button"
-                      className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-white/8 hover:text-red-300"
+                      className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
                       onClick={() => onDeleteRecord(log.id)}
                       aria-label="기록 삭제"
                     >

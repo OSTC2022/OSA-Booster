@@ -178,7 +178,7 @@ export function PostDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href={base} className="text-[12px] font-bold text-slate-400 hover:text-white">
+        <Link href={base} className="text-[12px] font-bold text-slate-500 hover:text-blue-700">
           ← {crew.name} 크루방
         </Link>
         <div className="flex items-center gap-2">
@@ -196,7 +196,7 @@ export function PostDetail({
             {meta.icon} {meta.label}
           </span>
           {pinned && (
-            <span className="rounded-full bg-gold-400/15 px-2.5 py-1 text-gold-300">📌 상단 고정</span>
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">📌 상단 고정</span>
           )}
           {post.category === "notice" && (
             <span className="rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-extrabold text-white">
@@ -205,18 +205,18 @@ export function PostDetail({
           )}
         </div>
 
-        <h1 className="mt-3 text-2xl font-extrabold leading-snug tracking-tight text-white">
+        <h1 className="mt-3 text-2xl font-extrabold leading-snug tracking-tight text-slate-900">
           {post.title}
         </h1>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-400">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-500">
           {author ? (
-            <MemberNameButton memberId={author.id} name={author.name} className="font-bold text-slate-100" />
+            <MemberNameButton memberId={author.id} name={author.name} className="font-bold text-slate-800" />
           ) : (
-            <span className="font-bold text-slate-200">크루원</span>
+            <span className="font-bold text-slate-800">크루원</span>
           )}
           {author && author.crew_role !== "member" && (
-            <span className="rounded-full bg-ember-500/15 px-2 py-0.5 text-[10px] font-bold text-ember-300">
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
               운영진
             </span>
           )}
@@ -225,23 +225,23 @@ export function PostDetail({
         </div>
 
         {post.category === "meetup" && (
-          <div className="mt-4 rounded-xl border border-emerald-400/25 bg-emerald-500/8 p-4">
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <div className="grid gap-2 text-[13px] sm:grid-cols-2">
               <div>
-                <div className="text-[10px] font-bold text-emerald-300">📅 모임 일시</div>
-                <div className="font-bold text-white">{formatKstDateTime(post.meetup_at)}</div>
+                <div className="text-[10px] font-bold text-emerald-700">📅 모임 일시</div>
+                <div className="font-bold text-slate-900">{formatKstDateTime(post.meetup_at)}</div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-emerald-300">📍 집결 장소</div>
-                <div className="font-bold text-white">{post.meetup_place ?? "추후 공지"}</div>
+                <div className="text-[10px] font-bold text-emerald-700">📍 집결 장소</div>
+                <div className="font-bold text-slate-900">{post.meetup_place ?? "추후 공지"}</div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-emerald-300">⚡ 페이스 그룹</div>
-                <div className="font-bold text-white">{post.meetup_pace ?? "자유 페이스"}</div>
+                <div className="text-[10px] font-bold text-emerald-700">⚡ 페이스 그룹</div>
+                <div className="font-bold text-slate-900">{post.meetup_pace ?? "자유 페이스"}</div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-emerald-300">👥 참석 현황</div>
-                <div className="font-bold text-white">
+                <div className="text-[10px] font-bold text-emerald-700">👥 참석 현황</div>
+                <div className="font-bold text-slate-900">
                   {rsvps.length}명 참석
                   {post.meetup_capacity ? ` / 정원 ${post.meetup_capacity}명` : " / 정원 제한 없음"}
                 </div>
@@ -249,14 +249,14 @@ export function PostDetail({
             </div>
 
             <div className="mt-3">
-              <div className="text-[10px] font-bold text-emerald-300">참석자 명단</div>
+              <div className="text-[10px] font-bold text-emerald-700">참석자 명단</div>
               {rsvps.length === 0 ? (
-                <p className="mt-1 text-[12px] text-slate-400">아직 참석자가 없습니다. 첫 번째로 참석해 보세요!</p>
+                <p className="mt-1 text-[12px] text-slate-500">아직 참석자가 없습니다. 첫 번째로 참석해 보세요!</p>
               ) : (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {rsvps.map((r) => (
-                    <span key={r.memberId} className="chip text-emerald-100">
-                      🏃 <MemberNameButton memberId={r.memberId} name={r.memberName} className="font-bold text-emerald-100" />
+                    <span key={r.memberId} className="chip text-emerald-700">
+                      🏃 <MemberNameButton memberId={r.memberId} name={r.memberName} className="font-bold text-emerald-700" />
                     </span>
                   ))}
                 </div>
@@ -287,24 +287,24 @@ export function PostDetail({
         )}
 
         {post.category === "course" && post.course_km ? (
-          <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sky-400/25 bg-sky-500/8 px-3 py-2 text-[12px] font-bold text-sky-200">
+          <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[12px] font-bold text-sky-700">
             🗺️ 코스 거리 {Number(post.course_km)}km
           </div>
         ) : null}
 
-        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-200">
+        <div className="mt-4 whitespace-pre-wrap text-[14px] leading-relaxed text-slate-800">
           {post.content || "(내용 없음)"}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-4">
           <button
             type="button"
             onClick={toggleLike}
             disabled={busy === "like" || !viewer.isMember}
             className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold transition-colors ${
               liked
-                ? "border-rose-400/50 bg-rose-500/15 text-rose-200"
-                : "border-white/15 bg-white/4 text-slate-200 hover:border-white/30"
+                ? "border-rose-300 bg-rose-50 text-rose-600"
+                : "border-sky-200 bg-sky-50 text-slate-800 hover:border-sky-300"
             } ${!viewer.isMember ? "opacity-60" : ""}`}
             title={viewer.isMember ? "응원하기" : "크루원만 응원할 수 있어요"}
           >
@@ -340,19 +340,19 @@ export function PostDetail({
       </article>
 
       {error && (
-        <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-[12px] text-red-200">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] text-red-600">
           {error}
         </div>
       )}
 
       {/* 댓글 */}
       <section className="panel p-5 sm:p-6">
-        <h2 className="text-[15px] font-extrabold text-white">💬 댓글 {comments.length}</h2>
+        <h2 className="text-[15px] font-extrabold text-slate-900">💬 댓글 {comments.length}</h2>
 
         {comments.length === 0 ? (
-          <p className="py-5 text-center text-[12px] text-slate-400">첫 댓글을 남겨 보세요.</p>
+          <p className="py-5 text-center text-[12px] text-slate-500">첫 댓글을 남겨 보세요.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-white/6">
+          <ul className="mt-3 divide-y divide-sky-100">
             {comments.map((c) => {
               const canDelete =
                 viewer.isMember && (viewer.memberId === c.authorId || viewer.isCrewAdmin || isPostAuthor);
@@ -361,9 +361,9 @@ export function PostDetail({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[12px]">
                       {c.authorId ? (
-                        <MemberNameButton memberId={c.authorId} name={c.authorName} className="font-bold text-white" />
+                        <MemberNameButton memberId={c.authorId} name={c.authorName} className="font-bold text-slate-900" />
                       ) : (
-                        <span className="font-bold text-white">{c.authorName}</span>
+                        <span className="font-bold text-slate-900">{c.authorName}</span>
                       )}
                       <span className="text-slate-500">{formatKstShort(c.createdAt)}</span>
                     </div>
@@ -371,13 +371,13 @@ export function PostDetail({
                       <button
                         type="button"
                         onClick={() => deleteComment(c.id)}
-                        className="rounded-lg px-2 py-0.5 text-[11px] text-slate-400 hover:bg-white/8 hover:text-red-300"
+                        className="rounded-lg px-2 py-0.5 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
                       >
                         삭제
                       </button>
                     )}
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-[13px] text-slate-200">{c.content}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[13px] text-slate-800">{c.content}</p>
                 </li>
               );
             })}
@@ -401,11 +401,11 @@ export function PostDetail({
             </div>
           </form>
         ) : (
-          <div className="mt-4 rounded-xl border border-white/10 bg-white/4 px-3.5 py-3 text-[12px] text-slate-300">
+          <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-3 text-[12px] text-slate-700">
             {viewer.memberId ? (
               "이 크루의 크루원만 댓글을 쓸 수 있습니다."
             ) : (
-              <Link href={`/login?next=${encodeURIComponent(`${base}/${post.id}`)}`} className="font-bold text-ember-300 hover:underline">
+              <Link href={`/login?next=${encodeURIComponent(`${base}/${post.id}`)}`} className="font-bold text-blue-600 hover:underline">
                 로그인하고 댓글 쓰기 →
               </Link>
             )}

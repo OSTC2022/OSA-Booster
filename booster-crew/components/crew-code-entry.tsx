@@ -80,7 +80,7 @@ export function CrewCodeForm({
         <button
           type="submit"
           disabled={busy}
-          className="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3.5 text-[14.5px] font-extrabold text-white shadow-[0_14px_28px_-14px_rgba(240,82,20,0.95)] transition hover:bg-brand-700 disabled:opacity-60"
+          className="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3.5 text-[14.5px] font-extrabold text-white shadow-[0_14px_28px_-14px_rgba(37,99,235,0.55)] transition hover:bg-brand-700 disabled:opacity-60"
         >
           {busy ? "크루 확인 중…" : "크루 확인 후 입장"}
           {!busy && <IconArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
@@ -101,7 +101,7 @@ export function CrewCodeForm({
 
 export function CrewCodeJoinButton({
   label = "크루 코드로 바로 입장",
-  className = "group inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-4 text-[14.5px] leading-snug font-extrabold text-white shadow-[0_18px_36px_-16px_rgba(240,82,20,0.95)] transition hover:bg-brand-700 active:scale-[0.99] sm:px-6 sm:text-[16px]",
+  className = "group inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-4 text-[14.5px] leading-snug font-extrabold text-white shadow-[0_18px_36px_-16px_rgba(37,99,235,0.55)] transition hover:bg-brand-700 active:scale-[0.99] sm:px-6 sm:text-[16px]",
 }: {
   label?: string;
   className?: string;

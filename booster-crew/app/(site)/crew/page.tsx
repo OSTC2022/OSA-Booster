@@ -26,8 +26,8 @@ export default async function CrewConsolePage({
   if (!isCrewAdmin(member)) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-white">크루 관리 화면은 크루장만 볼 수 있습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-400">
+        <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장만 볼 수 있습니다</h1>
+        <p className="mt-2 text-[13px] text-slate-500">
           {crew.name}의 크루장·매니저에게 권한을 요청하세요.
         </p>
         <Link href="/me" className="btn-primary mt-5">

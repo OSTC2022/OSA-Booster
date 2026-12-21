@@ -104,7 +104,7 @@ export function MemberNameButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           onClick={close}
           role="presentation"
         >
@@ -117,31 +117,31 @@ export function MemberNameButton({
           >
             {error ? (
               <div className="py-6 text-center">
-                <p className="text-[13px] text-red-200">{error}</p>
+                <p className="text-[13px] text-red-600">{error}</p>
                 <button type="button" className="btn-ghost mt-3" onClick={close}>
                   닫기
                 </button>
               </div>
             ) : !profile ? (
-              <p className="py-10 text-center text-[13px] text-slate-400">프로필 불러오는 중…</p>
+              <p className="py-10 text-center text-[13px] text-slate-500">프로필 불러오는 중…</p>
             ) : (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span
                       className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white"
-                      style={{ background: profile.crew?.color ?? "#ff6a2a" }}
+                      style={{ background: profile.crew?.color ?? "#2563eb" }}
                     >
                       {profile.name.slice(0, 1)}
                     </span>
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[18px] font-extrabold text-white">{profile.name}</span>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                        <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
                           {ROLE_LABEL[profile.crewRole] ?? "크루원"}
                         </span>
                         {profile.platformRole === "admin" && (
-                          <span className="rounded-full bg-ember-500/20 px-2 py-0.5 text-[10px] font-bold text-ember-300">
+                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-blue-600">
                             플랫폼 관리자
                           </span>
                         )}
@@ -164,11 +164,11 @@ export function MemberNameButton({
                           </span>
                         )}
                         {profile.garminConnected ? (
-                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
                             ⌚ 가민 연동 인증
                           </span>
                         ) : (
-                          <span className="rounded-full bg-white/8 px-2 py-0.5 text-slate-400">
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">
                             직접 입력
                           </span>
                         )}
@@ -177,7 +177,7 @@ export function MemberNameButton({
                   </div>
                   <button
                     type="button"
-                    className="rounded-lg px-2 py-1 text-[18px] leading-none text-slate-400 hover:bg-white/8 hover:text-white"
+                    className="rounded-lg px-2 py-1 text-[18px] leading-none text-slate-500 hover:bg-sky-50 hover:text-blue-700"
                     onClick={close}
                     aria-label="닫기"
                   >
@@ -186,7 +186,7 @@ export function MemberNameButton({
                 </div>
 
                 {profile.bio && (
-                  <p className="rounded-xl border border-white/10 bg-white/4 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-200">
+                  <p className="rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-800">
                     “{profile.bio}”
                   </p>
                 )}
@@ -199,8 +199,8 @@ export function MemberNameButton({
                     ["풀코스", profile.pbs.pbFull],
                   ].map(([label, value]) => (
                     <div key={label as string} className="panel-soft px-2 py-2.5 text-center">
-                      <div className="text-[10px] font-bold text-slate-400">PB {label}</div>
-                      <div className="mt-0.5 truncate text-[13px] font-extrabold text-gold-300">
+                      <div className="text-[10px] font-bold text-slate-500">PB {label}</div>
+                      <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">
                         {value || "-"}
                       </div>
                     </div>
@@ -209,45 +209,45 @@ export function MemberNameButton({
 
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-400">이번 시즌</div>
-                    <div className="text-[17px] font-extrabold text-gold-300">
+                    <div className="text-[10px] font-bold text-slate-500">이번 시즌</div>
+                    <div className="text-[17px] font-extrabold text-blue-600">
                       {formatKm(profile.stats.seasonKm)}km
                     </div>
                   </div>
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-400">이번 달</div>
-                    <div className="text-[17px] font-extrabold text-white">
+                    <div className="text-[10px] font-bold text-slate-500">이번 달</div>
+                    <div className="text-[17px] font-extrabold text-slate-900">
                       {formatKm(profile.stats.monthKm)}km
                     </div>
                   </div>
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-400">총 러닝</div>
-                    <div className="text-[17px] font-extrabold text-white">
+                    <div className="text-[10px] font-bold text-slate-500">총 러닝</div>
+                    <div className="text-[17px] font-extrabold text-slate-900">
                       {profile.stats.totalRuns}회
                     </div>
                   </div>
                   <div className="panel-soft px-3 py-2.5 text-center">
-                    <div className="text-[10px] font-bold text-slate-400">평균 페이스</div>
-                    <div className="text-[17px] font-extrabold text-white">
+                    <div className="text-[10px] font-bold text-slate-500">평균 페이스</div>
+                    <div className="text-[17px] font-extrabold text-slate-900">
                       {profile.stats.avgPace ?? "-"}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[12px] font-extrabold text-white">최근 러닝 기록</div>
+                  <div className="mb-1.5 text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>
                   {profile.recentLogs.length === 0 ? (
-                    <p className="rounded-xl border border-white/10 bg-white/3 px-3 py-4 text-center text-[12px] text-slate-400">
+                    <p className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-4 text-center text-[12px] text-slate-500">
                       아직 올라온 기록이 없습니다.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-white/6 rounded-xl border border-white/10 bg-white/3 px-3">
+                    <ul className="divide-y divide-sky-100 rounded-xl border border-sky-100 bg-sky-50 px-3">
                       {profile.recentLogs.map((log) => (
                         <li key={log.id} className="flex items-center gap-2 py-2 text-[12px]">
-                          <span className="w-12 shrink-0 font-bold text-slate-300">
+                          <span className="w-12 shrink-0 font-bold text-slate-700">
                             {formatKstShort(log.activityDate)}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-slate-300">
+                          <span className="min-w-0 flex-1 truncate text-slate-700">
                             {log.activityLabel}
                             {log.durationSeconds ? ` · ${formatDuration(log.durationSeconds)}` : ""}
                             {log.memo ? ` · ${log.memo}` : ""}
@@ -255,13 +255,13 @@ export function MemberNameButton({
                           <span
                             className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                               log.source === "garmin"
-                                ? "bg-emerald-500/15 text-emerald-300"
-                                : "bg-amber-500/15 text-amber-300"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-amber-50 text-amber-600"
                             }`}
                           >
                             {log.source === "garmin" ? "⌚ 가민" : "✍️ 직접"}
                           </span>
-                          <span className="w-16 shrink-0 text-right font-mono font-bold text-gold-300">
+                          <span className="w-16 shrink-0 text-right font-mono font-bold text-blue-600">
                             +{formatKm2(log.creditedKm)}km
                           </span>
                         </li>

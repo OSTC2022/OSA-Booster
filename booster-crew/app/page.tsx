@@ -34,8 +34,8 @@ import type { CrewMemberRow, CrewRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 const MOCK_RANKING = [
-  { rank: 1, name: "새벽 러닝클럽", km: "128.4", color: "#ff6a2a", pct: 100, meta: "크루원 34명 · 1인 평균 3.8km" },
-  { rank: 2, name: "한강 러너스", km: "96.2", color: "#3b82f6", pct: 75, meta: "크루원 28명 · 1인 평균 3.4km" },
+  { rank: 1, name: "새벽 러닝클럽", km: "128.4", color: "#2563eb", pct: 100, meta: "크루원 34명 · 1인 평균 3.8km" },
+  { rank: 2, name: "한강 러너스", km: "96.2", color: "#0ea5e9", pct: 75, meta: "크루원 28명 · 1인 평균 3.4km" },
   { rank: 3, name: "주말 트랙클럽", km: "71.8", color: "#22c55e", pct: 56, meta: "크루원 19명 · 1인 평균 3.8km" },
 ];
 
@@ -139,7 +139,7 @@ export default async function LandingPage() {
   const live = await loadLiveSummary();
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900 break-keep">
+    <div className="flex min-h-screen flex-col bg-[#f1f7ff] text-slate-900 break-keep">
       <LandingHeader />
       <main className="flex-1">
         <Hero />
@@ -160,7 +160,7 @@ export default async function LandingPage() {
 
 function LandingHeader() {
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-sky-100/80 bg-white/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
         <CrewHubLogo href="/" tone="default" />
         <nav
@@ -192,7 +192,7 @@ function LandingHeader() {
           </Link>
           <Link
             href="/login?tab=create"
-            className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-[0_8px_18px_-8px_rgba(240,82,20,0.8)] transition hover:bg-brand-700 sm:px-4 sm:text-[13.5px]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-[0_8px_18px_-8px_rgba(37,99,235,0.6)] transition hover:bg-brand-700 sm:px-4 sm:text-[13.5px]"
           >
             새 크루 개설
             <IconArrowRight className="h-3.5 w-3.5" />
@@ -209,14 +209,14 @@ function LandingHeader() {
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="relative overflow-hidden bg-gradient-to-b from-[#e5f1ff] via-[#f1f8ff] to-[#f1f7ff]">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-grid-fade" aria-hidden="true" />
       <div
-        className="pointer-events-none absolute -top-32 right-[-10%] -z-10 h-[460px] w-[460px] rounded-full bg-brand-200/40 blur-3xl"
+        className="pointer-events-none absolute -top-32 right-[-10%] -z-10 h-[460px] w-[460px] rounded-full bg-sky-200/50 blur-3xl"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute top-40 -left-24 -z-10 h-[320px] w-[320px] rounded-full bg-amber-100/70 blur-3xl"
+        className="pointer-events-none absolute top-40 -left-24 -z-10 h-[320px] w-[320px] rounded-full bg-blue-200/40 blur-3xl"
         aria-hidden="true"
       />
 
@@ -290,12 +290,12 @@ function Hero() {
         <div className="animate-rise [animation-delay:120ms]">
           <div className="relative mx-auto mb-14 w-full max-w-[420px] sm:mb-14 lg:mr-0 lg:max-w-[470px]">
             <div
-              className="absolute -inset-6 -z-10 rounded-[40px] bg-gradient-to-br from-brand-100/80 via-white to-amber-50 blur-2xl"
+              className="absolute -inset-6 -z-10 rounded-[40px] bg-gradient-to-br from-sky-200/70 via-white to-blue-100/70 blur-2xl"
               aria-hidden="true"
             />
 
             {/* Main window */}
-            <div className="relative rounded-[26px] border border-slate-200 bg-white p-2 shadow-card lg:rotate-[-1.2deg]">
+            <div className="relative rounded-[26px] border border-sky-100 bg-white p-2 shadow-card lg:rotate-[-1.2deg]">
               <div className="rounded-[20px] bg-slate-50/80 p-4 pb-14 sm:p-5 sm:pb-14">
                 <div className="flex items-center gap-2.5">
                   <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -325,7 +325,7 @@ function Hero() {
                   {MOCK_RANKING.map((row) => (
                     <div
                       key={row.rank}
-                      className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-sm"
+                      className="rounded-2xl border border-sky-100/80 bg-white px-3 py-2.5 shadow-sm"
                     >
                       <div className="flex items-center gap-2.5">
                         <span
@@ -378,23 +378,23 @@ function Hero() {
             </div>
 
             {/* Floating: 크루 코드 입장 */}
-            <div className="animate-float-slow absolute -bottom-7 -left-1 w-[240px] rounded-2xl bg-slate-900 p-3.5 text-white shadow-float sm:-bottom-9 sm:-left-6 sm:w-[256px] sm:p-4">
+            <div className="animate-float-slow absolute -bottom-7 -left-1 w-[240px] rounded-2xl bg-gradient-to-br from-blue-600 to-sky-500 p-3.5 text-white shadow-[0_18px_40px_-18px_rgba(37,99,235,0.65)] sm:-bottom-9 sm:-left-6 sm:w-[256px] sm:p-4">
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-brand-300">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-white">
                   <IconCode className="h-4 w-4" />
                 </span>
-                <span className="text-[11.5px] font-bold text-slate-300">크루 코드로 입장</span>
+                <span className="text-[11.5px] font-bold text-blue-50">크루 코드로 입장</span>
               </div>
               <div className="mt-2.5 flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate rounded-lg bg-white/10 px-2.5 py-1.5 text-center font-mono text-[12px] font-bold tracking-[0.22em] text-brand-100">
+                <span className="min-w-0 flex-1 truncate rounded-lg bg-white/20 px-2.5 py-1.5 text-center font-mono text-[12px] font-bold tracking-[0.22em] text-white">
                   RUNCREW
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-500 px-2 py-1.5 text-[11px] font-bold">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[11px] font-bold text-blue-700">
                   <IconCopy className="h-3 w-3" />
                   복사
                 </span>
               </div>
-              <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+              <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-sky-100">
                 <IconCheck className="h-3 w-3" strokeWidth={2.6} />
                 코드 입력 → 그 크루방으로 바로 입장
               </p>
@@ -404,11 +404,11 @@ function Hero() {
       </div>
 
       {/* 업종 스트립 */}
-      <div className="border-y border-slate-100 bg-slate-50/60">
+      <div className="border-y border-sky-100 bg-white/70">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 py-4 text-[12.5px] font-semibold text-slate-400 sm:px-5">
           <span className="text-slate-500">이런 크루에 잘 맞아요</span>
           {CREW_TYPES.map((type) => (
-            <span key={type} className="rounded-full border border-slate-200 bg-white px-3 py-1">
+            <span key={type} className="rounded-full border border-sky-100 bg-white px-3 py-1 text-slate-500">
               {type}
             </span>
           ))}
@@ -445,7 +445,7 @@ function Features() {
             title="가민 자동 연동 크루대항전"
             description="가민 시계에 저장한 러닝이 크루 룰에 맞춰 자동으로 인증·집계됩니다. 가민이 없어도 직접 입력으로 참여할 수 있어요."
           >
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+            <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-soft">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-[13px] font-extrabold text-brand-700">
                   김
@@ -482,9 +482,9 @@ function Features() {
             title="총 누적 + 1인 평균, 공정한 2종 랭킹"
             description="크루 전체가 달린 총 거리와 크루원 수로 나눈 1인 평균 거리를 함께 집계해, 규모가 달라도 공정하게 겨룹니다."
           >
-            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-              <RankRow label="총 누적 거리 1위" name="새벽 러닝클럽" value="128.4 km" pct={100} color="#ff6a2a" />
-              <RankRow label="1인 평균 거리 1위" name="주말 트랙클럽" value="3.8 km" pct={86} color="#22c55e" />
+            <div className="space-y-2.5 rounded-2xl border border-sky-100 bg-white p-4 shadow-soft">
+              <RankRow label="총 누적 거리 1위" name="새벽 러닝클럽" value="128.4 km" pct={100} color="#2563eb" />
+              <RankRow label="1인 평균 거리 1위" name="주말 트랙클럽" value="3.8 km" pct={86} color="#0ea5e9" />
               <p className="flex items-center gap-1.5 pt-1 text-[11.5px] font-semibold text-slate-400">
                 <IconBolt className="h-3.5 w-3.5 text-amber-500" />
                 시즌마다 초기화 · 실시간 자동 갱신
@@ -500,7 +500,7 @@ function Features() {
             title="크루방 카페"
             description="공지·정기런 참석·훈련인증·코스·대회·장비까지. 카톡방에서 놓치기 쉬운 것을 크루방에 차곡차곡 쌓아 둡니다."
           >
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+            <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-soft">
               <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
                 <span className="rounded-full bg-brand-50 px-2.5 py-1 text-brand-700">📢 공지</span>
                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">🏃 정기런·번개</span>
@@ -534,7 +534,7 @@ function Features() {
             description="크루 안에서는 A팀 vs B팀 팀전을, 크루 밖에서는 모든 크루가 모이는 광장에서 정보를 나눕니다. 이름을 누르면 누적 거리와 PB가 담긴 프로필 카드가 열립니다."
           >
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-soft">
+              <div className="rounded-2xl border border-sky-100 bg-white p-3.5 shadow-soft">
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
                   <span>이번 주 팀전</span>
                   <span className="text-brand-600">A팀 리드</span>
@@ -555,12 +555,12 @@ function Features() {
                       <span>31.4 km</span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full w-[74%] rounded-full bg-blue-500" />
+                      <div className="h-full w-[74%] rounded-full bg-sky-400" />
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-soft">
+              <div className="rounded-2xl border border-sky-100 bg-white p-3.5 shadow-soft">
                 <div className="flex items-center gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-[12px] font-extrabold text-brand-700">
                     박
@@ -636,7 +636,7 @@ function FeatureCard({
       className={`group flex flex-col rounded-3xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/60 p-6 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card sm:p-7 ${className}`}
     >
       <div className="flex items-center justify-between">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-[0_10px_22px_-10px_rgba(240,82,20,0.9)]">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-[0_10px_22px_-10px_rgba(37,99,235,0.55)]">
           <Icon className="h-6 w-6" />
         </span>
         <span className="text-[12px] font-extrabold tracking-[0.18em] text-slate-300">{step}</span>
@@ -665,7 +665,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
           : `+${Math.abs(live.daysLeft)}일`;
 
   return (
-    <section id="live" className="scroll-mt-20 bg-slate-50 py-20 sm:py-24">
+    <section id="live" className="scroll-mt-20 border-y border-sky-100/70 bg-sky-50/60 py-20 sm:py-24">
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -690,7 +690,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/board"
-              className="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-5 py-3.5 text-[14px] font-extrabold text-white transition hover:bg-slate-800"
+              className="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-blue-600 px-5 py-3.5 text-[14px] font-extrabold text-white shadow-[0_14px_28px_-16px_rgba(37,99,235,0.8)] transition hover:bg-blue-700"
             >
               대항전 보드 전체 보기
               <IconArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -705,7 +705,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
         </div>
 
         {live.defending && live.defending.ranked.length > 0 && live.phase !== "ended" && (
-          <div className="mt-4 flex flex-col gap-3 rounded-3xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-brand-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-4 flex flex-col gap-3 rounded-3xl border border-sky-200 bg-gradient-to-r from-sky-50 via-white to-blue-50 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[11.5px] font-extrabold tracking-wide text-amber-600">
                 👑 지난 시즌 챔피언 · {live.defending.seasonName}
@@ -722,7 +722,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
               {live.defending.ranked.slice(0, 3).map((e) => (
                 <span
                   key={e.stat.crew.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-700"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-700"
                 >
                   <span>{e.rank === 1 ? "🥇" : e.rank === 2 ? "🥈" : "🥉"}</span>
                   <span className="max-w-[8rem] truncate">{e.stat.crew.name}</span>
@@ -733,7 +733,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
         )}
 
         {live.seasonName ? (
-          <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
+          <div className="mt-8 rounded-3xl border border-sky-100 bg-white p-5 shadow-soft sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-brand-50 px-3 py-1 text-[11.5px] font-extrabold text-brand-700">
@@ -769,7 +769,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
             </div>
             <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand-500 to-amber-400"
+                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400"
                 style={{ width: `${live.seasonPct}%` }}
               />
             </div>
@@ -926,7 +926,7 @@ function HowItWorks() {
             return (
               <article
                 key={step.number}
-                className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-soft sm:p-7"
+                className="relative overflow-hidden rounded-3xl border border-sky-100 bg-white p-6 shadow-soft sm:p-7"
               >
                 <span
                   className="pointer-events-none absolute top-3 right-5 text-[52px] leading-none font-extrabold tracking-tighter text-slate-100"
@@ -979,21 +979,21 @@ function HowItWorks() {
 
 function Pricing() {
   return (
-    <section id="pricing" className="relative scroll-mt-20 overflow-hidden bg-night-950 py-20 text-white sm:py-28">
+    <section id="pricing" className="relative scroll-mt-20 overflow-hidden bg-gradient-to-b from-[#d9ebff] via-[#e7f3ff] to-[#dff0ff] py-20 text-slate-900 sm:py-28">
       <div className="pointer-events-none absolute inset-0 bg-grid-soft opacity-40" aria-hidden="true" />
       <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-brand-600/25 blur-3xl"
+        className="pointer-events-none absolute -top-24 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-sky-300/45 blur-3xl"
         aria-hidden="true"
       />
 
       <div className="relative mx-auto w-full max-w-6xl px-4 sm:px-5">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-300">요금제</p>
-          <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-white sm:text-[36px]">
+          <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-blue-600">요금제</p>
+          <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
             크루 규모에 맞게 고르세요.
             <br className="hidden sm:block" /> 모든 요금제 {PLAN_TRIAL_DAYS}일 무료 체험.
           </h2>
-          <p className="mt-4 text-[15.5px] leading-relaxed text-slate-300 sm:text-[16.5px]">
+          <p className="mt-4 text-[15.5px] leading-relaxed text-slate-600 sm:text-[16.5px]">
             카드 등록 없이 바로 시작하고, 체험 기간이 끝난 뒤 원하는 요금제로 이어가면 됩니다.
           </p>
         </div>
@@ -1004,12 +1004,12 @@ function Pricing() {
             return (
               <article
                 key={plan.id}
-                className={`relative flex flex-col rounded-3xl bg-white p-7 text-slate-900 shadow-card sm:p-8 ${
-                  highlighted ? "ring-2 ring-brand-400" : ""
+                className={`relative flex flex-col rounded-3xl border border-sky-100 bg-white p-7 text-slate-900 shadow-card sm:p-8 ${
+                  highlighted ? "border-blue-300 ring-2 ring-brand-400" : ""
                 }`}
               >
                 {highlighted && (
-                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-3.5 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-white shadow-[0_10px_20px_-10px_rgba(240,82,20,0.9)]">
+                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-3.5 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-white shadow-[0_10px_20px_-10px_rgba(37,99,235,0.55)]">
                     가장 인기 있는 선택
                   </span>
                 )}
@@ -1053,7 +1053,7 @@ function Pricing() {
                   href={`/login?tab=create&plan=${plan.id}`}
                   className={`mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-extrabold transition ${
                     highlighted
-                      ? "bg-brand-600 text-white shadow-[0_14px_30px_-14px_rgba(240,82,20,0.9)] hover:bg-brand-700"
+                      ? "bg-brand-600 text-white shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)] hover:bg-brand-700"
                       : "border-2 border-slate-200 text-slate-800 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
                   }`}
                 >
@@ -1065,7 +1065,7 @@ function Pricing() {
           })}
         </div>
 
-        <p className="mx-auto mt-7 max-w-2xl text-center text-[13px] leading-relaxed text-slate-400">
+        <p className="mx-auto mt-7 max-w-2xl text-center text-[13px] leading-relaxed text-slate-500">
           모든 요금제는 {PLAN_TRIAL_DAYS}일 무료 체험 후 선택한 요금제로 월 구독이 이어집니다. 요금은 월
           기준이며, 요금과 기능은 운영 상황에 따라 달라질 수 있습니다.
         </p>
@@ -1082,9 +1082,9 @@ function FinalCta() {
   return (
     <section className="bg-white py-16 sm:py-20">
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-5">
-        <div className="relative overflow-hidden rounded-[32px] border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-amber-50 px-6 py-10 text-center sm:px-10 sm:py-14">
+        <div className="relative overflow-hidden rounded-[32px] border border-sky-200 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-6 py-10 text-center sm:px-10 sm:py-14">
           <div
-            className="pointer-events-none absolute -top-20 left-1/2 h-56 w-[480px] -translate-x-1/2 rounded-full bg-brand-200/50 blur-3xl"
+            className="pointer-events-none absolute -top-20 left-1/2 h-56 w-[480px] -translate-x-1/2 rounded-full bg-sky-200/60 blur-3xl"
             aria-hidden="true"
           />
           <div className="relative">
@@ -1129,7 +1129,7 @@ function FinalCta() {
 
 function LandingFooter() {
   return (
-    <footer className="border-t border-slate-100 bg-white">
+    <footer className="border-t border-sky-100 bg-white">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-5">
         <div>
           <CrewHubLogo href="/" tone="default" className="shrink-0" />
@@ -1167,7 +1167,7 @@ function LandingFooter() {
           </Link>
         </nav>
       </div>
-      <div className="border-t border-slate-100">
+      <div className="border-t border-sky-100">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <p>© 2026 크루허브 CrewHub. All rights reserved.</p>
           <p>운영: 원스텝 트레이닝 센터 · 가민 자동 인증 크루대항전</p>
