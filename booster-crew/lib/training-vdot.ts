@@ -14,6 +14,12 @@ export type VdotTrainingSummary = {
   garminDetail: string | null;
   analyzedRuns: number;
   recentWeeklyKm: number | null;
+  /** 트레드밀(실내) 기록을 기준으로 산출했는지 (야외 기록이 부족할 때만 사용) */
+  usedTreadmill: boolean;
+  /** 1 = 최근 90일 3km+ 실외 / 2 = 최근 90일 1.5km+ 폴백 / 3 = 전체 기간 1km+ 폴백 */
+  tier: 1 | 2 | 3;
+  /** 2·3순위 폴백(보유 가민 기록 기반 참고치) 여부 */
+  isFallback: boolean;
   weeklyTips: string[];
   zones: {
     key: string;
@@ -40,32 +46,49 @@ export type GarminTrainingLog = {
 
 /** VDOT 산출에 사용하는 가민 기록 기간(오늘 포함 최근 90일) */
 export const VDOT_WINDOW_DAYS = 90;
-/** VDOT 산출 최소 거리(km) */
+/** 1순위: 최소 거리(km) */
 export const VDOT_MIN_DISTANCE_KM = 3;
+/** 2순위 폴백(최근 90일) 최소 거리(km) */
+export const VDOT_FALLBACK_MIN_DISTANCE_KM = 1.5;
+/** 3순위 폴백(전체 기간) 최소 거리(km) — 이보다 짧은 기록만 있으면 VDOT를 표시하지 않는다 */
+export const VDOT_ALLTIME_MIN_DISTANCE_KM = 1;
 /** 신뢰도가 높은 5km 이상 기록을 우선 사용 */
 export const VDOT_PREFERRED_DISTANCE_KM = 5;
 
+type RunningKind = "outdoor" | "treadmill";
+
 /**
  * VDOT 산출에 쓸 수 있는 가민 러닝 종목인지 판별한다.
- * 트레드밀·실내(가상) 러닝은 실외 페이스와 차이가 커서 제외하고,
- * 야외 러닝·트레일·트랙 러닝 등 실제 실외 러닝 기록만 사용한다.
+ *  · 야외 러닝(로드·트레일·트랙) → "outdoor"
+ *  · 트레드밀·실내(가상) 러닝 → "treadmill" (야외 기록이 없을 때만 보조 기준으로 사용)
+ *  · 걷기·자전거·수영·근력·휠체어 등 달리기가 아닌 종목은 제외 (null)
  */
-function isOutdoorRunningType(activityType: string | null | undefined): boolean {
+export function classifyGarminRunningType(activityType: string | null | undefined): RunningKind | null {
   const raw = String(activityType ?? "").trim().toUpperCase();
-  if (!raw) return true;
-  if (/TREADMILL|INDOOR|VIRTUAL/.test(raw)) return false;
-  if (/WALK|HIKE|HIKING|BIKE|CYCLE|CYCLING|SWIM|STRENGTH|YOGA/.test(raw) && !/RUN/.test(raw)) {
-    return false;
+  if (!raw) return "outdoor";
+  if (/WHEELCHAIR/.test(raw)) return null;
+  if (/TREADMILL|INDOOR|VIRTUAL/.test(raw)) {
+    return /RUN|TREADMILL/.test(raw) ? "treadmill" : null;
   }
-  return true;
+  if (
+    /WALK|HIKE|HIKING|BIKE|CYCLE|CYCLING|SWIM|STRENGTH|YOGA|ELLIPTICAL|ROWING|MULTI_SPORT|SAMPLE/.test(raw) &&
+    !/RUN/.test(raw)
+  ) {
+    return null;
+  }
+  if (/RUN|JOG/.test(raw)) return "outdoor";
+  return null;
 }
 
 /**
  * 가민 실제 러닝 데이터로부터 VDOT를 자동 산정 → E·M·T·I·R 훈련 페이스 구성
  * · 수기 입력 PB는 VDOT 산출에 사용하지 않는다 (프로필 참고용).
- * · 최근 90일 이내 · 실외 러닝 · 3km 이상 가민 기록을 분석한다.
- * · 5km 이상 기록이 있으면 그중, 없으면 3km 이상 기록 중 가장 좋은(VDOT가 가장 높은) 기록을 사용한다.
- * · 사용할 가민 기록이 없으면 null을 반환해 화면에서 가민 연동 안내를 보여 준다.
+ * · 단계적 폴백으로 "자료가 부족하면 부족한 만큼만이라도" 산출한다:
+ *   1순위: 최근 90일 · 3km 이상 · 실외 러닝 (5km 이상 우선)
+ *   2순위: 없으면 최근 90일 · 1.5km 이상 (실외 우선, 없으면 트레드밀·실내 포함)
+ *   3순위: 없으면 전체 기간 · 1km 이상 (실외 우선, 없으면 트레드밀 포함) — 최고 기록 활용
+ *   4순위: 가민 러닝 기록이 1km 이상 1건도 없을 때만 null → 화면에서 안내 문구 표시
+ * · 2·3순위로 산출된 경우 isFallback = true ("보유 가민 기록 기반 참고치").
  */
 export function computeVdotTrainingSummary(input: {
   garminLogs: GarminTrainingLog[];
@@ -75,27 +98,86 @@ export function computeVdotTrainingSummary(input: {
   const today = input.today ?? todayKstDateKey();
   const startDate = addDaysToDateKey(today, -(VDOT_WINDOW_DAYS - 1));
 
-  const recent = input.garminLogs
-    .map((log) => ({
-      date: String(log.activity_date ?? "").slice(0, 10),
-      km: Number(log.distance_km ?? 0),
-      sec: Number(log.duration_seconds ?? 0),
-      type: log.activity_type ?? null,
-    }))
+  const base = input.garminLogs
+    .map((log) => {
+      const activityType = log.activity_type ?? null;
+      return {
+        date: String(log.activity_date ?? "").slice(0, 10),
+        km: Number(log.distance_km ?? 0),
+        sec: Number(log.duration_seconds ?? 0),
+        kind: classifyGarminRunningType(activityType),
+      };
+    })
     .filter(
-      (log) =>
+      (log): log is typeof log & { kind: RunningKind } =>
         /^\d{4}-\d{2}-\d{2}$/.test(log.date) &&
-        log.date >= startDate &&
         log.date <= today &&
-        isOutdoorRunningType(log.type) &&
-        log.km >= VDOT_MIN_DISTANCE_KM &&
+        log.kind !== null &&
+        Number.isFinite(log.km) &&
+        log.km > 0 &&
+        Number.isFinite(log.sec) &&
         log.sec > 0,
     );
 
-  if (recent.length === 0) return null;
+  if (base.length === 0) return null;
 
-  const poolPreferred = recent.filter((log) => log.km >= VDOT_PREFERRED_DISTANCE_KM);
-  const pool = poolPreferred.length > 0 ? poolPreferred : recent;
+  const recent = base.filter(
+    (log) => log.date >= startDate && log.km >= VDOT_ALLTIME_MIN_DISTANCE_KM,
+  );
+
+  type Candidate = (typeof base)[number];
+
+  function pickPool(outdoorFirst: Candidate[], treadmillFallback: Candidate[]): { pool: Candidate[]; usedTreadmill: boolean } {
+    const outdoorPreferred = outdoorFirst.filter((log) => log.km >= VDOT_PREFERRED_DISTANCE_KM);
+    const outdoorAny = outdoorFirst;
+    const treadmillPreferred = treadmillFallback.filter((log) => log.km >= VDOT_PREFERRED_DISTANCE_KM);
+    if (outdoorPreferred.length > 0) return { pool: outdoorPreferred, usedTreadmill: false };
+    if (outdoorAny.length > 0) return { pool: outdoorAny, usedTreadmill: false };
+    if (treadmillPreferred.length > 0) return { pool: treadmillPreferred, usedTreadmill: true };
+    if (treadmillFallback.length > 0) return { pool: treadmillFallback, usedTreadmill: true };
+    return { pool: [], usedTreadmill: false };
+  }
+
+  let tier: 1 | 2 | 3 = 1;
+  let pool: Candidate[] = [];
+  let usedTreadmill = false;
+
+  // 1순위: 최근 90일 · 3km 이상 · 실외 러닝
+  {
+    const outdoor = recent.filter((log) => log.kind === "outdoor" && log.km >= VDOT_MIN_DISTANCE_KM);
+    if (outdoor.length > 0) {
+      const pref = outdoor.filter((log) => log.km >= VDOT_PREFERRED_DISTANCE_KM);
+      pool = pref.length > 0 ? pref : outdoor;
+      usedTreadmill = false;
+      tier = 1;
+    }
+  }
+
+  // 2순위: 최근 90일 · 1.5km 이상 (실외 우선, 없으면 트레드밀·실내 포함)
+  if (pool.length === 0) {
+    const recent15 = recent.filter((log) => log.km >= VDOT_FALLBACK_MIN_DISTANCE_KM);
+    const picked = pickPool(
+      recent15.filter((log) => log.kind === "outdoor"),
+      recent15.filter((log) => log.kind === "treadmill"),
+    );
+    pool = picked.pool;
+    usedTreadmill = picked.usedTreadmill;
+    tier = 2;
+  }
+
+  // 3순위: 전체 기간 · 1km 이상 (실외 우선, 없으면 트레드밀 포함)
+  if (pool.length === 0) {
+    const all1 = base.filter((log) => log.km >= VDOT_ALLTIME_MIN_DISTANCE_KM);
+    const picked = pickPool(
+      all1.filter((log) => log.kind === "outdoor"),
+      all1.filter((log) => log.kind === "treadmill"),
+    );
+    pool = picked.pool;
+    usedTreadmill = picked.usedTreadmill;
+    tier = 3;
+  }
+
+  if (pool.length === 0) return null;
 
   let garminVdot: number | null = null;
   let garminDetail: string | null = null;
@@ -106,11 +188,13 @@ export function computeVdotTrainingSummary(input: {
     const pace = log.sec / log.km;
     if (garminVdot === null || vdot > garminVdot) {
       garminVdot = vdot;
-      garminDetail = `${formatShortDate(log.date)} · ${log.km.toFixed(2).replace(/\.?0+$/, "")}km · ${formatDuration(log.sec)} (${formatPace(pace)})`;
+      garminDetail = `${formatShortDate(log.date)} · ${log.km.toFixed(2).replace(/\.?0+$/, "")}km · ${formatDuration(log.sec)} (${formatPace(pace)})${log.kind === "treadmill" ? " · 트레드밀" : ""}`;
     }
   }
 
   if (garminVdot === null) return null;
+
+  const isFallback = tier !== 1;
 
   // 최근 4주 가민 기록 평균 주간 거리
   const cutoff28 = addDaysToDateKey(today, -27);
@@ -118,7 +202,9 @@ export function computeVdotTrainingSummary(input: {
   const recentWeeklyKm =
     last28.length > 0
       ? Math.round((last28.reduce((sum, log) => sum + log.km, 0) / 4) * 10) / 10
-      : null;
+      : tier === 1 && recent.length > 0
+        ? 0
+        : null;
 
   const result = buildVdotResultFromVdot(garminVdot);
   const zoneMap = new Map<string, (typeof result.zones)[number]>(
@@ -139,17 +225,30 @@ export function computeVdotTrainingSummary(input: {
     weeklyTips.push(`최근 4주 가민 평균 주 ${recentWeeklyKm}km — 무리 없이 주 5~10%씩 늘려 가세요.`);
   }
 
+  const treadmillNote = usedTreadmill ? " (트레드밀 포함)" : "";
+  let sourceDetail: string;
+  if (tier === 1) {
+    sourceDetail = `최근 90일 가민 러닝 ${pool.length}회 분석 기준${treadmillNote} · ${garminDetail ?? ""}`;
+  } else if (tier === 2) {
+    sourceDetail = `보유 가민 기록 기반 참고치 · 최근 90일 1.5km 이상 ${pool.length}회 분석${treadmillNote} · ${garminDetail ?? ""}`;
+  } else {
+    sourceDetail = `보유 가민 기록 기반 참고치 · 전체 기간 1km 이상 ${pool.length}회 중 최고 기록${treadmillNote} · ${garminDetail ?? ""}`;
+  }
+
   return {
     vdot: result.vdot,
     vdotLabel: result.vdotLabel,
     level: result.level,
     levelHint: result.levelHint,
     source: "garmin",
-    sourceDetail: `최근 90일 가민 야외 러닝 ${recent.length}회 분석 기준 · ${garminDetail ?? ""}`,
+    sourceDetail,
     garminVdot: Number(garminVdot.toFixed(1)),
     garminDetail,
-    analyzedRuns: recent.length,
+    analyzedRuns: pool.length,
     recentWeeklyKm,
+    usedTreadmill,
+    tier,
+    isFallback,
     weeklyTips,
     zones: result.zones.map((z) => ({
       key: z.key,

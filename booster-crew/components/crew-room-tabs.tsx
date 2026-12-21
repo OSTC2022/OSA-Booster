@@ -1,8 +1,8 @@
 import Link from "next/link";
 
-export type CrewRoomTab = "board" | "training" | "marathon" | "members";
+export type CrewRoomTab = "board" | "training" | "marathon" | "challenge" | "members";
 
-/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 멤버 (크루 내부 전용) */
+/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 챌린지 · 멤버 (크루 내부 전용) */
 export function CrewRoomTabs({
   crewId,
   active,
@@ -19,6 +19,7 @@ export function CrewRoomTabs({
     { id: "board", href: `${base}/room`, label: "💬 게시판" },
     { id: "training", href: `${base}/training`, label: "🏃 주간 훈련표" },
     { id: "marathon", href: `${base}/marathon`, label: "🏆 대회 일정" },
+    { id: "challenge", href: `${base}/challenge`, label: "🔥 챌린지" },
     {
       id: "members",
       href: `${base}/room?tab=members`,

@@ -271,7 +271,7 @@ export function MeView({
             <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
               가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-800">크루허브 룰</b>에 맞춰 자동으로
               인증됩니다. <b className="text-slate-800">크루 마일리지는 가민 연동 설정 시점 이후 활동부터</b>{" "}
-              반영되고, <b className="text-slate-800">훈련 추천(VDOT)은 최근 90일 이내 가민 실제 러닝 기록</b>만
+              반영되고, <b className="text-slate-800">훈련 추천(VDOT)은 연동 시점과 관계없이 최근 90일 가민 러닝 기록</b>을
               분석합니다.
             </p>
 
@@ -319,7 +319,7 @@ export function MeView({
                 📐 VDOT 자동 산출 · 나의 훈련 페이스 기준표
               </h2>
               <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600">
-                최근 90일 가민 실제 기록 기준
+                {vdot?.isFallback ? "보유 가민 기록 기반 참고치" : "최근 90일 가민 실제 기록 기준"}
               </span>
             </div>
 
@@ -329,8 +329,8 @@ export function MeView({
                   가민을 연동하고 최근 러닝을 기록하면 현재 실력 기준 VDOT와 훈련 페이스가 자동 계산됩니다.
                 </p>
                 <p className="mt-1 text-[12px] text-slate-500">
-                  최근 90일 이내 3km 이상의 야외 러닝 기록을 기준으로 산출하며, 예전에 입력한 PB는 VDOT 계산에
-                  쓰지 않습니다.
+                  최근 90일 이내 3km 이상의 가민 러닝 기록(야외 우선, 없으면 트레드밀 포함)을 기준으로 산출하며,
+                  예전에 입력한 PB는 VDOT 계산에 쓰지 않습니다.
                 </p>
                 {!garmin.connected ? (
                   <a href="/api/me/garmin/start" className="btn-primary mt-3 !py-2 !text-[12px]">
@@ -338,7 +338,7 @@ export function MeView({
                   </a>
                 ) : (
                   <p className="mt-2 text-[11.5px] font-semibold text-emerald-700">
-                    가민 연동은 되어 있습니다. 3km 이상 야외 러닝을 기록하면 자동으로 표시됩니다.
+                    가민 연동은 되어 있습니다. 3km 이상 러닝을 기록하면 자동으로 표시됩니다.
                   </p>
                 )}
               </div>
@@ -428,8 +428,9 @@ export function MeView({
                   </div>
                 </div>
                 <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
-                  VDOT는 잭 대니얼스(J. Daniels) 공식을 사용합니다. 최근 90일 이내 3km 이상 가민 야외 러닝 기록 중
-                  가장 좋은 기록을 기준으로 자동 산출되며(5km 이상 우선), 수기 입력 PB는 사용하지 않습니다.
+                  VDOT는 잭 대니얼스(J. Daniels) 공식을 사용합니다. 최근 90일 이내 3km 이상 야외 러닝(5km 이상
+                  우선)을 먼저 사용하고, 없으면 최근 90일 1.5km 이상(실외 우선→트레드밀 포함), 그것도 없으면 전체 기간
+                  1km 이상 기록을 ‘보유 가민 기록 기반 참고치’로 활용합니다. 수기 입력 PB는 사용하지 않습니다.
                   컨디션·지형·고도에 따라 조정해 주세요.
                 </p>
               </>

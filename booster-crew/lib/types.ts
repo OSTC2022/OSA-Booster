@@ -362,3 +362,26 @@ export type CrewShopProductRow = {
   created_at: string;
   updated_at: string;
 };
+
+export type CrewChallengeMode = "individual" | "team";
+export type CrewChallengeScope = "all" | "outdoor";
+export type CrewChallengeStatus = "active" | "ended";
+
+export type CrewChallengeRow = {
+  id: string;
+  crew_id: string;
+  title: string;
+  mode: CrewChallengeMode;
+  start_date: string;
+  end_date: string;
+  target_km: number | string;
+  min_distance_km: number | string;
+  activity_scope: CrewChallengeScope;
+  reward_text: string | null;
+  status: CrewChallengeStatus;
+  created_by: string | null;
+  ended_by: string | null;
+  ended_at: string | null;
+  created_at: string;
+  updated_at: string;
+};

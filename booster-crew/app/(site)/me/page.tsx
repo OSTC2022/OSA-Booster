@@ -7,8 +7,9 @@ import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } fro
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { buildMemberStats } from "@/lib/stats";
+import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
-import { computeVdotTrainingSummary, type GarminTrainingLog } from "@/lib/training-vdot";
+import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -104,7 +105,7 @@ export default async function MePage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
-  const [teams, members, seasonLogs, connRes, myLogsRes, garminLogsRes, signupsRes] = await Promise.all([
+  const [teams, members, seasonLogs, connRes, myLogsRes, signupsRes] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
@@ -121,13 +122,6 @@ export default async function MePage({
       .order("created_at", { ascending: false })
       .limit(120),
     db
-      .from("crew_mileage_logs")
-      .select("activity_date, distance_km, duration_seconds, activity_type")
-      .eq("member_id", member.id)
-      .eq("source", "garmin")
-      .order("activity_date", { ascending: false })
-      .limit(300),
-    db
       .from("crew_shared_marathon_signups")
       .select("event_id, distances, created_at")
       .eq("member_id", member.id)
@@ -142,8 +136,11 @@ export default async function MePage({
   const myRank = memberStats.findIndex((s) => s.member.id === member.id) + 1;
   const rules = season ? resolveRules(season, entry) : null;
 
-  const garminLogs = (garminLogsRes.data as GarminTrainingLog[]) ?? [];
-  const vdot = computeVdotTrainingSummary({ garminLogs, today });
+  // VDOT·훈련 페이스는 연동 시점(connected_at) 제한 없이 기존 가민 러닝 기록을 그대로 활용한다.
+  const vdotSource = await loadVdotGarminLogs(db, member, {
+    crewGarminUserId: conn?.garmin_user_id ?? null,
+  });
+  const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
 
   const signups = (signupsRes.data as SignupRow[]) ?? [];
   const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));

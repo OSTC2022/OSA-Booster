@@ -19,8 +19,9 @@ import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { resolveSiteUrl } from "@/lib/site-url";
+import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
-import { computeVdotTrainingSummary, type GarminTrainingLog } from "@/lib/training-vdot";
+import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export default async function HomePage({
   const monthStart = `${today.slice(0, 7)}-01`;
   const pending = (crew.approval_status ?? "approved") !== "approved";
 
-  const [current, teams, directory, members, todayLogsRes, monthLogsRes, garminRes, garminLogsRes] = await Promise.all([
+  const [current, teams, directory, members, todayLogsRes, monthLogsRes, garminRes] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -78,13 +79,6 @@ export default async function HomePage({
       .select("garmin_user_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
-    db
-      .from("crew_mileage_logs")
-      .select("activity_date, distance_km, duration_seconds, activity_type")
-      .eq("member_id", member.id)
-      .eq("source", "garmin")
-      .order("activity_date", { ascending: false })
-      .limit(300),
   ]);
 
   const team = teams.find((t) => t.id === member.team_id) ?? null;
@@ -100,12 +94,13 @@ export default async function HomePage({
     pbHalf: member.pb_half,
     pbFull: member.pb_full,
   });
-  const garminConnected = Boolean(garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null);
-  // 가민 실제 러닝 데이터 기준 VDOT (최근 90일 · 3km 이상 야외 러닝) — MY CARD 하단 컴팩트 표시
-  const vdot = computeVdotTrainingSummary({
-    garminLogs: (garminLogsRes.data as GarminTrainingLog[]) ?? [],
-    today,
+  const garminConn = (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
+  const garminConnected = Boolean(garminConn);
+  // 가민 실제 러닝 데이터 기준 VDOT — 연동 시점(connected_at) 제한 없이 기존 가민 기록을 그대로 활용
+  const vdotSource = await loadVdotGarminLogs(db, member, {
+    crewGarminUserId: garminConn?.garmin_user_id ?? null,
   });
+  const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
 
   const season = current?.season ?? null;
@@ -419,7 +414,9 @@ export default async function HomePage({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-blue-700">
                     📐 내 VDOT{" "}
-                    <span className="font-semibold text-blue-500">· 가민 최근 90일 실제 러닝 기준</span>
+                    <span className="font-semibold text-blue-500">
+                      · {vdot.isFallback ? "보유 가민 기록 기반 참고치" : "가민 최근 90일 실제 러닝 기준"}
+                    </span>
                   </span>
                   <span className="shrink-0 text-[10.5px] font-bold text-blue-600">훈련 페이스 →</span>
                 </div>
