@@ -16,6 +16,8 @@ type Props = {
   defaultDistance?: OfficialDistanceId;
   /** 마이 카드(/account)에 등록된 종목별 PB 기록 — [마이 카드 불러오기] 버튼으로 즉시 채움 */
   myCardPb?: Partial<Record<OfficialDistanceId, string | null>>;
+  /** 이미 공식 랭킹에 등록한 활성 기록 수 — 1건 이상이면 등록 폼을 접어 두고 버튼으로 펼친다 */
+  recordCount?: number;
 };
 
 /** 공식기록 개인 랭킹 등록 폼 — 승인된 소속 크루가 있는 로그인 회원만 사용 */
@@ -26,9 +28,11 @@ export function OfficialRecordForm({
   crewName,
   defaultDistance = "full",
   myCardPb,
+  recordCount = 0,
 }: Props) {
   const router = useRouter();
   const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
+  const [formOpen, setFormOpen] = useState(recordCount === 0);
   const [time, setTime] = useState("");
   const [raceName, setRaceName] = useState("");
   const [raceDate, setRaceDate] = useState("");
@@ -128,6 +132,35 @@ export function OfficialRecordForm({
             홈으로
           </Link>
         </div>
+      </section>
+    );
+  }
+
+  if (!formOpen) {
+    return (
+      <section
+        className="panel flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5"
+        data-testid="official-record-collapsed"
+      >
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-extrabold text-slate-900">
+            🏅 내 공식기록 {recordCount}건 등록됨
+          </h2>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+            대회 기록을 추가로 등록해 공식 랭킹에 반영해 보세요. 공식 마라톤 대회 기록만 인정됩니다.
+          </p>
+        </div>
+        <button
+          type="button"
+          data-testid="official-record-add-btn"
+          onClick={() => {
+            setFormOpen(true);
+            setMessage(null);
+          }}
+          className="btn-primary shrink-0 !px-4 !py-2 !text-[12.5px]"
+        >
+          ＋ 공식 기록 추가 등록
+        </button>
       </section>
     );
   }

@@ -97,7 +97,23 @@ export async function POST(request: Request) {
 
   const db = getDb();
   const { error } = await db.from("crew_members").update(update).eq("id", member.id);
-  if (error) return jsonError(error.message, 500);
+  if (error) {
+    if (error.code === "23505") {
+      const msg = String(error.message ?? "");
+      if (msg.includes("identity_unique") || msg.includes("name, birth_date6, gender_digit") || msg.includes("(name, birth_date6")) {
+        return jsonError(
+          "같은 이름·생년월일·성별로 이미 등록된 다른 계정이 있어 저장할 수 없습니다. 운영자에게 문의해 주세요.",
+          409,
+        );
+      }
+      if (msg.includes("phone")) return jsonError("이미 사용 중인 전화번호입니다.", 409);
+      if (msg.includes("email")) return jsonError("이미 사용 중인 이메일입니다.", 409);
+      if (msg.includes("username")) return jsonError("이미 사용 중인 아이디입니다.", 409);
+      return jsonError("이미 사용 중인 계정 정보가 있어 저장할 수 없습니다. 입력값을 확인해 주세요.", 409);
+    }
+    console.error("[me/profile] update", error.message);
+    return jsonError("정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
+  }
   // 프로필 사진·PB·한 줄 소개가 홈·광장·크루방·프로필 모달·/me 어디서나 즉시 최신 값으로 보이도록 캐시 무효화
   revalidatePath("/", "layout");
   revalidatePath("/home");

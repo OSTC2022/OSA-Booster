@@ -15,6 +15,7 @@ import {
   type OfficialDistanceId,
 } from "@/lib/official-records";
 import { loadOfficialRecordsForDistance } from "@/lib/official-records-data";
+import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "공식기록 랭킹" };
@@ -59,6 +60,18 @@ export default async function RankingPage({
   const crew = session?.crew ?? null;
   const isAdmin = isPlatformAdmin(member);
   const pending = isPendingCrewMember(session);
+
+  // 이미 공식 랭킹에 1건 이상 등록한 회원은 등록 폼을 접어 두고 [+ 공식 기록 추가 등록]으로 펼친다
+  let myRecordCount = 0;
+  if (member) {
+    const db = getDb();
+    const { count } = await db
+      .from("crew_official_records")
+      .select("id", { count: "exact", head: true })
+      .eq("member_id", member.id)
+      .eq("status", "active");
+    myRecordCount = count ?? 0;
+  }
 
   const all = await loadOfficialRecordsForDistance(distance);
 
@@ -105,14 +118,7 @@ export default async function RankingPage({
             마라톤 대회에서 기록한 공식 기록을 종목별·연령대별로 겨루는 크루허브 개인 랭킹입니다.
             {activeEvent ? ` 지금은 ${activeEvent.label}(${activeEvent.name}) 순위를 보고 있습니다.` : ""}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link href="/board" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
-              🏆 크루대항전 보드
-            </Link>
-            <Link href="/shop" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
-              🛍️ 크루허브 스토어
-            </Link>
-          </div>
+
         </div>
       </section>
 
@@ -132,6 +138,7 @@ export default async function RankingPage({
         canRegister={canRegister}
         blockReason={blockReason}
         crewName={crew?.name ?? null}
+        recordCount={myRecordCount}
         myCardPb={
           member
             ? {
