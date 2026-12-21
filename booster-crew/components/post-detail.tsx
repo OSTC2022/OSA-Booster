@@ -27,7 +27,7 @@ type CommentView = {
 type Props = {
   crew: { id: string; name: string; color: string };
   post: CrewPostRow;
-  author: { id: string; name: string; crew_role: string } | null;
+  author: { id: string; name: string; crew_role: string; avatarUrl?: string | null } | null;
   comments: CommentView[];
   likeCount: number;
   likedByMe: boolean;
@@ -214,7 +214,7 @@ export function PostDetail({
 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-500">
           {author ? (
-            <MemberNameButton memberId={author.id} name={author.name} className="font-bold text-slate-800" />
+            <MemberNameButton memberId={author.id} name={author.name} avatarUrl={author.avatarUrl ?? null} className="font-bold text-slate-800" />
           ) : (
             <span className="font-bold text-slate-800">크루원</span>
           )}

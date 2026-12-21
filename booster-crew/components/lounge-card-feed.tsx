@@ -127,6 +127,7 @@ export function LoungeCardFeed({
                 <MemberNameButton
                   memberId={post.author.id}
                   name={post.author.name}
+                  avatarUrl={post.author.avatarUrl ?? null}
                   className="font-bold text-slate-700"
                 />
               ) : (

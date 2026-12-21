@@ -7,6 +7,7 @@ import { useState } from "react";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { MemberAvatar } from "@/components/member-avatar";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewModal } from "@/components/crew-modal";
 import {
@@ -56,6 +57,7 @@ type Props = {
   members: {
     id: string;
     name: string;
+    avatarUrl?: string | null;
     phone: string;
     teamId: string | null;
     crewRole: string;
@@ -197,9 +199,9 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
 
   /** 원형 틀에 맞춘 256×256 JPEG(data URL)를 서버에 저장 */
   async function applyCroppedAvatar(dataUrl: string) {
-    setAvatarUrl(dataUrl);
     try {
       await post("/api/crew/settings", { avatarUrl: dataUrl }, "avatar");
+      setAvatarUrl(dataUrl);
       setAvatarFile(null);
       setMessage({ type: "ok", text: "크루 대표 사진을 저장했습니다." });
       router.refresh();
@@ -352,6 +354,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                     key={m.id}
                     className="inline-flex items-center gap-1.5 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[12px] font-bold text-slate-800"
                   >
+                    <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={20} ring={false} />
                     {m.name}
                     {m.crewRole === "owner" && (
                       <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
@@ -468,7 +471,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                     }
                     className="btn-primary !px-3 !py-1.5 !text-[11.5px]"
                   >
-                    {busyKey === "avatar" ? "저장 중…" : "주소 적용"}
+                    {busyKey === "avatar" ? "저장 중…" : "적용"}
                   </button>
                   {avatarUrl ? (
                     <button
@@ -1159,7 +1162,10 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
                 members.map((m) => (
                   <tr key={m.id} className="border-b border-sky-100" data-member-row={m.id}>
                     <td className="py-2.5 pr-3">
-                      <span className="font-bold text-slate-900">{m.name}</span>
+                      <span className="inline-flex items-center gap-2 font-bold text-slate-900">
+                        <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={28} ring={false} />
+                        {m.name}
+                      </span>
                       {m.id === viewerId && (
                         <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
                           나

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { MemberAvatar } from "@/components/member-avatar";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
 import { formatKstShort } from "@/lib/room";
@@ -24,6 +25,7 @@ type Profile = {
   platformRole: string;
   garminConnected: boolean;
   bio: string | null;
+  avatarUrl?: string | null;
   pbs: { pb5k: string | null; pb10k: string | null; pbHalf: string | null; pbFull: string | null };
   featuredPb?: string | null;
   stats: {
@@ -58,11 +60,17 @@ const ROLE_LABEL: Record<string, string> = { owner: "크루장", manager: "운�
 export function MemberNameButton({
   memberId,
   name,
+  avatarUrl,
   className = "",
+  showAvatar = true,
+  avatarSize = 22,
 }: {
   memberId: string;
   name: string;
+  avatarUrl?: string | null;
   className?: string;
+  showAvatar?: boolean;
+  avatarSize?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -122,9 +130,12 @@ export function MemberNameButton({
           setError(null);
           setOpen(true);
         }}
-        className={`inline-flex items-center gap-1 rounded-md text-left underline-offset-2 hover:underline ${className}`}
+        className={`inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`}
         title={`${name} 프로필 보기`}
       >
+        {showAvatar ? (
+          <MemberAvatar name={name} avatarUrl={profile?.avatarUrl ?? avatarUrl ?? null} size={avatarSize} ring={false} />
+        ) : null}
         {name}
         <span aria-hidden className="text-[10px] opacity-60">
           ⓘ
@@ -158,12 +169,12 @@ export function MemberNameButton({
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span
-                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white"
-                      style={{ background: profile.crew?.color ?? "#2563eb" }}
-                    >
-                      {profile.name.slice(0, 1)}
-                    </span>
+                    <MemberAvatar
+                      name={profile.name}
+                      avatarUrl={profile.avatarUrl ?? null}
+                      size={52}
+                      testId="member-profile-avatar"
+                    />
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>

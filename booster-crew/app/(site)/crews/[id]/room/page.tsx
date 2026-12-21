@@ -116,6 +116,7 @@ export default async function CrewRoomPage({
     const roomMembers: RoomMemberItem[] = membersList.map((m) => ({
       id: m.id,
       name: m.name,
+      avatarUrl: m.avatar_url ?? null,
       crewRole: m.crew_role,
       pb5k: m.pb_5k ?? null,
       pb10k: m.pb_10k ?? null,

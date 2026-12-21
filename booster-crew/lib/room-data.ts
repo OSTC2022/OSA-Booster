@@ -58,6 +58,7 @@ export async function getCrewRoomPosts(input: {
     images: parseImageUrls(p.images),
     pin_order: Number(p.pin_order ?? 0),
     authorName: p.author_id ? (members.get(p.author_id)?.name ?? "크루원") : "크루원",
+    authorAvatarUrl: p.author_id ? (members.get(p.author_id)?.avatar_url ?? null) : null,
     commentCount: commentCount.get(p.id) ?? 0,
     likeCount: likeCount.get(p.id) ?? 0,
     rsvpCount: rsvpCount.get(p.id) ?? 0,
@@ -89,7 +90,7 @@ export async function getCrewRoomPosts(input: {
 
 export async function getCrewPostDetail(postId: string): Promise<{
   post: CrewPostRow;
-  author: { id: string; name: string; crew_role: string } | null;
+  author: { id: string; name: string; crew_role: string; avatarUrl?: string | null } | null;
   comments: { id: string; authorId: string | null; authorName: string; content: string; createdAt: string }[];
   likeCount: number;
   likedMemberIds: string[];
@@ -113,7 +114,7 @@ export async function getCrewPostDetail(postId: string): Promise<{
   return {
     post,
     author: authorRow
-      ? { id: authorRow.id, name: authorRow.name, crew_role: authorRow.crew_role }
+      ? { id: authorRow.id, name: authorRow.name, crew_role: authorRow.crew_role, avatarUrl: authorRow.avatar_url ?? null }
       : null,
     comments: ((commentsData as CrewPostCommentRow[]) ?? []).map((c) => ({
       id: c.id,

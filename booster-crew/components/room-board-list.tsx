@@ -135,6 +135,7 @@ export function RoomBoardList({
                           <MemberNameButton
                             memberId={post.author_id}
                             name={post.authorName}
+                            avatarUrl={post.authorAvatarUrl ?? null}
                             className="text-[12px] font-bold text-slate-700"
                           />
                         ) : (
@@ -182,6 +183,7 @@ export function RoomBoardList({
                           <MemberNameButton
                             memberId={post.author_id}
                             name={post.authorName}
+                            avatarUrl={post.authorAvatarUrl ?? null}
                             className="text-[12px] font-bold text-slate-700"
                           />
                         ) : (
@@ -232,6 +234,7 @@ export function RoomBoardList({
                           <MemberNameButton
                             memberId={post.author_id}
                             name={post.authorName}
+                            avatarUrl={post.authorAvatarUrl ?? null}
                             className="text-[11px] font-bold text-slate-700"
                           />
                         ) : (
@@ -275,6 +278,7 @@ export function RoomBoardList({
                       <MemberNameButton
                         memberId={post.author_id}
                         name={post.authorName}
+                        avatarUrl={post.authorAvatarUrl ?? null}
                         className="text-[11px] font-bold text-slate-700"
                       />
                     ) : (
@@ -352,6 +356,7 @@ export function RoomBoardList({
                         <MemberNameButton
                           memberId={post.author_id}
                           name={post.authorName}
+                          avatarUrl={post.authorAvatarUrl ?? null}
                           className="font-semibold text-slate-700"
                         />
                       ) : (

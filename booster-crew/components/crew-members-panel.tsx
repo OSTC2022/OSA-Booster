@@ -6,12 +6,14 @@ import { useState } from "react";
 import { CrewModal } from "@/components/crew-modal";
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
 import { MemberNameButton } from "@/components/member-profile-modal";
+import { MemberAvatar } from "@/components/member-avatar";
 import { formatKm } from "@/lib/format";
 import type { PendingJoinItem } from "@/lib/join-requests";
 
 export type RoomMemberItem = {
   id: string;
   name: string;
+  avatarUrl?: string | null;
   crewRole: "owner" | "manager" | "member" | string;
   pb5k: string | null;
   pb10k: string | null;
@@ -213,17 +215,14 @@ export function CrewMembersPanel({
                   className="flex flex-col gap-2.5 rounded-2xl border border-sky-100 bg-white px-3.5 py-3 sm:flex-row sm:items-center"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-[13px] font-extrabold text-white"
-                      aria-hidden="true"
-                    >
-                      {m.name.slice(0, 1)}
-                    </span>
+                    <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={40} testId={`member-row-avatar-${m.id}`} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <MemberNameButton
                           memberId={m.id}
                           name={m.name}
+                          avatarUrl={m.avatarUrl ?? null}
+                          showAvatar={false}
                           className="text-[13.5px] font-extrabold text-slate-900 hover:text-blue-700 hover:underline"
                         />
                         {roleBadge(m.crewRole)}

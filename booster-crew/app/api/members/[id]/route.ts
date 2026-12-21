@@ -17,6 +17,7 @@ type ProfileMember = Pick<
   | "crew_role"
   | "platform_role"
   | "bio"
+  | "avatar_url"
   | "pb_5k"
   | "pb_10k"
   | "pb_half"
@@ -45,7 +46,7 @@ export async function GET(
   const db = getDb();
   const { data: memberData } = await db
     .from("crew_members")
-    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, pb_5k, pb_10k, pb_half, pb_full, featured_pb, created_at")
+    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, pb_5k, pb_10k, pb_half, pb_full, featured_pb, created_at")
     .eq("id", id)
     .maybeSingle();
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
@@ -164,6 +165,7 @@ export async function GET(
       platformRole: member.platform_role,
       garminConnected: Boolean(garminRes.data),
       bio: member.bio ?? null,
+      avatarUrl: member.avatar_url ?? null,
       pbs: {
         pb5k: member.pb_5k ?? null,
         pb10k: member.pb_10k ?? null,

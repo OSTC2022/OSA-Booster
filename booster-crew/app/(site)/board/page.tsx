@@ -4,7 +4,8 @@ import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
-import { DefendingChampionBanner, SeasonPodium, rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { DefendingChampionBanner, SeasonPodium } from "@/components/season-podium";
+import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import {

@@ -101,6 +101,7 @@ export function formatKstShort(iso: string | null | undefined): string {
 
 export type RoomPostSummary = CrewPostRow & {
   authorName: string;
+  authorAvatarUrl?: string | null;
   commentCount: number;
   likeCount: number;
   rsvpCount: number;

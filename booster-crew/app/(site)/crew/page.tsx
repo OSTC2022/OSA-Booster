@@ -107,6 +107,7 @@ export default async function CrewConsolePage({
       members={members.map((m) => ({
         id: m.id,
         name: m.name,
+        avatarUrl: m.avatar_url ?? null,
         phone: m.phone,
         teamId: m.team_id,
         crewRole: m.crew_role,

@@ -7,13 +7,10 @@ import { CrewIntroModal, type CrewDirectoryViewer } from "@/components/crew-dire
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 import { seasonWindow } from "@/lib/season";
-import type { CrewSeasonStats } from "@/lib/stats";
+import type { PodiumEntry } from "@/lib/season-ranking";
 import type { CrewSeasonRow } from "@/lib/types";
 
-export type PodiumEntry = {
-  stat: CrewSeasonStats;
-  rank: number;
-};
+export type { PodiumEntry } from "@/lib/season-ranking";
 
 export type CrewModalContext = {
   entryMap?: Record<string, CrewDirectoryEntry>;
@@ -23,19 +20,7 @@ export type CrewModalContext = {
   windowDays?: number;
 };
 
-/** 참전 크루를 총 누적 거리(동률 시 1인 평균) 순으로 정렬해 등수 매김 */
-export function rankCrewStats(stats: CrewSeasonStats[]): PodiumEntry[] {
-  return [...stats]
-    .filter((s) => s.entry !== null)
-    .sort(
-      (a, b) =>
-        b.totalKm - a.totalKm ||
-        b.avgPerMemberKm - a.avgPerMemberKm ||
-        b.activeMemberCount - a.activeMemberCount ||
-        a.crew.name.localeCompare(b.crew.name),
-    )
-    .map((stat, i) => ({ stat, rank: i + 1 }));
-}
+// rankCrewStats 는 서버 컴포넌트에서도 호출할 수 있도록 lib/season-ranking 에서 가져온다
 
 function periodLabel(season: CrewSeasonRow): string {
   const { startsAt, endsAt } = seasonWindow(season);

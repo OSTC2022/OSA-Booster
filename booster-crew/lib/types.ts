@@ -103,6 +103,8 @@ export type CrewMemberRow = {
   session_token: string | null;
   garmin_link_token: string;
   bio?: string | null;
+  /** 개인 프로필 사진 (원형 크롭 256×256 JPEG data URL) */
+  avatar_url?: string | null;
   pb_5k?: string | null;
   pb_10k?: string | null;
   pb_half?: string | null;

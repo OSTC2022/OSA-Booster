@@ -35,15 +35,21 @@ export function CrewCodeReveal({
   inviteLink,
   className = "",
   buttonClassName = "btn-ghost !px-3 !py-1.5 !text-[12px]",
+  linkButtonClassName = "btn-ghost !px-2.5 !py-1.5 !text-[11.5px]",
   label = "🔑 크루 코드",
+  linkLabel = "🔗 입장 링크 복사",
   testIdPrefix = "crew-code",
+  alignEnd = false,
 }: {
   code: string;
   inviteLink?: string;
   className?: string;
   buttonClassName?: string;
+  linkButtonClassName?: string;
   label?: string;
+  linkLabel?: string;
   testIdPrefix?: string;
+  alignEnd?: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,25 +73,30 @@ export function CrewCodeReveal({
   }
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`} data-testid={`${testIdPrefix}-wrap`}>
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-btn`}
-        onClick={() => void revealAndCopy()}
-        className={buttonClassName}
-      >
-        {label}
-      </button>
-      {inviteLink ? (
+    <div
+      className={`flex ${alignEnd ? "flex-col items-end gap-1.5" : "flex-wrap items-center gap-2"} ${className}`}
+      data-testid={`${testIdPrefix}-wrap`}
+    >
+      <div className={`flex flex-wrap gap-1.5 ${alignEnd ? "justify-end" : "items-center gap-2"}`}>
         <button
           type="button"
-          data-testid={`${testIdPrefix}-link-btn`}
-          onClick={() => void copyInviteLink()}
-          className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+          data-testid={`${testIdPrefix}-btn`}
+          onClick={() => void revealAndCopy()}
+          className={buttonClassName}
         >
-          🔗 입장 링크 복사
+          {label}
         </button>
-      ) : null}
+        {inviteLink ? (
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-link-btn`}
+            onClick={() => void copyInviteLink()}
+            className={linkButtonClassName}
+          >
+            {linkLabel}
+          </button>
+        ) : null}
+      </div>
       {revealed ? (
         <button
           type="button"

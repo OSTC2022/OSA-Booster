@@ -7,6 +7,7 @@ export type LoungeAuthor = {
   name: string;
   crewName: string | null;
   crewColor: string | null;
+  avatarUrl?: string | null;
 };
 
 export type LoungePostSummary = {
@@ -83,7 +84,7 @@ async function getAuthorLookup(): Promise<(authorId: string | null) => LoungeAut
   const [{ data: membersData }, { data: crewsData }] = await Promise.all([
     db
       .from("crew_members")
-      .select("id, name, crew_id, crew_role")
+      .select("id, name, crew_id, crew_role, avatar_url")
       .eq("join_status", "approved")
       .order("created_at", { ascending: true }),
     db.from("crews").select("id, name, color"),
@@ -92,17 +93,16 @@ async function getAuthorLookup(): Promise<(authorId: string | null) => LoungeAut
     ((crewsData as { id: string; name: string; color: string }[]) ?? []).map((c) => [c.id, c]),
   );
   const memberById = new Map(
-    ((membersData as { id: string; name: string; crew_id: string | null }[]) ?? []).map((m) => [
-      m.id,
-      m,
-    ]),
+    ((membersData as { id: string; name: string; crew_id: string | null; avatar_url?: string | null }[]) ?? []).map(
+      (m) => [m.id, m],
+    ),
   );
   return (authorId: string | null) => {
-    if (!authorId) return { id: null, name: "크루원", crewName: null, crewColor: null };
+    if (!authorId) return { id: null, name: "크루원", crewName: null, crewColor: null, avatarUrl: null };
     const m = memberById.get(authorId);
-    if (!m) return { id: authorId, name: "크루원", crewName: null, crewColor: null };
+    if (!m) return { id: authorId, name: "크루원", crewName: null, crewColor: null, avatarUrl: null };
     const c = m.crew_id ? crewById.get(m.crew_id) : null;
-    return { id: m.id, name: m.name, crewName: c?.name ?? null, crewColor: c?.color ?? null };
+    return { id: m.id, name: m.name, crewName: c?.name ?? null, crewColor: c?.color ?? null, avatarUrl: m.avatar_url ?? null };
   };
 }
 

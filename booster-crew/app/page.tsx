@@ -20,7 +20,7 @@ import {
 } from "@/components/crewhub-icons";
 import { CrewHubLogo } from "@/components/crewhub-logo";
 import { SeasonCountdown } from "@/components/season-countdown";
-import { rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession } from "@/lib/auth";
 import { getCurrentSeason, getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";
 import { formatKm } from "@/lib/format";

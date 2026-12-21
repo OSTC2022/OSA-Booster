@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { SeasonPodium, rankCrewStats, type PodiumEntry } from "@/components/season-podium";
+import { SeasonPodium } from "@/components/season-podium";
+import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getEndedSeasons, getSeasonEntries, getSeasonLogs } from "@/lib/data";

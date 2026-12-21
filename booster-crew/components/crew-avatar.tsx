@@ -22,7 +22,7 @@ export function CrewAvatar({
   };
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${
+      className={`relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full ${
         ring ? "ring-2 ring-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.65)]" : ""
       }`}
       style={style}
@@ -30,7 +30,12 @@ export function CrewAvatar({
     >
       {avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={avatarUrl} alt={`${name} 대표 사진`} className="h-full w-full object-cover" />
+        <img
+          key={avatarUrl}
+          src={avatarUrl}
+          alt={`${name} 대표 사진`}
+          className="block h-full w-full object-cover object-center"
+        />
       ) : (
         <span
           className="select-none font-extrabold tracking-tight text-white"

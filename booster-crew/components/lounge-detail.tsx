@@ -34,7 +34,13 @@ type Props = {
     created_at: string;
     updated_at: string;
   };
-  author: { id: string | null; name: string; crewName: string | null; crewColor: string | null };
+  author: {
+    id: string | null;
+    name: string;
+    crewName: string | null;
+    crewColor: string | null;
+    avatarUrl?: string | null;
+  };
   comments: CommentView[];
   likeCount: number;
   likedByMe: boolean;
@@ -185,7 +191,7 @@ export function LoungeDetail({
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
           {post.author_id ? (
-            <MemberNameButton memberId={post.author_id} name={author.name} className="font-bold text-slate-800" />
+            <MemberNameButton memberId={post.author_id} name={author.name} avatarUrl={author.avatarUrl ?? null} className="font-bold text-slate-800" />
           ) : (
             <span className="font-bold text-slate-800">{author.name}</span>
           )}

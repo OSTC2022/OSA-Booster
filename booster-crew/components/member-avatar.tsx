@@ -1,0 +1,52 @@
+import type { CSSProperties } from "react";
+
+/** 회원 원형 프로필 사진 — 사진이 없으면 블루 그라데이션 + 이름 첫 글자 이니셜 아바타 */
+export function MemberAvatar({
+  name,
+  avatarUrl,
+  size = 36,
+  ring = true,
+  className = "",
+  testId,
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  size?: number;
+  ring?: boolean;
+  className?: string;
+  testId?: string;
+}) {
+  const initial = (name.trim().slice(0, 1) || "R").toUpperCase();
+  const style: CSSProperties = {
+    width: size,
+    height: size,
+    background: avatarUrl ? "#e0f2fe" : "linear-gradient(135deg, #3b82f6, #38bdf8)",
+  };
+  return (
+    <span
+      className={`relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full ${
+        ring ? "ring-2 ring-white shadow-[0_6px_16px_-8px_rgba(37,99,235,0.65)]" : ""
+      } ${className}`}
+      style={style}
+      data-testid={testId ?? "member-avatar"}
+    >
+      {avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={avatarUrl}
+          src={avatarUrl}
+          alt={`${name} 프로필 사진`}
+          className="block h-full w-full object-cover object-center"
+        />
+      ) : (
+        <span
+          className="select-none font-extrabold tracking-tight text-white"
+          style={{ fontSize: Math.max(10, Math.round(size * 0.42)) }}
+          aria-hidden="true"
+        >
+          {initial}
+        </span>
+      )}
+    </span>
+  );
+}

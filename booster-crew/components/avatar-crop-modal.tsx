@@ -65,10 +65,14 @@ export function AvatarCropModal({
   pending = false,
   onClose,
   onApply,
+  title = "🖼️ 크루 대표 사진 편집",
+  description = "원형 틀 안에서 사진을 드래그해 위치를 맞추고, 슬라이더로 크기를 조절하세요. 아래 [적용 및 저장]을 누르면 256×256 JPEG로 저장됩니다.",
 }: {
   file: File | null;
   open: boolean;
   pending?: boolean;
+  title?: string;
+  description?: string;
   onClose: () => void;
   onApply: (dataUrl: string) => void;
 }) {
@@ -175,8 +179,8 @@ export function AvatarCropModal({
       onOpenChange={(next) => {
         if (!next && !pending) onClose();
       }}
-      title="🖼️ 크루 대표 사진 편집"
-      description="원형 틀 안에서 사진을 드래그해 위치를 맞추고, 슬라이더로 크기를 조절하세요. 아래 [적용 및 저장]을 누르면 256×256 JPEG로 저장됩니다."
+      title={title}
+      description={description}
       maxWidthClass="max-w-md"
       footer={
         <>

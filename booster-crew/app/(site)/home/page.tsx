@@ -6,9 +6,10 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
-import { HomeCrewDirectory } from "@/components/home-crew-directory";
-import { IconChat, IconTrophy, IconWatch } from "@/components/crewhub-icons";
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { HomeDualCarousel } from "@/components/home-dual-carousel";
+import { MemberAvatar } from "@/components/member-avatar";
+import { IconTrophy } from "@/components/crewhub-icons";
+import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { formatKm } from "@/lib/format";
@@ -197,17 +198,30 @@ export default async function HomePage({
         </section>
       )}
 
-      {/* 상단 — 가로 듀얼 카드: 내 크루 카드 + 내 카드 */}
-      <section className="grid gap-4 lg:grid-cols-2" data-testid="home-dual-cards" aria-label="내 크루 카드와 내 카드">
-        {/* 1) 내 크루 카드 — 크루 카드 느낌 */}
+      {/* 상단 — 듀얼 카드: 데스크톱 가로 2단 / 모바일 좌우 스와이프 캐러셀 */}
+      <HomeDualCarousel
+        crewCard={
         <article
           data-testid="home-my-crew-card"
-          className="panel relative flex flex-col overflow-hidden p-5 sm:p-6"
+          className="panel relative flex w-full flex-1 flex-col overflow-hidden p-5 sm:p-6"
         >
           <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${crew.color}, #3b82f6)` }} />
           <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
+          {/* 크루 코드 · 입장 링크 — 카드 우측 상단 모서리 (누르면 자동 복사) */}
+          <div className="absolute right-3 top-3.5 z-10 sm:right-4 sm:top-4">
+            <CrewCodeReveal
+              code={crew.invite_code}
+              inviteLink={inviteLink}
+              testIdPrefix="home-crew-code"
+              alignEnd
+              label="🔑 크루 코드"
+              linkLabel="🔗 입장 링크"
+              buttonClassName="rounded-lg border border-sky-200 bg-white/95 px-2 py-1 text-[10.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
+              linkButtonClassName="rounded-lg border border-sky-200 bg-white/95 px-2 py-1 text-[10.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
+            />
+          </div>
           <div className="relative flex flex-1 flex-col">
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 pt-8 sm:pr-40 sm:pt-0">
               <CrewAvatar name={crew.name} color={crew.color} avatarUrl={crew.avatar_url ?? null} size={56} />
               <div className="min-w-0 flex-1">
                 <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CREW</div>
@@ -272,35 +286,23 @@ export default async function HomePage({
                 <MonthlyMileageGauge km={myEntry.monthlyKm} targetKm={myEntry.monthlyTargetKm} />
               </div>
             ) : null}
-
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-sky-100 pt-3">
-              <CrewCodeReveal code={crew.invite_code} inviteLink={inviteLink} testIdPrefix="home-crew-code" />
-              <span className="text-[11px] text-slate-400">우리 크루 안에서만 확인·복사할 수 있어요</span>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href={`/crews/${crew.id}/room`} className="btn-primary flex-1 !py-2.5 !text-[13px]">
-                <IconChat className="h-4 w-4" />
-                우리 크루방 가기
-              </Link>
-              <Link href="/lounge?tab=crews" className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-                🏟️ 다른 크루 구경
-              </Link>
-            </div>
           </div>
         </article>
-
-        {/* 2) 내 카드 — 내 정보·대표 PB·이번 달 › 오늘 마일리지 */}
+        }
+        myCard={
         <article
           data-testid="home-my-card"
-          className="panel relative flex flex-col overflow-hidden p-5 sm:p-6"
+          className="panel relative flex w-full flex-1 flex-col overflow-hidden p-5 sm:p-6"
         >
           <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-50 blur-3xl" />
           <div className="relative flex flex-1 flex-col">
             <div className="flex items-start gap-3">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-sky-400 text-[20px] font-extrabold text-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.7)]">
-                {member.name.slice(0, 1)}
-              </span>
+              <MemberAvatar
+                name={member.name}
+                avatarUrl={member.avatar_url ?? null}
+                size={56}
+                testId="home-my-avatar"
+              />
               <div className="min-w-0 flex-1">
                 <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CARD</div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -322,7 +324,7 @@ export default async function HomePage({
                   )}
                 </div>
                 <p className="mt-1 text-[12px] text-slate-500">
-                  {member.bio ? `“${member.bio}”` : "한 줄 소개는 /me에서 채울 수 있어요"}
+                  {member.bio ? `“${member.bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
                 </p>
               </div>
             </div>
@@ -335,12 +337,6 @@ export default async function HomePage({
                 <span className="text-[11px] font-extrabold tracking-wide text-blue-50">
                   🏅 대표 PB · {featuredPbLabel(featuredPb).toUpperCase()}
                 </span>
-                <Link
-                  href="/me#profile"
-                  className="rounded-full bg-white/20 px-2 py-0.5 text-[10.5px] font-bold text-white transition hover:bg-white/30"
-                >
-                  변경
-                </Link>
               </div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="font-mono text-[26px] leading-none font-extrabold tracking-tight sm:text-[30px]">
@@ -382,38 +378,16 @@ export default async function HomePage({
                     : "오늘은 아직 기록이 없어요"}
               </div>
             </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href="/me#profile" className="btn-ghost flex-1 !py-2 !text-[12px]">
-                🙋 프로필 · 대표 PB 설정
-              </Link>
-              <Link href="/me" className="btn-ghost flex-1 !py-2 !text-[12px]">
-                <IconWatch className="h-4 w-4" />
-                내 기록 / 가민 연동
-              </Link>
-            </div>
           </div>
         </article>
-      </section>
-
-      <div className="flex flex-wrap gap-2">
-        <Link href="/lounge" className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-          🏟️ 광장 가기
-        </Link>
-        <Link href="/board" className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-          <IconTrophy className="h-4 w-4" />
-          대항전 보기
-        </Link>
-        <Link href="/hall" className="btn-ghost flex-1 !py-2.5 !text-[13px]">
-          🏆 명예의 전당
-        </Link>
-      </div>
+        }
+      />
 
       {!hasAccount && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] text-slate-700">
           아직 아이디·비밀번호를 등록하지 않았어요.{" "}
-          <Link href="/me#account" className="font-bold text-blue-700 hover:underline">
-            내 기록에서 등록하기 →
+          <Link href="/account#account" className="font-bold text-blue-700 hover:underline">
+            계정 설정에서 등록하기 →
           </Link>
         </div>
       )}
@@ -449,33 +423,6 @@ export default async function HomePage({
         </Link>
       )}
 
-      {/* 하단 — 다른 크루들 카드 그리드 */}
-      <section>
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[18px] font-extrabold tracking-tight text-slate-900">다른 크루 구경 · 자랑하기</h2>
-            <p className="mt-0.5 text-[12.5px] text-slate-500">
-              지역을 골라 크루허브에 모인 러닝 크루를 구경하고, 서로 자랑하고 정보를 나눠 보세요. 카드를 누르면 크루
-              소개가 열립니다.
-            </p>
-          </div>
-          <Link
-            href="/lounge?tab=crews"
-            className="hidden shrink-0 text-[12px] font-bold text-blue-600 hover:underline sm:inline"
-          >
-            광장에서 보기 →
-          </Link>
-        </div>
-        <HomeCrewDirectory
-          entries={directory.entries}
-          myCrewId={crew.id}
-          seasonName={directory.seasonName}
-          seasonCrewCount={directory.seasonCrewCount}
-          windowDays={directory.windowDays}
-          isCrewAdmin={isCrewAdmin(member)}
-          viewer={{ loggedIn: true, myCrewId: crew.id, memberStatus: member.join_status ?? "approved" }}
-        />
-      </section>
     </div>
   );
 }

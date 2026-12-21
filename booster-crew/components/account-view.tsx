@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { CrewModal } from "@/components/crew-modal";
+import { AvatarCropModal } from "@/components/avatar-crop-modal";
+import { MemberAvatar } from "@/components/member-avatar";
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
 import { formatPhone } from "@/lib/format";
 import { FEATURED_PB_OPTIONS, normalizeFeaturedPb, type FeaturedPbKey } from "@/lib/pb";
@@ -25,6 +27,7 @@ type Props = {
   crew: { id: string; name: string; color: string; inviteCode: string };
   profile: {
     bio: string;
+    avatarUrl?: string;
     pb5k: string;
     pb10k: string;
     pbHalf: string;
@@ -53,6 +56,10 @@ export function AccountView({
 
   // 내 프로필
   const [bio, setBio] = useState(profile.bio ?? "");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatarUrl || null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [pb5k, setPb5k] = useState(profile.pb5k ?? "");
   const [pb10k, setPb10k] = useState(profile.pb10k ?? "");
   const [pbHalf, setPbHalf] = useState(profile.pbHalf ?? "");
@@ -86,6 +93,30 @@ export function AccountView({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveErr, setLeaveErr] = useState<string | null>(null);
+
+  async function onSaveAvatar(nextAvatarUrl: string | null) {
+    setAvatarBusy(true);
+    setProfileErr(null);
+    setProfileMsg(null);
+    try {
+      const res = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: nextAvatarUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "프로필 사진을 저장하지 못했습니다.");
+      }
+      setAvatarUrl(nextAvatarUrl);
+      setProfileMsg(nextAvatarUrl ? "프로필 사진을 저장했습니다. 홈 마이 카드·공개 프로필·멤버 목록에 바로 반영됩니다." : "프로필 사진을 삭제했습니다.");
+      router.refresh();
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : "오류가 발생했습니다.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -346,6 +377,53 @@ export function AccountView({
           </span>
         </h2>
         <form onSubmit={onSaveProfile} className="mt-3 space-y-3">
+          <div
+            className="flex flex-wrap items-center gap-4 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
+            data-testid="account-avatar-section"
+          >
+            <MemberAvatar name={member.name} avatarUrl={avatarUrl} size={76} testId="account-avatar-preview" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] font-extrabold text-slate-900">📸 프로필 사진</div>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+                홈 마이 카드 · 공개 프로필 카드 · 멤버 목록 · 게시판 작성자에 표시됩니다. 원형 틀에서 드래그·줌으로
+                크롭하면 256×256 JPEG로 저장돼요.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  data-testid="account-avatar-file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (file) setAvatarFile(file);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-ghost !py-1.5 !text-[12px]"
+                  disabled={avatarBusy}
+                  data-testid="account-avatar-upload"
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  {avatarBusy ? "저장 중…" : avatarUrl ? "📷 프로필 사진 변경" : "📷 프로필 사진 등록"}
+                </button>
+                {avatarUrl ? (
+                  <button
+                    type="button"
+                    className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    disabled={avatarBusy}
+                    data-testid="account-avatar-remove"
+                    onClick={() => void onSaveAvatar(null)}
+                  >
+                    🗑️ 사진 삭제
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
           <div>
             <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-700">
               한 줄 소개
@@ -429,6 +507,19 @@ export function AccountView({
           </div>
         </form>
       </section>
+
+      <AvatarCropModal
+        file={avatarFile}
+        open={avatarFile != null}
+        pending={avatarBusy}
+        title="🙋 내 프로필 사진 편집"
+        description="원형 틀 안에서 사진을 드래그해 위치를 맞추고, 슬라이더로 크기를 조절하세요. 아래 [적용 및 저장]을 누르면 256×256 JPEG로 저장됩니다."
+        onClose={() => setAvatarFile(null)}
+        onApply={(dataUrl) => {
+          setAvatarFile(null);
+          void onSaveAvatar(dataUrl);
+        }}
+      />
 
       {/* 로그인 계정 — 레거시 회원도 여기서 아이디·비밀번호를 등록한다 */}
       <section id="account" className="panel p-5">

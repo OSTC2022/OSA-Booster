@@ -33,6 +33,24 @@ export async function POST(request: Request) {
   if (has("pbFull")) update.pb_full = str(body.pbFull).slice(0, 20) || null;
   if (has("featuredPb")) update.featured_pb = normalizeFeaturedPb(body.featuredPb);
 
+  if (has("avatarUrl")) {
+    const rawAvatar = body.avatarUrl;
+    if (rawAvatar === null || rawAvatar === "") {
+      update.avatar_url = null;
+    } else if (typeof rawAvatar === "string") {
+      const avatar = rawAvatar.trim();
+      if (
+        !/^data:image\/(jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/.test(avatar) ||
+        avatar.length > 400_000
+      ) {
+        return jsonError("프로필 사진은 256×256 JPEG 형식(400KB 이하)으로 저장해 주세요.");
+      }
+      update.avatar_url = avatar;
+    } else {
+      return jsonError("프로필 사진 형식을 확인해 주세요.");
+    }
+  }
+
   if (has("birthDate6") || has("genderDigit")) {
     const birthDate6 = digitOnly(body.birthDate6 ?? member.birth_date6 ?? "", 6);
     const genderDigit = digitOnly(body.genderDigit ?? member.gender_digit ?? "", 1);
