@@ -163,7 +163,7 @@ function LandingHeader() {
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
         <CrewHubLogo href="/" tone="default" />
         <nav
-          className="hidden items-center gap-6 text-[14px] font-semibold text-slate-600 lg:flex" xl:gap-8
+          className="hidden items-center gap-6 text-[14px] font-semibold text-slate-600 lg:flex xl:gap-8"
           aria-label="주요 메뉴"
         >
           <a href="#features" className="transition hover:text-brand-700">
