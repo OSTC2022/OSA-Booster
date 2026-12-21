@@ -42,6 +42,7 @@ export function RoomPostAdminActions({
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "상단 고정을 변경하지 못했습니다.");
+    } finally {
       setBusy(null);
     }
   }
@@ -55,6 +56,7 @@ export function RoomPostAdminActions({
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "공지 전환을 처리하지 못했습니다.");
+    } finally {
       setBusy(null);
     }
   }
@@ -69,6 +71,7 @@ export function RoomPostAdminActions({
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "삭제하지 못했습니다.");
+    } finally {
       setBusy(null);
     }
   }
