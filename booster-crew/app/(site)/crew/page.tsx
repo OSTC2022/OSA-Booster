@@ -4,8 +4,7 @@ import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
 import { getSession, isCrewAdmin } from "@/lib/auth";
-import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getSubscriptionEvents, getTeamsByCrew } from "@/lib/data";
-import { daysUntilIso } from "@/lib/kst";
+import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
 import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
@@ -43,11 +42,10 @@ export default async function CrewConsolePage({
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
 
-  const [teams, members, seasonLogs, events, connsRes] = await Promise.all([
+  const [teams, members, seasonLogs, connsRes] = await Promise.all([
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
-    getSubscriptionEvents(crew.id),
     db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
   ]);
 
@@ -57,9 +55,7 @@ export default async function CrewConsolePage({
   const teamStats = buildTeamStats({ teams, members, logs: seasonLogs });
   const memberStats = buildMemberStats({ members, logs: seasonLogs });
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
-  const teamTotalById = new Map(teamStats.map((t) => [t.team.id, t.totalKm]));
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://osa-booster.vercel.app";
-  const trialDaysLeft = daysUntilIso(crew.trial_ends_at);
 
   return (
     <CrewConsole
@@ -70,6 +66,9 @@ export default async function CrewConsolePage({
         color: crew.color,
         inviteCode: crew.invite_code,
         region: crew.region,
+        regionCity: crew.region_city ?? "",
+        mainSpot: crew.main_spot ?? "",
+        approvalStatus: crew.approval_status ?? "approved",
         description: crew.description ?? "",
         regularRunInfo: crew.regular_run_info ?? "",
         cardBorderStyle: crew.card_border_style,
@@ -79,7 +78,7 @@ export default async function CrewConsolePage({
         trialEndsAt: crew.trial_ends_at,
         currentPeriodEnd: crew.current_period_end,
         cancelAtPeriodEnd: crew.cancel_at_period_end,
-        trialDaysLeft,
+        trialDaysLeft: null,
       }}
       siteUrl={siteUrl}
       teams={teamStats.map((t) => ({
@@ -131,14 +130,6 @@ export default async function CrewConsolePage({
             }
           : null
       }
-      events={events.map((e) => ({
-        id: e.id,
-        eventType: e.event_type,
-        plan: e.plan,
-        note: e.note,
-        createdAt: e.created_at,
-      }))}
-      teamTotalById={Object.fromEntries(teamTotalById)}
       justCreated={sp.created === "1"}
     />
   );

@@ -111,7 +111,7 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
             {region === "전체" ? "아직 등록된 크루가 없습니다." : `${region} 지역의 크루가 아직 없습니다.`}
           </p>
           <p className="mt-1 text-[12px] text-slate-500">
-            새 크루는 14일 무료 체험으로 시작할 수 있어요.{" "}
+            새 크루는 무료로 시작할 수 있어요.{" "}
             <Link href="/login?tab=signup&mode=create" className="font-bold text-blue-600 hover:underline">
               새 크루 개설하기 →
             </Link>
@@ -129,7 +129,7 @@ export function CrewDirectory({ data }: { data: CrewDirectoryData }) {
               <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.color }} />
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-slate-700">
-                  {e.region}
+                  📍 {e.regionCity ?? e.region}
                 </span>
                 <ScoreBadge score={e.score} />
               </div>
@@ -216,7 +216,7 @@ export function CrewIntroModal({
           >
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-slate-800">
-                📍 {entry.region}
+                📍 {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
               </span>
               <ScoreBadge score={entry.score} />
               {entry.seasonRank !== null && (
@@ -240,6 +240,12 @@ export function CrewIntroModal({
           </div>
 
           <div className="grid grid-cols-2 gap-2 border-t border-sky-100 p-4 sm:p-5">
+            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
+              <div className="text-[10px] font-bold text-slate-500">메인 활동 장소</div>
+              <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
+                {entry.mainSpot ?? "미등록"}
+              </div>
+            </div>
             <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5">
               <div className="text-[10px] font-bold text-slate-500">정기런 안내</div>
               <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">
@@ -284,8 +290,9 @@ export function CrewIntroModal({
 
           <div className="border-t border-sky-100 px-4 py-4 sm:px-5">
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
-              <b className="text-blue-700">입단 안내</b> — 크루장에게 <b className="text-slate-900">크루 코드</b>를 받아
-              회원가입(또는 로그인)하면서 코드를 입력하면 이 크루의 크루방으로 바로 들어갑니다.
+              <b className="text-blue-700">입단 안내</b> — 크루장에게 <b className="text-slate-900">크루 코드</b>를 전달받아
+              입장할 수 있습니다. 회원가입(또는 로그인)하면서 받은 크루 코드를 입력하면 이 크루의 크루방으로 바로
+              들어갑니다. (크루 코드는 해당 크루 안에서만 확인할 수 있습니다)
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="/login" className="btn-primary flex-1 !py-2.5 !text-[13px]">

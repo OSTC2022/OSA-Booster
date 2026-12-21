@@ -1,13 +1,13 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
-import { getPlan } from "@/lib/plans";
+import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow, CrewTeamRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 크루 코드로 크루 합류 (신규 크루원) — 합류 직후 해당 크루방으로 이동 */
+/** (레거시) 크루 코드로 크루 합류 (신규 크루원) — 합류 직후 해당 크루방으로 이동. 정원 제한 없음 */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const name = str(body.name);
@@ -37,15 +37,6 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (!crewData) return jsonError("크루 코드가 맞지 않습니다.", 404);
   const crew = crewData as CrewRow;
-
-  const plan = getPlan(crew.plan);
-  const { count } = await db
-    .from("crew_members")
-    .select("id", { count: "exact", head: true })
-    .eq("crew_id", crew.id);
-  if (plan.memberLimit !== null && (count ?? 0) >= plan.memberLimit) {
-    return jsonError(`이 크루는 ${plan.name} 플랜 정원(${plan.memberLimit}명)이 가득 찼습니다.`, 409);
-  }
 
   let validTeamId: string | null = null;
   if (teamId) {
@@ -77,10 +68,36 @@ export async function POST(request: Request) {
     return jsonError(error?.message ?? "크루 합류에 실패했습니다.", 500);
   }
 
+  // 개설 승인 게이트 — 첫 신청자 포함 10명 도달 시 자동 승인
+  let approvedNow = false;
+  if (crew.approval_status === "pending") {
+    const { count } = await db
+      .from("crew_members")
+      .select("id", { count: "exact", head: true })
+      .eq("crew_id", crew.id);
+    if ((count ?? 0) >= CREW_APPROVAL_THRESHOLD) {
+      const { error: approveError } = await db
+        .from("crews")
+        .update({ approval_status: "approved", updated_at: new Date().toISOString() })
+        .eq("id", crew.id)
+        .eq("approval_status", "pending");
+      if (!approveError) {
+        approvedNow = true;
+        await db.from("crew_subscription_events").insert({
+          crew_id: crew.id,
+          event_type: "status_changed",
+          plan: crew.plan,
+          note: `크루원 ${count}명 도달 — 개설 자동 승인`,
+        });
+      }
+    }
+  }
+
   const response = jsonOk({
     member: { id: (created as CrewMemberRow).id, name },
     crew: { id: crew.id, name: crew.name },
-    redirect: `/crews/${crew.id}/room?welcome=1`,
+    approvedNow,
+    redirect: approvedNow ? `/crews/${crew.id}/room?welcome=1` : `/crews/${crew.id}/room?welcome=1`,
   });
   setSessionCookie(response, token);
   return response;

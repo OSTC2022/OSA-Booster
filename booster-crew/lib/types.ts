@@ -1,6 +1,7 @@
 export type CrewPlan = "basic" | "standard" | "pro";
 export type CrewSubscriptionStatus = "trialing" | "active" | "canceled" | "past_due";
 export type CrewRole = "owner" | "manager" | "member";
+export type CrewApprovalStatus = "pending" | "approved";
 
 export type CrewRow = {
   id: string;
@@ -9,6 +10,9 @@ export type CrewRow = {
   color: string;
   invite_code: string;
   region: string;
+  region_city: string | null;
+  main_spot: string | null;
+  approval_status: CrewApprovalStatus;
   description: string | null;
   regular_run_info: string | null;
   card_border_style: string;
@@ -79,6 +83,12 @@ export type CrewMemberRow = {
   name: string;
   phone: string;
   email: string | null;
+  /** 생년월일 앞 6자리(YYMMDD) — 본인 전용, 공개 API 노출 금지 */
+  birth_date6?: string | null;
+  /** 주민등록번호 뒷자리 1자리(1~4, 성별) — 본인 전용, 공개 API 노출 금지 */
+  gender_digit?: string | null;
+  /** 주소(경품·대회 안내용) — 본인 전용, 공개 API 노출 금지 */
+  address?: string | null;
   username?: string | null;
   password_hash?: string | null;
   team_id: string | null;

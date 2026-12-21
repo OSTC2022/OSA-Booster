@@ -37,6 +37,11 @@ export async function POST(request: Request) {
     return jsonOk({ joined: false });
   }
 
+  // 개설 승인 대기(pending) 크루는 대항전 참전 불가 — 10명이 모여 정식 승인된 뒤 참전할 수 있다
+  if (crew.approval_status !== "approved") {
+    return jsonError("크루 개설 승인이 완료된 뒤 대항전에 참전할 수 있습니다.", 409);
+  }
+
   const teamTargetKm = num(body.teamTargetKm) ?? 200;
   if (teamTargetKm < 0) return jsonError("팀 목표 거리를 확인해 주세요.");
 

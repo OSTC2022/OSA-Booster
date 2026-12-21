@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getSession } from "@/lib/auth";
+import { CopyButton } from "@/components/copy-button";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import {
   ROOM_CATEGORIES,
@@ -113,6 +114,20 @@ export default async function CrewRoomPage({
               공지 · 정기런·번개 모임 참석 · 훈련인증 · 코스·대회 · 장비·질문까지 —
               카톡방에서 놓치기 쉬운 것을 이곳에 쌓아 둡니다.
             </p>
+            {/* 크루 코드 — 크루원 전용 공간(크루방)에서만 표시·복사 가능 */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-slate-600">
+              <span className="text-slate-500">우리 크루 코드</span>
+              <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-[13.5px] font-extrabold tracking-[0.16em] text-slate-900">
+                {crew.invite_code}
+              </span>
+              <CopyButton value={crew.invite_code} label="코드 복사" className="btn-ghost !px-2.5 !py-1 !text-[11.5px]" />
+              {crew.approval_status === "pending" && (
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                  ⏳ 개설 승인 대기 중
+                </span>
+              )}
+              <span className="text-[11px] font-normal text-slate-400">이 화면은 크루원만 볼 수 있어요</span>
+            </div>
           </div>
           <div className="shrink-0">
             {isMember ? (

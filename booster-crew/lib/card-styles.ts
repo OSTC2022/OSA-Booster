@@ -1,13 +1,15 @@
 /** 크루 지역 · 구독 전용 크루 소개 카드 꾸미기 스타일 정의 */
 
-export const CREW_REGIONS = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "제주", "기타"] as const;
-export type CrewRegion = (typeof CREW_REGIONS)[number];
-export const REGION_FILTERS = ["전체", ...CREW_REGIONS] as const;
-export type RegionFilter = (typeof REGION_FILTERS)[number];
+import { PROVINCE_NAMES, normalizeProvince } from "@/lib/regions";
+
+/** 활동 지역 1단계 — 17개 시/도 전체 이름 */
+export const CREW_REGIONS = PROVINCE_NAMES;
+export type CrewRegion = string;
+export const REGION_FILTERS = ["전체", ...CREW_REGIONS];
+export type RegionFilter = string;
 
 export function normalizeRegion(value: unknown): CrewRegion {
-  const v = String(value ?? "").trim();
-  return (CREW_REGIONS as readonly string[]).includes(v) ? (v as CrewRegion) : "기타";
+  return normalizeProvince(value);
 }
 
 export const CARD_BORDER_STYLES = [

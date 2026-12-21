@@ -34,6 +34,8 @@ export type CrewDirectoryEntry = {
   tagline: string | null;
   color: string;
   region: string;
+  regionCity: string | null;
+  mainSpot: string | null;
   description: string | null;
   regularRunInfo: string | null;
   borderStyle: string;
@@ -88,7 +90,9 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
       db.from("crew_lounge_posts").select("author_id, created_at").gte("created_at", cutoff),
     ]);
 
-    const crews = (crewsRes.data as CrewRow[]) ?? [];
+    const crews = ((crewsRes.data as CrewRow[]) ?? []).filter(
+      (c) => (c.approval_status ?? "approved") === "approved",
+    );
     const members = (membersRes.data as { id: string; crew_id: string }[]) ?? [];
     const recentLogs =
       (logsRes.data as { crew_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
@@ -177,6 +181,8 @@ export async function getCrewDirectory(): Promise<CrewDirectoryData> {
         tagline: crew.tagline,
         color: crew.color,
         region: normalizeRegion(crew.region),
+        regionCity: crew.region_city ?? null,
+        mainSpot: crew.main_spot ?? null,
         description: crew.description ?? null,
         regularRunInfo: crew.regular_run_info ?? null,
         borderStyle,

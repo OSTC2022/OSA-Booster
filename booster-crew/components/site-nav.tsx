@@ -57,14 +57,14 @@ export function SiteNav({
   const links: NavItem[] = isLoggedIn
     ? [
         { href: "/home", label: "홈" },
-        ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
-        { href: "/board", label: "대항전" },
         { href: "/lounge", label: "광장" },
+        ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
         { href: "/me", label: "내 기록" },
+        { href: "/board", label: "대항전" },
       ]
     : [
-        { href: "/board", label: "대항전" },
         { href: "/lounge", label: "광장" },
+        { href: "/board", label: "대항전" },
         { href: "/hall", label: "명예의 전당" },
       ];
 

@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { getSession } from "@/lib/auth";
-import { cardBorderClass, cardFontClass, normalizeRegion } from "@/lib/card-styles";
+import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
+import { regionLabel } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getCrewRoomPreview } from "@/lib/room-data";
 import { categoryBadgeClass, formatKstShort, roomCategoryMeta } from "@/lib/room";
@@ -155,7 +156,7 @@ export default async function CrewPage({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-extrabold tracking-wide text-blue-600">CREW INTRO</span>
           <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-800">
-            📍 {normalizeRegion(crew.region)}
+            📍 {regionLabel(crew.region, crew.region_city)}
           </span>
         </div>
         <h2 className={`mt-2.5 text-[19px] font-extrabold tracking-tight text-slate-900 sm:text-[21px] ${cardFontClass(crew.card_font_style)}`}>
@@ -166,6 +167,9 @@ export default async function CrewPage({
           {crew.description ?? "아직 크루 소개글이 등록되지 않았습니다."}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-sky-100 pt-3.5 text-[12px] text-slate-500">
+          <span>
+            📍 메인 활동 장소 <b className="font-semibold text-slate-800">{crew.main_spot ?? "미등록"}</b>
+          </span>
           <span>
             🏃 정기런 <b className="font-semibold text-slate-800">{crew.regular_run_info ?? "미등록"}</b>
           </span>

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import {
@@ -20,6 +21,12 @@ type Props = {
     phone: string;
     crewRole: string;
     platformRole: string;
+  };
+  info: {
+    birthDate6: string;
+    genderDigit: string;
+    address: string;
+    email: string;
   };
   crew: { id: string; name: string; color: string; inviteCode: string };
   team: { name: string; color: string } | null;
@@ -50,6 +57,7 @@ type Props = {
 export function MeView({
   today,
   member,
+  info,
   crew,
   team,
   garmin,
@@ -88,6 +96,56 @@ export function MeView({
   const [accBusy, setAccBusy] = useState(false);
   const [accMsg, setAccMsg] = useState<string | null>(null);
   const [accErr, setAccErr] = useState<string | null>(null);
+  // 내 기본 정보 (본인만 볼 수 있음) — 생년월일·성별·주소·이메일
+  const [infoBirth6, setInfoBirth6] = useState(info.birthDate6);
+  const [infoGender, setInfoGender] = useState(info.genderDigit);
+  const [infoAddress, setInfoAddress] = useState(info.address);
+  const [infoEmail, setInfoEmail] = useState(info.email);
+  const [infoBusy, setInfoBusy] = useState(false);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [infoErr, setInfoErr] = useState<string | null>(null);
+  const genderRef = useRef<HTMLInputElement>(null);
+
+  async function onSaveInfo(e: React.FormEvent) {
+    e.preventDefault();
+    setInfoErr(null);
+    setInfoMsg(null);
+    if (!isValidBirthDate6(infoBirth6)) {
+      setInfoErr("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+      return;
+    }
+    if (!isValidGenderDigit(infoGender)) {
+      setInfoErr("생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요.");
+      return;
+    }
+    if (infoEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(infoEmail.trim())) {
+      setInfoErr("이메일 형식을 확인해 주세요.");
+      return;
+    }
+    setInfoBusy(true);
+    try {
+      const res = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          birthDate6: infoBirth6,
+          genderDigit: infoGender,
+          address: infoAddress,
+          email: infoEmail,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "내 정보를 저장하지 못했습니다.");
+      }
+      setInfoMsg("내 정보를 저장했습니다.");
+      router.refresh();
+    } catch (err) {
+      setInfoErr(err instanceof Error ? err.message : "오류가 발생했습니다.");
+    } finally {
+      setInfoBusy(false);
+    }
+  }
 
   async function onSaveAccount(e: React.FormEvent) {
     e.preventDefault();
@@ -293,7 +351,7 @@ export function MeView({
         </div>
       </section>
 
-      {/* 로그인 계정 — 기존 회원도 여기서 아이디·비밀번호를 등록한다 */}
+      {/* 로그인 계정 — 레거시 회원도 여기서 아이디·비밀번호를 등록한다 */}
       <section id="account" className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-extrabold text-slate-900">🔐 로그인 계정</h2>
@@ -310,7 +368,7 @@ export function MeView({
         <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
           {accHasPassword
             ? "아이디와 비밀번호를 바꾸려면 현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."
-            : "지금은 이름·연락처로만 입장할 수 있어요. 아이디와 비밀번호를 한 번 등록해 두면 다음부터 아이디로 간편하게 로그인할 수 있습니다."}
+            : "아직 아이디·비밀번호가 등록되지 않았어요. 아이디와 비밀번호를 한 번 등록해 두면 다음부터 아이디로 간편하게 로그인할 수 있습니다."}
         </p>
         <form onSubmit={onSaveAccount} className="mt-3 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -389,6 +447,109 @@ export function MeView({
           <div className="flex justify-end">
             <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={accBusy}>
               {accBusy ? "저장 중…" : accHasPassword ? "계정 변경" : "아이디·비밀번호 등록"}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* 내 기본 정보 — 본인만 볼 수 있음 (다른 크루원·공개 API에 노출되지 않음) */}
+      <section id="my-info" className="panel p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🪪 내 기본 정보</h2>
+          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+            🔒 본인에게만 보여요
+          </span>
+        </div>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+          생년월일·성별·주소·이메일은 본인만 확인할 수 있고, 다른 크루원의 프로필 카드에는 공개되지 않습니다. 주소는 경품
+          이벤트·대회 안내에, 이메일은 비밀번호 찾기 안내에 활용됩니다.
+        </p>
+        <form onSubmit={onSaveInfo} className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="info-birth6" className="mb-1 block text-[12px] font-bold text-slate-700">
+                생년월일 <span className="font-normal text-slate-400">(앞 6자리 - 뒷자리 1자리 성별)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="info-birth6"
+                  className="field max-w-[150px] font-mono tracking-[0.18em]"
+                  placeholder="861213"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={infoBirth6}
+                  onChange={(e) => {
+                    const next = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
+                    setInfoBirth6(next);
+                    if (next.length === 6) genderRef.current?.focus();
+                  }}
+                  required
+                />
+                <span className="text-[18px] font-extrabold text-slate-400">-</span>
+                <input
+                  ref={genderRef}
+                  id="info-gender"
+                  className="field w-[54px] max-w-[54px] text-center font-mono"
+                    style={{ width: 54, maxWidth: 54 }}
+                  placeholder="1"
+                  inputMode="numeric"
+                  maxLength={1}
+                  value={infoGender}
+                  onChange={(e) => setInfoGender(e.target.value.replace(/[^0-9]/g, "").slice(0, 1))}
+                  aria-label="주민등록번호 뒷자리 1자리 (성별)"
+                  required
+                />
+                <span className="text-[11.5px] text-slate-400">
+                  {genderDigitLabel(infoGender)} {infoGender ? `(1·3 남성 · 2·4 여성)` : "1·3 남성 · 2·4 여성"}
+                </span>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="info-email" className="mb-1 block text-[12px] font-bold text-slate-700">
+                이메일 <span className="font-normal text-slate-400">(선택 · 비밀번호 찾기용)</span>
+              </label>
+              <input
+                id="info-email"
+                type="email"
+                className="field"
+                placeholder="예) runner@example.com"
+                value={infoEmail}
+                onChange={(e) => setInfoEmail(e.target.value)}
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="info-address" className="mb-1 block text-[12px] font-bold text-slate-700">
+                주소 <span className="font-normal text-slate-400">(선택)</span>
+              </label>
+              <input
+                id="info-address"
+                className="field"
+                placeholder="예) 경기도 오산시 오산로 393"
+                value={infoAddress}
+                onChange={(e) => setInfoAddress(e.target.value)}
+                autoComplete="street-address"
+                maxLength={200}
+              />
+            </div>
+            <div>
+              <span className="mb-1 block text-[12px] font-bold text-slate-700">연락처</span>
+              <div className="field cursor-default bg-slate-50 font-mono text-slate-700">{member.phone}</div>
+            </div>
+          </div>
+          {infoErr && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{infoErr}</div>
+          )}
+          {infoMsg && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
+              {infoMsg}
+            </div>
+          )}
+          <div className="flex justify-end">
+            <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={infoBusy}>
+              {infoBusy ? "저장 중…" : "내 정보 저장"}
             </button>
           </div>
         </form>

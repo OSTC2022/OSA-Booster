@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { CopyButton } from "@/components/copy-button";
 import { formatKm } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate } from "@/lib/kst";
 import {
+  CREW_APPROVAL_THRESHOLD,
   CREW_PLANS,
   SUBSCRIPTION_EVENT_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
-  formatKrw,
   getPlan,
 } from "@/lib/plans";
 import { SeasonCountdown } from "@/components/season-countdown";
@@ -24,6 +25,7 @@ type CrewRowView = {
   inviteCode: string;
   plan: string;
   status: CrewSubscriptionStatus;
+  approvalStatus: string;
   trialEndsAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
@@ -52,24 +54,37 @@ type SeasonView = {
   current: boolean;
 };
 
+type ResetRequestView = {
+  id: string;
+  memberName: string;
+  username: string;
+  email: string;
+  contact: string;
+  createdAt: string;
+  expiresAt: string;
+  resetUrl: string;
+};
+
 type Props = {
   crewRows: CrewRowView[];
   seasons: SeasonView[];
+  resetRequests: ResetRequestView[];
   events: { id: string; crewName: string; eventType: string; plan: string | null; note: string | null; createdAt: string }[];
   summary: {
     totalCrews: number;
+    pendingCrews: number;
     joinedCrews: number;
     trialing: number;
     active: number;
     canceled: number;
-    mrr: number;
+    basic: number;
     currentSeasonName: string | null;
   };
 };
 
 const STATUSES: CrewSubscriptionStatus[] = ["trialing", "active", "canceled", "past_due"];
 
-export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
+export function AdminConsole({ crewRows, seasons, resetRequests, events, summary }: Props) {
   const router = useRouter();
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -185,12 +200,26 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
   async function changeCrewStatus(crewId: string, status: string) {
     try {
       await post("/api/admin/crews", { crewId, subscriptionStatus: status }, `crew-${crewId}`);
-      setMessage({ type: "ok", text: "크루 구독 상태를 바꿨습니다." });
+      setMessage({ type: "ok", text: "크루 상태를 바꿨습니다." });
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
     }
   }
+
+  async function approveCrew(crewId: string, crewName: string) {
+    try {
+      await post("/api/admin/crews", { crewId, approvalStatus: "approved" }, `approve-${crewId}`);
+      setMessage({ type: "ok", text: `${crewName} 크루를 예외 수동 승인했습니다.` });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  const pendingCrews = crewRows.filter((c) => c.approvalStatus !== "approved");
+  const cleanNote = (note: string | null) =>
+    (note ?? "").replace(/14일 무료\s*체험 시작/g, "이용 시작").replace(/무료\s*체험/g, "무료 이용");
 
   return (
     <div className="space-y-5">
@@ -198,7 +227,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         <span className="chip text-blue-600">PLATFORM ADMIN</span>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루허브 플랫폼 관리</h1>
         <p className="mt-1 text-[12px] text-slate-500">
-          크루·구독 현황을 보고, 시즌과 기본 룰을 관리합니다. (원장님 전용)
+          크루·개설 승인 현황을 보고, 시즌과 기본 룰을 관리합니다. (원장님 전용)
         </p>
       </div>
 
@@ -221,27 +250,110 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
           <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.totalCrews}</div>
         </div>
         <div className="panel p-4">
+          <div className="text-[10px] font-bold text-slate-500">승인 대기</div>
+          <div className="mt-1 text-2xl font-extrabold text-amber-600">{summary.pendingCrews}</div>
+        </div>
+        <div className="panel p-4">
           <div className="text-[10px] font-bold text-slate-500">이번 시즌 참전</div>
           <div className="mt-1 text-2xl font-extrabold text-blue-600">{summary.joinedCrews}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-500">구독 중</div>
+          <div className="text-[10px] font-bold text-slate-500">이용 중</div>
           <div className="mt-1 text-2xl font-extrabold text-emerald-700">{summary.active}</div>
         </div>
         <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-500">무료 체험</div>
-          <div className="mt-1 text-2xl font-extrabold text-blue-600">{summary.trialing}</div>
-        </div>
-        <div className="panel p-4">
-          <div className="text-[10px] font-bold text-slate-500">예상 월 구독 매출</div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">{formatKrw(summary.mrr)}</div>
+          <div className="text-[10px] font-bold text-slate-500">베이직(무료) 크루</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.basic}</div>
         </div>
       </section>
 
-      {/* 크루·구독 현황 */}
+      {/* 개설 승인 대기 크루 — 첫 신청자 포함 10명 도달 시 자동 승인, 필요시 관리자가 예외 수동 승인 */}
+      <section className="panel p-5" id="pending-crews">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">⏳ 개설 승인 대기 크루 ({pendingCrews.length})</h2>
+          <span className="text-[11px] text-slate-500">
+            첫 신청자 포함 {CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인
+          </span>
+        </div>
+        {pendingCrews.length === 0 ? (
+          <p className="text-[12.5px] text-slate-500">승인 대기 중인 크루가 없습니다.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {pendingCrews.map((c) => {
+              const pct = Math.min(100, Math.round((c.memberCount / CREW_APPROVAL_THRESHOLD) * 100));
+              return (
+                <li
+                  key={c.id}
+                  className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13.5px] font-extrabold text-slate-900">{c.name}</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                        현재 {c.memberCount} / {CREW_APPROVAL_THRESHOLD}명
+                      </span>
+                      <span className="text-[11px] text-slate-500">크루장 {c.ownerName}</span>
+                      <span className="font-mono text-[11px] text-slate-400">{c.inviteCode}</span>
+                    </div>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-amber-100">
+                      <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+                    disabled={busyKey === `approve-${c.id}`}
+                    onClick={() => approveCrew(c.id, c.name)}
+                  >
+                    {busyKey === `approve-${c.id}` ? "승인 중…" : "예외 수동 승인"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* 비밀번호 재설정 요청 — 발송 서비스 연결 전 운영자가 링크를 복사해 전달 */}
+      <section className="panel p-5" id="reset-requests">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🔑 비밀번호 재설정 요청 ({resetRequests.length})</h2>
+          <span className="text-[11px] text-slate-500">일회용 링크 · 30분 만료 · 1회 사용 후 폐기</span>
+        </div>
+        {resetRequests.length === 0 ? (
+          <p className="text-[12.5px] text-slate-500">진행 중인 비밀번호 재설정 요청이 없습니다.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {resetRequests.map((r) => (
+              <li key={r.id} className="rounded-xl border border-sky-100 bg-sky-50/70 p-3.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                  <span className="font-extrabold text-slate-900">{r.memberName}</span>
+                  {r.username && <span className="text-slate-600">아이디 {r.username}</span>}
+                  {r.email && <span className="text-slate-500">{r.email}</span>}
+                  {r.contact && <span className="text-slate-500">요청 연락처 {r.contact}</span>}
+                  <span className="text-slate-400">요청 {formatKstDateTime(r.createdAt)}</span>
+                  <span className="font-bold text-amber-600">만료 {formatKstDateTime(r.expiresAt)}</span>
+                </div>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <code className="min-w-0 flex-1 truncate rounded-lg border border-sky-100 bg-white px-2.5 py-1.5 text-[11px] text-slate-700">
+                    {r.resetUrl}
+                  </code>
+                  <CopyButton value={r.resetUrl} label="재설정 링크 복사" className="btn-primary shrink-0 !px-3 !py-1.5 !text-[12px]" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          ※ 재설정 링크는 본인에게만 전달해 주세요. 메일 발송 서비스(RESEND_API_KEY / SMTP_URL)가 연결되면 요청 시
+          자동으로 발송됩니다.
+        </p>
+      </section>
+
+      {/* 크루 현황 */}
       <section className="panel p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-slate-900">크루 &amp; 구독 현황</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">크루 현황</h2>
           <span className="text-[11px] text-slate-500">
             {summary.currentSeasonName ? `${summary.currentSeasonName} 기준` : "진행 중인 시즌 없음"}
           </span>
@@ -254,8 +366,8 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                 <th className="py-2 pr-3 font-bold">크루장</th>
                 <th className="py-2 pr-3 font-bold">멤버</th>
                 <th className="py-2 pr-3 font-bold">플랜</th>
-                <th className="py-2 pr-3 font-bold">구독 상태</th>
-                <th className="py-2 pr-3 font-bold">체험 / 기간</th>
+                <th className="py-2 pr-3 font-bold">이용 상태</th>
+                <th className="py-2 pr-3 font-bold">이용 기간</th>
                 <th className="py-2 pr-3 font-bold">해지 예약</th>
                 <th className="py-2 pr-3 text-right font-bold">이번 시즌</th>
               </tr>
@@ -266,6 +378,11 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                   <td className="py-2.5 pr-3">
                     <span className="font-bold text-slate-900">{c.name}</span>
                     <span className="ml-1.5 font-mono text-[10px] text-slate-500">{c.inviteCode}</span>
+                    {c.approvalStatus !== "approved" ? (
+                      <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                        승인 대기
+                      </span>
+                    ) : null}
                     {c.joinedSeason && (
                       <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
                         참전
@@ -274,15 +391,10 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                   </td>
                   <td className="py-2.5 pr-3 text-slate-700">{c.ownerName}</td>
                   <td className="py-2.5 pr-3 text-slate-700">{c.memberCount}명</td>
-                  <td className="py-2.5 pr-3 text-slate-700">
-                    {getPlan(c.plan).name}
-                    <span className="ml-1 text-[10px] text-slate-500">
-                      {formatKrw(getPlan(c.plan).priceKrw)}
-                    </span>
-                  </td>
+                  <td className="py-2.5 pr-3 text-slate-700">{getPlan(c.plan).name}</td>
                   <td className="py-2.5 pr-3">
                     <select
-                      aria-label={`${c.name} 구독 상태`}
+                      aria-label={`${c.name} 이용 상태`}
                       className="field !w-28 !px-2 !py-1.5 !text-[12px]"
                       value={c.status}
                       disabled={busyKey === `crew-${c.id}`}
@@ -296,10 +408,10 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                     </select>
                   </td>
                   <td className="py-2.5 pr-3 text-slate-500">
-                    {c.trialEndsAt
-                      ? `체험 ${formatKoreanDate(c.trialEndsAt.slice(0, 10))}까지`
-                      : c.currentPeriodEnd
-                        ? formatKoreanDate(c.currentPeriodEnd.slice(0, 10))
+                    {c.currentPeriodEnd
+                      ? formatKoreanDate(c.currentPeriodEnd.slice(0, 10))
+                      : c.trialEndsAt
+                        ? formatKoreanDate(c.trialEndsAt.slice(0, 10))
                         : "-"}
                   </td>
                   <td className="py-2.5 pr-3">
@@ -320,8 +432,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-500">
           {CREW_PLANS.map((p) => (
             <span key={p.id} className="chip text-slate-500">
-              {p.name} 월 {formatKrw(p.priceKrw)} ·{" "}
-              {p.memberLimit === null ? "무제한" : `${p.memberLimit}명`}
+              {p.name} · {p.priceLabel}
             </span>
           ))}
         </div>
@@ -608,9 +719,9 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
         </div>
       </section>
 
-      {/* 최근 구독 이벤트 */}
+      {/* 최근 크루 상태 이벤트 */}
       <section className="panel p-5">
-        <h2 className="mb-2 text-[15px] font-extrabold text-slate-900">최근 구독 변동</h2>
+        <h2 className="mb-2 text-[15px] font-extrabold text-slate-900">최근 크루 상태 기록</h2>
         {events.length === 0 ? (
           <p className="text-[12px] text-slate-500">기록이 없습니다.</p>
         ) : (
@@ -621,7 +732,7 @@ export function AdminConsole({ crewRows, seasons, events, summary }: Props) {
                 <span className="text-slate-500">
                   {SUBSCRIPTION_EVENT_LABEL[e.eventType] ?? e.eventType}
                 </span>
-                {e.note && <span className="text-slate-500">— {e.note}</span>}
+                {e.note && <span className="text-slate-500">— {cleanNote(e.note)}</span>}
                 <span className="ml-auto text-[11px] text-slate-500">
                   {formatKstDateTime(e.createdAt)}
                 </span>

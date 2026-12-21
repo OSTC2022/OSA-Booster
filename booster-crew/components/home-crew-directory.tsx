@@ -92,7 +92,7 @@ export function HomeCrewDirectory({
             >
               <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.color }} />
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-700">{e.region}</span>
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-700">📍 {e.regionCity ?? e.region}</span>
                 <span>크루원 {e.memberCount}명</span>
               </div>
               <div

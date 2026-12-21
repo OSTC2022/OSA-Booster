@@ -1,33 +1,72 @@
+import { isEmailLike, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-/** 내 프로필 수정 — 한 줄 소개 · 개인 PB(5K/10K/하프/풀, 선택 입력) */
+function digitOnly(value: unknown, maxLength: number): string {
+  return String(value ?? "")
+    .replace(/[^0-9]/g, "")
+    .slice(0, maxLength);
+}
+
+/**
+ * 내 프로필·내 정보 수정 (본인만)
+ *  · 프로필: 한 줄 소개 · 개인 PB(5K/10K/하프/풀, 선택 입력)
+ *  · 내 정보: 생년월일 앞 6자리 · 뒷자리 1자리(성별) · 주소 · 이메일(선택)
+ *  · 보낸 필드만 부분 업데이트한다. (생년월일·주소·전화번호는 본인 전용 — 공개 API로 내보내지 않음)
+ */
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member } = auth.session;
 
   const body = await readJsonBody(request);
-  const bio = str(body.bio).slice(0, 200);
-  const pb5k = str(body.pb5k).slice(0, 20);
-  const pb10k = str(body.pb10k).slice(0, 20);
-  const pbHalf = str(body.pbHalf).slice(0, 20);
-  const pbFull = str(body.pbFull).slice(0, 20);
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+
+  if (has("bio")) update.bio = str(body.bio).slice(0, 200) || null;
+  if (has("pb5k")) update.pb_5k = str(body.pb5k).slice(0, 20) || null;
+  if (has("pb10k")) update.pb_10k = str(body.pb10k).slice(0, 20) || null;
+  if (has("pbHalf")) update.pb_half = str(body.pbHalf).slice(0, 20) || null;
+  if (has("pbFull")) update.pb_full = str(body.pbFull).slice(0, 20) || null;
+
+  if (has("birthDate6") || has("genderDigit")) {
+    const birthDate6 = digitOnly(body.birthDate6 ?? member.birth_date6 ?? "", 6);
+    const genderDigit = digitOnly(body.genderDigit ?? member.gender_digit ?? "", 1);
+    if (has("birthDate6") && !isValidBirthDate6(birthDate6)) {
+      return jsonError("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+    }
+    if (has("genderDigit") && !isValidGenderDigit(genderDigit)) {
+      return jsonError("생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요.");
+    }
+    if (birthDate6) update.birth_date6 = birthDate6;
+    if (genderDigit) update.gender_digit = genderDigit;
+  }
+
+  if (has("address")) update.address = str(body.address).slice(0, 200) || null;
+
+  if (has("email")) {
+    const email = str(body.email).toLowerCase();
+    if (email && !isEmailLike(email)) return jsonError("이메일 형식을 확인해 주세요.");
+    if (email) {
+      const db0 = getDb();
+      const { data: taken } = await db0
+        .from("crew_members")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+      if (taken && (taken as { id: string }).id !== member.id) {
+        return jsonError("이미 사용 중인 이메일입니다. 다른 이메일을 입력해 주세요.", 409);
+      }
+    }
+    update.email = email || null;
+  }
+
+  if (Object.keys(update).length <= 1) return jsonError("변경할 내용이 없습니다.");
 
   const db = getDb();
-  const { error } = await db
-    .from("crew_members")
-    .update({
-      bio: bio || null,
-      pb_5k: pb5k || null,
-      pb_10k: pb10k || null,
-      pb_half: pbHalf || null,
-      pb_full: pbFull || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", member.id);
+  const { error } = await db.from("crew_members").update(update).eq("id", member.id);
   if (error) return jsonError(error.message, 500);
   return jsonOk();
 }

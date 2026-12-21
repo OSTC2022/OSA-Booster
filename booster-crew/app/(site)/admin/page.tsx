@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { AdminConsole } from "@/components/admin-console";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
-import { getPlan } from "@/lib/plans";
+import { resetPasswordUrl, siteUrlFromEnv } from "@/lib/password-reset";
 import { seasonPhase, seasonWindow, toKstLocalInput } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
 import type {
@@ -19,6 +19,15 @@ import type {
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "플랫폼 관리" };
+
+type ResetTokenRow = {
+  id: string;
+  member_id: string;
+  token_plain: string | null;
+  expires_at: string;
+  requested_contact: string | null;
+  created_at: string;
+};
 
 export default async function AdminPage() {
   const session = await getSession();
@@ -38,25 +47,42 @@ export default async function AdminPage() {
   const db = getDb();
   const current = await getCurrentSeason();
   const season = current?.season ?? null;
+  const nowIso = new Date().toISOString();
 
-  const [crewsRes, membersRes, seasonsRes, eventsRes] = await Promise.all([
+  const [crewsRes, membersRes, seasonsRes, eventsRes, resetRes] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, crew_role").order("created_at", { ascending: true }),
+    db
+      .from("crew_members")
+      .select("id, crew_id, name, username, email, phone, crew_role")
+      .order("created_at", { ascending: true }),
     db.from("crew_seasons").select("*").order("start_date", { ascending: false }),
     db
       .from("crew_subscription_events")
       .select("*")
       .order("created_at", { ascending: false })
       .limit(20),
+    db
+      .from("crew_password_reset_tokens")
+      .select("id, member_id, token_plain, expires_at, requested_contact, created_at")
+      .is("used_at", null)
+      .gt("expires_at", nowIso)
+      .order("created_at", { ascending: false })
+      .limit(20),
   ]);
   const crews = (crewsRes.data as CrewRow[]) ?? [];
-  const members = (membersRes.data as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "crew_role">[]) ?? [];
+  const members =
+    (membersRes.data as Pick<
+      CrewMemberRow,
+      "id" | "crew_id" | "name" | "username" | "email" | "phone" | "crew_role"
+    >[]) ?? [];
   const seasons = (seasonsRes.data as CrewSeasonRow[]) ?? [];
   const events = (eventsRes.data as CrewSubscriptionEventRow[]) ?? [];
+  const resetTokens = (resetRes.data as ResetTokenRow[]) ?? [];
   const logs = season ? await getSeasonLogs(season) : ([] as CrewMileageLogRow[]);
 
   const entries: CrewSeasonEntryRow[] = current?.entries ?? [];
   const crewById = new Map(crews.map((c) => [c.id, c]));
+  const memberById = new Map(members.map((m) => [m.id, m]));
 
   const totalByCrew = new Map<string, number>();
   for (const log of logs) {
@@ -76,6 +102,7 @@ export default async function AdminPage() {
     inviteCode: c.invite_code,
     plan: c.plan,
     status: c.subscription_status,
+    approvalStatus: c.approval_status ?? "approved",
     trialEndsAt: c.trial_ends_at,
     currentPeriodEnd: c.current_period_end,
     cancelAtPeriodEnd: c.cancel_at_period_end,
@@ -85,9 +112,22 @@ export default async function AdminPage() {
     joinedSeason: joinedSet.has(c.id),
   }));
 
-  const mrr = crews
-    .filter((c) => c.subscription_status === "active")
-    .reduce((sum, c) => sum + getPlan(c.plan).priceKrw, 0);
+  const siteUrl = siteUrlFromEnv();
+  const resetRequests = resetTokens
+    .filter((t) => Boolean(t.token_plain))
+    .map((t) => {
+      const m = memberById.get(t.member_id);
+      return {
+        id: t.id,
+        memberName: m?.name ?? "크루원",
+        username: m?.username ?? "",
+        email: m?.email ?? "",
+        contact: t.requested_contact ?? "",
+        createdAt: t.created_at,
+        expiresAt: t.expires_at,
+        resetUrl: resetPasswordUrl(siteUrl, t.token_plain as string),
+      };
+    });
 
   const seasonRows = seasons.map((s) => {
     const phase = seasonPhase(s);
@@ -116,6 +156,7 @@ export default async function AdminPage() {
     <AdminConsole
       crewRows={crewRows}
       seasons={seasonRows}
+      resetRequests={resetRequests}
       events={events.map((e) => ({
         id: e.id,
         crewName: crewById.get(e.crew_id)?.name ?? "크루",
@@ -126,11 +167,12 @@ export default async function AdminPage() {
       }))}
       summary={{
         totalCrews: crews.length,
+        pendingCrews: crews.filter((c) => (c.approval_status ?? "approved") === "pending").length,
         joinedCrews: entries.length,
         trialing: crews.filter((c) => c.subscription_status === "trialing").length,
         active: crews.filter((c) => c.subscription_status === "active").length,
         canceled: crews.filter((c) => c.subscription_status === "canceled").length,
-        mrr,
+        basic: crews.filter((c) => c.plan === "basic").length,
         currentSeasonName: season?.name ?? null,
       }}
     />

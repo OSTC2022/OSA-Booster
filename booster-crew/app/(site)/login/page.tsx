@@ -17,7 +17,7 @@ function sanitizeNext(value: string | undefined): string {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string; next?: string; tab?: string; mode?: string; plan?: string }>;
+  searchParams: Promise<{ code?: string; next?: string; tab?: string; mode?: string; reset?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
@@ -31,7 +31,7 @@ export default async function LoginPage({
     sp.tab === "login" ? "login" : sp.tab === "signup" || sp.tab === "create" || sp.tab === "join" || initialCode
       ? "signup"
       : "login";
-  const initialPlan = ["basic", "standard", "pro"].includes(sp.plan ?? "") ? (sp.plan as string) : "basic";
+  const notice = sp.reset === "1" ? "비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요." : "";
 
   return (
     <div className="mx-auto max-w-xl py-4">
@@ -40,7 +40,7 @@ export default async function LoginPage({
         nextPath={nextPath}
         initialTab={initialTab}
         initialMode={initialMode}
-        initialPlan={initialPlan}
+        notice={notice}
       />
     </div>
   );

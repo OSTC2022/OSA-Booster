@@ -1,0 +1,267 @@
+import nodemailer from "nodemailer";
+
+/**
+ * 크루허브(CrewHub) 메일 발송 어댑터
+ *  · RESEND_API_KEY 가 있으면 Resend HTTP API로 즉시 발송
+ *  · SMTP_URL 이 있으면 Nodemailer로 SMTP 발송 (예: smtps://user:pass@host:465)
+ *  · 둘 다 없으면 발송하지 못한 것으로 표시하고 안내 문구를 돌려준다.
+ */
+
+export const MAIL_FROM_NAME_DEFAULT = "크루허브 (CrewHub)";
+export const MAIL_FROM_ADDRESS_DEFAULT = "onboarding@resend.dev";
+export const MAIL_FROM_DEFAULT = `"${MAIL_FROM_NAME_DEFAULT}" <${MAIL_FROM_ADDRESS_DEFAULT}>`;
+
+export type MailMessage = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+};
+
+export type MailResult = {
+  delivered: boolean;
+  provider: "resend" | "smtp" | "none";
+  messageId?: string;
+  error?: string;
+};
+
+export const MAIL_NOT_CONFIGURED_MESSAGE =
+  "메일/문자 발송 서비스 연결 전이라 크루장/운영자에게 문의하거나 발송 설정 후 자동 발송됩니다.";
+
+export function isMailConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim() || process.env.SMTP_URL?.trim());
+}
+
+export function mailFromAddress(): string {
+  return process.env.CREWHUB_MAIL_FROM?.trim() || MAIL_FROM_DEFAULT;
+}
+
+/** "이름 (영문) <주소>" 또는 주소만 있는 값에서 표시 이름·주소를 분리한다. */
+export function parseMailFrom(raw: string): { name: string; address: string } {
+  const match = raw.match(/^\s*"?(.*?)"?\s*<([^<>\s]+)>\s*$/);
+  if (match) {
+    return {
+      name: match[1].trim() || MAIL_FROM_NAME_DEFAULT,
+      address: match[2].trim(),
+    };
+  }
+  return { name: MAIL_FROM_NAME_DEFAULT, address: raw.trim() || MAIL_FROM_ADDRESS_DEFAULT };
+}
+
+export async function sendMail(message: MailMessage): Promise<MailResult> {
+  const from = parseMailFrom(mailFromAddress());
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const smtpUrl = process.env.SMTP_URL?.trim();
+
+  if (resendKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: `${from.name} <${from.address}>`,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        const err = typeof data.message === "string" ? data.message : `Resend ${res.status}`;
+        console.error("[mailer] resend failed:", err);
+        return { delivered: false, provider: "resend", error: err };
+      }
+      return { delivered: true, provider: "resend", messageId: typeof data.id === "string" ? data.id : undefined };
+    } catch (error) {
+      const err = error instanceof Error ? error.message : "Resend error";
+      console.error("[mailer] resend error:", err);
+      return { delivered: false, provider: "resend", error: err };
+    }
+  }
+
+  if (smtpUrl) {
+    try {
+      const transport = nodemailer.createTransport(smtpUrl);
+      const info = await transport.sendMail({
+        from: { name: from.name, address: from.address },
+        to: message.to,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+      });
+      return { delivered: true, provider: "smtp", messageId: info.messageId };
+    } catch (error) {
+      const err = error instanceof Error ? error.message : "SMTP error";
+      console.error("[mailer] smtp error:", err);
+      return { delivered: false, provider: "smtp", error: err };
+    }
+  }
+
+  console.info("[mailer] not configured — skipped sending:", message.subject, "to", maskEmail(message.to));
+  return { delivered: false, provider: "none" };
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return "***";
+  const head = local.slice(0, 2);
+  return `${head}***@${domain}`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** 비밀번호 재설정 안내 메일 제목 */
+export const PASSWORD_RESET_SUBJECT = "[크루허브] 비밀번호 재설정 안내";
+
+/**
+ * 크루허브 블루톤 브랜드 HTML 메일 — 로고·발신자명·제목·유효시간·본인 요청 아님 안내·문의 안내 포함.
+ * 스팸함에 묻히지 않도록 정보 밀도를 낮추고, 실제 요청 맥락(계정 아이디·요청 시각)을 담는다.
+ */
+export function buildPasswordResetEmail(input: {
+  name: string;
+  username?: string | null;
+  resetUrl: string;
+  expiresMinutes?: number;
+  siteUrl?: string;
+}): { subject: string; html: string; text: string } {
+  const expires = input.expiresMinutes ?? 30;
+  const site = (input.siteUrl || "https://osa-booster.vercel.app").replace(/\/+$/, "");
+  const name = escapeHtml(input.name || "크루원");
+  const username = input.username ? escapeHtml(input.username) : "";
+  const url = escapeHtml(input.resetUrl);
+  const safeSite = escapeHtml(site);
+
+  const subject = PASSWORD_RESET_SUBJECT;
+
+  const html = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f7ff;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f7ff;padding:32px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #dbeafe;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#2563eb 0%,#0ea5e9 100%);padding:26px 28px;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:12px;text-align:center;vertical-align:middle;font-size:20px;font-weight:800;color:#ffffff;">C</td>
+                  <td style="padding-left:12px;vertical-align:middle;">
+                    <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">크루허브 <span style="font-weight:600;opacity:.85;">CrewHub</span></div>
+                    <div style="font-size:12px;color:#dbeafe;margin-top:2px;">전국 러닝 크루가 모이는 곳</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:30px 28px 8px;">
+              <div style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;">비밀번호 재설정 안내</div>
+              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">[크루허브] 비밀번호 재설정 안내</h1>
+              <p style="margin:14px 0 0;font-size:14px;line-height:1.8;color:#334155;">
+                안녕하세요, <strong style="color:#0f172a;">${name}</strong>님.<br />
+                크루허브 계정의 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:22px 28px 6px;">
+              <a href="${url}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-size:15px;font-weight:800;padding:14px 28px;border-radius:14px;">비밀번호 재설정하기</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px 0;">
+              <p style="margin:0;font-size:12px;line-height:1.7;color:#64748b;">
+                버튼이 눌리지 않으면 아래 주소를 브라우저 주소창에 그대로 붙여 넣어 주세요.<br />
+                <span style="word-break:break-all;color:#2563eb;">${url}</span>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 28px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+                <tr>
+                  <td style="padding:14px 16px;font-size:12.5px;line-height:1.8;color:#475569;">
+                    <div><strong style="color:#0f172a;">유효 시간</strong> · 이 링크는 <strong style="color:#1d4ed8;">${expires}분</strong> 동안만 유효하며, 한 번만 사용할 수 있습니다.</div>
+                    ${username ? `<div><strong style="color:#0f172a;">요청 계정</strong> · ${username}</div>` : ""}
+                    <div><strong style="color:#0f172a;">요청 시각</strong> · ${escapeHtml(formatKoreanNow())} (한국 시간)</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px 0;">
+              <p style="margin:0;font-size:12.5px;line-height:1.8;color:#64748b;">
+                본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 비밀번호는 변경되지 않으며, 계정에 아무런 문제가 없습니다.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 28px 28px;">
+              <div style="border-top:1px solid #e2e8f0;padding-top:16px;font-size:12px;line-height:1.8;color:#94a3b8;">
+                문의가 필요하시면 크루허브 운영팀(원스텝 트레이닝 센터) 또는 소속 크루장에게 연락해 주세요.<br />
+                <a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <div style="max-width:560px;margin:14px auto 0;font-size:11px;color:#94a3b8;text-align:center;line-height:1.6;">
+          이 메일은 크루허브(CrewHub) 비밀번호 재설정을 요청하신 분께 자동으로 발송되었습니다.
+        </div>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    "[크루허브] 비밀번호 재설정 안내",
+    "",
+    `안녕하세요, ${input.name || "크루원"}님.`,
+    "크루허브 계정의 비밀번호 재설정 요청을 받았습니다. 아래 주소를 열어 새 비밀번호를 설정해 주세요.",
+    "",
+    input.resetUrl,
+    "",
+    `· 이 링크는 ${expires}분 동안만 유효하며, 한 번만 사용할 수 있습니다.`,
+    username ? `· 요청 계정: ${input.username}` : "",
+    `· 요청 시각: ${formatKoreanNow()} (한국 시간)`,
+    "",
+    "본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 비밀번호는 변경되지 않습니다.",
+    "",
+    "문의: 크루허브 운영팀(원스텝 트레이닝 센터) 또는 소속 크루장",
+    site,
+  ]
+    .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
+    .join("\n");
+
+  return { subject, html, text };
+}
+
+function formatKoreanNow(): string {
+  const now = new Date();
+  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(kst.getUTCDate()).padStart(2, "0");
+  const hh = String(kst.getUTCHours()).padStart(2, "0");
+  const mm = String(kst.getUTCMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}

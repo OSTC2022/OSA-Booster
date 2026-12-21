@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   if (!memberRow) return jsonError("아이디 또는 비밀번호가 올바르지 않습니다.", 401);
   if (!memberRow.password_hash) {
     return jsonError(
-      "아직 아이디·비밀번호를 등록하지 않은 기존 회원입니다. '기존 회원 입장'으로 들어온 뒤 내 기록에서 등록해 주세요.",
+      "아직 아이디·비밀번호가 등록되지 않은 계정입니다. 크루장·운영자에게 문의해 주세요.",
       409,
       { code: "LEGACY_ACCOUNT" },
     );

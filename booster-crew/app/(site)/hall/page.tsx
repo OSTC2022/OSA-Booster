@@ -17,7 +17,9 @@ export default async function HallPage() {
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db.from("crew_members").select("id, crew_id, name, team_id"),
   ]);
-  const crews = (crewsData as CrewRow[]) ?? [];
+  const crews = ((crewsData as CrewRow[]) ?? []).filter(
+    (c) => (c.approval_status ?? "approved") === "approved",
+  );
   const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
 
   const items: { season: CrewSeasonRow; ranked: PodiumEntry[] }[] = [];

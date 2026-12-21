@@ -63,6 +63,12 @@ export default async function MePage({
         crewRole: member.crew_role,
         platformRole: member.platform_role,
       }}
+      info={{
+        birthDate6: member.birth_date6 ?? "",
+        genderDigit: member.gender_digit ?? "",
+        address: member.address ?? "",
+        email: member.email ?? "",
+      }}
       crew={{ id: crew.id, name: crew.name, color: crew.color, inviteCode: crew.invite_code }}
       team={team ? { name: team.name, color: team.color } : null}
       garmin={

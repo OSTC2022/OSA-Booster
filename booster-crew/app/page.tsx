@@ -26,7 +26,7 @@ import { getCurrentSeason, getEndedSeasons, getSeasonEntries, getSeasonLogs } fr
 import { formatKm } from "@/lib/format";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { seasonWindow, type SeasonPhase } from "@/lib/season";
-import { CREW_PLANS, PLAN_TRIAL_DAYS } from "@/lib/plans";
+import { CREW_PLANS } from "@/lib/plans";
 import { buildCrewStats, type CrewSeasonStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
@@ -82,11 +82,15 @@ async function loadLiveSummary(): Promise<LiveSummary> {
         .select("id, crew_id, name, team_id")
         .order("created_at", { ascending: true }),
     ]);
-    const crews = (crewsData as CrewRow[]) ?? [];
+    const crews = ((crewsData as CrewRow[]) ?? []).filter(
+      (c) => (c.approval_status ?? "approved") === "approved",
+    );
+    const approvedIds = new Set(crews.map((c) => c.id));
+    const approvedEntries = entries.filter((e) => approvedIds.has(e.crew_id));
     const members =
       (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
     const logs = await getSeasonLogs(season);
-    const crewStats = buildCrewStats({ crews, entries, members, logs });
+    const crewStats = buildCrewStats({ crews, entries: approvedEntries, members, logs });
     const participating = crewStats
       .filter((s) => s.entry !== null)
       .sort((a, b) => b.totalKm - a.totalKm || b.avgPerMemberKm - a.avgPerMemberKm);
@@ -106,7 +110,12 @@ async function loadLiveSummary(): Promise<LiveSummary> {
           getSeasonLogs(prev),
         ]);
         const prevRanked = rankCrewStats(
-          buildCrewStats({ crews, entries: prevEntries, members, logs: prevLogs }),
+          buildCrewStats({
+            crews,
+            entries: prevEntries.filter((e) => approvedIds.has(e.crew_id)),
+            members,
+            logs: prevLogs,
+          }),
         );
         if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
           defending = { seasonName: prev.name, ranked: prevRanked };
@@ -260,12 +269,12 @@ function Hero() {
               href="/login?tab=signup&mode=create"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
             >
-              새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
+              새 크루 개설하기 · 무료로 시작
             </Link>
           </div>
 
           <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-semibold text-slate-500">
-            {[`${PLAN_TRIAL_DAYS}일 무료 체험`, "카드 등록 없이 시작", "가민 시계만 차면 자동 인증"].map((item) => (
+            {["무료로 시작", "카드 등록 없이 시작", "가민 시계만 차면 자동 인증"].map((item) => (
               <li key={item} className="inline-flex items-center gap-1.5">
                 <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-brand-100 text-brand-700">
                   <IconCheck className="h-3 w-3" strokeWidth={2.6} />
@@ -386,8 +395,8 @@ function Hero() {
                 <span className="text-[11.5px] font-bold text-blue-50">크루 코드로 입장</span>
               </div>
               <div className="mt-2.5 flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate rounded-lg bg-white/20 px-2.5 py-1.5 text-center font-mono text-[12px] font-bold tracking-[0.22em] text-white">
-                  RUNCREW
+                <span className="min-w-0 flex-1 truncate rounded-lg bg-white/20 px-2.5 py-1.5 text-center font-mono text-[13px] font-bold tracking-[0.3em] text-white">
+                  ••••••
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[11px] font-bold text-blue-700">
                   <IconCopy className="h-3 w-3" />
@@ -396,7 +405,7 @@ function Hero() {
               </div>
               <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-sky-100">
                 <IconCheck className="h-3 w-3" strokeWidth={2.6} />
-                코드 입력 → 그 크루방으로 바로 입장
+                발급된 코드는 크루 안에서만 확인할 수 있어요
               </p>
             </div>
           </div>
@@ -780,7 +789,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <p className="text-[15px] font-extrabold text-slate-900">아직 이번 시즌에 참전한 크루가 없습니다.</p>
             <p className="mt-1.5 text-[13.5px] text-slate-500">
-              첫 번째 크루가 되어 대항전 보드를 채워 보세요. 새 크루는 {PLAN_TRIAL_DAYS}일 무료로 시작합니다.
+              첫 번째 크루가 되어 크루허브를 채워 보세요. 새 크루는 무료로 시작할 수 있어요.
             </p>
             <Link href="/login?tab=signup&mode=create" className="mt-5 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3 text-[14px] font-extrabold text-white transition hover:bg-brand-700">
               첫 크루 개설하기
@@ -889,7 +898,7 @@ const STEPS = [
   {
     number: "1",
     title: "새 크루 개설",
-    body: `14일 무료 체험으로 시작하면 고유 크루 코드가 자동으로 발급됩니다. 원하는 코드로 직접 정할 수도 있어요.`,
+    body: `새 크루를 개설하면 고유 크루 코드가 무작위로 자동 발급됩니다. 발급된 코드는 해당 크루 안에서만 확인할 수 있어요.`,
     icon: IconFlag,
   },
   {
@@ -959,7 +968,7 @@ function HowItWorks() {
                 href="/login?tab=signup&mode=create"
                 className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700 underline-offset-4 hover:underline"
               >
-                아직 크루가 없다면 — 새 크루 개설하기 ({PLAN_TRIAL_DAYS}일 무료)
+                아직 크루가 없다면 — 새 크루 개설하기 (무료)
                 <IconArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -990,84 +999,92 @@ function Pricing() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-blue-600">요금제</p>
           <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
-            크루 규모에 맞게 고르세요.
-            <br className="hidden sm:block" /> 모든 요금제 {PLAN_TRIAL_DAYS}일 무료 체험.
+            지금은 누구나 베이직(무료)으로.
+            <br className="hidden sm:block" /> 추가 플랜은 오픈 예정.
           </h2>
           <p className="mt-4 text-[15.5px] leading-relaxed text-slate-600 sm:text-[16.5px]">
-            카드 등록 없이 바로 시작하고, 체험 기간이 끝난 뒤 원하는 요금제로 이어가면 됩니다.
+            베이직은 인원 제한 없이 무료로 이용할 수 있어요. 스탠다드·프로 플랜은 준비 중입니다.
           </p>
         </div>
 
         <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
           {CREW_PLANS.map((plan) => {
-            const highlighted = plan.id === "standard";
+            const active = plan.available;
             return (
               <article
                 key={plan.id}
-                className={`relative flex flex-col rounded-3xl border border-sky-100 bg-white p-7 text-slate-900 shadow-card sm:p-8 ${
-                  highlighted ? "border-blue-300 ring-2 ring-brand-400" : ""
+                data-plan={plan.id}
+                data-plan-available={active ? "true" : "false"}
+                className={`relative flex flex-col rounded-3xl border p-7 sm:p-8 ${
+                  active
+                    ? "border-blue-300 bg-white text-slate-900 ring-2 shadow-card ring-brand-400"
+                    : "pointer-events-none border-slate-200 bg-slate-100/80 text-slate-400 opacity-70 shadow-none select-none"
                 }`}
               >
-                {highlighted && (
+                {active && (
                   <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-3.5 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-white shadow-[0_10px_20px_-10px_rgba(37,99,235,0.55)]">
-                    가장 인기 있는 선택
+                    현재 제공 중
                   </span>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[20px] font-extrabold tracking-tight text-slate-950">{plan.name}</h3>
+                  <h3 className={`text-[20px] font-extrabold tracking-tight ${active ? "text-slate-950" : "text-slate-500"}`}>
+                    {plan.name}
+                  </h3>
                   <span
                     className={`rounded-full px-3 py-1 text-[11.5px] font-bold ${
-                      highlighted ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500"
+                      active ? "bg-brand-50 text-brand-700" : "bg-slate-200 text-slate-500"
                     }`}
                   >
-                    {plan.memberLimit === null ? "크루원 무제한" : `크루원 ${plan.memberLimit}명까지`}
+                    {plan.priceLabel}
                   </span>
                 </div>
-                <p className="mt-5 flex items-end gap-1.5">
-                  <span className="text-[13px] font-bold text-slate-400">월</span>
-                  <span className="text-[36px] leading-none font-extrabold tracking-tight text-slate-950">
-                    {plan.priceKrw.toLocaleString("ko-KR")}
-                  </span>
-                  <span className="text-[15px] font-bold text-slate-500">원</span>
+                <p className={`mt-5 text-[30px] leading-none font-extrabold tracking-tight ${active ? "text-slate-950" : "text-slate-400"}`}>
+                  {plan.priceLabel}
                 </p>
-                <p className="mt-3 text-[14px] leading-relaxed text-slate-500">{plan.tagline}</p>
+                <p className={`mt-3 text-[14px] leading-relaxed ${active ? "text-slate-500" : "text-slate-400"}`}>
+                  {plan.tagline}
+                </p>
 
-                <ul className="mt-6 flex-1 space-y-3 text-[14px] font-semibold text-slate-700">
+                <ul className={`mt-6 flex-1 space-y-3 text-[14px] font-semibold ${active ? "text-slate-700" : "text-slate-400"}`}>
                   {plan.features.map((feature) => (
                     <li key={feature} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+                      <span
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                          active ? "bg-brand-50 text-brand-600" : "bg-slate-200 text-slate-400"
+                        }`}
+                      >
                         <IconCheck className="h-3 w-3" strokeWidth={2.8} />
                       </span>
                       {feature}
                     </li>
                   ))}
-                  <li className="flex items-start gap-2.5 text-slate-400">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                      <IconCheck className="h-3 w-3" strokeWidth={2.8} />
-                    </span>
-                    {PLAN_TRIAL_DAYS}일 무료 체험 포함
-                  </li>
                 </ul>
 
-                <Link
-                  href={`/login?tab=signup&mode=create&plan=${plan.id}`}
-                  className={`mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-extrabold transition ${
-                    highlighted
-                      ? "bg-brand-600 text-white shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)] hover:bg-brand-700"
-                      : "border-2 border-slate-200 text-slate-800 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
-                  }`}
-                >
-                  {plan.name}으로 시작하기
-                  <IconArrowRight className="h-4 w-4" />
-                </Link>
+                {active ? (
+                  <Link
+                    href="/login?tab=signup&mode=create"
+                    className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-3.5 text-[15px] font-extrabold text-white shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)] transition hover:bg-brand-700"
+                  >
+                    무료로 시작하기
+                    <IconArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className="mt-8 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-100 px-5 py-3.5 text-[15px] font-extrabold text-slate-400"
+                  >
+                    오픈 예정
+                  </button>
+                )}
               </article>
             );
           })}
         </div>
 
         <p className="mx-auto mt-7 max-w-2xl text-center text-[13px] leading-relaxed text-slate-500">
-          모든 요금제는 {PLAN_TRIAL_DAYS}일 무료 체험 후 선택한 요금제로 월 구독이 이어집니다. 요금은 월
-          기준이며, 요금과 기능은 운영 상황에 따라 달라질 수 있습니다.
+          플랜 구성과 기능은 운영 상황에 따라 달라질 수 있습니다.
         </p>
       </div>
     </section>
@@ -1093,8 +1110,7 @@ function FinalCta() {
               우리 크루도 크루허브에서 시작해 볼까요?
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-slate-500 sm:text-[16px]">
-              크루 코드를 받으셨다면 바로 입장하고, 크루를 처음 연다면 {PLAN_TRIAL_DAYS}일 무료 체험으로
-              시작하세요.
+              크루 코드를 받으셨다면 바로 입장하고, 크루를 처음 연다면 무료로 시작하세요.
             </p>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <CrewCodeJoinButton />
@@ -1102,7 +1118,7 @@ function FinalCta() {
                 href="/login?tab=signup&mode=create"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14.5px] leading-snug font-extrabold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:px-6 sm:text-[15.5px]"
               >
-                새 크루 개설하기 · {PLAN_TRIAL_DAYS}일 무료 체험
+                새 크루 개설하기 · 무료로 시작
               </Link>
             </div>
             <p className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] font-semibold text-slate-400">

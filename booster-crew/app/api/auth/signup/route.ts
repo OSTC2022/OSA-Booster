@@ -2,6 +2,8 @@ import { randomInt } from "crypto";
 
 import {
   isEmailLike,
+  isValidBirthDate6,
+  isValidGenderDigit,
   isValidPassword,
   isValidUsername,
   normalizeUsername,
@@ -10,15 +12,16 @@ import {
 } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
-import { CREW_REGIONS } from "@/lib/card-styles";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
-import { CREW_PLANS, PLAN_TRIAL_DAYS, getPlan } from "@/lib/plans";
+import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
+import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow, CrewTeamRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
+/** 영문 대문자 + 숫자 6자리 — 혼동되는 O/0, I/1 제외 */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function makeInviteCode(length = 6): string {
@@ -27,9 +30,45 @@ function makeInviteCode(length = 6): string {
   return out;
 }
 
+function digitOnly(value: unknown, maxLength: number): string {
+  return String(value ?? "")
+    .replace(/[^0-9]/g, "")
+    .slice(0, maxLength);
+}
+
+type PersonalFields = {
+  birthDate6: string;
+  genderDigit: string;
+  address: string | null;
+  pb5k: string | null;
+  pb10k: string | null;
+  pbHalf: string | null;
+  pbFull: string | null;
+};
+
+function readPersonalFields(body: Record<string, unknown>): { ok: true; value: PersonalFields } | { ok: false; error: string } {
+  const birthDate6 = digitOnly(body.birthDate6, 6);
+  const genderDigit = digitOnly(body.genderDigit, 1);
+  if (!isValidBirthDate6(birthDate6)) {
+    return { ok: false, error: "생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요." };
+  }
+  if (!isValidGenderDigit(genderDigit)) {
+    return { ok: false, error: "생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요." };
+  }
+  const address = str(body.address).slice(0, 200) || null;
+  const pb5k = str(body.pb5k).slice(0, 20) || null;
+  const pb10k = str(body.pb10k).slice(0, 20) || null;
+  const pbHalf = str(body.pbHalf).slice(0, 20) || null;
+  const pbFull = str(body.pbFull).slice(0, 20) || null;
+  return { ok: true, value: { birthDate6, genderDigit, address, pb5k, pb10k, pbHalf, pbFull } };
+}
+
 /**
  * 정식 회원가입 — 아이디·비밀번호 계정 생성 + [크루 코드로 합류] 또는 [새 크루 개설].
- * 비밀번호는 scrypt 해시로만 저장하고, 가입 즉시 로그인 쿠키(60일)를 발급한다.
+ *  · 비밀번호는 scrypt 해시로만 저장하고, 가입 즉시 로그인 쿠키(60일)를 발급한다.
+ *  · 새 크루는 첫 신청자(크루장, 1명)만으로 'pending'(개설 승인 대기) 상태로 만들고,
+ *    무작위 크루 코드(영문 대문자+숫자 6자리)를 서버에서 자동 발급한다.
+ *  · 크루 코드로 가입한 대기 크루원이 합쳐져 첫 신청자 포함 10명 이상이 되는 순간 자동으로 'approved'로 전환한다.
  */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
@@ -45,6 +84,15 @@ export async function POST(request: Request) {
   if (name.length < 2) return jsonError("이름을 2자 이상 입력해 주세요.");
   if (!isValidPhone(phone)) return jsonError("연락처를 정확히 입력해 주세요.");
 
+  const personal = readPersonalFields(body);
+  if (!personal.ok) return jsonError(personal.error);
+  const p = personal.value;
+
+  // 이메일: 아이디가 이메일이면 그걸 쓰고, 아니면 선택 입력(비밀번호 찾기·안내 수신용)
+  const emailInput = str(body.email).toLowerCase();
+  if (emailInput && !isEmailLike(emailInput)) return jsonError("이메일 형식을 확인해 주세요.");
+  const email = isEmailLike(username) ? username : emailInput || null;
+
   const db = getDb();
 
   // 아이디 중복 확인 (아이디·이메일 모두 소문자 정규화)
@@ -54,19 +102,18 @@ export async function POST(request: Request) {
     .eq("username", username)
     .maybeSingle();
   if (takenUsername) return jsonError("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.", 409);
-  if (isEmailLike(username)) {
+  if (email) {
     const { data: takenEmail } = await db
       .from("crew_members")
       .select("id")
-      .eq("email", username)
+      .eq("email", email)
       .maybeSingle();
-    if (takenEmail) return jsonError("이미 가입된 이메일입니다. 다른 아이디를 입력해 주세요.", 409);
+    if (takenEmail) return jsonError("이미 사용 중인 이메일입니다. 다른 이메일을 입력해 주세요.", 409);
   }
 
   const token = createSessionToken();
   const now = new Date().toISOString();
   const passwordHash = hashPassword(password);
-  const email = isEmailLike(username) ? username : null;
 
   if (mode === "join") {
     const inviteCode = str(body.inviteCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -80,15 +127,6 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (!crewData) return jsonError("크루 코드가 맞지 않습니다.", 404);
     const crew = crewData as CrewRow;
-
-    const plan = getPlan(crew.plan);
-    const { count } = await db
-      .from("crew_members")
-      .select("id", { count: "exact", head: true })
-      .eq("crew_id", crew.id);
-    if (plan.memberLimit !== null && (count ?? 0) >= plan.memberLimit) {
-      return jsonError(`이 크루는 ${plan.name} 플랜 정원(${plan.memberLimit}명)이 가득 찼습니다.`, 409);
-    }
 
     let validTeamId: string | null = null;
     if (teamId) {
@@ -108,6 +146,13 @@ export async function POST(request: Request) {
         name,
         phone,
         email,
+        birth_date6: p.birthDate6,
+        gender_digit: p.genderDigit,
+        address: p.address,
+        pb_5k: p.pb5k,
+        pb_10k: p.pb10k,
+        pb_half: p.pbHalf,
+        pb_full: p.pbFull,
         username,
         password_hash: passwordHash,
         team_id: validTeamId,
@@ -124,66 +169,90 @@ export async function POST(request: Request) {
       return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
     }
 
+    // 개설 승인 게이트 — 첫 신청자 포함 10명 이상이 되는 순간 자동 승인
+    let approvalStatus = crew.approval_status ?? "approved";
+    let approvedNow = false;
+    if (approvalStatus === "pending") {
+      const { count } = await db
+        .from("crew_members")
+        .select("id", { count: "exact", head: true })
+        .eq("crew_id", crew.id);
+      if ((count ?? 0) >= CREW_APPROVAL_THRESHOLD) {
+        const { error: approveError } = await db
+          .from("crews")
+          .update({ approval_status: "approved", updated_at: new Date().toISOString() })
+          .eq("id", crew.id)
+          .eq("approval_status", "pending");
+        if (!approveError) {
+          approvalStatus = "approved";
+          approvedNow = true;
+          await db.from("crew_subscription_events").insert({
+            crew_id: crew.id,
+            event_type: "status_changed",
+            plan: crew.plan,
+            note: `크루원 ${count}명 도달 — 개설 자동 승인`,
+          });
+        }
+      }
+    }
+
     const response = jsonOk({
       member: { id: created.id, name },
-      crew: { id: crew.id, name: crew.name },
-      redirect: "/home",
+      crew: { id: crew.id, name: crew.name, approvalStatus },
+      approvedNow,
+      redirect: approvedNow ? "/home?approved=1" : "/home",
     });
     setSessionCookie(response, token, remember);
     return response;
   }
 
-  // 새 크루 개설
+  // ── 새 크루 개설 — 3단계 활동 지역 + 50자 이내 소개 + 크루 코드 무조건 자동 발급 ──
   const crewName = str(body.crewName);
-  const tagline = str(body.tagline).slice(0, 80);
   const color = /^#[0-9a-fA-F]{6}$/.test(str(body.color)) ? str(body.color) : "#2563eb";
-  const planId = str(body.plan) || "basic";
-  const desiredCode = str(body.inviteCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const regionRaw = str(body.region);
-  const region = (CREW_REGIONS as readonly string[]).includes(regionRaw) ? regionRaw : "기타";
+  const region = str(body.region);
+  const regionCity = str(body.regionCity);
+  const mainSpot = str(body.mainSpot).slice(0, 60) || null;
+  const descriptionRaw = str(body.description);
+  if (descriptionRaw.length > 50) return jsonError("크루 소개는 50자 이내로 입력해 주세요.");
 
   if (crewName.length < 2) return jsonError("크루 이름을 2자 이상 입력해 주세요.");
-  if (!CREW_PLANS.some((p) => p.id === planId)) return jsonError("요금제를 선택해 주세요.");
-  if (desiredCode && !/^[A-Z0-9]{4,8}$/.test(desiredCode)) {
-    return jsonError("크루 코드는 영문 대문자와 숫자 4~8자로 정해 주세요.");
-  }
+  if (!isValidProvince(region)) return jsonError("활동 지역 시/도를 선택해 주세요.");
+  if (!isValidProvinceCity(region, regionCity)) return jsonError("활동 지역 시/군/구를 선택해 주세요.");
 
-  let inviteCode: string;
-  if (desiredCode) {
-    const { data: clash } = await db.from("crews").select("id").eq("invite_code", desiredCode).maybeSingle();
-    if (clash) return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
-    inviteCode = desiredCode;
-  } else {
-    inviteCode = makeInviteCode();
-    for (let i = 0; i < 6; i += 1) {
-      const { data: clash } = await db
-        .from("crews")
-        .select("id")
-        .eq("invite_code", inviteCode)
-        .maybeSingle();
-      if (!clash) break;
-      inviteCode = makeInviteCode();
+  // 크루 코드는 사용자가 정할 수 없고 서버가 무작위(영문 대문자+숫자 6자리)로만 발급한다 (중복 시 재발급)
+  let inviteCode = makeInviteCode(6);
+  let codeFound = false;
+  for (let i = 0; i < 12; i += 1) {
+    const { data: clash } = await db.from("crews").select("id").eq("invite_code", inviteCode).maybeSingle();
+    if (!clash) {
+      codeFound = true;
+      break;
     }
+    inviteCode = makeInviteCode(i >= 8 ? 8 : 6);
   }
+  if (!codeFound) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
-  const trialEndsAt = new Date(Date.now() + PLAN_TRIAL_DAYS * 86_400_000).toISOString();
   const { data: crewData, error: crewError } = await db
     .from("crews")
     .insert({
       name: crewName,
-      tagline: tagline || null,
+      tagline: null,
       color,
       region,
+      region_city: regionCity,
+      main_spot: mainSpot,
+      description: descriptionRaw || null,
       invite_code: inviteCode,
-      plan: planId,
-      subscription_status: "trialing",
-      trial_ends_at: trialEndsAt,
+      plan: "basic",
+      subscription_status: "active",
+      trial_ends_at: null,
+      approval_status: "pending",
     })
     .select("*")
     .single();
   if (crewError || !crewData) {
     if (crewError?.code === "23505") {
-      return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+      return jsonError("크루 코드가 겹쳤습니다. 다시 시도해 주세요.", 409);
     }
     return jsonError(crewError?.message ?? "크루 개설에 실패했습니다.", 500);
   }
@@ -196,6 +265,13 @@ export async function POST(request: Request) {
       name,
       phone,
       email,
+      birth_date6: p.birthDate6,
+      gender_digit: p.genderDigit,
+      address: p.address,
+      pb_5k: p.pb5k,
+      pb_10k: p.pb10k,
+      pb_half: p.pbHalf,
+      pb_full: p.pbFull,
       username,
       password_hash: passwordHash,
       crew_role: "owner",
@@ -215,13 +291,18 @@ export async function POST(request: Request) {
   await db.from("crew_subscription_events").insert({
     crew_id: crew.id,
     event_type: "created_trial",
-    plan: planId,
-    note: `${getPlan(planId).name} 플랜 · ${PLAN_TRIAL_DAYS}일 무료 체험 시작`,
+    plan: "basic",
+    note: `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
   });
 
   const response = jsonOk({
     member: { id: created.id, name },
-    crew: { id: crew.id, name: crew.name, inviteCode: crew.invite_code },
+    crew: {
+      id: crew.id,
+      name: crew.name,
+      inviteCode: crew.invite_code,
+      approvalStatus: crew.approval_status,
+    },
     redirect: "/home?welcome=1",
   });
   setSessionCookie(response, token, remember);

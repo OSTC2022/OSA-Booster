@@ -171,7 +171,9 @@ export default async function BoardPage() {
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db.from("crew_members").select("id, crew_id, name, team_id").order("created_at", { ascending: true }),
   ]);
-  const crews = (crewsData as CrewRow[]) ?? [];
+  const crews = ((crewsData as CrewRow[]) ?? []).filter(
+    (c) => (c.approval_status ?? "approved") === "approved",
+  );
   const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
   const logs = season ? await getSeasonLogs(season) : [];
 

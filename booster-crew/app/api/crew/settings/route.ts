@@ -1,18 +1,20 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isCrewAdmin } from "@/lib/auth";
+import { CREW_DESCRIPTION_MAX } from "@/lib/account";
 import {
   CARD_BORDER_STYLES,
   CARD_FONT_STYLES,
-  CREW_REGIONS,
   canUseCardStyles,
 } from "@/lib/card-styles";
+import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+
 /**
  * 크루 정보 수정 (크루장)
- *  · 이름·한 줄 소개·대표 색상·활동 지역·크루 소개글·정기런 안내
+ *  · 이름·한 줄 소개·대표 색상·활동 지역(시/도 > 시/군/구 > 메인 활동 장소)·크루 소개(50자 이내)·정기런 안내
  *  · 구독 전용 카드 꾸미기(cardBorderStyle / cardFontStyle) — trialing/active 크루만 적용 가능
  */
 export async function POST(request: Request) {
@@ -37,15 +39,35 @@ export async function POST(request: Request) {
     const raw = str(body.color);
     update.color = /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : crew.color;
   }
+
+  // 활동 지역 — 시/도(1단계) + 시/군/구(2단계) + 메인 활동 장소(3단계, 비우면 NULL)
+  let nextRegion: string | null = null;
   if (has("region")) {
     const raw = str(body.region);
-    if (!(CREW_REGIONS as readonly string[]).includes(raw)) {
-      return jsonError("활동 지역을 선택해 주세요.");
-    }
+    if (!isValidProvince(raw)) return jsonError("활동 지역 시/도를 선택해 주세요.");
     update.region = raw;
+    nextRegion = raw;
   }
+  if (has("regionCity")) {
+    const city = str(body.regionCity);
+    const province = nextRegion ?? crew.region;
+    if (city) {
+      if (!isValidProvinceCity(province, city)) return jsonError("활동 지역 시/군/구를 선택해 주세요.");
+      update.region_city = city;
+    } else {
+      update.region_city = null;
+    }
+  }
+  if (has("mainSpot")) {
+    update.main_spot = str(body.mainSpot).slice(0, 60) || null;
+  }
+
   if (has("description")) {
-    update.description = str(body.description).slice(0, 500) || null;
+    const description = str(body.description);
+    if (description.length > CREW_DESCRIPTION_MAX) {
+      return jsonError(`크루 소개는 ${CREW_DESCRIPTION_MAX}자 이내로 입력해 주세요.`);
+    }
+    update.description = description || null;
   }
   if (has("regularRunInfo")) {
     update.regular_run_info = str(body.regularRunInfo).slice(0, 120) || null;
@@ -55,10 +77,7 @@ export async function POST(request: Request) {
   const wantsCardStyle = has("cardBorderStyle") || has("cardFontStyle");
   if (wantsCardStyle) {
     if (!canUseCardStyles(crew.subscription_status)) {
-      return jsonError(
-        "구독(무료 체험 포함) 중인 크루만 크루 소개 카드 꾸미기를 적용할 수 있습니다.",
-        403,
-      );
+      return jsonError("이용 중인 크루만 크루 소개 카드 꾸미기를 적용할 수 있습니다.", 403);
     }
     if (has("cardBorderStyle")) {
       const v = str(body.cardBorderStyle);

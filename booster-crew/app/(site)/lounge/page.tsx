@@ -37,7 +37,8 @@ export default async function LoungePage({
               🏟️ 크루허브 광장
             </h1>
             <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500">
-              지역별 인기 크루를 찾아보고, 합동런·대회 정보·러닝팁을 나눠 보세요.
+              지역별 인기 크루를 구경하고, 합동런·대회 정보·러닝팁·훈련 기록을 나누며 함께 동기부여 받는 러닝
+              커뮤니티 광장입니다.
             </p>
           </div>
           <div className="shrink-0">

@@ -1,15 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PhoneInput } from "@/components/phone-input";
 import { CrewHubMark } from "@/components/crewhub-logo";
-import { PASSWORD_MIN, USERNAME_MIN } from "@/lib/account";
-import { CREW_REGIONS } from "@/lib/card-styles";
-import { CREW_PLANS, PLAN_TRIAL_DAYS, formatKrw } from "@/lib/plans";
+import {
+  CREW_DESCRIPTION_MAX,
+  PASSWORD_MIN,
+  USERNAME_MIN,
+  isValidBirthDate6,
+  isValidGenderDigit,
+} from "@/lib/account";
+import { isValidPhone, normalizePhone } from "@/lib/format";
+import { PROVINCES, citiesOfProvince } from "@/lib/regions";
 
 const COLOR_OPTIONS = ["#2563eb", "#0ea5e9", "#22c55e", "#a855f7", "#ec4899", "#f59e0b"];
+
 
 type LookupCrew = {
   crew: { id: string; name: string; tagline: string | null; color: string };
@@ -20,18 +28,22 @@ function normalizeCode(value: string): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 }
 
+function digitsOnly(value: string, maxLength: number): string {
+  return value.replace(/[^0-9]/g, "").slice(0, maxLength);
+}
+
 export function LoginView({
   initialCode,
   nextPath,
   initialTab = "login",
   initialMode = "join",
-  initialPlan = "basic",
+  notice = "",
 }: {
   initialCode: string;
   nextPath: string;
   initialTab?: "login" | "signup";
   initialMode?: "join" | "create";
-  initialPlan?: string;
+  notice?: string;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"login" | "signup">(initialTab);
@@ -42,9 +54,6 @@ export function LoginView({
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [remember, setRemember] = useState(true);
-  const [legacyOpen, setLegacyOpen] = useState(false);
-  const [legacyName, setLegacyName] = useState("");
-  const [legacyPhone, setLegacyPhone] = useState("");
 
   // ── 회원가입 탭 ────────────────────────────────────────────
   const [mode, setMode] = useState<"join" | "create">(initialMode);
@@ -52,7 +61,16 @@ export function LoginView({
   const [signupPassword, setSignupPassword] = useState("");
   const [signupPassword2, setSignupPassword2] = useState("");
   const [name, setName] = useState("");
+  const [birth6, setBirth6] = useState("");
+  const [genderDigit, setGenderDigit] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [pb5k, setPb5k] = useState("");
+  const [pb10k, setPb10k] = useState("");
+  const [pbHalf, setPbHalf] = useState("");
+  const [pbFull, setPbFull] = useState("");
+  const genderRef = useRef<HTMLInputElement>(null);
   const [rememberSignup] = useState(true);
 
   const [inviteCode, setInviteCode] = useState(initialCode);
@@ -61,11 +79,13 @@ export function LoginView({
   const [teamId, setTeamId] = useState("");
 
   const [crewName, setCrewName] = useState("");
-  const [tagline, setTagline] = useState("");
-  const [region, setRegion] = useState<string>("서울");
+  const [region, setRegion] = useState("경기도");
+  const [regionCity, setRegionCity] = useState("");
+  const [mainSpot, setMainSpot] = useState("");
+  const [crewDescription, setCrewDescription] = useState("");
   const [color, setColor] = useState(COLOR_OPTIONS[0]);
-  const [plan, setPlan] = useState(initialPlan);
-  const [crewCode, setCrewCode] = useState("");
+
+  const cityOptions = citiesOfProvince(region);
 
   async function postJson(url: string, body: Record<string, unknown>) {
     const res = await fetch(url, {
@@ -161,28 +181,6 @@ export function LoginView({
     }
   }
 
-  async function onLegacyLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const data = await postJson("/api/auth/session", {
-        name: legacyName,
-        phone: legacyPhone,
-        remember: true,
-      });
-      if (data.needsOnboarding === true) {
-        setError("등록된 기존 회원 정보가 없습니다. [회원가입] 탭에서 새로 가입해 주세요.");
-        setBusy(false);
-        return;
-      }
-      goAfterAuth(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "입장하지 못했습니다.");
-      setBusy(false);
-    }
-  }
-
   async function onSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -199,13 +197,43 @@ export function LoginView({
       setError("비밀번호와 비밀번호 확인이 서로 달라요.");
       return;
     }
+    if (name.trim().length < 2) {
+      setError("이름을 2자 이상 입력해 주세요.");
+      return;
+    }
+    if (!isValidBirthDate6(birth6)) {
+      setError("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+      return;
+    }
+    if (!isValidGenderDigit(genderDigit)) {
+      setError("생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요.");
+      return;
+    }
+    if (!isValidPhone(normalizePhone(phone))) {
+      setError("연락처를 정확히 입력해 주세요.");
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("이메일 형식을 확인해 주세요.");
+      return;
+    }
     if (mode === "join" && normalizeCode(inviteCode).length < 4) {
       setError("크루 코드를 입력해 주세요.");
       return;
     }
-    if (mode === "create" && crewName.trim().length < 2) {
-      setError("크루 이름을 2자 이상 입력해 주세요.");
-      return;
+    if (mode === "create") {
+      if (crewName.trim().length < 2) {
+        setError("크루 이름을 2자 이상 입력해 주세요.");
+        return;
+      }
+      if (!region || !regionCity) {
+        setError("활동 지역 시/도와 시/군/구를 선택해 주세요.");
+        return;
+      }
+      if (crewDescription.length > CREW_DESCRIPTION_MAX) {
+        setError(`크루 소개는 ${CREW_DESCRIPTION_MAX}자 이내로 입력해 주세요.`);
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -214,6 +242,14 @@ export function LoginView({
         password: signupPassword,
         name,
         phone,
+        email,
+        birthDate6: birth6,
+        genderDigit,
+        address,
+        pb5k,
+        pb10k,
+        pbHalf,
+        pbFull,
         remember: rememberSignup,
         mode,
       };
@@ -222,11 +258,11 @@ export function LoginView({
         payload.teamId = teamId || null;
       } else {
         payload.crewName = crewName;
-        payload.tagline = tagline;
         payload.region = region;
+        payload.regionCity = regionCity;
+        payload.mainSpot = mainSpot;
+        payload.description = crewDescription;
         payload.color = color;
-        payload.plan = plan;
-        payload.inviteCode = crewCode ? normalizeCode(crewCode) : "";
       }
       const data = await postJson("/api/auth/signup", payload);
       goAfterAuth(data);
@@ -286,6 +322,11 @@ export function LoginView({
         </button>
       </div>
 
+      {notice && !error && (
+        <div className="relative mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] font-semibold text-emerald-700">
+          {notice}
+        </div>
+      )}
       {error && (
         <div className="relative mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-600">
           {error}
@@ -296,9 +337,14 @@ export function LoginView({
         <div className="relative mt-5 space-y-4">
           {initialCode && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] text-slate-700">
-              크루 코드 <b className="font-mono text-slate-900">{initialCode}</b>
-              {lookup ? ` · ${lookup.crew.name}` : ""} 초대 링크로 들어왔어요. 계정이 없으면 [회원가입] 탭에서 코드가 미리
-              채워진 채로 가입할 수 있습니다.
+              {lookup ? (
+                <>
+                  <b className="text-slate-900">{lookup.crew.name}</b> 초대 링크로 들어왔어요. 계정이 없으면
+                  [회원가입] 탭에서 코드가 미리 채워진 채로 가입할 수 있습니다.
+                </>
+              ) : (
+                "크루 초대 링크로 들어왔어요. 계정이 없으면 [회원가입] 탭에서 코드가 미리 채워진 채로 가입할 수 있습니다."
+              )}
             </div>
           )}
           <form id="login-form" onSubmit={onLogin} className="space-y-4">
@@ -319,9 +365,18 @@ export function LoginView({
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="login-password">
-                비밀번호
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="block text-[12px] font-bold text-slate-700" htmlFor="login-password">
+                  비밀번호
+                </label>
+                <Link
+                  href="/forgot-password"
+                  id="login-forgot-link"
+                  className="text-[11.5px] font-bold text-blue-600 hover:underline"
+                >
+                  비밀번호를 잊으셨나요?
+                </Link>
+              </div>
               <input
                 id="login-password"
                 type="password"
@@ -347,61 +402,6 @@ export function LoginView({
               {busy ? "로그인 중…" : "로그인"}
             </button>
           </form>
-
-          <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-3">
-            <button
-              type="button"
-              id="legacy-toggle"
-              onClick={() => {
-                setLegacyOpen((v) => !v);
-                setError(null);
-              }}
-              className="flex w-full items-center justify-between text-left text-[12.5px] font-bold text-slate-700"
-            >
-              기존 회원은 이름·연락처로 입장
-              <span className="text-slate-400">{legacyOpen ? "▲" : "▼"}</span>
-            </button>
-            {legacyOpen && (
-              <form id="legacy-form" onSubmit={onLegacyLogin} className="mt-3 space-y-3">
-                <p className="text-[11.5px] leading-relaxed text-slate-500">
-                  예전에 이름·연락처로 가입한 회원용입니다. 들어온 뒤 <b className="text-slate-700">내 기록</b>에서
-                  아이디·비밀번호를 등록하면 다음부터 아이디로 로그인할 수 있어요.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="legacy-name">
-                      이름
-                    </label>
-                    <input
-                      id="legacy-name"
-                      className="field"
-                      placeholder="예) 홍길동"
-                      value={legacyName}
-                      onChange={(e) => setLegacyName(e.target.value)}
-                      autoComplete="name"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="legacy-phone">
-                      연락처
-                    </label>
-                    <PhoneInput
-                      id="legacy-phone"
-                      className="field"
-                      placeholder="010-1234-5678"
-                      value={legacyPhone}
-                      onValueChange={setLegacyPhone}
-                      required
-                    />
-                  </div>
-                </div>
-                <button id="legacy-submit" type="submit" className="btn-ghost w-full !py-2.5 !text-[13px]" disabled={busy}>
-                  {busy ? "확인 중…" : "기존 회원으로 입장"}
-                </button>
-              </form>
-            )}
-          </div>
 
           <p className="text-center text-[12px] text-slate-500">
             아직 계정이 없나요?{" "}
@@ -507,6 +507,44 @@ export function LoginView({
                 />
               </div>
               <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-birth6">
+                  생년월일 <span className="font-normal text-slate-400">(앞 6자리 - 뒷자리 1자리 성별)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="signup-birth6"
+                    className="field max-w-[150px] font-mono tracking-[0.18em]"
+                    placeholder="861213"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={birth6}
+                    onChange={(e) => {
+                      const next = digitsOnly(e.target.value, 6);
+                      setBirth6(next);
+                      if (next.length === 6) genderRef.current?.focus();
+                    }}
+                    autoComplete="bday-year"
+                    required
+                  />
+                  <span className="text-[18px] font-extrabold text-slate-400">-</span>
+                  <input
+                    ref={genderRef}
+                    id="signup-gender"
+                    className="field w-[54px] max-w-[54px] text-center font-mono"
+                    style={{ width: 54, maxWidth: 54 }}
+                    placeholder="1"
+                    inputMode="numeric"
+                    maxLength={1}
+                    value={genderDigit}
+                    onChange={(e) => setGenderDigit(digitsOnly(e.target.value, 1))}
+                    aria-label="주민등록번호 뒷자리 1자리 (성별)"
+                    required
+                  />
+                  <span className="text-[11.5px] text-slate-400">1·3 남성 · 2·4 여성</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">숫자만 입력하면 6자리 입력 시 뒷자리 칸으로 자동 이동합니다.</p>
+              </div>
+              <div>
                 <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-phone">
                   연락처
                 </label>
@@ -520,6 +558,64 @@ export function LoginView({
                 />
                 <p className="mt-1 text-[11px] text-slate-400">숫자만 입력해도 010-0000-0000 형식으로 자동 변환됩니다.</p>
               </div>
+              <div>
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-email">
+                  이메일 <span className="font-normal text-slate-400">(선택 · 비밀번호 찾기용)</span>
+                </label>
+                <input
+                  id="signup-email"
+                  type="email"
+                  className="field"
+                  placeholder="예) runner@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                <p className="mt-1 text-[11px] text-slate-400">비밀번호를 잊었을 때 재설정 안내를 받을 이메일이에요.</p>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-address">
+                  주소 <span className="font-normal text-slate-400">(선택)</span>
+                </label>
+                <input
+                  id="signup-address"
+                  className="field"
+                  placeholder="예) 경기도 오산시 오산로 393"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  autoComplete="street-address"
+                  maxLength={200}
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  경품 이벤트 당첨 안내·대회 관련 안내 등에 활용됩니다. (본인에게만 보이며 다른 크루원에게 공개되지 않아요)
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-3.5">
+              <div className="mb-2 text-[12px] font-bold text-slate-700">
+                개인 PB <span className="font-normal text-slate-400">(선택 · 나중에 [내 기록]에서 바꿀 수 있어요)</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="signup-pb5k" className="mb-1 block text-[11px] font-bold text-slate-600">PB 5K</label>
+                  <input id="signup-pb5k" className="field" maxLength={20} placeholder="예) 19:30" value={pb5k} onChange={(e) => setPb5k(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="signup-pb10k" className="mb-1 block text-[11px] font-bold text-slate-600">PB 10K</label>
+                  <input id="signup-pb10k" className="field" maxLength={20} placeholder="예) 41:20" value={pb10k} onChange={(e) => setPb10k(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="signup-pbhalf" className="mb-1 block text-[11px] font-bold text-slate-600">PB 하프</label>
+                  <input id="signup-pbhalf" className="field" maxLength={20} placeholder="예) 1:32:10" value={pbHalf} onChange={(e) => setPbHalf(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="signup-pbfull" className="mb-1 block text-[11px] font-bold text-slate-600">PB 풀코스</label>
+                  <input id="signup-pbfull" className="field" maxLength={20} placeholder="예) 3:15:00" value={pbFull} onChange={(e) => setPbFull(e.target.value)} />
+                </div>
+              </div>
             </div>
 
             {mode === "join" ? (
@@ -532,7 +628,7 @@ export function LoginView({
                     <input
                       id="signup-invite-code"
                       className="field font-mono uppercase tracking-[0.14em]"
-                      placeholder="예) RUNCREW"
+                      placeholder="크루장에게 받은 코드"
                       value={inviteCode}
                       onChange={(e) => {
                         setInviteCode(normalizeCode(e.target.value));
@@ -551,6 +647,9 @@ export function LoginView({
                       {lookupBusy ? "확인 중…" : "크루 확인"}
                     </button>
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    새 크루는 첫 신청자 포함 10명이 이 코드로 모이면 자동으로 정식 승인됩니다.
+                  </p>
                 </div>
 
                 {lookup && (
@@ -587,110 +686,120 @@ export function LoginView({
               </div>
             ) : (
               <div className="space-y-3 rounded-2xl border border-sky-100 bg-sky-50/60 p-3.5">
-                <div className="grid gap-3 sm:grid-cols-[1fr_130px]">
-                  <div>
-                    <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-name">
-                      크루 이름
-                    </label>
-                    <input
-                      id="signup-crew-name"
-                      className="field"
-                      placeholder="예) 새벽 러닝클럽"
-                      value={crewName}
-                      onChange={(e) => setCrewName(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-region">
-                      활동 지역
-                    </label>
-                    <select
-                      id="signup-crew-region"
-                      className="field"
-                      value={region}
-                      onChange={(e) => setRegion(e.target.value)}
-                    >
-                      {CREW_REGIONS.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
                 <div>
-                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-tagline">
-                    한 줄 소개 (선택)
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-name">
+                    크루 명
                   </label>
                   <input
-                    id="signup-crew-tagline"
+                    id="signup-crew-name"
                     className="field"
-                    placeholder="예) 매주 토요일 호수공원 러닝"
-                    value={tagline}
-                    onChange={(e) => setTagline(e.target.value)}
+                    placeholder="예) 새벽 러닝클럽"
+                    value={crewName}
+                    onChange={(e) => setCrewName(e.target.value)}
                   />
                 </div>
-                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                  <div>
-                    <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-code">
-                      크루 코드 (선택)
-                    </label>
-                    <input
-                      id="signup-crew-code"
-                      className="field font-mono uppercase tracking-[0.14em]"
-                      placeholder="비워 두면 자동 발급"
-                      value={crewCode}
-                      onChange={(e) => setCrewCode(normalizeCode(e.target.value))}
-                      maxLength={8}
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                    />
-                  </div>
-                  <div>
-                    <span className="mb-1.5 block text-[12px] font-bold text-slate-700">대표 색상</span>
-                    <div className="flex h-[42px] items-center gap-1.5">
-                      {COLOR_OPTIONS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          aria-label={`색상 ${c}`}
-                          onClick={() => setColor(c)}
-                          className={`h-7 w-7 rounded-full ring-2 ring-offset-2 ring-offset-white ${
-                            color === c ? "ring-blue-500" : "ring-transparent"
-                          }`}
-                          style={{ background: c }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
+
                 <div>
                   <span className="mb-1.5 block text-[12px] font-bold text-slate-700">
-                    월 요금제 — {PLAN_TRIAL_DAYS}일 무료 체험으로 시작
+                    활동 지역 <span className="font-normal text-slate-400">(시/도 → 시/군/구 → 메인 활동 장소)</span>
                   </span>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {CREW_PLANS.map((p) => (
-                      <button
-                        key={p.id}
-                        id={`signup-plan-${p.id}`}
-                        type="button"
-                        onClick={() => setPlan(p.id)}
-                        className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                          plan === p.id
-                            ? "border-blue-500 bg-white ring-1 ring-blue-200"
-                            : "border-sky-100 bg-white/70 hover:border-sky-300"
-                        }`}
+                    <div>
+                      <label htmlFor="signup-crew-region" className="mb-1 block text-[11px] font-bold text-slate-500">
+                        1단계 · 시/도
+                      </label>
+                      <select
+                        id="signup-crew-region"
+                        className="field"
+                        value={region}
+                        onChange={(e) => {
+                          setRegion(e.target.value);
+                          setRegionCity("");
+                        }}
                       >
-                        <span className="block text-[12.5px] font-extrabold text-slate-900">{p.name}</span>
-                        <span className="mt-0.5 block text-[10.5px] font-semibold text-slate-500">
-                          {p.memberLimit === null ? "인원 무제한" : `${p.memberLimit}명`}
-                        </span>
-                        <span className="mt-1 block text-[12px] font-extrabold text-blue-600">
-                          월 {formatKrw(p.priceKrw)}
-                        </span>
-                      </button>
+                        {PROVINCES.map((p) => (
+                          <option key={p.name} value={p.name}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="signup-crew-region-city" className="mb-1 block text-[11px] font-bold text-slate-500">
+                        2단계 · 시/군/구
+                      </label>
+                      <select
+                        id="signup-crew-region-city"
+                        className="field"
+                        value={regionCity}
+                        onChange={(e) => setRegionCity(e.target.value)}
+                        required
+                      >
+                        <option value="">선택해 주세요</option>
+                        {cityOptions.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="signup-crew-main-spot" className="mb-1 block text-[11px] font-bold text-slate-500">
+                        3단계 · 메인 활동 장소 <span className="font-normal text-slate-400">(선택)</span>
+                      </label>
+                      <input
+                        id="signup-crew-main-spot"
+                        className="field"
+                        placeholder="예) 오산종합운동장"
+                        value={mainSpot}
+                        onChange={(e) => setMainSpot(e.target.value)}
+                        maxLength={60}
+                      />
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">메인 활동 장소는 비워 두면 공백으로 저장됩니다.</p>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-description">
+                    크루 소개 <span className="font-normal text-slate-400">(선택 · 50자 이내)</span>
+                  </label>
+                  <textarea
+                    id="signup-crew-description"
+                    rows={2}
+                    className="field resize-none"
+                    placeholder="예) 매주 오산천을 달리는 아침 러닝 크루입니다."
+                    value={crewDescription}
+                    onChange={(e) => setCrewDescription(e.target.value.slice(0, CREW_DESCRIPTION_MAX))}
+                    maxLength={CREW_DESCRIPTION_MAX}
+                  />
+                  <div className="mt-1 text-right text-[10.5px] font-semibold text-slate-500">
+                    {crewDescription.length}/{CREW_DESCRIPTION_MAX}자
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[12px] font-bold text-slate-700">대표 색상</span>
+                  <div className="flex items-center gap-1.5">
+                    {COLOR_OPTIONS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-label={`색상 ${c}`}
+                        onClick={() => setColor(c)}
+                        className={`h-7 w-7 rounded-full ring-2 ring-offset-2 ring-offset-white ${
+                          color === c ? "ring-blue-500" : "ring-transparent"
+                        }`}
+                        style={{ background: c }}
+                      />
                     ))}
                   </div>
+                </div>
+
+                <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
+                  <b className="text-blue-700">크루 개설 안내</b> — 새 크루는 첫 신청자 포함 <b className="text-slate-900">10명</b>이
+                  크루 코드로 모이면 자동으로 정식 승인됩니다. 크루 코드는 개설 후 <b className="text-slate-900">자동으로 무작위 발급</b>되며
+                  크루 안에서만 확인할 수 있어요.
                 </div>
               </div>
             )}

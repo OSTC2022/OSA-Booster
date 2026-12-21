@@ -1,6 +1,6 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isCrewAdmin } from "@/lib/auth";
-import { getPlan } from "@/lib/plans";
+import { getPlan, isPlanAvailable } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -13,14 +13,15 @@ function addOneMonthIso(from: Date): string {
 }
 
 /**
- * 크루 월 구독 관리 (1단계 — PG 결제 연동 전이라 상태·플랜만 관리)
+ * 크루 요금제 관리 (크루장)
+ *  · 지금은 베이직(무료)만 제공 — 다른 플랜 변경은 "오픈 예정" 안내로 거절한다. (금액은 노출하지 않음)
  * action: change_plan | start | cancel_schedule | cancel_revoke
  */
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member, crew } = auth.session;
-  if (!isCrewAdmin(member)) return jsonError("크루장만 구독을 관리할 수 있습니다.", 403);
+  if (!isCrewAdmin(member)) return jsonError("크루장만 요금제를 관리할 수 있습니다.", 403);
 
   const body = await readJsonBody(request);
   const action = str(body.action);
@@ -36,20 +37,20 @@ export async function POST(request: Request) {
   if (action === "change_plan") {
     const planId = str(body.plan);
     if (!["basic", "standard", "pro"].includes(planId)) return jsonError("요금제를 선택해 주세요.");
+    if (!isPlanAvailable(planId)) return jsonError("아직 오픈 예정인 요금제입니다.", 409);
     patch.plan = planId as CrewRow["plan"];
     eventType = "plan_changed";
     nextPlan = planId;
-    note = `${getPlan(planId).name} 플랜(월 ${getPlan(planId).priceKrw.toLocaleString("ko-KR")}원)으로 변경`;
+    note = `${getPlan(planId).name} 플랜으로 변경`;
   } else if (action === "start") {
-    // PG 결제 연동은 2단계 — 지금은 상태를 구독 중(active)으로 올리고 1개월 이용 기간을 잡는다.
     patch.subscription_status = "active";
     patch.current_period_end = addOneMonthIso(now);
     patch.trial_ends_at = null;
     patch.cancel_at_period_end = false;
     eventType = "activated";
-    note = "구독 시작 (PG 결제 연동 전 — 입금 확인 후 활성)";
+    note = "무료 베이직 이용 시작";
   } else if (action === "cancel_schedule") {
-    if (crew.subscription_status === "canceled") return jsonError("이미 해지된 크루입니다.");
+    if (crew.subscription_status === "canceled") return jsonError("이미 종료된 크루입니다.");
     patch.cancel_at_period_end = true;
     eventType = "cancel_schedule";
     note = "기간 만료 후 해지 예약";
