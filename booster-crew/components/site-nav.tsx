@@ -144,10 +144,21 @@ export function SiteNav({
           {isLoggedIn ? (
             <>
               <span className="mx-1.5 h-5 w-px bg-sky-200" />
-              <span className="hidden max-w-[10rem] truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] text-blue-600 xl:inline-block">
-                {memberName}
-                {crewName ? ` · ${crewName}` : ""}
-              </span>
+              <Link
+                href="/me"
+                title="내 프로필 · 정보 수정"
+                aria-label="내 프로필 · 정보 수정"
+                data-testid="header-profile-link"
+                className="hidden max-w-[12rem] items-center gap-1 truncate rounded-full bg-blue-50 px-2.5 py-1 text-[12px] font-bold text-blue-600 transition-colors hover:bg-blue-100 hover:text-blue-700 xl:inline-flex"
+              >
+                <span className="truncate">
+                  {memberName}
+                  {crewName ? ` · ${crewName}` : ""}
+                </span>
+                <span className="shrink-0 text-[10px] leading-none" aria-hidden="true">
+                  ✎
+                </span>
+              </Link>
               <LogoutButton />
             </>
           ) : (
@@ -216,10 +227,22 @@ export function SiteNav({
         <div id="site-mobile-menu" className="border-t border-sky-100 bg-white/95 px-4 py-3 lg:hidden">
           <div className="mx-auto max-w-6xl">
             <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3.5 py-2.5">
-              <span className="min-w-0 truncate text-[12.5px] font-bold text-blue-700">
-                {memberName}
-                {crewName ? ` · ${crewName}` : ""}
-              </span>
+              <Link
+                href="/me"
+                onClick={() => setMobileOpen(false)}
+                title="내 프로필 · 정보 수정"
+                aria-label="내 프로필 · 정보 수정"
+                data-testid="mobile-profile-link"
+                className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold text-blue-700"
+              >
+                <span className="min-w-0 truncate">
+                  {memberName}
+                  {crewName ? ` · ${crewName}` : ""}
+                </span>
+                <span className="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-blue-600">
+                  프로필 수정 ✎
+                </span>
+              </Link>
               <LogoutButton />
             </div>
             <nav className="grid grid-cols-2 gap-1.5" aria-label="모바일 메뉴">
