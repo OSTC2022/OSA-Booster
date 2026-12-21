@@ -88,15 +88,16 @@ export async function listSeasons(): Promise<CrewSeasonRow[]> {
  *  3) 없으면 가장 최근에 끝난(ended) 시즌
  */
 export const getCurrentSeason = cache(async (): Promise<CurrentSeason | null> => {
-  await syncSeasonStates();
+  // 상태 동기화는 응답을 막지 않도록 비동기로 돌리고, 시즌 + 참전 크루 목록을 한 번에 읽는다
+  void syncSeasonStates();
   const db = getDb();
   const { data: seasons, error } = await db
     .from("crew_seasons")
-    .select("*")
+    .select("*, crew_season_entries(*)")
     .eq("is_active", true)
     .order("starts_at", { ascending: false });
   if (error || !seasons?.length) return null;
-  const rows = seasons as CrewSeasonRow[];
+  const rows = seasons as (CrewSeasonRow & { crew_season_entries?: CrewSeasonEntryRow[] | null })[];
   const now = new Date();
   const active = rows.find((s) => seasonPhase(s, now) === "active");
   const scheduled = rows
@@ -105,9 +106,11 @@ export const getCurrentSeason = cache(async (): Promise<CurrentSeason | null> =>
   const ended = rows
     .filter((s) => seasonPhase(s, now) === "ended")
     .sort((a, b) => windowEndMs(b) - windowEndMs(a))[0];
-  const season = active ?? scheduled ?? ended ?? rows[0];
-  const entries = await entriesForSeason(season.id);
-  return { season, entries, phase: seasonPhase(season, now) };
+  const picked = active ?? scheduled ?? ended ?? rows[0];
+  const { crew_season_entries: entriesRaw, ...season } = picked;
+  const entries =
+    entriesRaw ?? (await entriesForSeason(season.id));
+  return { season: season as CrewSeasonRow, entries, phase: seasonPhase(season as CrewSeasonRow, now) };
 });
 
 /** 가장 최근에 끝난 시즌 (currentSeasonId 와 다른 시즌만 — 새 시즌의 '지난 시즌 챔피언' 배너용) */

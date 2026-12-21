@@ -129,15 +129,17 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     if (!token) return null;
     const db = getDb();
 
-    // 1) 새 세션 테이블
+    // 1) 새 세션 테이블 — 세션 + 회원 + 소속 크루를 한 번의 조회로 함께 읽는다
     const { data: sessionData, error: sessionError } = await db
       .from("crew_sessions")
-      .select("token, member_id, last_seen_at, expires_at")
+      .select("token, member_id, last_seen_at, expires_at, crew_members(*, crews!crew_members_crew_id_fkey(*))")
       .eq("token", token)
       .maybeSingle();
 
     if (!sessionError && sessionData) {
-      const session = sessionData as SessionRow;
+      const session = sessionData as SessionRow & {
+        crew_members?: (CrewMemberRow & { crews?: CrewRow | CrewRow[] | null }) | null;
+      };
       const expiresMs = new Date(session.expires_at).getTime();
       const nowMs = Date.now();
       if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
@@ -159,7 +161,13 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
             () => undefined,
           );
       }
-      return loadMemberAndCrew(session.member_id);
+      const joined = session.crew_members ?? null;
+      if (!joined) return loadMemberAndCrew(session.member_id);
+      const { crews: embeddedCrews, ...memberFields } = joined;
+      const row = memberFields as CrewMemberRow;
+      if (!row.crew_id) return { member: row, crew: null };
+      const crewRow = Array.isArray(embeddedCrews) ? (embeddedCrews[0] ?? null) : (embeddedCrews ?? null);
+      return { member: row, crew: (crewRow as CrewRow | null) ?? null };
     }
 
     if (sessionError) {
