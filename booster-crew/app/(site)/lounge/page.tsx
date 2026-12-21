@@ -21,8 +21,10 @@ export default async function LoungePage({
   const category = isLoungeCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   const session = await getSession();
-  const directory = await getCrewDirectory();
-  const posts = tab === "feed" ? await getLoungePosts({ category, q }) : [];
+  const [directory, posts] = await Promise.all([
+    tab === "crews" ? getCrewDirectory() : Promise.resolve(null),
+    tab === "feed" ? getLoungePosts({ category, q }) : Promise.resolve([]),
+  ]);
   const qs = q ? `q=${encodeURIComponent(q)}` : "";
 
   return (
@@ -79,7 +81,7 @@ export default async function LoungePage({
         </div>
       </section>
 
-      {tab === "crews" ? (
+      {tab === "crews" && directory ? (
         <CrewDirectory data={directory} />
       ) : (
         <>
