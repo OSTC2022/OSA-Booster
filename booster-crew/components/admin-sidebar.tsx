@@ -1,0 +1,1087 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { officialDistanceLabel } from "@/lib/official-records";
+import {
+  COUPON_CONDITIONS,
+  SHOP_CATEGORIES,
+  couponConditionLabel,
+  shopCategoryLabel,
+  type ShopCouponRules,
+} from "@/lib/shop";
+
+type SidebarTab = "battle" | "records" | "shop" | "links";
+
+type OverviewCrew = {
+  id: string;
+  name: string;
+  color: string;
+  joined: boolean;
+  totalKm: number;
+  avgPerMemberKm: number;
+  memberCount: number;
+  baseRank: number | null;
+  hidden: boolean;
+  rankOverride: number | null;
+  note: string | null;
+};
+
+type OverviewRecord = {
+  id: string;
+  memberName: string;
+  crewName: string;
+  distance: string;
+  distanceLabel: string;
+  timeLabel: string;
+  raceName: string;
+  raceDateLabel: string;
+  ageGroup: string;
+  status: "active" | "deleted";
+  deleteReason: string | null;
+  createdAt: string;
+};
+
+type OverviewProduct = {
+  id: string;
+  name: string;
+  brand: string | null;
+  category: string;
+  summary: string | null;
+  description: string | null;
+  price_text: string | null;
+  image_url: string | null;
+  emoji: string | null;
+  purchase_url: string | null;
+  purchase_label: string | null;
+  is_partner: boolean;
+  is_featured: boolean;
+  is_hidden: boolean;
+  coupon_rate: number | null;
+  coupon_condition: string | null;
+  coupon_code: string | null;
+  sort_order: number;
+};
+
+type Overview = {
+  season: {
+    id: string;
+    name: string;
+    phase: string | null;
+    prize: { badge: string; title: string; body: string };
+  } | null;
+  crews: OverviewCrew[];
+  records: OverviewRecord[];
+  products: OverviewProduct[];
+  couponRules: ShopCouponRules;
+};
+
+type ProductForm = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  summary: string;
+  description: string;
+  priceText: string;
+  imageUrl: string;
+  emoji: string;
+  purchaseUrl: string;
+  purchaseLabel: string;
+  isPartner: boolean;
+  isFeatured: boolean;
+  isHidden: boolean;
+  couponRate: string;
+  couponCondition: string;
+  couponCode: string;
+  sortOrder: string;
+};
+
+const EMPTY_PRODUCT: ProductForm = {
+  id: "",
+  name: "",
+  brand: "",
+  category: "gear",
+  summary: "",
+  description: "",
+  priceText: "",
+  imageUrl: "",
+  emoji: "🎽",
+  purchaseUrl: "",
+  purchaseLabel: "구매하기",
+  isPartner: false,
+  isFeatured: false,
+  isHidden: false,
+  couponRate: "",
+  couponCondition: "",
+  couponCode: "",
+  sortOrder: "100",
+};
+
+const PHASE_LABEL: Record<string, string> = { active: "진행 중", scheduled: "시작 전", ended: "종료" };
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+export function AdminSidebar() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<SidebarTab>("battle");
+  const [data, setData] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // 경품 배너 폼
+  const [prizeBadge, setPrizeBadge] = useState("");
+  const [prizeTitle, setPrizeTitle] = useState("");
+  const [prizeBody, setPrizeBody] = useState("");
+  // 순위 조정 입력값 (크루별)
+  const [rankInputs, setRankInputs] = useState<Record<string, string>>({});
+  // 공식기록 삭제 사유 입력
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  // 스토어 상품 폼 + 쿠폰 규칙 폼
+  const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT);
+  const [couponForm, setCouponForm] = useState({
+    topCrewCount: "3",
+    topCrewCode: "CREWHUB20",
+    activeKm: "30",
+    activeDays: "30",
+    activeCode: "CREWHUB10",
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      const json = (await res.json().catch(() => ({}))) as Partial<Overview> & { ok?: boolean; error?: string };
+      if (!res.ok || json.ok !== true) {
+        throw new Error(json.error ?? "운영자 정보를 불러오지 못했습니다.");
+      }
+      const next = json as Overview;
+      setData(next);
+      setPrizeBadge(next.season?.prize.badge ?? "");
+      setPrizeTitle(next.season?.prize.title ?? "");
+      setPrizeBody(next.season?.prize.body ?? "");
+      const ranks: Record<string, string> = {};
+      for (const c of next.crews) ranks[c.id] = c.rankOverride ? String(c.rankOverride) : "";
+      setRankInputs(ranks);
+      setCouponForm({
+        topCrewCount: String(next.couponRules.topCrewCount),
+        topCrewCode: next.couponRules.topCrewCode,
+        activeKm: String(next.couponRules.activeKm),
+        activeDays: String(next.couponRules.activeDays),
+        activeCode: next.couponRules.activeCode,
+      });
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "불러오지 못했습니다." });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  async function post(url: string, body: Record<string, unknown>, okText: string) {
+    setBusy(String(body.action ?? "req"));
+    setMessage(null);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || json.ok !== true) {
+        throw new Error(json.error ?? "요청을 처리하지 못했습니다.");
+      }
+      setMessage({ type: "ok", text: okText });
+      await load();
+      router.refresh();
+      return true;
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function editProduct(p: OverviewProduct) {
+    setProductForm({
+      id: p.id,
+      name: p.name,
+      brand: p.brand ?? "",
+      category: p.category,
+      summary: p.summary ?? "",
+      description: p.description ?? "",
+      priceText: p.price_text ?? "",
+      imageUrl: p.image_url ?? "",
+      emoji: p.emoji ?? "",
+      purchaseUrl: p.purchase_url ?? "",
+      purchaseLabel: p.purchase_label ?? "",
+      isPartner: p.is_partner,
+      isFeatured: p.is_featured,
+      isHidden: p.is_hidden,
+      couponRate: p.coupon_rate ? String(p.coupon_rate) : "",
+      couponCondition: p.coupon_condition ?? "",
+      couponCode: p.coupon_code ?? "",
+      sortOrder: String(p.sort_order ?? 100),
+    });
+    setMessage(null);
+  }
+
+  async function saveProduct() {
+    const ok = await post(
+      "/api/admin/shop",
+      {
+        action: "saveProduct",
+        id: productForm.id || undefined,
+        name: productForm.name,
+        brand: productForm.brand,
+        category: productForm.category,
+        summary: productForm.summary,
+        description: productForm.description,
+        priceText: productForm.priceText,
+        imageUrl: productForm.imageUrl,
+        emoji: productForm.emoji,
+        purchaseUrl: productForm.purchaseUrl,
+        purchaseLabel: productForm.purchaseLabel,
+        isPartner: productForm.isPartner,
+        isFeatured: productForm.isFeatured,
+        isHidden: productForm.isHidden,
+        couponRate: productForm.couponRate === "" ? null : Number(productForm.couponRate),
+        couponCondition: productForm.couponCondition || null,
+        couponCode: productForm.couponCode,
+        sortOrder: productForm.sortOrder === "" ? 100 : Number(productForm.sortOrder),
+      },
+      productForm.id ? "상품을 수정했습니다." : "새 상품을 추가했습니다.",
+    );
+    if (ok) setProductForm(EMPTY_PRODUCT);
+  }
+
+  const season = data?.season ?? null;
+  const records = data?.records ?? [];
+  const products = data?.products ?? [];
+  const crews = data?.crews ?? [];
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setMessage(null);
+          setOpen(true);
+          void load();
+        }}
+        aria-label="운영자 사이드바 열기"
+        aria-haspopup="dialog"
+        title="운영자 사이드바"
+        data-testid="admin-sidebar-toggle"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-600 transition-colors hover:bg-sky-50 hover:text-blue-700"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M9 4v16" />
+        </svg>
+      </button>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] flex"
+            role="dialog"
+            aria-modal="true"
+            aria-label="운영자 사이드바"
+            data-testid="admin-sidebar"
+          >
+            <div
+              className="absolute inset-0 bg-slate-900/35 backdrop-blur-[2px]"
+              onClick={() => setOpen(false)}
+              data-testid="admin-sidebar-backdrop"
+            />
+            <aside className="relative z-10 flex h-full w-[min(94vw,430px)] flex-col bg-white shadow-[0_0_60px_rgba(15,23,42,0.28)]">
+              {/* 헤더 */}
+              <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 py-3.5">
+                <div>
+                  <div className="text-[10px] font-extrabold tracking-widest text-blue-600">PLATFORM ADMIN</div>
+                  <h2 className="text-[17px] font-extrabold text-slate-900">운영자 콘솔</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="사이드바 닫기"
+                  data-testid="admin-sidebar-close"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-slate-500 hover:bg-sky-50 hover:text-blue-700"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 탭 */}
+              <div className="grid grid-cols-4 gap-1 border-b border-sky-100 bg-sky-50/60 px-3 py-2" role="tablist">
+                {(
+                  [
+                    { id: "battle", label: "대항전", testId: "sidebar-tab-battle" },
+                    { id: "records", label: "공식랭킹", testId: "sidebar-tab-records" },
+                    { id: "shop", label: "스토어", testId: "sidebar-tab-shop" },
+                    { id: "links", label: "바로가기", testId: "sidebar-tab-links" },
+                  ] as { id: SidebarTab; label: string; testId: string }[]
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    data-testid={t.testId}
+                    onClick={() => {
+                      setTab(t.id);
+                      setMessage(null);
+                    }}
+                    className={`rounded-lg px-2 py-2 text-[12px] font-extrabold transition-colors ${
+                      tab === t.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {message && (
+                <div
+                  data-testid="sidebar-message"
+                  className={`mx-3 mt-3 rounded-lg border px-3 py-2 text-[12px] font-semibold ${
+                    message.type === "ok"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-red-200 bg-red-50 text-red-600"
+                  }`}
+                >
+                  {message.text}
+                </div>
+              )}
+
+              <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-4">
+                {loading && !data ? (
+                  <p className="py-10 text-center text-[13px] text-slate-500">불러오는 중…</p>
+                ) : null}
+
+                {/* ── 1. 대항전 관리 ─────────────────────────────── */}
+                {tab === "battle" && data && (
+                  <>
+                    {!season ? (
+                      <div className="rounded-xl border border-dashed border-sky-200 bg-sky-50/50 p-4 text-center text-[12.5px] text-slate-600">
+                        진행 중이거나 최근 시즌이 없습니다.
+                        <Link href="/admin" onClick={() => setOpen(false)} className="mt-2 block font-bold text-blue-600 underline">
+                          /admin 에서 시즌 만들기 →
+                        </Link>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="text-[12px] font-extrabold text-slate-900">🏆 {season.name}</div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {PHASE_LABEL[season.phase ?? ""] ?? "시즌"} · 참전·0km 크루 숨김 / 순위 조정은 총 누적 거리 랭킹에 바로 반영됩니다.
+                          </div>
+                        </div>
+
+                        <ul className="space-y-2">
+                          {crews.map((c) => (
+                            <li
+                              key={c.id}
+                              data-testid={`sidebar-crew-row-${c.id}`}
+                              className={`rounded-xl border p-2.5 ${
+                                c.hidden ? "border-slate-200 bg-slate-50 opacity-70" : "border-sky-100 bg-white"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
+                                    <span className="truncate text-[13px] font-extrabold text-slate-900">{c.name}</span>
+                                    {c.joined ? (
+                                      <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600">
+                                        {c.baseRank ? `${c.baseRank}위` : "참전"}
+                                      </span>
+                                    ) : (
+                                      <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                                        미참전
+                                      </span>
+                                    )}
+                                    {c.hidden && (
+                                      <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
+                                        숨김
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-1 text-[11px] text-slate-500">
+                                    {c.totalKm}km · {c.memberCount}명{c.rankOverride ? ` · 고정 ${c.rankOverride}위` : ""}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={busy !== null}
+                                  data-testid={`sidebar-hide-${c.id}`}
+                                  onClick={() =>
+                                    void post(
+                                      "/api/admin/battle",
+                                      { action: "hide", seasonId: season.id, crewId: c.id, hidden: !c.hidden },
+                                      c.hidden ? `${c.name} 크루를 순위에 복구했습니다.` : `${c.name} 크루를 순위에서 숨겼습니다.`,
+                                    )
+                                  }
+                                  className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                                    c.hidden
+                                      ? "bg-blue-600 text-white hover:bg-blue-700"
+                                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {c.hidden ? "복구" : "숨김"}
+                                </button>
+                              </div>
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <label className="text-[11px] font-semibold text-slate-500">순위 조정</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={50}
+                                  inputMode="numeric"
+                                  value={rankInputs[c.id] ?? ""}
+                                  onChange={(e) => setRankInputs((cur) => ({ ...cur, [c.id]: e.target.value }))}
+                                  placeholder={`자동(${c.baseRank ?? "-"})`}
+                                  data-testid={`sidebar-rank-input-${c.id}`}
+                                  className="w-24 rounded-lg border border-sky-100 bg-white px-2 py-1 text-[12px] text-slate-800 outline-none focus:border-blue-400"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busy !== null}
+                                  data-testid={`sidebar-rank-apply-${c.id}`}
+                                  onClick={() =>
+                                    void post(
+                                      "/api/admin/battle",
+                                      {
+                                        action: "rank",
+                                        seasonId: season.id,
+                                        crewId: c.id,
+                                        rankOverride: rankInputs[c.id]?.trim() ? Number(rankInputs[c.id]) : null,
+                                      },
+                                      rankInputs[c.id]?.trim()
+                                        ? `${c.name} 크루 순위를 ${rankInputs[c.id]}위로 조정했습니다.`
+                                        : `${c.name} 크루 순위를 자동으로 되돌렸습니다.`,
+                                    )
+                                  }
+                                  className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-700"
+                                >
+                                  적용
+                                </button>
+                                {c.rankOverride ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy !== null}
+                                    data-testid={`sidebar-rank-auto-${c.id}`}
+                                    onClick={() =>
+                                      void post(
+                                        "/api/admin/battle",
+                                        { action: "rank", seasonId: season.id, crewId: c.id, rankOverride: null },
+                                        `${c.name} 크루 순위를 자동으로 되돌렸습니다.`,
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50"
+                                  >
+                                    자동
+                                  </button>
+                                ) : null}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+
+                        {/* 경품 배너 */}
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                          <div className="text-[12px] font-extrabold text-amber-700">🎁 시즌 경품·보상 배너</div>
+                          <p className="mt-0.5 text-[11px] text-slate-500">저장하면 대항전 /board 상단에 자동으로 표시됩니다.</p>
+                          <div className="mt-2 space-y-1.5">
+                            <input
+                              value={prizeBadge}
+                              onChange={(e) => setPrizeBadge(e.target.value)}
+                              placeholder="배지 문구 (예: 🏆 시즌 경품)"
+                              data-testid="sidebar-prize-badge"
+                              className="w-full rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-amber-400"
+                            />
+                            <input
+                              value={prizeTitle}
+                              onChange={(e) => setPrizeTitle(e.target.value)}
+                              placeholder="제목 (예: 우승 크루 20% 할인 쿠폰 + 러닝 기어)"
+                              data-testid="sidebar-prize-title"
+                              className="w-full rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-amber-400"
+                            />
+                            <textarea
+                              value={prizeBody}
+                              onChange={(e) => setPrizeBody(e.target.value)}
+                              rows={3}
+                              placeholder="보상 안내 문구를 입력하세요."
+                              data-testid="sidebar-prize-body"
+                              className="w-full rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-amber-400"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              data-testid="sidebar-prize-save"
+                              onClick={() =>
+                                void post(
+                                  "/api/admin/battle",
+                                  { action: "prize", seasonId: season.id, badge: prizeBadge, title: prizeTitle, body: prizeBody },
+                                  "경품 배너를 저장했습니다.",
+                                )
+                              }
+                              className="w-full rounded-lg bg-amber-500 px-3 py-2 text-[12px] font-extrabold text-white hover:bg-amber-600"
+                            >
+                              경품 배너 저장
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+
+                {/* ── 2. 공식기록 랭킹 관리 ───────────────────────── */}
+                {tab === "records" && data && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[12px] font-extrabold text-slate-900">
+                        🎽 공식기록 ({records.filter((r) => r.status === "active").length}건 인증 · 삭제{" "}
+                        {records.filter((r) => r.status === "deleted").length}건)
+                      </div>
+                      <Link
+                        href="/ranking"
+                        onClick={() => setOpen(false)}
+                        className="shrink-0 text-[11px] font-bold text-blue-600 underline"
+                      >
+                        랭킹 페이지 →
+                      </Link>
+                    </div>
+                    {records.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-sky-200 bg-sky-50/50 p-5 text-center text-[12px] text-slate-500">
+                        등록된 공식기록이 없습니다.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {records.map((r) => (
+                          <li
+                            key={r.id}
+                            data-testid={`sidebar-record-${r.id}`}
+                            className={`rounded-xl border p-2.5 ${
+                              r.status === "deleted" ? "border-red-100 bg-red-50/40" : "border-sky-100 bg-white"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                                  <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700">
+                                    {r.distanceLabel || officialDistanceLabel(r.distance)}
+                                  </span>
+                                  <span className="font-extrabold text-slate-900">{r.timeLabel}</span>
+                                  <span className={`font-bold ${r.status === "deleted" ? "text-slate-400 line-through" : "text-slate-700"}`}>
+                                    {r.memberName}
+                                  </span>
+                                  <span className="text-[10.5px] text-slate-500">{r.crewName}</span>
+                                  <span className="text-[10.5px] text-slate-400">· {r.ageGroup}</span>
+                                </div>
+                                <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                                  {r.raceName} · 등록 {fmtDate(r.createdAt)}
+                                </div>
+                                {r.status === "deleted" && (
+                                  <div className="mt-1 text-[11px] font-semibold text-red-600">
+                                    삭제됨 · 사유: {r.deleteReason || "-"}
+                                  </div>
+                                )}
+                              </div>
+                              {r.status === "active" ? (
+                                <button
+                                  type="button"
+                                  data-testid={`sidebar-record-delete-${r.id}`}
+                                  onClick={() => {
+                                    setDeleteTarget(r.id);
+                                    setDeleteReason("");
+                                  }}
+                                  className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                                >
+                                  삭제
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={busy !== null}
+                                  data-testid={`sidebar-record-restore-${r.id}`}
+                                  onClick={() =>
+                                    void post(
+                                      "/api/admin/official-records",
+                                      { action: "restore", id: r.id },
+                                      `${r.memberName} 님의 기록을 복구했습니다.`,
+                                    )
+                                  }
+                                  className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                                >
+                                  복구
+                                </button>
+                              )}
+                            </div>
+                            {deleteTarget === r.id && r.status === "active" && (
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <input
+                                  value={deleteReason}
+                                  onChange={(e) => setDeleteReason(e.target.value)}
+                                  placeholder="삭제 사유 (필수, 예: 허위 기록)"
+                                  data-testid={`sidebar-record-reason-${r.id}`}
+                                  className="min-w-0 flex-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-[12px] outline-none focus:border-red-400"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busy !== null}
+                                  data-testid={`sidebar-record-confirm-${r.id}`}
+                                  onClick={async () => {
+                                    const ok = await post(
+                                      "/api/admin/official-records",
+                                      { action: "delete", id: r.id, reason: deleteReason },
+                                      `${r.memberName} 님의 기록을 삭제했습니다.`,
+                                    );
+                                    if (ok) {
+                                      setDeleteTarget(null);
+                                      setDeleteReason("");
+                                    }
+                                  }}
+                                  className="shrink-0 rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
+                                >
+                                  삭제 확정
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(null)}
+                                  className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500"
+                                >
+                                  취소
+                                </button>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+
+                {/* ── 3. 스토어 관리 ─────────────────────────────── */}
+                {tab === "shop" && data && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[12px] font-extrabold text-slate-900">🛍️ 스토어 상품 ({products.length}개)</div>
+                      <Link href="/shop" onClick={() => setOpen(false)} className="shrink-0 text-[11px] font-bold text-blue-600 underline">
+                        스토어 페이지 →
+                      </Link>
+                    </div>
+
+                    {/* 쿠폰 발급 조건 */}
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+                      <div className="text-[12px] font-extrabold text-blue-700">🎟️ 우수 크루 할인 쿠폰 조건</div>
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        <label className="text-[10.5px] font-bold text-slate-500">
+                          대항전 상위 크루 수 (20%)
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={couponForm.topCrewCount}
+                            onChange={(e) => setCouponForm((f) => ({ ...f, topCrewCount: e.target.value }))}
+                            data-testid="sidebar-coupon-topcount"
+                            className="mt-0.5 w-full rounded-lg border border-blue-200 bg-white px-2 py-1 text-[12px] text-slate-800"
+                          />
+                        </label>
+                        <label className="text-[10.5px] font-bold text-slate-500">
+                          20% 쿠폰 코드
+                          <input
+                            value={couponForm.topCrewCode}
+                            onChange={(e) => setCouponForm((f) => ({ ...f, topCrewCode: e.target.value.toUpperCase() }))}
+                            data-testid="sidebar-coupon-topcode"
+                            className="mt-0.5 w-full rounded-lg border border-blue-200 bg-white px-2 py-1 text-[12px] font-mono text-slate-800"
+                          />
+                        </label>
+                        <label className="text-[10.5px] font-bold text-slate-500">
+                          활동 기준 거리 (km)
+                          <input
+                            type="number"
+                            min={0}
+                            max={1000}
+                            value={couponForm.activeKm}
+                            onChange={(e) => setCouponForm((f) => ({ ...f, activeKm: e.target.value }))}
+                            data-testid="sidebar-coupon-activekm"
+                            className="mt-0.5 w-full rounded-lg border border-blue-200 bg-white px-2 py-1 text-[12px] text-slate-800"
+                          />
+                        </label>
+                        <label className="text-[10.5px] font-bold text-slate-500">
+                          최근 기준 일수
+                          <input
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={couponForm.activeDays}
+                            onChange={(e) => setCouponForm((f) => ({ ...f, activeDays: e.target.value }))}
+                            data-testid="sidebar-coupon-activedays"
+                            className="mt-0.5 w-full rounded-lg border border-blue-200 bg-white px-2 py-1 text-[12px] text-slate-800"
+                          />
+                        </label>
+                        <label className="col-span-2 text-[10.5px] font-bold text-slate-500">
+                          활동 우수 10% 쿠폰 코드
+                          <input
+                            value={couponForm.activeCode}
+                            onChange={(e) => setCouponForm((f) => ({ ...f, activeCode: e.target.value.toUpperCase() }))}
+                            data-testid="sidebar-coupon-activecode"
+                            className="mt-0.5 w-full rounded-lg border border-blue-200 bg-white px-2 py-1 text-[12px] font-mono text-slate-800"
+                          />
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        data-testid="sidebar-coupon-save"
+                        onClick={() =>
+                          void post(
+                            "/api/admin/shop",
+                            {
+                              action: "saveCouponRules",
+                              topCrewCount: Number(couponForm.topCrewCount),
+                              topCrewCode: couponForm.topCrewCode,
+                              activeKm: Number(couponForm.activeKm),
+                              activeDays: Number(couponForm.activeDays),
+                              activeCode: couponForm.activeCode,
+                            },
+                            "쿠폰 발급 조건을 저장했습니다.",
+                          )
+                        }
+                        className="mt-2 w-full rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-extrabold text-white hover:bg-blue-700"
+                      >
+                        쿠폰 규칙 저장
+                      </button>
+                    </div>
+
+                    {/* 상품 폼 */}
+                    <div className="rounded-xl border border-sky-100 bg-white p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-[12px] font-extrabold text-slate-900">
+                          {productForm.id ? "✏️ 상품 수정" : "➕ 새 상품 추가"}
+                        </div>
+                        {productForm.id ? (
+                          <button
+                            type="button"
+                            onClick={() => setProductForm(EMPTY_PRODUCT)}
+                            data-testid="sidebar-product-new"
+                            className="text-[11px] font-bold text-blue-600 underline"
+                          >
+                            새 상품으로 전환
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="mt-2 space-y-1.5">
+                        <input
+                          value={productForm.name}
+                          onChange={(e) => setProductForm((f) => ({ ...f, name: e.target.value }))}
+                          placeholder="상품명 *"
+                          data-testid="sidebar-product-name"
+                          className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            value={productForm.category}
+                            onChange={(e) => setProductForm((f) => ({ ...f, category: e.target.value }))}
+                            data-testid="sidebar-product-category"
+                            className="w-full rounded-lg border border-sky-100 bg-white px-2 py-1.5 text-[12px]"
+                          >
+                            {SHOP_CATEGORIES.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            value={productForm.brand}
+                            onChange={(e) => setProductForm((f) => ({ ...f, brand: e.target.value }))}
+                            placeholder="브랜드/셀렉트명"
+                            data-testid="sidebar-product-brand"
+                            className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                          />
+                        </div>
+                        <input
+                          value={productForm.summary}
+                          onChange={(e) => setProductForm((f) => ({ ...f, summary: e.target.value }))}
+                          placeholder="한 줄 요약"
+                          data-testid="sidebar-product-summary"
+                          className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <textarea
+                          value={productForm.description}
+                          onChange={(e) => setProductForm((f) => ({ ...f, description: e.target.value }))}
+                          rows={2}
+                          placeholder="설명"
+                          data-testid="sidebar-product-description"
+                          className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            value={productForm.priceText}
+                            onChange={(e) => setProductForm((f) => ({ ...f, priceText: e.target.value }))}
+                            placeholder="가격 표시 (예: 18,000원)"
+                            data-testid="sidebar-product-price"
+                            className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                          />
+                          <input
+                            value={productForm.emoji}
+                            onChange={(e) => setProductForm((f) => ({ ...f, emoji: e.target.value }))}
+                            placeholder="대표 이모지"
+                            data-testid="sidebar-product-emoji"
+                            className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                          />
+                        </div>
+                        <input
+                          value={productForm.imageUrl}
+                          onChange={(e) => setProductForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                          placeholder="이미지 URL (선택)"
+                          data-testid="sidebar-product-image"
+                          className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <input
+                          value={productForm.purchaseUrl}
+                          onChange={(e) => setProductForm((f) => ({ ...f, purchaseUrl: e.target.value }))}
+                          placeholder="구매·제휴 URL (쿠팡 파트너스 등)"
+                          data-testid="sidebar-product-purchaseUrl"
+                          className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            value={productForm.purchaseLabel}
+                            onChange={(e) => setProductForm((f) => ({ ...f, purchaseLabel: e.target.value }))}
+                            placeholder="버튼 문구 (구매하기)"
+                            data-testid="sidebar-product-purchaseLabel"
+                            className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                          />
+                          <input
+                            type="number"
+                            value={productForm.sortOrder}
+                            onChange={(e) => setProductForm((f) => ({ ...f, sortOrder: e.target.value }))}
+                            placeholder="정렬 순서"
+                            data-testid="sidebar-product-sort"
+                            className="w-full rounded-lg border border-sky-100 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-400"
+                          />
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <select
+                            value={productForm.couponRate}
+                            onChange={(e) => setProductForm((f) => ({ ...f, couponRate: e.target.value }))}
+                            data-testid="sidebar-product-rate"
+                            className="w-full rounded-lg border border-sky-100 bg-white px-2 py-1.5 text-[12px]"
+                          >
+                            <option value="">쿠폰 없음</option>
+                            <option value="10">10% 쿠폰</option>
+                            <option value="20">20% 쿠폰</option>
+                          </select>
+                          <select
+                            value={productForm.couponCondition}
+                            onChange={(e) => setProductForm((f) => ({ ...f, couponCondition: e.target.value }))}
+                            data-testid="sidebar-product-condition"
+                            className="w-full rounded-lg border border-sky-100 bg-white px-2 py-1.5 text-[12px]"
+                          >
+                            <option value="">발급 대상</option>
+                            {COUPON_CONDITIONS.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            value={productForm.couponCode}
+                            onChange={(e) => setProductForm((f) => ({ ...f, couponCode: e.target.value.toUpperCase() }))}
+                            placeholder="전용 코드(선택)"
+                            data-testid="sidebar-product-code"
+                            className="w-full rounded-lg border border-sky-100 px-2 py-1.5 font-mono text-[12px] outline-none focus:border-blue-400"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11.5px] font-semibold text-slate-600">
+                          <label className="inline-flex items-center gap-1">
+                            <input
+                              type="checkbox"
+                              checked={productForm.isPartner}
+                              onChange={(e) => setProductForm((f) => ({ ...f, isPartner: e.target.checked }))}
+                              data-testid="sidebar-product-partner"
+                            />
+                            크루허브 제휴 특전 상품
+                          </label>
+                          <label className="inline-flex items-center gap-1">
+                            <input
+                              type="checkbox"
+                              checked={productForm.isFeatured}
+                              onChange={(e) => setProductForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                            />
+                            추천 강조
+                          </label>
+                          <label className="inline-flex items-center gap-1">
+                            <input
+                              type="checkbox"
+                              checked={productForm.isHidden}
+                              onChange={(e) => setProductForm((f) => ({ ...f, isHidden: e.target.checked }))}
+                              data-testid="sidebar-product-hidden"
+                            />
+                            비노출
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          data-testid="sidebar-product-save"
+                          onClick={() => void saveProduct()}
+                          className="w-full rounded-lg bg-slate-900 px-3 py-2 text-[12px] font-extrabold text-white hover:bg-slate-700"
+                        >
+                          {productForm.id ? "상품 수정 저장" : "상품 추가 저장"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 상품 목록 */}
+                    <ul className="space-y-2">
+                      {products.map((p) => (
+                        <li
+                          key={p.id}
+                          data-testid={`sidebar-product-row-${p.id}`}
+                          className={`rounded-xl border p-2.5 ${
+                            p.is_hidden ? "border-slate-200 bg-slate-50 opacity-75" : "border-sky-100 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[14px]">{p.emoji || "🛍️"}</span>
+                                <span className="truncate text-[12.5px] font-extrabold text-slate-900">{p.name}</span>
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                                <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-slate-600">
+                                  {shopCategoryLabel(p.category)}
+                                </span>
+                                {p.is_partner && (
+                                  <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-blue-700">제휴 특전</span>
+                                )}
+                                {p.coupon_rate && p.coupon_condition ? (
+                                  <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                                    {p.coupon_rate}% · {couponConditionLabel(p.coupon_condition)}
+                                  </span>
+                                ) : null}
+                                {p.is_hidden && (
+                                  <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-slate-600">비노출</span>
+                                )}
+                              </div>
+                              <div className="mt-1 text-[10.5px] text-slate-500">
+                                순서 {p.sort_order} · {p.price_text || "가격 미표시"}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 flex-col gap-1">
+                              <button
+                                type="button"
+                                onClick={() => editProduct(p)}
+                                data-testid={`sidebar-product-edit-${p.id}`}
+                                className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-bold text-blue-700 hover:bg-sky-50"
+                              >
+                                수정
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy !== null}
+                                data-testid={`sidebar-product-toggle-${p.id}`}
+                                onClick={() =>
+                                  void post(
+                                    "/api/admin/shop",
+                                    { action: "toggleProduct", id: p.id, hidden: !p.is_hidden },
+                                    p.is_hidden ? `“${p.name}” 상품을 다시 노출했습니다.` : `“${p.name}” 상품을 비노출했습니다.`,
+                                  )
+                                }
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-600 hover:bg-slate-50"
+                              >
+                                {p.is_hidden ? "노출" : "비노출"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy !== null}
+                                data-testid={`sidebar-product-delete-${p.id}`}
+                                onClick={() => {
+                                  if (window.confirm(`“${p.name}” 상품을 삭제할까요?`)) {
+                                    void post(
+                                      "/api/admin/shop",
+                                      { action: "deleteProduct", id: p.id },
+                                      `“${p.name}” 상품을 삭제했습니다.`,
+                                    );
+                                  }
+                                }}
+                                className="rounded-lg border border-red-200 bg-white px-2 py-1 text-[10.5px] font-bold text-red-600 hover:bg-red-50"
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {/* ── 4. 바로가기 ───────────────────────────────── */}
+                {tab === "links" && (
+                  <div className="space-y-2">
+                    {[
+                      { href: "/admin#all-crews", label: "🏠 전체 크루 통합 관리", desc: "크루 승인·구독·크루장 지정" },
+                      { href: "/admin#all-members", label: "👥 전체 회원 통합 조회", desc: "회원 정보·연락처·PB 검색" },
+                      { href: "/lounge?tab=feed&category=notice", label: "📢 광장 공지 모아보기", desc: "플랫폼 공지 게시판" },
+                      { href: "/lounge/new?category=notice", label: "✏️ 광장 공지 작성", desc: "플랫폼 총관리자 공지 올리기" },
+                      { href: "/ranking", label: "🎽 공식기록 개인 랭킹", desc: "연령대·종목별 공식 기록 순위" },
+                      { href: "/shop", label: "🛍️ 크루허브 스토어", desc: "러닝 기어 셀렉트 · 쿠폰 특전" },
+                      { href: "/board", label: "🏆 크루대항전 보드", desc: "시즌 랭킹과 경품 배너" },
+                      { href: "/admin", label: "⚙️ 플랫폼 관리 · 시즌 설정", desc: "시즌 생성·시작·종료, 요금제" },
+                    ].map((l) => (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        onClick={() => setOpen(false)}
+                        data-testid={`sidebar-link-${l.href.split("?")[0].replace(/[^a-z]/g, "")}`}
+                        className="block rounded-xl border border-sky-100 bg-white px-3 py-2.5 transition-colors hover:bg-sky-50"
+                      >
+                        <div className="text-[13px] font-extrabold text-slate-900">{l.label}</div>
+                        <div className="text-[11px] text-slate-500">{l.desc}</div>
+                      </Link>
+                    ))}
+                    <p className="pt-2 text-center text-[10.5px] text-slate-400">
+                      운영자 사이드바는 플랫폼 총관리자에게만 표시됩니다.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

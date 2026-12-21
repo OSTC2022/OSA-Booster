@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { CrewModal } from "@/components/crew-modal";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { MemberAvatar } from "@/components/member-avatar";
-import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
+import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import { formatPhone } from "@/lib/format";
 import { FEATURED_PB_OPTIONS, normalizeFeaturedPb, type FeaturedPbKey } from "@/lib/pb";
 
@@ -28,6 +28,7 @@ type Props = {
   profile: {
     bio: string;
     avatarUrl?: string;
+    instagramHandle?: string;
     pb5k: string;
     pb10k: string;
     pbHalf: string;
@@ -56,6 +57,7 @@ export function AccountView({
 
   // 내 프로필
   const [bio, setBio] = useState(profile.bio ?? "");
+  const [instagramHandle, setInstagramHandle] = useState(profile.instagramHandle ?? "");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatarUrl || null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -127,12 +129,13 @@ export function AccountView({
       const res = await fetch("/api/me/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, pb5k, pb10k, pbHalf, pbFull, featuredPb }),
+        body: JSON.stringify({ bio, instagramHandle, pb5k, pb10k, pbHalf, pbFull, featuredPb }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "프로필을 저장하지 못했습니다.");
       }
+      setInstagramHandle(normalizeInstagramHandle(instagramHandle));
       setProfileMsg("프로필과 대표 PB를 저장했습니다. 내 카드·공개 프로필에 바로 반영됩니다.");
       router.refresh();
     } catch (err) {
@@ -436,6 +439,29 @@ export function AccountView({
               value={bio}
               onChange={(e) => setBio(e.target.value)}
             />
+          </div>
+          <div>
+            <label htmlFor="prof-instagram" className="mb-1 block text-[12px] font-bold text-slate-700">
+              인스타그램 (선택/공개)
+            </label>
+            <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
+              <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3.5 text-[15px] font-extrabold text-blue-600">
+                @
+              </span>
+              <input
+                id="prof-instagram"
+                className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
+                maxLength={80}
+                placeholder="아이디만 입력 (예: kyosiq)"
+                value={instagramHandle}
+                onChange={(e) => setInstagramHandle(e.target.value)}
+                data-testid="account-instagram"
+              />
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              앞의 @는 자동으로 붙습니다. 아이디만 입력하면 홈 마이 카드·공개 프로필 카드에 @아이디로 표시됩니다. 비워
+              두면 표시되지 않습니다.
+            </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>

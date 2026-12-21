@@ -64,3 +64,30 @@ export function formatBirthGender(birthDate6: string | null | undefined, genderD
   if (!b && !g) return "";
   return g ? `${b}-${g}` : b;
 }
+
+/**
+ * 인스타그램 아이디 정제 — 앞에 @, 프로필 URL(instagram.com/...)을 붙여 넣어도
+ * 순수 handle 만 남긴다. 영문 소문자·숫자·.·_ 만 허용, 최대 30자.
+ */
+export function normalizeInstagramHandle(value: unknown): string {
+  let raw = String(value ?? "").trim();
+  if (!raw) return "";
+  // 프로필 URL 이면 handle 부분만 추출
+  const urlMatch = raw.match(/instagram\.com\/([A-Za-z0-9._]+)/i);
+  if (urlMatch) raw = urlMatch[1];
+  raw = raw.split(/[?#\s]/)[0] ?? "";
+  raw = raw.replace(/^@+/, "").replace(/\/+$/, "");
+  if (raw.includes("/")) raw = raw.split("/")[0] ?? "";
+  raw = raw.toLowerCase().replace(/[^a-z0-9._]/g, "").slice(0, 30);
+  return isValidInstagramHandle(raw) ? raw : "";
+}
+
+export function isValidInstagramHandle(handle: string): boolean {
+  if (!/^[a-z0-9._]{1,30}$/.test(handle)) return false;
+  if (handle.startsWith(".") || handle.endsWith(".") || handle.includes("..")) return false;
+  return true;
+}
+
+export function instagramProfileUrl(handle: string): string {
+  return `https://www.instagram.com/${handle}`;
+}

@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 
-import { isEmailLike, isValidBirthDate6, isValidGenderDigit } from "@/lib/account";
+import { isEmailLike, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { normalizeFeaturedPb } from "@/lib/pb";
 import { getDb } from "@/lib/supabase";
@@ -29,6 +29,14 @@ export async function POST(request: Request) {
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
 
   if (has("bio")) update.bio = str(body.bio).slice(0, 200) || null;
+  if (has("instagramHandle")) {
+    const rawIg = str(body.instagramHandle);
+    const handle = normalizeInstagramHandle(rawIg);
+    if (rawIg && !handle) {
+      return jsonError("인스타그램 아이디는 영문·숫자·.·_ 만 입력해 주세요. (예: kyosiq)");
+    }
+    update.instagram_handle = handle || null;
+  }
   if (has("pb5k")) update.pb_5k = str(body.pb5k).slice(0, 20) || null;
   if (has("pb10k")) update.pb_10k = str(body.pb10k).slice(0, 20) || null;
   if (has("pbHalf")) update.pb_half = str(body.pbHalf).slice(0, 20) || null;

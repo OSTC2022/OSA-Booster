@@ -26,6 +26,7 @@ type Profile = {
   garminConnected: boolean;
   bio: string | null;
   avatarUrl?: string | null;
+  instagramHandle?: string | null;
   pbs: { pb5k: string | null; pb10k: string | null; pbHalf: string | null; pbFull: string | null };
   featuredPb?: string | null;
   stats: {
@@ -261,6 +262,23 @@ export function MemberNameButton({
                     “{profile.bio}”
                   </p>
                 )}
+
+                {profile.instagramHandle ? (
+                  <a
+                    href={`https://www.instagram.com/${profile.instagramHandle}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="member-profile-instagram"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-pink-50 px-3 py-1.5 text-[12px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="5" />
+                      <circle cx="12" cy="12" r="4" />
+                      <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
+                    </svg>
+                    @{profile.instagramHandle}
+                  </a>
+                ) : null}
 
                 {/* 대표 PB 하이라이트 */}
                 <div

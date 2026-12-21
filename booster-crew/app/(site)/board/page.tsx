@@ -6,6 +6,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { DefendingChampionBanner, SeasonPodium } from "@/components/season-podium";
+import { getBattleAdjustments, orderByAdjustments } from "@/lib/battle-adjustments";
 import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession, isPendingCrewMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
@@ -192,10 +193,23 @@ export default async function BoardPage() {
   const logs = season ? await getSeasonLogs(season) : [];
 
   const crewStats = buildCrewStats({ crews, entries, members, logs });
-  const ranked = rankCrewStats(crewStats);
-  const participating = crewStats
+  // 운영자 사이드바 설정 — 순위 제외(숨김) / 순위 조정
+  const adjustments = season ? await getBattleAdjustments(season.id) : new Map();
+  const ranked: PodiumEntry[] = orderByAdjustments(
+    rankCrewStats(crewStats).map((r) => r.stat),
+    adjustments,
+  ).map((stat, i) => ({ stat, rank: i + 1 }));
+  const baseParticipating = crewStats
     .filter((s) => s.entry !== null)
     .sort((a, b) => b.totalKm - a.totalKm || b.avgPerMemberKm - a.avgPerMemberKm);
+  const participating = orderByAdjustments(baseParticipating, adjustments);
+  const prize = season
+    ? {
+        badge: (season.prize_badge ?? "").trim(),
+        title: (season.prize_title ?? "").trim(),
+        body: (season.prize_body ?? "").trim(),
+      }
+    : null;
 
   const byAvg = [...participating].sort(
     (a, b) => b.avgPerMemberKm - a.avgPerMemberKm || b.totalKm - a.totalKm,
@@ -224,12 +238,16 @@ export default async function BoardPage() {
   if (season && phase !== "ended") {
     for (const previous of endedSeasons) {
       if (previous.id === season.id) continue;
-      const [prevEntries, prevLogs] = await Promise.all([
+      const [prevEntries, prevLogs, prevAdjustments] = await Promise.all([
         getSeasonEntries(previous.id),
         getSeasonLogs(previous),
+        getBattleAdjustments(previous.id),
       ]);
       const prevStats = buildCrewStats({ crews, entries: prevEntries, members, logs: prevLogs });
-      const prevRanked = rankCrewStats(prevStats);
+      const prevRanked: PodiumEntry[] = orderByAdjustments(
+        rankCrewStats(prevStats).map((r) => r.stat),
+        prevAdjustments,
+      ).map((stat, i) => ({ stat, rank: i + 1 }));
       if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
         defending = { season: previous, ranked: prevRanked };
         break;
@@ -239,6 +257,35 @@ export default async function BoardPage() {
 
   return (
     <div className="space-y-5">
+      {/* 시즌 경품·보상 배너 (운영자 사이드바에서 설정) */}
+      {prize && (prize.title || prize.body) && (
+        <section
+          className="panel relative overflow-hidden border-amber-200 bg-gradient-to-r from-amber-50 via-white to-sky-50 p-4 sm:p-5"
+          data-testid="battle-prize-banner"
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-[22px]">
+              🏆
+            </span>
+            <div className="min-w-0">
+              <span className="inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-700">
+                {prize.badge || "시즌 경품·보상"}
+              </span>
+              {prize.title ? (
+                <h2 className="mt-1.5 text-[16px] font-extrabold tracking-tight text-slate-900 sm:text-[18px]">
+                  {prize.title}
+                </h2>
+              ) : null}
+              {prize.body ? (
+                <p className="mt-1 whitespace-pre-line text-[12.5px] leading-relaxed text-slate-600">
+                  {prize.body}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      )}
+
       {defending && defending.ranked.length > 0 && (
         <DefendingChampionBanner
           season={defending.season}
@@ -351,6 +398,15 @@ export default async function BoardPage() {
             </div>
           </div>
         )}
+
+        <div className="relative mt-4 flex flex-wrap gap-2">
+          <Link href="/ranking" className="btn-ghost !px-3.5 !py-2 !text-[12px]" data-testid="board-link-ranking">
+            🎽 공식기록 랭킹 →
+          </Link>
+          <Link href="/shop" className="btn-ghost !px-3.5 !py-2 !text-[12px]" data-testid="board-link-shop">
+            🛍️ 러닝 기어 샵 →
+          </Link>
+        </div>
       </section>
 
       {!season || !phase ? (

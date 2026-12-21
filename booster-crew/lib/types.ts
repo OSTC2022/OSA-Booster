@@ -56,6 +56,10 @@ export type CrewSeasonRow = {
   daily_max_km: number | string;
   weekend_bonus_multiplier: number | string;
   is_active: boolean;
+  /** 시즌 경품·보상 배너 (운영자 사이드바에서 설정, /board 상단 표시) */
+  prize_badge?: string | null;
+  prize_title?: string | null;
+  prize_body?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -93,6 +97,8 @@ export type CrewMemberRow = {
   gender_digit?: string | null;
   /** 주소(경품·대회 안내용) — 본인 전용, 공개 API 노출 금지 */
   address?: string | null;
+  /** 공개 인스타그램 아이디(@ 제외 순수 handle, 선택/공개) */
+  instagram_handle?: string | null;
   username?: string | null;
   password_hash?: string | null;
   team_id: string | null;
@@ -298,6 +304,59 @@ export type CrewSharedMarathonSignupRow = {
   event_id: string;
   member_id: string;
   distances: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewBattleAdjustmentRow = {
+  id: string;
+  season_id: string;
+  crew_id: string;
+  hidden: boolean;
+  rank_override: number | null;
+  note: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewOfficialRecordRow = {
+  id: string;
+  member_id: string;
+  crew_id: string;
+  distance: "full" | "half" | "10k" | "5k";
+  record_seconds: number;
+  race_name: string;
+  race_date: string | null;
+  proof_url: string | null;
+  age_group: string | null;
+  status: "active" | "deleted";
+  delete_reason: string | null;
+  deleted_by: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewShopProductRow = {
+  id: string;
+  name: string;
+  brand: string | null;
+  category: string;
+  summary: string | null;
+  description: string | null;
+  price_text: string | null;
+  image_url: string | null;
+  emoji: string | null;
+  purchase_url: string | null;
+  purchase_label: string | null;
+  is_partner: boolean;
+  is_featured: boolean;
+  is_hidden: boolean;
+  coupon_rate: number | null;
+  coupon_condition: "top_crew" | "active_member" | "all" | null;
+  coupon_code: string | null;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };

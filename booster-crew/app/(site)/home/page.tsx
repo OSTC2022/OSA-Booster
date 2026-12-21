@@ -326,6 +326,22 @@ export default async function HomePage({
                 <p className="mt-1 text-[12px] text-slate-500">
                   {member.bio ? `“${member.bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
                 </p>
+                {member.instagram_handle ? (
+                  <a
+                    href={`https://www.instagram.com/${member.instagram_handle}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="home-my-instagram"
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-pink-50 px-2.5 py-1 text-[11.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="5" />
+                      <circle cx="12" cy="12" r="4" />
+                      <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
+                    </svg>
+                    @{member.instagram_handle}
+                  </a>
+                ) : null}
               </div>
             </div>
 
