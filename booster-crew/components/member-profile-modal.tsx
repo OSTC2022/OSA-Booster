@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { MemberAvatar } from "@/components/member-avatar";
 import { PbFlipCard } from "@/components/pb-flip-card";
+import type { MemberBadgeResult } from "@/lib/badges";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import {
   FEATURED_PB_OPTIONS,
@@ -50,6 +52,8 @@ type Profile = {
     subscribedByMe: boolean;
     isSelf: boolean;
   };
+  /** 크루허브 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
+  badges?: MemberBadgeResult[];
   stats: {
     seasonName: string | null;
     seasonKm: number;
@@ -499,6 +503,24 @@ export function MemberNameButton({
                     평균 페이스 <b className="text-slate-800">{profile.stats.avgPace}</b>
                   </p>
                 ) : null}
+
+                {/* 크루허브 전용 뱃지 — 대표 획득 뱃지 최대 3개 */}
+                {profile.badges && profile.badges.some((b) => b.earned) && (
+                  <div
+                    data-testid="member-profile-badges"
+                    className="rounded-2xl border border-sky-100 bg-sky-50/50 px-3.5 py-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-extrabold text-slate-800">🏅 획득 뱃지</span>
+                      <span className="text-[10.5px] font-bold text-slate-500">
+                        {profile.badges.filter((b) => b.earned).length} / {profile.badges.length}
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <MemberBadgeMiniRow badges={profile.badges} max={3} testId="member-profile-badges-mini" />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <div className="mb-1.5 text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>

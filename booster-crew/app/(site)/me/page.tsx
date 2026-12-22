@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { MeView, type MyMarathonItem } from "@/components/me-view";
-import { getSession, isApprovedMember, isPendingCrewMember } from "@/lib/auth";
+import { MeView, type MyMarathonItem, type MyRecord } from "@/components/me-view";
+import { getSession, isApprovedMember, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { evaluateBadges, summarizeBadgeLogs, type BadgeLogLike, type OfficialRecordLite } from "@/lib/badges";
 import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
+import { extractAvgHrFromRaw, extractLapsFromRaw } from "@/lib/share-card";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
@@ -85,6 +87,8 @@ export default async function MePage({
         season={null}
         summary={{ totalKm: 0, runCount: 0, rank: null, memberCount: 0 }}
         records={[]}
+        badges={[]}
+        monthKm={0}
         banner={null}
         vdot={vdot}
         marathons={[]}
@@ -103,7 +107,7 @@ export default async function MePage({
   const garminBackfillEnabled = process.env.CREWHUB_GARMIN_BACKFILL_UI === "1";
   const db = getDb();
   // 현재 시즌을 포함해 서로 독립인 조회를 1차 병렬로 시작 (기존: getCurrentSeason() 순차 대기)
-  const [current, teams, membersRes, connRes, myLogsRes, signupsRes, vdotSource] = await Promise.all([
+  const [current, teams, membersRes, connRes, myLogsRes, signupsRes, vdotSource, officialRes, badgeLogsRes] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     // 랭킹 계산에 필요한 최소 컬럼만 — 아바타 URL 등 무거운 필드 제외
@@ -120,7 +124,7 @@ export default async function MePage({
       .maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted")
+      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted, raw_payload")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -133,6 +137,17 @@ export default async function MePage({
       .limit(50),
     // VDOT·훈련 페이스 — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
     loadVdotGarminLogs(db, member),
+    // 크루허브 전용 뱃지 판정 — 공식 인증 기록(활성)
+    db
+      .from("crew_official_records")
+      .select("distance, record_seconds")
+      .eq("member_id", member.id)
+      .eq("status", "active"),
+    // 크루허브 전용 뱃지 판정 — 마일리지·연속 러닝 요약용 최소 컬럼(날짜·인정거리·집계여부)
+    db
+      .from("crew_mileage_logs")
+      .select("activity_date, credited_km, mileage_counted")
+      .eq("member_id", member.id),
   ]);
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
@@ -183,6 +198,26 @@ export default async function MePage({
   const myRank = memberStats.findIndex((s) => s.member.id === member.id) + 1;
   const rules = season ? resolveRules(season, entry) : null;
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
+
+  // 크루허브 전용 뱃지 — 공식 인증 기록 · 가민 연동 · 마일리지·연속 러닝 로그로 즉시 판정
+  const officialRecords = (officialRes.data as OfficialRecordLite[] | null) ?? [];
+  const badgeLogs = (badgeLogsRes.data as BadgeLogLike[] | null) ?? [];
+  const badgeSummary = summarizeBadgeLogs(badgeLogs, today);
+  const badges = evaluateBadges({
+    today,
+    summary: badgeSummary,
+    garminConnected: Boolean(conn),
+    officialRecords,
+  });
+
+  // 공유 카드 스튜디오용 — 가민 raw_payload 에서 심박·랩타임을 꺼내 records 에 붙인다(없으면 null/[])
+  const myRecords: MyRecord[] = ((myLogsRes.data as (CrewMileageLogRow & { raw_payload?: unknown })[] | null) ?? []).map(
+    ({ raw_payload, ...rest }) => ({
+      ...rest,
+      avg_hr: extractAvgHrFromRaw(raw_payload),
+      laps: extractLapsFromRaw(raw_payload),
+    }),
+  );
 
   const eventRows = (eventResult.data as SharedEventRow[] | null) ?? [];
   const eventMap = new Map(eventRows.map((e) => [e.id, e]));
@@ -260,7 +295,10 @@ export default async function MePage({
         rank: myStat && myStat.totalKm > 0 ? myRank : null,
         memberCount: memberStats.length,
       }}
-      records={(myLogsRes.data as CrewMileageLogRow[]) ?? []}
+      records={myRecords}
+      badges={badges}
+      monthKm={badgeSummary.monthKm}
+      isAdmin={isPlatformAdmin(member) || member.crew_role === "owner"}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "", bf: sp.bf ?? "" } : null}
       garminBackfillEnabled={garminBackfillEnabled}
       vdot={vdot}

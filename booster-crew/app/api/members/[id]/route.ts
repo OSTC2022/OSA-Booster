@@ -1,5 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getSession } from "@/lib/auth";
+import { evaluateBadges, summarizeBadgeLogs } from "@/lib/badges";
 import { getCurrentSeason } from "@/lib/data";
 import { getMemberSocialState } from "@/lib/social";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -167,6 +168,15 @@ export async function GET(
     memo: l.memo,
   }));
 
+  // 크루허브 전용 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
+  const today = todayKstDateKey();
+  const badges = evaluateBadges({
+    today,
+    summary: summarizeBadgeLogs(logs, today),
+    garminConnected: Boolean(garminRes.data),
+    officialRecords: (officialRes.data as { distance: string; record_seconds: number }[] | null) ?? [],
+  });
+
   // PB 달성 대회 정보 (pb_details) + 공식기록 폴백
   const pbDetails = normalizePbDetails(member.pb_details);
   const officialRows = (officialRes.data as { distance: string; race_name: string; race_date: string | null }[] | null) ?? [];
@@ -209,6 +219,7 @@ export async function GET(
       featuredPb: normalizeFeaturedPb(member.featured_pb),
       pbDetails,
       social,
+      badges,
       stats: {
         seasonName: season?.season.name ?? null,
         seasonKm: round2(seasonKm),

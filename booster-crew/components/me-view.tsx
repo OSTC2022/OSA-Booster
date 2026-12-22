@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import { BadgeCollection } from "@/components/badge-collection";
 import { MeCardSlider } from "@/components/me-card-slider";
+import { ShareCardStudio } from "@/components/share-card-studio";
+import type { MemberBadgeResult } from "@/lib/badges";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
@@ -14,12 +17,20 @@ import {
   CATEGORY_LABELS,
   categoryLabel,
 } from "@/lib/rules";
+import { buildShareRecord, type ShareLap, type ShareRecord } from "@/lib/share-card";
 import {
   GARMIN_BACKFILL_TONE_CLASS,
   garminBackfillStatusInfo,
 } from "@/lib/garmin-backfill-status";
 import type { VdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewMileageLogRow } from "@/lib/types";
+
+export type MyRecord = CrewMileageLogRow & {
+  /** 가민 raw_payload 에서 추출한 평균 심박(없으면 null) */
+  avg_hr?: number | null;
+  /** 가민 raw_payload 에서 추출한 랩타임(없으면 빈 배열) */
+  laps?: ShareLap[] | null;
+};
 
 export type MyMarathonItem = {
   id: string;
@@ -67,7 +78,13 @@ type Props = {
     };
   } | null;
   summary: { totalKm: number; runCount: number; rank: number | null; memberCount: number };
-  records: CrewMileageLogRow[];
+  records: MyRecord[];
+  /** 크루허브 전용 뱃지 컬렉션(서버 실데이터 자동 판정) */
+  badges?: MemberBadgeResult[];
+  /** 이번 달 마일리지(집계 규칙 그대로) — 공유 카드 해금 진행률용 */
+  monthKm?: number;
+  /** 운영자(플랫폼 admin · 크루장) — 잠긴 해금 템플릿 미리보기 토글 */
+  isAdmin?: boolean;
   banner: { status: string; reason: string; bf?: string } | null;
   /** VDOT 자동 산출 & 훈련 페이스 (최근 90일 가민 실제 러닝 기록 기반) */
   vdot: VdotTrainingSummary | null;
@@ -109,6 +126,9 @@ export function MeView({
   season,
   summary,
   records: allRecords,
+  badges = [],
+  monthKm = 0,
+  isAdmin = false,
   banner,
   vdot,
   marathons,
@@ -134,6 +154,18 @@ export function MeView({
   const [garminBusy, setGarminBusy] = useState(false);
   const [backfillBusy, setBackfillBusy] = useState(false);
   const [backfillResult, setBackfillResult] = useState<{ status: string; message?: string } | null>(null);
+  // 공유 카드 스튜디오 — 열림 여부 + 선택한 기록 id (null 이면 가장 최근 기록)
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareRecordId, setShareRecordId] = useState<string | null>(null);
+  const openShare = useCallback((id: string | null) => {
+    setShareRecordId(id);
+    setShareOpen(true);
+  }, []);
+  const closeShare = useCallback(() => setShareOpen(false), []);
+  const shareRecords: ShareRecord[] = useMemo(
+    () => records.map((r) => buildShareRecord(r)),
+    [records],
+  );
 
   const allowedCategories = ACTIVITY_CATEGORIES.filter(
     (c) => !season || season.rules.allowedTypes.includes(c),
@@ -319,6 +351,16 @@ export function MeView({
                   </div>
                 )}
               </div>
+              <button
+                type="button"
+                data-testid="record-share-button"
+                onClick={() => openShare(log.id)}
+                aria-label="공유 카드 만들기"
+                title="이 기록으로 공유 카드 만들기"
+                className="shrink-0 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-extrabold text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
+              >
+                공유
+              </button>
               {log.source === "manual" && (
                 <button
                   type="button"
@@ -413,9 +455,22 @@ export function MeView({
             <p className="mt-1 text-[12px] text-slate-500">
               {season ? season.name : "진행 중인 시즌 없음"}
             </p>
-            <Link href="/account" className="mt-2 inline-flex text-[11.5px] font-bold text-blue-600 hover:underline">
-              ⚙️ 프로필 · 기본정보 · PB 수정 →
-            </Link>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Link href="/account" className="inline-flex text-[11.5px] font-bold text-blue-600 hover:underline">
+                ⚙️ 프로필 · 기본정보 · PB 수정 →
+              </Link>
+              {shareRecords.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="open-share-studio-quick"
+                  onClick={() => openShare(shareRecords[0].id)}
+                  title="가장 최근 러닝 기록으로 공유 카드 만들기"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-3 py-2 text-[11.5px] font-extrabold text-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.85)] transition hover:brightness-105 active:scale-95"
+                >
+                  🎨 오늘 러닝 공유 카드
+                </button>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="panel-soft px-3 py-3 text-center">
@@ -521,6 +576,9 @@ export function MeView({
           )}
         </div>
       </section>
+
+      {/* 크루허브 전용 뱃지 컬렉션 — /me 상단 통합 카드 아래 */}
+      {!crewless && badges.length > 0 && <BadgeCollection badges={badges} />}
 
       {!crewless && (
         <>
@@ -887,6 +945,20 @@ export function MeView({
 
       {/* 무소속·승인 대기 — 기록 카드만 단독 표시 */}
       {crewless && recordsCard}
+
+      {/* 러닝 공유 카드 스튜디오 모달 */}
+      <ShareCardStudio
+        open={shareOpen}
+        records={shareRecords}
+        initialRecordId={shareRecordId}
+        memberName={member.name}
+        crewName={crew.name}
+        crewColor={crew.color}
+        monthKm={monthKm}
+        badges={badges}
+        isAdmin={isAdmin}
+        onClose={closeShare}
+      />
     </div>
   );
 }

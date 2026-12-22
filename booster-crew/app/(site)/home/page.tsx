@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
@@ -15,6 +16,7 @@ import { MyCardSocial } from "@/components/my-card-social";
 import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-card";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
+import { evaluateBadges, summarizeBadgeLogs, type BadgeLogLike } from "@/lib/badges";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
@@ -92,7 +94,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeLogsRes] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -136,6 +138,11 @@ export default async function HomePage({
       .limit(30),
     // MY CARD ❤️ 좋아요 · 🔔 구독자 수
     getMemberSocialState(member.id, member.id).catch(() => null),
+    // 크루허브 전용 뱃지 판정용 — 마일리지·연속 러닝 요약(날짜·인정거리·집계여부 최소 컬럼)
+    db
+      .from("crew_mileage_logs")
+      .select("activity_date, credited_km, mileage_counted")
+      .eq("member_id", member.id),
   ]);
   const members = ((membersRes.data as { id: string; name: string; crew_role: string }[] | null) ?? []) as Pick<
     CrewMemberRow,
@@ -180,6 +187,14 @@ export default async function HomePage({
   const garminConnected = Boolean(garminConn);
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
+  // 크루허브 전용 뱃지 — MY CARD 에 대표 획득 뱃지(최대 3개) 표시
+  const badgeSummary = summarizeBadgeLogs((badgeLogsRes.data as BadgeLogLike[] | null) ?? [], today);
+  const myBadges = evaluateBadges({
+    today,
+    summary: badgeSummary,
+    garminConnected,
+    officialRecords: myOfficialRows,
+  });
 
   const season = current?.season ?? null;
   const phase = current?.phase ?? null;
@@ -606,6 +621,26 @@ export default async function HomePage({
                   ⌚ 가민 연동 시 최근 러닝 기준 VDOT 자동 계산
                 </span>
                 <span className="shrink-0 text-[10.5px] font-bold text-blue-600">/me →</span>
+              </Link>
+            )}
+
+            {/* 크루허브 전용 뱃지 — 대표 획득 뱃지 최대 3개 미니 칩 */}
+            {myBadges.some((b) => b.earned) && (
+              <Link
+                href="/me#badges"
+                data-testid="home-my-badges"
+                className="mt-3 block rounded-2xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5 transition-colors hover:bg-sky-50"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-slate-600">
+                    🏅 내 뱃지
+                    <span className="ml-1 text-blue-700">{myBadges.filter((b) => b.earned).length}</span>
+                  </span>
+                  <span className="shrink-0 text-[10.5px] font-bold text-blue-600">전체 보기 ›</span>
+                </div>
+                <div className="mt-1.5">
+                  <MemberBadgeMiniRow badges={myBadges} max={3} testId="home-badges-mini" />
+                </div>
               </Link>
             )}
           </div>
