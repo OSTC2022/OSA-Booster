@@ -279,8 +279,10 @@ export default async function CrewRoomPage({
           ) : (
             <>
               {/* 포디움 1~3위 — 2위 좌 · 1위 중앙 강조 · 3위 우
-                  카드 높이는 배지(나·운영진·크루장) 유무와 무관하게 1위 > 2위 > 3위 고정 계단(236·214·196px).
-                  배지는 1줄 고정 슬롯에 넣고 km·횟수 블록은 mt-auto로 하단 정렬해 3위 카드가 1위보다 커지지 않게 한다. */}
+                  카드 높이는 배지(나·운영진·크루장) 유무와 무관하게 1위 > 2위 > 3위 고정 계단
+                  (1위 256 · 2위 214 · 3위 178px — 1위 대비 2위 -42px, 3위 -78px).
+                  배지는 1줄 고정 슬롯에 넣고 km·횟수 블록은 mt-auto로 하단 정렬한다.
+                  3위(178px)는 px-2 py-2.5·gap-0.5·슬림 배지 슬롯으로 내용이 절대 잘리지 않게 한다. */}
               <div className="relative mt-5 grid grid-cols-3 items-end gap-2 sm:gap-3" data-testid="ranking-podium">
                 {[top3[1], top3[0], top3[2]].map((m, slot) => {
                   if (!m) return <div key={`empty-${slot}`} aria-hidden="true" />;
@@ -288,40 +290,40 @@ export default async function CrewRoomPage({
                   const isSelf = m.id === viewerId;
                   const role = roleTag(m.crewRole);
                   const first = rank === 1;
-                  const podiumHeight = first ? "h-[236px]" : rank === 2 ? "h-[214px]" : "h-[196px]";
-                  const podiumAvatar = first ? 60 : rank === 2 ? 50 : 46;
+                  const podiumHeight = first ? "h-[256px]" : rank === 2 ? "h-[214px]" : "h-[178px]";
+                  const podiumAvatar = first ? 66 : rank === 2 ? 50 : 42;
                   return (
                     <MemberNameButton
                       key={m.id}
                       memberId={m.id}
                       name={m.name}
                       avatarUrl={m.avatarUrl}
-                      className={`flex w-full flex-col overflow-hidden rounded-2xl border p-2.5 text-center transition-transform active:scale-[0.98] sm:p-3 ${podiumHeight} ${
+                      className={`flex w-full flex-col overflow-hidden rounded-2xl px-2 py-2.5 text-center transition-transform active:scale-[0.98] sm:px-2.5 ${podiumHeight} ${
                         first
-                          ? "border-amber-300 bg-gradient-to-b from-amber-50 via-white to-blue-50 shadow-[0_14px_30px_-18px_rgba(245,158,11,0.75)]"
+                          ? "border-2 border-amber-400 bg-gradient-to-b from-amber-50 via-white to-blue-50 shadow-[0_18px_36px_-16px_rgba(245,158,11,0.7),0_4px_12px_-6px_rgba(245,158,11,0.35)]"
                           : rank === 2
-                            ? "border-slate-200 bg-gradient-to-b from-slate-50 to-white"
-                            : "border-orange-200 bg-gradient-to-b from-orange-50/70 to-white"
+                            ? "border border-slate-200 bg-gradient-to-b from-slate-50 to-white shadow-[0_10px_22px_-16px_rgba(100,116,139,0.55)]"
+                            : "border border-orange-200 bg-gradient-to-b from-orange-50/70 to-white"
                       } ${isSelf ? "ring-2 ring-blue-300" : ""}`}
                     >
                       <span
-                        className="flex min-h-0 w-full flex-1 flex-col items-center gap-1"
+                        className={`flex min-h-0 w-full flex-1 flex-col items-center ${first ? "gap-1" : "gap-0.5"}`}
                         data-testid={`ranking-podium-${rank}`}
                         data-member-id={m.id}
                       >
                         <span className="flex w-full shrink-0 flex-col items-center gap-0.5">
-                          <span className="text-[16px] leading-none" aria-hidden="true">
+                          <span className={`leading-none ${first ? "text-[18px]" : "text-[16px]"}`} aria-hidden="true">
                             {medal[rank - 1]}
                           </span>
                           <span
-                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] leading-none font-extrabold ${
-                              first ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
+                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 leading-none font-extrabold ${
+                              first ? "bg-amber-200/80 text-[10px] text-amber-900" : "bg-slate-100 text-[9.5px] text-slate-600"
                             }`}
                           >
                             {rank}위
                           </span>
                         </span>
-                        <span className={`relative mt-0.5 shrink-0 ${first ? "ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : ""} rounded-full`}>
+                        <span className={`relative shrink-0 ${first ? "mt-1 ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : "mt-0.5"} rounded-full`}>
                           <MemberAvatar
                             name={m.name}
                             avatarUrl={m.avatarUrl}
@@ -331,8 +333,8 @@ export default async function CrewRoomPage({
                           />
                         </span>
                         {/* 이름 + `나` 배지 — 1줄 고정 슬롯(넘치면 말줄임) */}
-                        <span className="flex h-[20px] w-full shrink-0 items-center justify-center gap-1 overflow-hidden px-0.5">
-                          <span className="min-w-0 truncate text-[12.5px] leading-none font-extrabold text-slate-900">
+                        <span className={`flex w-full shrink-0 items-center justify-center gap-1 overflow-hidden px-0.5 ${first ? "h-[20px]" : "h-[18px]"}`}>
+                          <span className={`min-w-0 truncate leading-none font-extrabold text-slate-900 ${first ? "text-[13.5px]" : "text-[12.5px]"}`}>
                             {m.name}
                           </span>
                           {isSelf ? (
@@ -342,7 +344,7 @@ export default async function CrewRoomPage({
                           ) : null}
                         </span>
                         {/* 운영진·크루장 배지 — 역할이 없어도 같은 높이의 슬림 슬롯 유지 */}
-                        <span className="flex h-[16px] w-full shrink-0 items-center justify-center overflow-hidden">
+                        <span className={`flex w-full shrink-0 items-center justify-center overflow-hidden ${first ? "h-[16px]" : "h-[15px]"}`}>
                           {role ? (
                             <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[9.5px] leading-none font-bold text-slate-700">
                               {role}
@@ -351,11 +353,11 @@ export default async function CrewRoomPage({
                         </span>
                         {/* km·횟수·출석 — 카드 하단 고정 정렬 */}
                         <span className="mt-auto flex w-full shrink-0 flex-col items-center">
-                          <span className={`font-mono leading-none font-extrabold text-blue-600 ${first ? "text-[17px]" : "text-[14px]"}`}>
+                          <span className={`font-mono leading-none font-extrabold text-blue-600 ${first ? "text-[18px]" : "text-[14px]"}`}>
                             {m.monthlyKm.toFixed(1)}
                             <span className="ml-0.5 text-[10px] font-bold text-slate-500">km</span>
                           </span>
-                          <span className="mt-1 text-[10px] leading-none font-semibold whitespace-nowrap text-slate-500">
+                          <span className={`text-[10px] leading-none font-semibold whitespace-nowrap text-slate-500 ${first ? "mt-1" : "mt-0.5"}`}>
                             🏃 {m.runCount}회 · ✅ 출석 {m.attendanceCount}회
                           </span>
                         </span>
