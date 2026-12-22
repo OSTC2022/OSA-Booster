@@ -425,7 +425,7 @@ export function AccountView({
 
       {/* 내 러닝 기록 공개 설정 — 원클릭 토글 */}
       <section id="records-visibility" className="panel p-5 scroll-mt-20" data-testid="account-records-visibility">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-extrabold text-slate-900">🔒 내 러닝 기록 공개 설정</h2>
             <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
@@ -438,7 +438,7 @@ export function AccountView({
             role="group"
             aria-label="내 러닝 기록 공개 설정"
             data-testid="account-records-visibility-toggle"
-            className="inline-flex shrink-0 items-center rounded-full border border-sky-200 bg-sky-50/70 p-0.5"
+            className="inline-flex shrink-0 items-center self-start rounded-full border border-sky-200 bg-sky-50/70 p-0.5 sm:self-auto"
           >
             <button
               type="button"
