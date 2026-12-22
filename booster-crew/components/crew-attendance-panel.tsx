@@ -249,28 +249,28 @@ export function CrewAttendancePanel({
                           aria-pressed={attended}
                           disabled={busyMemberId !== null}
                           onClick={() => void toggleAttendance(m)}
-                          className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all disabled:opacity-60 ${
+                          className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-all disabled:opacity-60 ${
                             attended
                               ? "border-emerald-300 bg-emerald-50 shadow-[0_6px_16px_-12px_rgba(16,185,129,0.8)]"
                               : "border-sky-100 bg-white hover:border-sky-300 hover:bg-sky-50/60"
                           }`}
                         >
-                          <MemberAvatar name={m.name} avatarUrl={m.avatarUrl} size={28} ring={false} />
+                          <MemberAvatar name={m.name} avatarUrl={m.avatarUrl} size={24} ring={false} />
                           <span className="min-w-0 flex-1">
-                            <span className="flex items-center gap-1">
-                              <span className="truncate text-[12px] font-extrabold text-slate-900">{m.name}</span>
+                            <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                              <span className="text-[11.5px] leading-tight font-extrabold whitespace-nowrap text-slate-900">{m.name}</span>
                               {role ? (
-                                <span className="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] leading-none font-bold text-slate-700">
+                                <span className="shrink-0 rounded-full bg-sky-100 px-1 py-0.5 text-[8.5px] leading-none font-bold text-slate-700">
                                   {role}
                                 </span>
                               ) : null}
                             </span>
-                            <span className="mt-0.5 block text-[9.5px] font-bold text-slate-400">
+                            <span className="mt-0.5 block truncate text-[9px] leading-none font-bold text-slate-400">
                               {signedUp ? "🙋 참여 신청" : "참여 신청 없음"}
                             </span>
                           </span>
                           <span
-                            className={`shrink-0 text-[11px] leading-none font-extrabold ${
+                            className={`shrink-0 text-[10px] leading-none font-extrabold ${
                               attended ? "text-emerald-700" : "text-slate-300"
                             }`}
                             aria-hidden="true"
