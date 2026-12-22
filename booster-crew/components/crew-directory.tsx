@@ -5,11 +5,13 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MemberAvatarStack, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
-import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
+import { crewAchievementGlow } from "@/components/crew-card-utils";
+import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import {
   crewCardGlowClass,
@@ -26,6 +28,18 @@ export type CrewDirectoryViewer = {
   loggedIn: boolean;
   myCrewId: string | null;
   memberStatus?: string;
+};
+
+export type CrewIntroExtras = {
+  badges: CrewBadgeResult[];
+  hero: {
+    regionRank: number;
+    regionCrewCount: number;
+    nationalRank: number;
+    nationalCrewCount: number;
+    monthlyAttendanceCount: number;
+    memberBadgeTotal: number;
+  };
 };
 
 const SORT_OPTIONS: { id: SortKey; label: string }[] = [
@@ -307,14 +321,66 @@ export function CrewIntroModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // MY CREW 카드와 동일한 크루 뱃지 아이콘 줄 · 3칸 지표 — 모달이 열릴 때 공개 API 로 불러온다
+  const [extras, setExtras] = useState<CrewIntroExtras | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/crews/${encodeURIComponent(entry.id)}/badges`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: (CrewIntroExtras & { ok?: boolean }) | null) => {
+        if (!cancelled && d && d.ok !== false && Array.isArray(d.badges)) setExtras(d);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [entry.id]);
+
   if (typeof document === "undefined") return null;
 
+  const crewBadgeData = extras;
   const achievementGlow = crewAchievementGlow(entry);
-  // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 반영 (뱃지 해금은 저장 시 검증 · 상세 모달은 저장값 그대로 표시)
-  const cardCustom = resolveCrewCardCustomization(entry.cardCustomization, { earnedBadges: 99 });
+  // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 · 대표 뱃지 (해금 해석: 불러오기 전에는 저장값 그대로)
+  const cardCustom = resolveCrewCardCustomization(entry.cardCustomization, {
+    earnedBadges: crewBadgeData ? countEarnedCrewBadges(crewBadgeData.badges) : 99,
+  });
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const hasCover = Boolean(entry.coverImageUrl);
+  const heroExtras = crewBadgeData?.hero ?? null;
+  const rankAlone = heroExtras ? heroExtras.regionCrewCount <= 1 && heroExtras.regionRank === 1 : false;
+  const detailStats = [
+    {
+      key: "region-rank",
+      label: "지역 순위",
+      value: heroExtras ? (rankAlone ? `${entry.region} 1위` : `${heroExtras.regionRank}위`) : "—",
+      sub: heroExtras
+        ? rankAlone
+          ? `전국 ${heroExtras.nationalRank}위 · ${heroExtras.nationalCrewCount}크루`
+          : `${entry.region} ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위`
+        : "",
+      title: heroExtras
+        ? `${entry.region} ${heroExtras.regionRank}위 / ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위 / ${heroExtras.nationalCrewCount}크루 (이번 달 마일리지 기준)`
+        : "지역 순위",
+      testId: "crew-detail-stat-region-rank",
+    },
+    {
+      key: "monthly-attendance",
+      label: "이달 출석",
+      value: heroExtras ? `${heroExtras.monthlyAttendanceCount}회` : "—",
+      sub: "정기런 출석 인정",
+      title: "이번 달(KST) 정기런 출석 인정 총 횟수",
+      testId: "crew-detail-stat-monthly-attendance",
+    },
+    {
+      key: "member-badges",
+      label: "크루 뱃지",
+      value: heroExtras ? `총 ${heroExtras.memberBadgeTotal}개` : "—",
+      sub: `크루원 ${entry.memberCount}명 합계`,
+      title: "크루원 전체가 획득한 뱃지 수 합계",
+      testId: "crew-detail-stat-member-badges",
+    },
+  ];
   const infoRows: { label: string; value: string }[] = [];
   const allRegions: CrewRegionEntry[] = [
     { region: entry.region, regionCity: entry.regionCity, mainSpot: entry.mainSpot },
@@ -383,89 +449,83 @@ export function CrewIntroModal({
                   </>
                 )}
 
-                <div className="relative p-5">
+                <div className="relative flex flex-col p-5">
                   {/* 상단 여백 — 우측 상단 [인스타] [↻] 아이콘 자리 */}
                   <div className="flex min-h-[30px] items-center justify-end pr-[84px]" />
 
                   <div className="mt-1 flex items-start gap-3">
                     <span data-testid="crew-detail-avatar" className="flex shrink-0">
-                      <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={60} />
+                      <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={56} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className="rounded-full border border-blue-200 bg-blue-50/90 px-2.5 py-1 text-[10.5px] font-extrabold text-blue-700 backdrop-blur-sm"
-                          title={`최근 ${windowDays}일 활동 기준`}
-                        >
-                          활성 {entry.score}
-                        </span>
-                      </div>
                       <h2
                         id="crew-intro-title"
-                        className={`mt-1.5 pr-8 leading-snug break-words text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[24px] ${entry.fontClass}`}
+                        className={`min-w-0 max-w-full pr-8 leading-snug break-words text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[24px] ${entry.fontClass}`}
                       >
                         {entry.name}
                       </h2>
                       <p className={`mt-0.5 text-[12.5px] text-slate-500 ${entry.fontClass}`}>
                         {entry.tagline ?? "같이 달리는 사람들"}
                       </p>
+                      <div
+                        className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
+                        data-testid="crew-detail-members"
+                      >
+                        <div className="flex items-end gap-1.5">
+                          <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
+                            {entry.memberCount}
+                          </span>
+                          <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
+                        </div>
+                        <MemberAvatarStack
+                          avatars={entry.memberAvatars ?? []}
+                          total={entry.memberCount}
+                          size={24}
+                          testIdPrefix="crew-detail"
+                        />
+                        {entry.sub3Count > 0 ? (
+                          <span data-testid="crew-sub3-banner" className="inline-flex">
+                            <Sub3Badge count={entry.sub3Count} compact />
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
 
-                  {/* 크루원 + 크루방 히어로와 동일한 아바타 겹침 스택 (최대 5명 + +N) + Sub-3 */}
-                  <div
-                    className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
-                    data-testid="crew-detail-members"
-                  >
-                    <div className="flex items-end gap-1.5">
-                      <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
-                        {entry.memberCount}
-                      </span>
-                      <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
-                    </div>
-                    <MemberAvatarStack
-                      avatars={entry.memberAvatars ?? []}
-                      total={entry.memberCount}
-                      size={26}
-                      testIdPrefix="crew-detail"
+                  {/* 메탈릭 크루 뱃지 아이콘 줄 — MY CREW 카드와 동일 (호버·터치 툴팁) */}
+                  {crewBadgeData ? (
+                    <CrewBadgeSummary
+                      badges={crewBadgeData.badges}
+                      pickedIds={cardCustom.badgeIds}
+                      testId="crew-detail-badges"
+                      className="mt-3"
                     />
-                    {entry.sub3Count > 0 ? (
-                      <span data-testid="crew-sub3-banner" className="inline-flex">
-                        <Sub3Badge count={entry.sub3Count} compact />
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* 이번 달 누적 마일리지 게이지 */}
-                  <div className="relative mt-3.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
-                    <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} large />
-                  </div>
-
-                  {/* 크루 뱃지 칩 */}
-                  {entry.badges.length > 0 ? (
-                    <div className="relative mt-3 flex flex-wrap gap-1.5" data-testid="crew-badges">
-                      {entry.badges.map((b) => (
-                        <span
-                          key={b.id}
-                          title={b.hint}
-                          data-testid={`crew-badge-${b.id}`}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold backdrop-blur-sm ${CREW_BADGE_TONES[b.tone]}`}
-                        >
-                          {b.label}
-                        </span>
-                      ))}
-                    </div>
                   ) : null}
 
-                  {/* 최근 28일 거리·러닝 횟수 */}
+                  {/* 하단 3칸 지표 — 지역 순위 · 이달 출석 · 크루 뱃지 (MY CREW 카드와 동일) */}
+                  <div className="mt-3 grid grid-cols-3 gap-1.5" data-testid="crew-detail-stats">
+                    {detailStats.map((s) => (
+                      <div
+                        key={s.key}
+                        data-testid={s.testId}
+                        title={s.title}
+                        className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
+                      >
+                        <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">{s.label}</div>
+                        <div className="mt-1 truncate text-[14px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
+                          {s.value}
+                        </div>
+                        <div className="mt-1 truncate text-[9px] leading-none font-semibold text-slate-400">{s.sub}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 마일리지 게이지 — MY CREW 카드와 같은 2줄 표기 (마일리지 / 목표 Nkm · Nkm N%) */}
                   <div
-                    className="relative mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-bold text-slate-500"
-                    data-testid="crew-detail-recent"
+                    className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm"
+                    data-testid="crew-detail-gauge"
                   >
-                    <span>
-                      최근 {windowDays}일 <b className="text-slate-800">{formatKm(entry.recentKm)}km</b> · 러닝{" "}
-                      <b className="text-slate-800">{entry.recentRunCount}회</b>
-                    </span>
+                    <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} large variant="simple" />
                   </div>
                 </div>
               </>
@@ -499,17 +559,18 @@ export function CrewIntroModal({
           ) : null}
 
           {entry.seasonTotalKm !== null ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
-              <div className="text-[10.5px] font-bold text-blue-600">
+            <div
+              data-testid="crew-detail-season-line"
+              className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-1.5 text-[11.5px] font-bold text-slate-700"
+            >
+              <span className="text-[10.5px] font-extrabold text-blue-600">
                 {seasonName ?? "이번 시즌"} · 참전 {seasonCrewCount}개 크루
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-[12.5px] font-bold text-slate-900">
-                <span>
-                  총 누적 <b className="text-blue-600">{formatKm(entry.seasonTotalKm)}km</b>
-                </span>
-                <span>1인 평균 {formatKm(entry.seasonAvgPerMemberKm ?? 0)}km</span>
-                {entry.seasonRank !== null ? <span>{entry.seasonRank}위</span> : null}
-              </div>
+              </span>
+              <span>
+                총 누적 <b className="text-blue-600">{formatKm(entry.seasonTotalKm)}km</b>
+              </span>
+              <span>1인 평균 {formatKm(entry.seasonAvgPerMemberKm ?? 0)}km</span>
+              {entry.seasonRank !== null ? <span>{entry.seasonRank}위</span> : null}
             </div>
           ) : null}
 
