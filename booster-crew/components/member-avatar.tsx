@@ -17,14 +17,21 @@ export function MemberAvatar({
   testId?: string;
 }) {
   const initial = (name.trim().slice(0, 1) || "R").toUpperCase();
+  // 정원 고정 — 어떤 flex/grid 압박·인라인 줄상자에서도 |width - height| = 0px 보장
   const style: CSSProperties = {
     width: size,
     height: size,
+    minWidth: size,
+    minHeight: size,
+    maxWidth: size,
+    maxHeight: size,
+    flexShrink: 0,
+    aspectRatio: "1 / 1",
     background: avatarUrl ? "#e0f2fe" : "linear-gradient(135deg, #3b82f6, #38bdf8)",
   };
   return (
     <span
-      className={`relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full ${
+      className={`relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full align-top ${
         ring ? "ring-2 ring-white shadow-[0_6px_16px_-8px_rgba(37,99,235,0.65)]" : ""
       } ${className}`}
       style={style}
@@ -36,7 +43,7 @@ export function MemberAvatar({
           key={avatarUrl}
           src={avatarUrl}
           alt={`${name} 프로필 사진`}
-          className="block h-full w-full object-cover object-center"
+          className="block aspect-square h-full w-full shrink-0 object-cover object-center"
         />
       ) : (
         <span

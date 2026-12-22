@@ -744,7 +744,7 @@ export function CrewConsole({
           {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
           <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-3">
-              <div data-testid="console-crew-avatar-preview">
+              <div data-testid="console-crew-avatar-preview" className="flex shrink-0">
                 <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={56} />
               </div>
               <div className="min-w-0 flex-1">

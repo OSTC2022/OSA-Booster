@@ -130,8 +130,8 @@ export function MemberAvatarStack({
         ))}
         {rest > 0 ? (
           <span
-            className="inline-flex items-center justify-center rounded-full bg-slate-100 px-1 text-[9.5px] font-extrabold text-slate-500 ring-2 ring-white"
-            style={{ height: size, minWidth: size }}
+            className="inline-flex aspect-square shrink-0 items-center justify-center rounded-full bg-slate-100 p-0 text-[9.5px] leading-none font-extrabold text-slate-500 ring-2 ring-white"
+            style={{ width: size, height: size, minWidth: size, maxWidth: size, flexShrink: 0, aspectRatio: "1 / 1" }}
           >
             +{rest}
           </span>

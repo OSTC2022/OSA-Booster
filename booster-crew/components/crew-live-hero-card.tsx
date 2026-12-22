@@ -161,7 +161,7 @@ export function CrewLiveHeroCard({
               </div>
 
               <div className="mt-3 flex items-start gap-3">
-                <span data-testid="crew-live-hero-avatar">
+                <span data-testid="crew-live-hero-avatar" className="flex shrink-0">
                   <CrewAvatar name={displayName} color={color} avatarUrl={avatarUrl || null} size={56} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -226,7 +226,7 @@ export function CrewLiveHeroCard({
                             />
                           ))}
                           {memberAvatars.length > 5 ? (
-                            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 px-1 text-[9.5px] font-extrabold text-slate-500 ring-2 ring-white">
+                            <span className="inline-flex h-6 w-6 aspect-square shrink-0 items-center justify-center rounded-full bg-slate-100 p-0 text-[9.5px] leading-none font-extrabold text-slate-500 ring-2 ring-white">
                               +{memberAvatars.length - 5}
                             </span>
                           ) : null}

@@ -250,10 +250,12 @@ function CrewSymbolTile({
       title={`${e.name} — ${subLabel}`}
       aria-label={`${e.name} 크루 상세 카드 열기 (${subLabel})`}
       onClick={() => onSelect(e)}
-      className="group flex min-w-0 flex-col items-center gap-2 rounded-2xl px-1 py-1.5 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-blue-300"
+      className="group flex min-w-0 flex-col items-center justify-start gap-2 rounded-2xl px-1 py-1.5 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-blue-300"
     >
+      {/* 정원 고정: 링 84×84(테두리 3px+2px+아바타 74px) — 이름 줄 수와 무관하게 상단 y좌표·정원 동일 */}
       <span
-        className={`relative inline-flex rounded-full p-[3px] transition duration-200 group-hover:-translate-y-0.5 ${
+        data-testid={`crew-symbol-ring-${e.id}`}
+        className={`relative flex h-[84px] w-[84px] shrink-0 aspect-square items-center justify-center rounded-full p-[3px] transition duration-200 group-hover:-translate-y-0.5 ${
           highlighted
             ? "bg-gradient-to-br from-amber-300 via-yellow-200 to-sky-300 shadow-[0_12px_24px_-14px_rgba(245,158,11,0.75)]"
             : glow
@@ -261,7 +263,10 @@ function CrewSymbolTile({
               : "bg-white ring-1 ring-sky-100 shadow-[0_10px_22px_-14px_rgba(37,99,235,0.5)]"
         }`}
       >
-        <span className="rounded-full bg-white p-[2px]">
+        <span
+          data-testid={`crew-symbol-ring-inner-${e.id}`}
+          className="flex h-full w-full shrink-0 aspect-square items-center justify-center rounded-full bg-white p-[2px]"
+        >
           <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={74} ring={false} />
         </span>
       </span>
@@ -373,7 +378,7 @@ export function CrewIntroModal({
                   <div className="flex min-h-[30px] items-center justify-end pr-[40px]" />
 
                   <div className="mt-1 flex items-start gap-3">
-                    <span data-testid="crew-detail-avatar">
+                    <span data-testid="crew-detail-avatar" className="flex shrink-0">
                       <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={60} />
                     </span>
                     <div className="min-w-0 flex-1">

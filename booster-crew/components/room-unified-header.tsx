@@ -178,7 +178,7 @@ export function RoomUnifiedHeader({
                       {hero.memberAvatars.length > 5 ? (
                         <span
                           data-testid="room-header-avatar-more"
-                          className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 px-1 text-[9.5px] font-extrabold text-slate-500 ring-2 ring-white"
+                          className="inline-flex h-6 w-6 aspect-square shrink-0 items-center justify-center rounded-full bg-slate-100 p-0 text-[9.5px] leading-none font-extrabold text-slate-500 ring-2 ring-white"
                         >
                           +{hero.memberAvatars.length - 5}
                         </span>
