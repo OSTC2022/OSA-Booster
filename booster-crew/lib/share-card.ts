@@ -285,7 +285,7 @@ export type ShareRecord = {
   activityRaw: string;
   activityLabel: string;
   activityEmoji: string;
-  source: "garmin" | "manual" | "suunto";
+  source: "garmin" | "manual" | "suunto" | "coros";
   avgHr: number | null;
   memo: string | null;
   laps: ShareLap[];
@@ -324,7 +324,14 @@ export function buildShareRecord(log: ShareRecordLogInput): ShareRecord {
     activityRaw,
     activityLabel,
     activityEmoji,
-    source: log.source === "manual" ? "manual" : log.source === "suunto" ? "suunto" : "garmin",
+    source:
+      log.source === "manual"
+        ? "manual"
+        : log.source === "suunto"
+          ? "suunto"
+          : log.source === "coros"
+            ? "coros"
+            : "garmin",
     avgHr: log.avg_hr ?? null,
     memo: log.memo ?? null,
     laps: log.laps ?? [],

@@ -402,6 +402,7 @@ export default async function CrewPage({
                 const team = log.team_id ? teamById.get(log.team_id) : null;
                 const garmin = log.source === "garmin";
                 const suunto = log.source === "suunto";
+                const coros = log.source === "coros";
                 return (
                   <li key={log.id} className="flex items-center gap-3 py-3">
                     <span
@@ -430,10 +431,12 @@ export default async function CrewPage({
                               ? "bg-emerald-50 text-emerald-700"
                               : suunto
                                 ? "bg-sky-100 text-sky-700"
-                                : "bg-amber-50 text-amber-600"
+                                : coros
+                                  ? "bg-orange-100 text-orange-700"
+                                  : "bg-amber-50 text-amber-600"
                           }`}
                         >
-                          {garmin ? "⌚ 가민 자동 인증" : suunto ? "⌚ 순토 자동 인증" : "✍️ 직접 입력"}
+                          {garmin ? "⌚ 가민 자동 인증" : suunto ? "⌚ 순토 자동 인증" : coros ? "⌚ 코로스 자동 인증" : "✍️ 직접 입력"}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate text-[11px] text-slate-500">

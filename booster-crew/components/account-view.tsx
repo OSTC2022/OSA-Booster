@@ -94,6 +94,12 @@ type Props = {
     username: string | null;
     connectedAt: string | null;
   };
+  /** ⌚ 코로스(COROS Open API) 연동 바 상태 — configured=false 면 '준비 중 · 파트너 승인 후 활성화' 배지만 표시 */
+  coros?: {
+    configured: boolean;
+    connected: boolean;
+    connectedAt: string | null;
+  };
 };
 
 type AccordionKey = "info" | "profile" | "account";
@@ -180,6 +186,7 @@ export function AccountView({
   card,
   garmin,
   suunto = { configured: false, connected: false, username: null, connectedAt: null },
+  coros = { configured: false, connected: false, connectedAt: null },
 }: Props) {
   const router = useRouter();
 
@@ -730,6 +737,61 @@ export function AccountView({
               className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
             >
               ⌚ 순토 연동하기
+            </a>
+          </>
+        )}
+      </section>
+
+      {/* 2-3) 컴팩트 ⌚ 코로스 연동 바 — 순토 바 바로 아래 */}
+      <section
+        data-testid="account-coros-bar"
+        data-coros-state={coros.configured ? (coros.connected ? "connected" : "disconnected") : "pending"}
+        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+          coros.configured && coros.connected
+            ? "border-orange-200 bg-orange-50"
+            : "border-orange-100 bg-white"
+        }`}
+      >
+        {!coros.configured ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[12.5px] font-extrabold whitespace-nowrap text-slate-900">⌚ 코로스 연동</span>
+            <span className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-orange-700">
+              코로스 자동 연동 준비 중 · 파트너 승인 후 활성화
+            </span>
+          </div>
+        ) : coros.connected ? (
+          <>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-orange-500" aria-hidden="true" />
+              <span className="text-[12.5px] font-extrabold whitespace-nowrap text-orange-800">코로스 연동 중</span>
+              <span className="truncate text-[11px] font-semibold text-slate-500">
+                {coros.connectedAt
+                  ? `연결 ${formatKoreanDate(isoToKstDateKey(coros.connectedAt))} · 러닝 자동 반영 중`
+                  : "러닝 자동 반영 중"}
+              </span>
+            </div>
+            <Link
+              href="/me"
+              data-testid="account-coros-manage-link"
+              className="shrink-0 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-orange-700 transition-colors hover:bg-orange-50"
+            >
+              내 기록·페이스 →
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-extrabold text-slate-900">⌚ 코로스 시계 러닝 자동 반영</div>
+              <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                코로스 앱 OAuth 승인만 하면 마일리지에 자동으로 올라와요.
+              </div>
+            </div>
+            <a
+              href="/api/me/coros/start?next=/account"
+              data-testid="account-coros-connect"
+              className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+            >
+              ⌚ 코로스 연동하기
             </a>
           </>
         )}

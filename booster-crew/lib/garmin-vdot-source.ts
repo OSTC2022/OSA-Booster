@@ -179,7 +179,7 @@ async function loadVdotGarminLogsUncached(
     .from("crew_mileage_logs")
     .select("activity_date, distance_km, duration_seconds, activity_type")
     .eq("member_id", member.id)
-    .in("source", ["garmin", "suunto"])
+    .in("source", ["garmin", "suunto", "coros"])
     .order("activity_date", { ascending: false })
     .limit(300);
   const oneStepIdsP = findOneStepMemberIds(db, member);

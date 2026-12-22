@@ -166,11 +166,11 @@ export type CrewMileageLogRow = {
   activity_type: string;
   raw_activity_type: string | null;
   memo: string | null;
-  source: "garmin" | "manual" | "suunto";
+  source: "garmin" | "manual" | "suunto" | "coros";
   garmin_summary_id: string | null;
-  /** 외부 연동 기록 고유 id — 순토는 workoutKey (source='suunto' 와 함께 UNIQUE) */
+  /** 외부 연동 기록 고유 id — 순토는 workoutKey, 코로스는 labelId (source 와 함께 UNIQUE) */
   external_id?: string | null;
-  verification_status: "garmin_verified" | "manual" | "suunto_verified";
+  verification_status: "garmin_verified" | "manual" | "suunto_verified" | "coros_verified";
   rule_note: string | null;
   /** 크루 마일리지/랭킹 집계 포함 여부 (가민 연동 connected_at 이후 활동만 true) */
   mileage_counted?: boolean;

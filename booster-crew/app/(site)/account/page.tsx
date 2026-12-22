@@ -17,6 +17,7 @@ import { normalizePbDetails } from "@/lib/pb";
 import { getMemberSocialState } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import { getSuuntoConfig } from "@/lib/suunto";
+import { getCorosConfig } from "@/lib/coros";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow } from "@/lib/types";
 
@@ -44,6 +45,7 @@ export default async function AccountPage() {
     badgeTask,
     garminRes,
     suuntoRes,
+    corosRes,
     todayLogsRes,
     monthLogsRes,
     vdotSource,
@@ -70,6 +72,12 @@ export default async function AccountPage() {
     db
       .from("crew_suunto_connections")
       .select("suunto_username, connected_at")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    // 코로스 연동 상태 (⌚ 코로스 연동 바) — 테이블이 아직 없을 수 있어 null 로 안전 처리
+    db
+      .from("crew_coros_connections")
+      .select("coros_open_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
     // 오늘 마일리지
@@ -137,6 +145,13 @@ export default async function AccountPage() {
     connected: Boolean(suuntoConn),
     username: suuntoConn?.suunto_username ?? null,
     connectedAt: suuntoConn?.connected_at ?? null,
+  };
+  const corosConn =
+    (corosRes.data as { coros_open_id: string; connected_at: string } | null) ?? null;
+  const coros = {
+    configured: getCorosConfig().configured,
+    connected: Boolean(corosConn),
+    connectedAt: corosConn?.connected_at ?? null,
   };
 
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
@@ -228,6 +243,7 @@ export default async function AccountPage() {
           garminUserId: garminConn?.garmin_user_id ?? null,
         }}
         suunto={suunto}
+        coros={coros}
       />
       <MyJoinApplications
         items={myJoin.applications}
