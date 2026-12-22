@@ -629,24 +629,70 @@ export async function staffRemoveTrainingSignup(
   return { ok: true, signupCount: signups.length, signups };
 }
 
-/** 장소 저장 (크루별 장소 라이브러리) */
+function placeView(row: CrewTrainingPlaceRow): TrainingPlaceView {
+  return {
+    id: row.id,
+    location_label: row.location_label ?? "",
+    map_url: row.map_url ?? "",
+    saved_at: row.saved_at,
+  };
+}
+
+/**
+ * 장소 저장 (크루별 장소 라이브러리) — 이름 기준 중복 방지
+ *  · 같은 이름(대소문자·앞뒤 공백 무시)이 이미 있으면 새 행을 만들지 않는다.
+ *  · 같은 이름인데 지도 링크가 새로/다르게 들어오면 그 행의 지도만 갱신한다.
+ *  · duplicate: true — 이미 있던 그대로 (아무것도 바뀌지 않음)
+ *  · updated: true   — 같은 이름의 지도 링크를 갱신함
+ */
 export async function saveTrainingPlace(
   crewId: string,
   actor: CrewMemberRow,
   input: { location_label: string; map_url: string },
-): Promise<TrainingResult<{ place: TrainingPlaceView }>> {
+): Promise<TrainingResult<{ place: TrainingPlaceView; duplicate: boolean; updated: boolean }>> {
   if (!isCrewManager(actor) || actor.crew_id !== crewId) {
     return { ok: false, error: "크루장·운영진만 장소를 저장할 수 있습니다." };
   }
-  const label = input.location_label.trim();
-  const mapUrl = input.map_url.trim();
+  const label = input.location_label.trim().slice(0, 80);
+  const mapUrl = input.map_url.trim().slice(0, 500);
   if (!label) return { ok: false, error: "장소 이름을 먼저 입력해주세요." };
 
   const db = getDb();
   const now = new Date().toISOString();
+  const { data: existingRows, error: findError } = await db
+    .from("crew_training_places")
+    .select("*")
+    .eq("crew_id", crewId);
+  if (findError) {
+    console.error("[crew-training] find place", findError.message);
+    return { ok: false, error: "장소 저장에 실패했습니다." };
+  }
+  const rows = (existingRows ?? []) as CrewTrainingPlaceRow[];
+  const key = label.toLowerCase();
+  const same = rows.find((row) => (row.location_label ?? "").trim().toLowerCase() === key);
+  if (same) {
+    const sameMap = (same.map_url ?? "").trim();
+    if (mapUrl && mapUrl !== sameMap) {
+      const { data: updatedRow, error: updateError } = await db
+        .from("crew_training_places")
+        .update({ map_url: mapUrl, saved_at: now })
+        .eq("id", same.id)
+        .eq("crew_id", crewId)
+        .select("*")
+        .maybeSingle();
+      if (updateError) {
+        console.error("[crew-training] update place map", updateError.message);
+        return { ok: false, error: "장소 저장에 실패했습니다." };
+      }
+      const row = (updatedRow as CrewTrainingPlaceRow | null) ?? same;
+      return { ok: true, place: placeView(row), duplicate: false, updated: true };
+    }
+    return { ok: true, place: placeView(same), duplicate: true, updated: false };
+  }
+
   const { data, error } = await db
     .from("crew_training_places")
-    .upsert({ crew_id: crewId, location_label: label, map_url: mapUrl, saved_at: now }, { onConflict: "crew_id,location_label,map_url" })
+    .insert({ crew_id: crewId, location_label: label, map_url: mapUrl, saved_at: now })
     .select("*")
     .maybeSingle();
   if (error) {
@@ -655,9 +701,63 @@ export async function saveTrainingPlace(
   }
   const row = data as CrewTrainingPlaceRow | null;
   const place: TrainingPlaceView = row
-    ? { id: row.id, location_label: row.location_label, map_url: row.map_url, saved_at: row.saved_at }
+    ? placeView(row)
     : { id: `${label}-${mapUrl}`, location_label: label, map_url: mapUrl, saved_at: now };
-  return { ok: true, place };
+  return { ok: true, place, duplicate: false, updated: false };
+}
+
+/** 저장된 장소 이름·지도 링크 수정 (크루장·운영진) — 다른 장소와 같은 이름은 거부 */
+export async function updateTrainingPlace(
+  crewId: string,
+  actor: CrewMemberRow,
+  placeId: string,
+  input: { location_label: string; map_url: string },
+): Promise<TrainingResult<{ place: TrainingPlaceView }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 장소를 수정할 수 있습니다." };
+  }
+  const label = input.location_label.trim().slice(0, 80);
+  const mapUrl = input.map_url.trim().slice(0, 500);
+  if (!placeId) return { ok: false, error: "수정할 장소를 선택해 주세요." };
+  if (!label) return { ok: false, error: "장소 이름을 입력해주세요." };
+
+  const db = getDb();
+  const { data: existingRows, error: findError } = await db
+    .from("crew_training_places")
+    .select("*")
+    .eq("crew_id", crewId);
+  if (findError) {
+    console.error("[crew-training] find place for update", findError.message);
+    return { ok: false, error: "장소 수정에 실패했습니다." };
+  }
+  const rows = (existingRows ?? []) as CrewTrainingPlaceRow[];
+  const target = rows.find((row) => row.id === placeId);
+  if (!target) return { ok: false, error: "저장된 장소를 찾을 수 없습니다." };
+  const key = label.toLowerCase();
+  const clash = rows.find(
+    (row) => row.id !== placeId && (row.location_label ?? "").trim().toLowerCase() === key,
+  );
+  if (clash) {
+    return { ok: false, error: `같은 이름의 저장된 장소가 이미 있어요: ${clash.location_label}` };
+  }
+
+  const { data: updated, error } = await db
+    .from("crew_training_places")
+    .update({ location_label: label, map_url: mapUrl })
+    .eq("id", placeId)
+    .eq("crew_id", crewId)
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    console.error("[crew-training] update place", error.message);
+    return { ok: false, error: "장소 수정에 실패했습니다." };
+  }
+  const row = (updated as CrewTrainingPlaceRow | null) ?? {
+    ...target,
+    location_label: label,
+    map_url: mapUrl,
+  };
+  return { ok: true, place: placeView(row) };
 }
 
 export async function deleteTrainingPlace(

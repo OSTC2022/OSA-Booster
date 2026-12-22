@@ -12,6 +12,7 @@ import {
   staffRemoveTrainingSignup,
   toggleTrainingAttendance,
   toggleTrainingSignup,
+  updateTrainingPlace,
 } from "@/lib/crew-training-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
   const managerOnlyActions = new Set([
     "save-week",
     "save-place",
+    "update-place",
     "delete-place",
     "save-template",
     "delete-snapshot",
@@ -124,6 +126,22 @@ export async function POST(request: Request) {
     }
     case "save-place": {
       const result = await saveTrainingPlace(crewId, member, {
+        location_label: str(body.location_label),
+        map_url: str(body.map_url),
+      });
+      if (!result.ok) return jsonError(result.error);
+      const bundle = await loadTrainingWeekBundle(crew, member, weekParam);
+      return jsonOk({
+        place: result.place,
+        duplicate: result.duplicate,
+        updated: result.updated,
+        bundle,
+      });
+    }
+    case "update-place": {
+      const placeId = str(body.placeId);
+      if (!placeId) return jsonError("수정할 장소를 선택해 주세요.");
+      const result = await updateTrainingPlace(crewId, member, placeId, {
         location_label: str(body.location_label),
         map_url: str(body.map_url),
       });

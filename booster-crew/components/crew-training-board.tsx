@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CrewModal } from "@/components/crew-modal";
 import { formatKstDateTime } from "@/lib/kst";
@@ -109,6 +109,33 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
   const [openEditorDay, setOpenEditorDay] = useState<TrainingWeekday | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // 저장된 훈련 아코디언 내부 탭 — 장소 · 훈련 세트 · 지난 주간
+  const [libraryTab, setLibraryTab] = useState<"places" | "templates" | "weeks">("places");
+  // 저장된 장소 탭 — 추가/수정 입력과 [장소만 넣기] 대상 요일
+  const [newPlaceLabel, setNewPlaceLabel] = useState("");
+  const [newPlaceMap, setNewPlaceMap] = useState("");
+  const [editingPlaceId, setEditingPlaceId] = useState<string | null>(null);
+  const [editPlaceLabel, setEditPlaceLabel] = useState("");
+  const [editPlaceMap, setEditPlaceMap] = useState("");
+  const [placeTargetDay, setPlaceTargetDay] = useState<TrainingWeekday | null>(null);
+  // 장소 저장·불러오기 등 짧은 성공/오류 알림 — 상단 고정 플로팅 토스트(2.4초)
+  const [toast, setToast] = useState<{ seq: number; tone: "ok" | "err"; text: string } | null>(null);
+  const toastSeqRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
+
+  function showToast(text: string, tone: "ok" | "err" = "ok") {
+    toastSeqRef.current += 1;
+    setToast({ seq: toastSeqRef.current, tone, text });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2400);
+  }
 
   const canEdit = bundle.canEdit;
   const currentWeekStart = getMondayKeyForDateKey(bundle.currentWeekStart);
@@ -188,27 +215,118 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
     setDirty(true);
   }
 
-  function applyPlace(weekday: TrainingWeekday, place: TrainingPlaceView) {
+  function applyLibraryBundle(next: TrainingWeekBundle) {
+    setBundle((prev) => ({ ...prev, library: next.library }));
+  }
+
+  function applyPlace(weekday: TrainingWeekday, place: TrainingPlaceView, options?: { fromLibrary?: boolean }) {
+    // 훈련명·시간·목표 등 다른 칸은 건드리지 않고 장소(이름 + 지도 링크)만 채운다
     updateDay(weekday, { location_label: place.location_label, map_url: place.map_url });
-    showMessage({ type: "ok", text: `${TRAINING_WEEKDAY_LABELS[weekday]}요일에 [${place.location_label}] 장소를 불러왔습니다.` });
+    if (options?.fromLibrary) {
+      setOpenEditorDay(weekday);
+      window.setTimeout(() => {
+        document
+          .querySelector(`[data-testid="editor-day-body-${weekday}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 80);
+    }
+    showToast(`📍 ${TRAINING_WEEKDAY_LABELS[weekday]}요일에 장소만 불러왔어요 · [${place.location_label}]`);
   }
 
   async function savePlaceForDay(day: TrainingDayInput) {
-    if (!day.location_label.trim()) return;
+    const label = day.location_label.trim();
+    if (!label) {
+      showToast("장소 이름을 먼저 입력해 주세요.", "err");
+      return;
+    }
     setBusy(`place-${day.weekday}`);
-    const result = await post<{ bundle: TrainingWeekBundle }>({
+    const result = await post<{
+      bundle: TrainingWeekBundle;
+      place: TrainingPlaceView;
+      duplicate: boolean;
+      updated: boolean;
+    }>({
       action: "save-place",
-      location_label: day.location_label,
-      map_url: day.map_url,
+      location_label: label,
+      map_url: day.map_url.trim(),
       weekStart: bundle.weekStart,
     });
     setBusy(null);
     if (!result.ok) {
-      showMessage({ type: "err", text: result.error });
+      showToast(result.error, "err");
       return;
     }
-    setBundle((prev) => ({ ...prev, library: result.bundle.library }));
-    showMessage({ type: "ok", text: "장소를 저장 목록에 추가했습니다." });
+    applyLibraryBundle(result.bundle);
+    if (result.duplicate) showToast(`이미 저장된 장소예요 · [${label}]`);
+    else if (result.updated) showToast(`📍 [${label}] 지도 링크를 업데이트했어요`);
+    else showToast(`📍 [${label}] 장소를 따로 저장했어요 · 다른 요일에서 불러올 수 있어요`);
+  }
+
+  async function addPlaceFromLibrary() {
+    const label = newPlaceLabel.trim();
+    if (!label) {
+      showToast("장소 이름을 입력해 주세요.", "err");
+      return;
+    }
+    setBusy("place-new");
+    const result = await post<{
+      bundle: TrainingWeekBundle;
+      place: TrainingPlaceView;
+      duplicate: boolean;
+      updated: boolean;
+    }>({
+      action: "save-place",
+      location_label: label,
+      map_url: newPlaceMap.trim(),
+      weekStart: bundle.weekStart,
+    });
+    setBusy(null);
+    if (!result.ok) {
+      showToast(result.error, "err");
+      return;
+    }
+    applyLibraryBundle(result.bundle);
+    setNewPlaceLabel("");
+    setNewPlaceMap("");
+    if (result.duplicate) showToast(`이미 저장된 장소예요 · [${label}]`);
+    else if (result.updated) showToast(`📍 [${label}] 지도 링크를 업데이트했어요`);
+    else showToast(`📍 [${label}] 장소를 저장했어요`);
+  }
+
+  function startEditPlace(place: TrainingPlaceView) {
+    setEditingPlaceId(place.id);
+    setEditPlaceLabel(place.location_label);
+    setEditPlaceMap(place.map_url);
+  }
+
+  function cancelEditPlace() {
+    setEditingPlaceId(null);
+    setEditPlaceLabel("");
+    setEditPlaceMap("");
+  }
+
+  async function saveEditPlace(place: TrainingPlaceView) {
+    const label = editPlaceLabel.trim();
+    if (!label) {
+      showToast("장소 이름을 입력해 주세요.", "err");
+      return;
+    }
+    setBusy(`place-edit-${place.id}`);
+    const result = await post<{ bundle: TrainingWeekBundle; place: TrainingPlaceView }>({
+      action: "update-place",
+      placeId: place.id,
+      location_label: label,
+      map_url: editPlaceMap.trim(),
+      weekStart: bundle.weekStart,
+    });
+    setBusy(null);
+    if (!result.ok) {
+      showToast(result.error, "err");
+      return;
+    }
+    applyLibraryBundle(result.bundle);
+    cancelEditPlace();
+    showToast(`📍 [${label}] 장소를 수정했어요`);
   }
 
   const recentWeeks = useMemo(() => {
@@ -305,10 +423,12 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
     }
     setBundle((prev) => ({ ...prev, library: result.bundle.library }));
     setDeleteTarget(null);
-    showMessage({
-      type: "ok",
-      text: target.kind === "snapshot" ? "저장된 훈련 항목을 삭제했습니다." : `[${target.name}] 장소를 삭제했습니다.`,
-    });
+    if (target.kind === "place") {
+      if (editingPlaceId === target.id) cancelEditPlace();
+      showToast(`[${target.name}] 장소를 삭제했어요`);
+    } else {
+      showMessage({ type: "ok", text: "저장된 훈련 항목을 삭제했습니다." });
+    }
   }
 
   async function toggleSignup(day: TrainingDayView) {
@@ -399,6 +519,8 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
   const visibleDays = bundle.days.filter((day) => isTrainingDayVotable(day));
   const hasAnySchedule = bundle.days.some((day) => day.id !== null);
   const mySignedCount = visibleDays.filter((d) => d.is_signed_up).length;
+  // 저장된 장소 [장소만 넣기] 대상 요일 — 직접 고른 요일이 없으면 현재 펼쳐진 요일(없으면 월요일)
+  const libraryTargetDay: TrainingWeekday = placeTargetDay ?? openEditorDay ?? 0;
 
   const contentDayCount = bundle.days.filter((d) => trainingDayHasContent(d)).length;
   const totalSignups = visibleDays.reduce((n, d) => n + d.signup_count, 0);
@@ -649,67 +771,66 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                           onChange={(e) => updateDay(day.weekday, { target_pace: e.target.value })}
                         />
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <input
-                          data-testid={`day-location-${day.weekday}`}
-                          aria-label={`${TRAINING_WEEKDAY_LABELS[day.weekday]}요일 집결 장소`}
-                          className="field text-[13px]"
-                          placeholder="📍 집결 장소 (예: 오산 호수공원 주차장)"
-                          value={day.location_label}
-                          onChange={(e) => updateDay(day.weekday, { location_label: e.target.value })}
-                        />
-                        <input
-                          data-testid={`day-map-${day.weekday}`}
-                          aria-label={`${TRAINING_WEEKDAY_LABELS[day.weekday]}요일 지도 URL`}
-                          className="field text-[13px]"
-                          placeholder="네이버 지도 URL 또는 검색어 (선택)"
-                          value={day.map_url}
-                          onChange={(e) => updateDay(day.weekday, { map_url: e.target.value })}
-                        />
-                      </div>
+                      <div className="space-y-1.5">
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <div className="flex min-w-0 items-stretch gap-1.5">
+                            <input
+                              data-testid={`day-location-${day.weekday}`}
+                              aria-label={`${TRAINING_WEEKDAY_LABELS[day.weekday]}요일 집결 장소`}
+                              className="field min-w-0 flex-1 text-[13px]"
+                              placeholder="📍 집결 장소 (예: 오산 호수공원)"
+                              value={day.location_label}
+                              onChange={(e) => updateDay(day.weekday, { location_label: e.target.value })}
+                            />
+                            <button
+                              type="button"
+                              data-testid={`save-place-${day.weekday}`}
+                              className="btn-ghost shrink-0 whitespace-nowrap !px-2.5 !py-0 !text-[11.5px] !font-extrabold"
+                              disabled={savePlaceBusy || !day.location_label.trim()}
+                              title="이 장소를 따로 저장해 다른 요일에서 장소만 불러올 수 있어요"
+                              onClick={() => savePlaceForDay(day)}
+                            >
+                              {savePlaceBusy ? "저장 중…" : "📍 장소 저장"}
+                            </button>
+                          </div>
+                          <input
+                            data-testid={`day-map-${day.weekday}`}
+                            aria-label={`${TRAINING_WEEKDAY_LABELS[day.weekday]}요일 지도 URL`}
+                            className="field text-[13px]"
+                            placeholder="네이버 지도 URL 또는 검색어 (선택)"
+                            value={day.map_url}
+                            onChange={(e) => updateDay(day.weekday, { map_url: e.target.value })}
+                          />
+                        </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          data-testid={`save-place-${day.weekday}`}
-                          className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
-                          disabled={savePlaceBusy || !day.location_label.trim()}
-                          onClick={() => savePlaceForDay(day)}
-                        >
-                          🔖 이 장소 저장
-                        </button>
                         {places.length > 0 ? (
-                          <span className="flex flex-wrap items-center gap-1">
-                            <span className="text-[10.5px] font-bold text-slate-400">저장된 장소</span>
-                            {places.map((place, index) => (
-                              <span
-                                key={place.id}
-                                className="inline-flex items-center overflow-hidden rounded-full border border-sky-200 bg-sky-50 text-[10.5px] font-bold text-slate-700"
-                              >
+                          <div className="flex min-w-0 items-center gap-2" data-testid={`place-strip-${day.weekday}`}>
+                            <span className="shrink-0 text-[10.5px] font-extrabold text-slate-400">
+                              저장된 장소
+                            </span>
+                            <div
+                              data-testid={`place-chip-row-${day.weekday}`}
+                              className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 snap-x snap-proximity [overflow-anchor:none]"
+                            >
+                              {places.map((place, index) => (
                                 <button
+                                  key={place.id}
                                   type="button"
                                   data-testid={`place-chip-${day.weekday}-${index}`}
-                                  className="px-2 py-0.5 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                                  title={place.map_url || place.location_label}
+                                  className="inline-flex h-7 shrink-0 snap-start items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-white px-2.5 text-[11px] font-extrabold text-slate-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-95"
+                                  title={`${place.map_url || place.location_label} — 누르면 장소만 채워요`}
                                   onClick={() => applyPlace(day.weekday, place)}
                                 >
                                   📍 {place.location_label}
                                 </button>
-                                <button
-                                  type="button"
-                                  data-testid={`place-delete-${index}`}
-                                  aria-label={`저장된 장소 ${place.location_label} 삭제`}
-                                  className="border-l border-sky-200 px-1.5 py-0.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
-                                  onClick={() =>
-                                    setDeleteTarget({ kind: "place", id: place.id, name: place.location_label })
-                                  }
-                                >
-                                  ✕
-                                </button>
-                              </span>
-                            ))}
-                          </span>
-                        ) : null}
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[10.5px] font-semibold text-slate-400">
+                            💡 [📍 장소 저장]을 누르면 여기에 쌓이고, 다른 요일에서 한 번에 장소만 불러올 수 있어요.
+                          </p>
+                        )}
                       </div>
 
                       {savedDay?.id && signups.length > 0 ? (
@@ -938,92 +1059,316 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
           </button>
 
           {libraryOpen ? (
-            <div className="space-y-3 border-t border-sky-100 px-3 py-3">
-              <div>
-                <p className="text-[11.5px] font-extrabold text-slate-600">훈련 세트 (템플릿)</p>
-                {bundle.library.templates.length === 0 ? (
-                  <p className="mt-1 text-[11.5px] text-slate-400">아직 저장한 훈련 세트가 없어요.</p>
-                ) : (
-                  <ul className="mt-1.5 space-y-1.5">
-                    {bundle.library.templates.map((snap, index) => (
-                      <li
-                        key={snap.id}
-                        data-testid={`template-item-${index}`}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-extrabold text-slate-900">{snap.name}</p>
-                          <p className="text-[10.5px] text-slate-500">
-                            {snap.days.length}일 훈련 · {formatKstDateTime(snap.saved_at)}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            data-testid={`template-load-${index}`}
-                            className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
-                            onClick={() => loadSnapshot(snap)}
-                          >
-                            불러오기
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`template-delete-${index}`}
-                            aria-label={`${snap.name} 삭제`}
-                            className="btn-danger !h-7 !px-2.5 !py-0 !text-[11px]"
-                            onClick={() =>
-                              setDeleteTarget({ kind: "snapshot", id: snap.id, name: snap.name, isTemplate: true })
-                            }
-                          >
-                            삭제
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            <div className="border-t border-sky-100 px-3 py-3">
+              {/* 저장된 훈련 내부 탭 — 장소 · 훈련 세트 · 지난 주간 (가로 슬라이드) */}
+              <div
+                role="tablist"
+                aria-label="저장된 훈련 종류"
+                className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                {(
+                  [
+                    { key: "places", label: `📍 장소 ${bundle.library.places.length}` },
+                    { key: "templates", label: `🧩 훈련 세트 ${bundle.library.templates.length}` },
+                    { key: "weeks", label: `📅 지난 주간 ${bundle.library.weekSnapshots.length}` },
+                  ] as const
+                ).map((tab) => {
+                  const active = libraryTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`library-tab-${tab.key}`}
+                      data-tab-active={active ? "true" : "false"}
+                      onClick={() => setLibraryTab(tab.key)}
+                      className={`inline-flex h-8 shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-xl border px-3 text-[11.5px] font-extrabold leading-none transition-colors ${
+                        active
+                          ? "border-blue-500 bg-blue-50 text-blue-700"
+                          : "border-sky-100 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div>
-                <p className="text-[11.5px] font-extrabold text-slate-600">저장된 주간 훈련표 (자동 저장)</p>
-                {bundle.library.weekSnapshots.length === 0 ? (
-                  <p className="mt-1 text-[11.5px] text-slate-400">저장하면 그 주차 훈련표가 여기에 보관됩니다.</p>
+              <div className="mt-2.5">
+                {libraryTab === "places" ? (
+                  <div data-testid="library-places-panel" className="space-y-2">
+                    {/* 새 장소 추가 — 이름 + 지도 링크(선택) */}
+                    <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-2.5">
+                      <p className="text-[11.5px] font-extrabold text-slate-600">
+                        장소 추가 <span className="font-bold text-slate-400">· 이름 + 지도 링크(선택)</span>
+                      </p>
+                      <div className="mt-1.5 grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <input
+                          data-testid="library-place-new-label"
+                          aria-label="새 장소 이름"
+                          className="field min-w-0 !py-1.5 !text-[12.5px]"
+                          placeholder="장소 이름 (예: 오산 호수공원)"
+                          maxLength={80}
+                          value={newPlaceLabel}
+                          onChange={(e) => setNewPlaceLabel(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void addPlaceFromLibrary();
+                          }}
+                        />
+                        <input
+                          data-testid="library-place-new-map"
+                          aria-label="새 장소 지도 URL"
+                          className="field min-w-0 !py-1.5 !text-[12.5px]"
+                          placeholder="네이버 지도 URL 또는 검색어 (선택)"
+                          maxLength={500}
+                          value={newPlaceMap}
+                          onChange={(e) => setNewPlaceMap(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void addPlaceFromLibrary();
+                          }}
+                        />
+                        <button
+                          type="button"
+                          data-testid="library-place-add-btn"
+                          className="btn-primary shrink-0 whitespace-nowrap !px-3 !py-1.5 !text-[11.5px]"
+                          disabled={busy === "place-new" || !newPlaceLabel.trim()}
+                          onClick={() => void addPlaceFromLibrary()}
+                        >
+                          {busy === "place-new" ? "저장 중…" : "+ 장소 추가"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {bundle.library.places.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-sky-100 bg-sky-50/40 px-3 py-4 text-center text-[11.5px] text-slate-500">
+                        아직 저장된 장소가 없어요. 위에서 추가하거나, 요일 입력창의 [📍 장소 저장]을 눌러 저장해 보세요.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <label
+                            htmlFor="library-place-target-day"
+                            className="text-[11px] font-extrabold text-slate-600"
+                          >
+                            장소만 넣을 요일
+                          </label>
+                          <select
+                            id="library-place-target-day"
+                            data-testid="library-place-target-day"
+                            className="field !w-auto !py-1 !text-[12px] !font-bold"
+                            value={libraryTargetDay}
+                            onChange={(e) => setPlaceTargetDay(Number(e.target.value) as TrainingWeekday)}
+                          >
+                            {TRAINING_WEEKDAY_LABELS.map((label, i) => (
+                              <option key={label} value={i}>
+                                {label}요일{i === openEditorDay ? " (펼쳐진 요일)" : ""}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="text-[10.5px] font-semibold text-slate-400">
+                            훈련명·시간 등 다른 칸은 그대로, 장소만 채워요
+                          </span>
+                        </div>
+
+                        <ul className="space-y-1.5" data-testid="library-place-list">
+                          {bundle.library.places.map((place, index) =>
+                            editingPlaceId === place.id ? (
+                              <li
+                                key={place.id}
+                                data-testid={`library-place-edit-row-${index}`}
+                                className="space-y-1.5 rounded-xl border border-blue-300 bg-white p-2"
+                              >
+                                <input
+                                  data-testid={`library-place-edit-label-${index}`}
+                                  aria-label="장소 이름 수정"
+                                  className="field !py-1.5 !text-[12.5px]"
+                                  placeholder="장소 이름"
+                                  maxLength={80}
+                                  value={editPlaceLabel}
+                                  onChange={(e) => setEditPlaceLabel(e.target.value)}
+                                />
+                                <input
+                                  data-testid={`library-place-edit-map-${index}`}
+                                  aria-label="지도 URL 수정"
+                                  className="field !py-1.5 !text-[12.5px]"
+                                  placeholder="네이버 지도 URL 또는 검색어 (선택)"
+                                  maxLength={500}
+                                  value={editPlaceMap}
+                                  onChange={(e) => setEditPlaceMap(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") void saveEditPlace(place);
+                                  }}
+                                />
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    data-testid={`library-place-edit-cancel-${index}`}
+                                    className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
+                                    disabled={busy === `place-edit-${place.id}`}
+                                    onClick={cancelEditPlace}
+                                  >
+                                    취소
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid={`library-place-edit-save-${index}`}
+                                    className="btn-primary !h-7 !px-3 !py-0 !text-[11px]"
+                                    disabled={busy === `place-edit-${place.id}` || !editPlaceLabel.trim()}
+                                    onClick={() => void saveEditPlace(place)}
+                                  >
+                                    {busy === `place-edit-${place.id}` ? "저장 중…" : "수정 저장"}
+                                  </button>
+                                </div>
+                              </li>
+                            ) : (
+                              <li
+                                key={place.id}
+                                data-testid={`library-place-item-${index}`}
+                                className="rounded-xl border border-sky-100 bg-white px-2.5 py-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[12.5px] font-extrabold text-slate-900">
+                                      📍 {place.location_label}
+                                    </p>
+                                    <p className="truncate text-[10.5px] text-slate-500">
+                                      {place.map_url ? place.map_url : "지도 링크 없음"} ·{" "}
+                                      {formatKstDateTime(place.saved_at)}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      data-testid={`library-place-edit-${index}`}
+                                      className="btn-ghost !h-7 !px-2 !py-0 !text-[11px]"
+                                      onClick={() => startEditPlace(place)}
+                                    >
+                                      수정
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid={`library-place-delete-${index}`}
+                                      aria-label={`${place.location_label} 장소 삭제`}
+                                      className="btn-danger !h-7 !px-2 !py-0 !text-[11px]"
+                                      onClick={() =>
+                                        setDeleteTarget({
+                                          kind: "place",
+                                          id: place.id,
+                                          name: place.location_label,
+                                        })
+                                      }
+                                    >
+                                      삭제
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="mt-1.5 flex justify-end">
+                                  <button
+                                    type="button"
+                                    data-testid={`library-place-apply-${index}`}
+                                    className="btn-primary !h-7 !px-3 !py-0 !text-[11px]"
+                                    title="다른 칸은 그대로, 장소만 채워요"
+                                    onClick={() => applyPlace(libraryTargetDay, place, { fromLibrary: true })}
+                                  >
+                                    📍 {TRAINING_WEEKDAY_LABELS[libraryTargetDay]}요일에 장소만 넣기
+                                  </button>
+                                </div>
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                ) : libraryTab === "templates" ? (
+                  <div data-testid="library-templates-panel">
+                    <p className="text-[11.5px] font-extrabold text-slate-600">훈련 세트 (템플릿)</p>
+                    {bundle.library.templates.length === 0 ? (
+                      <p className="mt-1 text-[11.5px] text-slate-400">아직 저장한 훈련 세트가 없어요.</p>
+                    ) : (
+                      <ul className="mt-1.5 space-y-1.5">
+                        {bundle.library.templates.map((snap, index) => (
+                          <li
+                            key={snap.id}
+                            data-testid={`template-item-${index}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-[12.5px] font-extrabold text-slate-900">{snap.name}</p>
+                              <p className="text-[10.5px] text-slate-500">
+                                {snap.days.length}일 훈련 · {formatKstDateTime(snap.saved_at)}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                data-testid={`template-load-${index}`}
+                                className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
+                                onClick={() => loadSnapshot(snap)}
+                              >
+                                불러오기
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`template-delete-${index}`}
+                                aria-label={`${snap.name} 삭제`}
+                                className="btn-danger !h-7 !px-2.5 !py-0 !text-[11px]"
+                                onClick={() =>
+                                  setDeleteTarget({ kind: "snapshot", id: snap.id, name: snap.name, isTemplate: true })
+                                }
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 ) : (
-                  <ul className="mt-1.5 space-y-1.5">
-                    {bundle.library.weekSnapshots.map((snap, index) => (
-                      <li
-                        key={snap.id}
-                        data-testid={`week-snapshot-${index}`}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-extrabold text-slate-900">{snap.name}</p>
-                          <p className="text-[10.5px] text-slate-500">{formatKstDateTime(snap.saved_at)}</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            data-testid={`week-snapshot-load-${index}`}
-                            className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
-                            onClick={() => loadSnapshot(snap)}
+                  <div data-testid="library-weeks-panel">
+                    <p className="text-[11.5px] font-extrabold text-slate-600">저장된 주간 훈련표 (자동 저장)</p>
+                    {bundle.library.weekSnapshots.length === 0 ? (
+                      <p className="mt-1 text-[11.5px] text-slate-400">저장하면 그 주차 훈련표가 여기에 보관됩니다.</p>
+                    ) : (
+                      <ul className="mt-1.5 space-y-1.5">
+                        {bundle.library.weekSnapshots.map((snap, index) => (
+                          <li
+                            key={snap.id}
+                            data-testid={`week-snapshot-${index}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-2.5 py-1.5"
                           >
-                            불러오기
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`week-snapshot-delete-${index}`}
-                            aria-label={`${snap.name} 삭제`}
-                            className="btn-danger !h-7 !px-2.5 !py-0 !text-[11px]"
-                            onClick={() =>
-                              setDeleteTarget({ kind: "snapshot", id: snap.id, name: snap.name, isTemplate: false })
-                            }
-                          >
-                            삭제
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                            <div className="min-w-0">
+                              <p className="truncate text-[12.5px] font-extrabold text-slate-900">{snap.name}</p>
+                              <p className="text-[10.5px] text-slate-500">{formatKstDateTime(snap.saved_at)}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                data-testid={`week-snapshot-load-${index}`}
+                                className="btn-ghost !h-7 !px-2.5 !py-0 !text-[11px]"
+                                onClick={() => loadSnapshot(snap)}
+                              >
+                                불러오기
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`week-snapshot-delete-${index}`}
+                                aria-label={`${snap.name} 삭제`}
+                                className="btn-danger !h-7 !px-2.5 !py-0 !text-[11px]"
+                                onClick={() =>
+                                  setDeleteTarget({ kind: "snapshot", id: snap.id, name: snap.name, isTemplate: false })
+                                }
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -1309,6 +1654,28 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
       >
         <p className="text-[12.5px] text-slate-500">삭제 후에는 되돌릴 수 없습니다.</p>
       </CrewModal>
+
+      {/* 장소 저장·불러오기·수정·삭제 — 상단 고정 플로팅 토스트(2.4초 후 사라짐, 레이아웃 밀림 없음) */}
+      {toast ? (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-20 z-[60] flex justify-center px-4"
+          role="status"
+          aria-live="polite"
+        >
+          <div
+            key={toast.seq}
+            data-testid="training-toast"
+            data-toast-tone={toast.tone}
+            className={
+              toast.tone === "ok"
+                ? "toast-pop max-w-[min(92vw,440px)] rounded-2xl border border-emerald-200 bg-white/95 px-4 py-2.5 text-center text-[13px] font-extrabold text-emerald-700 shadow-[0_12px_32px_-10px_rgba(16,185,129,0.45),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+                : "toast-pop max-w-[min(92vw,440px)] rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-center text-[13px] font-extrabold text-rose-600 shadow-[0_12px_32px_-10px_rgba(244,63,94,0.4),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+            }
+          >
+            {toast.text}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
