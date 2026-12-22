@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberAvatarStack, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
-import { InstagramBadge } from "@/components/instagram-link";
+import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
@@ -347,6 +347,9 @@ export function CrewIntroModal({
           <RoomHeroFlip
             testIdPrefix="crew-detail"
             showFlipButton={hasCover}
+            frontActions={
+              <InstagramIconButton handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
+            }
             flipAriaLabel="카드 뒤집기"
             flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
             backAriaLabel="앞면으로 돌아가기"
@@ -374,8 +377,8 @@ export function CrewIntroModal({
                 )}
 
                 <div className="relative p-5">
-                  {/* 상단 여백 — 우측 상단 `↻` 아이콘 자리 */}
-                  <div className="flex min-h-[30px] items-center justify-end pr-[40px]" />
+                  {/* 상단 여백 — 우측 상단 [인스타] [↻] 아이콘 자리 */}
+                  <div className="flex min-h-[30px] items-center justify-end pr-[84px]" />
 
                   <div className="mt-1 flex items-start gap-3">
                     <span data-testid="crew-detail-avatar" className="flex shrink-0">
@@ -444,9 +447,6 @@ export function CrewIntroModal({
                       <span data-testid="crew-sub3-banner" className="inline-flex">
                         <Sub3Badge count={entry.sub3Count} compact />
                       </span>
-                    ) : null}
-                    {entry.instagramHandle ? (
-                      <InstagramBadge handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
                     ) : null}
                   </div>
 

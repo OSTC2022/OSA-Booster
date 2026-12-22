@@ -4,7 +4,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { MemberAvatar } from "@/components/member-avatar";
 import { IconArrowRight } from "@/components/crewone-icons";
-import { InstagramBadge } from "@/components/instagram-link";
+import { InstagramIconButton } from "@/components/instagram-link";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -208,11 +208,10 @@ export function CrewCard({
             </div>
             {e.instagramHandle ? (
               <div className="mt-1.5">
-                <InstagramBadge
+                <InstagramIconButton
                   handle={e.instagramHandle}
                   testId={`crew-card-instagram-${e.id}`}
                   stopPropagation
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
                 />
               </div>
             ) : null}

@@ -19,6 +19,7 @@ export function RoomHeroFlip({
   frontClassName = "",
   backClassName = "",
   showFlipButton = true,
+  frontLeftAction,
   frontActions,
   flipAriaLabel = "카드 뒤집기",
   flipTitle = "카드 뒤집기",
@@ -34,7 +35,9 @@ export function RoomHeroFlip({
   backClassName?: string;
   /** false 면 앞면·뒷면 뒤집기 버튼을 모두 숨긴다 */
   showFlipButton?: boolean;
-  /** 앞면 우측 상단 `↻` 왼쪽에 나란히 놓을 추가 아이콘 버튼(예: ⚙ 크루 설정) — flex gap-2 로 절대 겹치지 않는다 */
+  /** 앞면 좌측 상단 모서리(32×32) — 우측 상단 `↻`·`⚙` 와 대칭으로 놓이는 별표(메인 크루) 버튼 */
+  frontLeftAction?: ReactNode;
+  /** 앞면 우측 상단 `↻` 왼쪽에 나란히 놓을 추가 아이콘 버튼(예: 인스타 · ⚙ 크루 설정) — flex gap-2 로 절대 겹치지 않는다 */
   frontActions?: ReactNode;
   flipAriaLabel?: string;
   flipTitle?: string;
@@ -59,6 +62,14 @@ export function RoomHeroFlip({
           className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${frontClassName}`}
         >
           {front}
+          {frontLeftAction ? (
+            <div
+              data-testid={`${testIdPrefix}-front-left-action`}
+              className="absolute top-1.5 left-1.5 z-20 flex items-center gap-2"
+            >
+              {frontLeftAction}
+            </div>
+          ) : null}
           {showFlipButton || frontActions ? (
             <div
               data-testid={`${testIdPrefix}-front-actions`}
@@ -73,7 +84,7 @@ export function RoomHeroFlip({
                   aria-pressed={flipped}
                   title={flipTitle}
                   onClick={() => setFlipped(true)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+                  className="inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -107,7 +118,7 @@ export function RoomHeroFlip({
               aria-label={backAriaLabel}
               title={backAriaLabel}
               onClick={() => setFlipped(false)}
-              className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-slate-900/45 text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
+              className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/30 bg-slate-900/45 text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
             >
               <svg
                 viewBox="0 0 24 24"

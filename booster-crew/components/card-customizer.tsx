@@ -29,6 +29,7 @@ export function CardCustomizer({
   errorMsg,
   stats,
   badges,
+  embedded = false,
 }: {
   value: MemberCardCustomization;
   onChange: (next: MemberCardCustomization) => void;
@@ -38,6 +39,8 @@ export function CardCustomizer({
   errorMsg: string | null;
   stats: CardUnlockStats;
   badges: MemberBadgeResult[];
+  /** true 면 MY CARD ⚙ 설정 모달 안에 카드 패널 테두리·제목 없이 삽입 */
+  embedded?: boolean;
 }) {
   const earnedBadges = badges.filter((b) => b.earned);
   const pickedIds = value.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
@@ -54,21 +57,36 @@ export function CardCustomizer({
 
   const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}`;
 
+  const Wrapper = embedded ? "div" : "section";
   return (
-    <section className="panel p-4 sm:p-5" data-testid="card-customizer">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-extrabold text-slate-900">✨ 카드 꾸미기</h2>
-        <span
-          data-testid="card-style-stats"
-          className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100"
-        >
-          {statsLabel}
-        </span>
-      </div>
-      <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
-        뱃지를 모을수록 색상·테두리·배너 옵션이 열려요. 고르는 즉시 위 <b className="text-slate-700">MY CARD</b>에 미리
-        보이고, [꾸미기 저장]을 누르면 홈·프로필 카드에 반영됩니다.
-      </p>
+    <Wrapper className={embedded ? "" : "panel p-4 sm:p-5"} data-testid="card-customizer">
+      {embedded ? null : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-extrabold text-slate-900">✨ 카드 꾸미기</h2>
+            <span
+              data-testid="card-style-stats"
+              className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100"
+            >
+              {statsLabel}
+            </span>
+          </div>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
+            뱃지를 모을수록 색상·테두리·배너 옵션이 열려요. 고르는 즉시 위 <b className="text-slate-700">MY CARD</b>에 미리
+            보이고, [꾸미기 저장]을 누르면 홈·프로필 카드에 반영됩니다.
+          </p>
+        </>
+      )}
+
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2" data-testid="card-style-stats">
+          <span className="text-[11.5px] font-extrabold text-slate-700">✨ 카드 꾸미기</span>
+          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
+            {statsLabel}
+          </span>
+        </div>
+      ) : null}
+
 
       {/* 1) 포인트 색상 · 상단 바 */}
       <div className="mt-3.5">
@@ -321,6 +339,6 @@ export function CardCustomizer({
           {saving ? "저장 중…" : "꾸미기 저장"}
         </button>
       </div>
-    </section>
+    </Wrapper>
   );
 }

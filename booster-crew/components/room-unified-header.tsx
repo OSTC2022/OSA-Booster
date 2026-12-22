@@ -6,7 +6,8 @@ import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
-import { InstagramBadge } from "@/components/instagram-link";
+import { CompetitionStarButton } from "@/components/competition-star-button";
+import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -32,6 +33,7 @@ export function RoomUnifiedHeader({
   hero,
   crewBadges,
   canManage = false,
+  isCompetitionCrew = false,
 }: {
   entry: CrewDirectoryEntry;
   crew: { id: string; name: string; invite_code: string; approval_status?: string | null };
@@ -40,6 +42,8 @@ export function RoomUnifiedHeader({
   hero: RoomHeroExtras;
   crewBadges: CrewBadgeResult[];
   canManage?: boolean;
+  /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — 좌측 상단 별표(★/☆) */
+  isCompetitionCrew?: boolean;
 }) {
   const glow = crewAchievementGlow(e);
   const hasCover = Boolean(hero.coverImageUrl);
@@ -92,6 +96,7 @@ export function RoomUnifiedHeader({
       data-testid="room-unified-header"
       data-has-cover={hasCover ? "true" : "false"}
       data-achieved-glow={glow ?? "false"}
+      data-competition-crew={isCompetitionCrew ? "true" : "false"}
       className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative overflow-hidden [perspective:1600px]`}
     >
       <span
@@ -100,16 +105,26 @@ export function RoomUnifiedHeader({
         aria-hidden="true"
       />
       <RoomHeroFlip
+        frontLeftAction={
+          <CompetitionStarButton
+            crewId={crew.id}
+            isCompetitionCrew={isCompetitionCrew}
+            testIdPrefix="room-hero-star"
+          />
+        }
         frontActions={
-          canManage ? (
-            <CrewSettingsGear
-              crewId={crew.id}
-              inviteCode={crew.invite_code}
-              inviteLink={`${resolveSiteUrl()}/login?code=${crew.invite_code}`}
-              coverUrl={hero.coverImageUrl ?? ""}
-              testIdPrefix="room-hero-gear"
-            />
-          ) : undefined
+          <>
+            <InstagramIconButton handle={e.instagramHandle} testId="room-header-instagram" />
+            {canManage ? (
+              <CrewSettingsGear
+                crewId={crew.id}
+                inviteCode={crew.invite_code}
+                inviteLink={`${resolveSiteUrl()}/login?code=${crew.invite_code}`}
+                coverUrl={hero.coverImageUrl ?? ""}
+                testIdPrefix="room-hero-gear"
+              />
+            ) : null}
+          </>
         }
         front={
           <>
@@ -137,7 +152,7 @@ export function RoomUnifiedHeader({
         </>
       )}
 
-      <div className="relative p-4 pt-8 sm:p-5 sm:pt-9">
+      <div className="relative p-4 pt-12 sm:p-5 sm:pt-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
@@ -199,9 +214,6 @@ export function RoomUnifiedHeader({
                   </span>
                 ) : null}
                 {e.sub3Count > 0 ? <Sub3Badge count={e.sub3Count} compact /> : null}
-                {e.instagramHandle ? (
-                  <InstagramBadge handle={e.instagramHandle} testId="room-header-instagram" stopPropagation />
-                ) : null}
               </div>
             </div>
           </div>

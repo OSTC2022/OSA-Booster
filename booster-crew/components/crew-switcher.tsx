@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { CREW_MAIN_CHANGE_EVENT, type CrewMainChangeDetail } from "@/components/competition-star-button";
 
 export type SwitchCrewItem = {
   id: string;
@@ -31,6 +33,28 @@ export function CrewSwitcher({
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // 메인(대항전 대표) 크루 별표 — 별표 버튼의 낙관적 변경을 전환기에도 즉시 반영
+  const mainFromProps = crews.find((c) => c.isCompetitionCrew)?.id ?? null;
+  const [mainOverride, setMainOverride] = useState<string | null>(null);
+  const [prevMainFromProps, setPrevMainFromProps] = useState<string | null>(mainFromProps);
+  if (prevMainFromProps !== mainFromProps) {
+    setPrevMainFromProps(mainFromProps);
+    setMainOverride(null);
+  }
+  useEffect(() => {
+    function onMainChange(event: Event) {
+      const detail = (event as CustomEvent<CrewMainChangeDetail>).detail;
+      if (!detail) return;
+      if (detail.reset) {
+        setMainOverride(null);
+        return;
+      }
+      if (detail.crewId) setMainOverride(detail.crewId);
+    }
+    window.addEventListener(CREW_MAIN_CHANGE_EVENT, onMainChange);
+    return () => window.removeEventListener(CREW_MAIN_CHANGE_EVENT, onMainChange);
+  }, []);
+  const isMainCrew = (c: SwitchCrewItem) => (mainOverride ? c.id === mainOverride : Boolean(c.isCompetitionCrew));
   if (crews.length === 0) return null;
 
   async function switchTo(crewId: string) {
@@ -84,7 +108,26 @@ export function CrewSwitcher({
             >
               <span className="h-2 w-2 rounded-full" style={{ background: c.color }} aria-hidden="true" />
               {busyId === c.id ? "전환 중…" : c.name}
-              {c.isCompetitionCrew ? <span aria-label="대항전 대표 크루">🏆</span> : null}
+              {isMainCrew(c) ? (
+                <span
+                  aria-label="메인 크루"
+                  title="메인 크루 (대항전)"
+                  data-testid={`crew-switch-chip-star-${c.id}`}
+                  data-star-state={isMainCrew(c) ? "on" : "off"}
+                  className="text-[12px] leading-none text-amber-500"
+                >
+                  ★
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  data-testid={`crew-switch-chip-star-${c.id}`}
+                  data-star-state="off"
+                  className="text-[12px] leading-none text-slate-300"
+                >
+                  ☆
+                </span>
+              )}
             </button>
           );
         })}
@@ -118,9 +161,26 @@ export function CrewSwitcher({
           >
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{c.name}</span>
-            {c.isCompetitionCrew ? (
-              <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-700">🏆 대표</span>
-            ) : null}
+            {isMainCrew(c) ? (
+              <span
+                aria-label="메인 크루"
+                title="메인 크루 (대항전)"
+                data-testid={`crew-switch-menu-star-${c.id}`}
+                data-star-state="on"
+                className="shrink-0 text-[12px] leading-none text-amber-500"
+              >
+                ★
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                data-testid={`crew-switch-menu-star-${c.id}`}
+                data-star-state="off"
+                className="shrink-0 text-[12px] leading-none text-slate-300"
+              >
+                ☆
+              </span>
+            )}
             {active ? (
               <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">현재</span>
             ) : busyId === c.id ? (

@@ -48,3 +48,56 @@ export function InstagramBadge({
     </a>
   );
 }
+
+/**
+ * 크루 인스타그램 아이콘 전용 버튼 — 등록된 크루에만 글자 없이 32×32 원형 아이콘 하나만 보여 준다.
+ *  · 우측 상단 ⚙/↻ 와 같은 원형 화이트 버튼(h-8 w-8 aspect-square rounded-full) — frontActions 맨 왼쪽(⚙ 바로 왼쪽)
+ *  · 클릭 시 새 탭(target="_blank" rel="noopener noreferrer")으로 크루 인스타그램 프로필을 연다
+ *  · 인스타 미등록(handle 없음)이면 렌더링하지 않는다
+ */
+export function InstagramIconButton({
+  handle,
+  testId,
+  className = "",
+  stopPropagation = false,
+}: {
+  handle: string | null | undefined;
+  testId?: string;
+  className?: string;
+  stopPropagation?: boolean;
+}) {
+  const clean = String(handle ?? "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean) return null;
+  return (
+    <a
+      href={instagramProfileUrl(clean)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="크루 인스타그램"
+      title="인스타그램"
+      data-testid={testId}
+      onClick={(e) => {
+        if (stopPropagation) e.stopPropagation();
+      }}
+      className={
+        className ||
+        "inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-pink-300 hover:bg-white hover:text-pink-600 active:scale-95"
+      }
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.1}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
+      </svg>
+    </a>
+  );
+}

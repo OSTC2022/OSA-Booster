@@ -33,6 +33,8 @@ import { resolveSiteUrl } from "@/lib/site-url";
 import { loadRoomHeroExtras } from "@/lib/room-hero";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
+import { getSuuntoConfig } from "@/lib/suunto";
+import { getCorosConfig } from "@/lib/coros";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow, CrewMemberRow } from "@/lib/types";
 
@@ -91,7 +93,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask, crewCount] = await Promise.all([
+  const [current, teams, directory, todayLogsRes, monthLogsRes, garminRes, suuntoRes, corosRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask, crewCount] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -111,6 +113,17 @@ export default async function HomePage({
     db
       .from("crew_garmin_connections")
       .select("garmin_user_id, connected_at")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    // 순토·코로스 연동 상태 (MY CARD ⚙ 내 카드 설정 — 시계 연동 설정) — 테이블이 없을 수 있어 null 로 안전 처리
+    db
+      .from("crew_suunto_connections")
+      .select("suunto_username, connected_at")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    db
+      .from("crew_coros_connections")
+      .select("coros_open_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
     // 내 공식 인증 기록 전체(활성) — 공식 인증 PB 카드 + 대표 PB 달성 대회 폴백에 함께 사용
@@ -218,6 +231,10 @@ export default async function HomePage({
   );
   const garminConn = (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
   const garminConnected = Boolean(garminConn);
+  const suuntoConn =
+    (suuntoRes.data as { suunto_username: string; connected_at: string } | null) ?? null;
+  const corosConn =
+    (corosRes.data as { coros_open_id: string; connected_at: string } | null) ?? null;
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
   // 크루원 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
@@ -424,6 +441,22 @@ export default async function HomePage({
             likeCount: mySocial.likeCount,
             likedByMe: mySocial.likedByMe,
             subscriberCount: mySocial.subscriberCount,
+          }}
+          settings={{
+            recordsPublic: member.records_public !== false,
+            garmin: { connected: garminConnected, connectedAt: garminConn?.connected_at ?? null },
+            suunto: {
+              configured: getSuuntoConfig().configured,
+              connected: Boolean(suuntoConn),
+              username: suuntoConn?.suunto_username ?? null,
+              connectedAt: suuntoConn?.connected_at ?? null,
+            },
+            coros: {
+              configured: getCorosConfig().configured,
+              connected: Boolean(corosConn),
+              connectedAt: corosConn?.connected_at ?? null,
+            },
+            cardStats: myCardStats,
           }}
           coverUploadHref="/account#cover-photo"
         />

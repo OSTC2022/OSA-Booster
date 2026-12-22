@@ -100,6 +100,8 @@ export default async function CrewConsolePage({
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
   const siteUrl = resolveSiteUrl();
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+  // 이 크루에서의 내 소속(메인 크루 여부) — MY CREW 라이브 미리보기 별표(★/☆). 소속이 없으면(총관리자 보기) 별표 숨김
+  const myMembership = session.memberships.find((m) => m.crewId === crew.id) ?? null;
   const viewerTeam = viewerMember.team_id ? teams.find((t) => t.id === viewerMember.team_id) ?? null : null;
   const roleLabel =
     viewerMember.crew_role === "owner"
@@ -224,6 +226,7 @@ export default async function CrewConsolePage({
         seasonRank: crewEntry?.seasonRank ?? null,
         stats: liveHeroStats,
         glow: crewEntry ? crewAchievementGlow(crewEntry) : null,
+        isCompetitionCrew: myMembership ? myMembership.isCompetitionCrew : undefined,
       }}
       season={
         season

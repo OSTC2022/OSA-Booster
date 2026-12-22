@@ -6,10 +6,10 @@ import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
-import { InstagramBadge } from "@/components/instagram-link";
+import { CompetitionStarButton } from "@/components/competition-star-button";
+import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
-import { SetCompetitionCrewButton } from "@/components/crew-competition-panel";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import type { CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
@@ -112,16 +112,26 @@ export function HomeCrewCard({
             className="flex flex-1 flex-col"
             innerClassName="flex flex-1 flex-col"
             frontClassName="flex flex-1 flex-col"
+            frontLeftAction={
+              <CompetitionStarButton
+                crewId={c.id}
+                isCompetitionCrew={ms.isCompetitionCrew}
+                testIdPrefix="home-crew-star"
+              />
+            }
             frontActions={
-              canManageCrew ? (
-                <CrewSettingsGear
-                  crewId={c.id}
-                  inviteCode={c.invite_code}
-                  inviteLink={inviteLink}
-                  coverUrl={hero.coverImageUrl ?? ""}
-                  testIdPrefix="home-crew-gear"
-                />
-              ) : undefined
+              <>
+                <InstagramIconButton handle={c.instagram_handle} testId="home-my-crew-instagram" />
+                {canManageCrew ? (
+                  <CrewSettingsGear
+                    crewId={c.id}
+                    inviteCode={c.invite_code}
+                    inviteLink={inviteLink}
+                    coverUrl={hero.coverImageUrl ?? ""}
+                    testIdPrefix="home-crew-gear"
+                  />
+                ) : null}
+              </>
             }
             flipAriaLabel="카드 뒤집기"
             flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
@@ -189,22 +199,7 @@ export function HomeCrewCard({
                             ⏳ 승인 대기
                           </span>
                         ) : null}
-                        {ms.isCompetitionCrew ? (
-                          <span
-                            data-testid={`home-crew-competition-badge-${c.id}`}
-                            className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold text-amber-800 ring-1 ring-amber-300"
-                          >
-                            🏆 대항전 대표
-                          </span>
-                        ) : (
-                          <SetCompetitionCrewButton crewId={c.id} testIdPrefix="home-set-competition" label="🏆 대항전 대표로 변경" />
-                        )}
                       </div>
-                      {total > 1 && !ms.isCompetitionCrew ? (
-                        <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
-                          대항전·챌린지 기록은 선택한 대표 크루 1곳에만 집계돼요
-                        </p>
-                      ) : null}
                       <p className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>{c.tagline ?? "같이 달리는 사람들"}</p>
 
                       {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 (크루방 히어로 카드와 동일) */}
@@ -253,11 +248,6 @@ export function HomeCrewCard({
                         ) : null}
                         {entry && entry.sub3Count > 0 ? <Sub3Badge count={entry.sub3Count} compact /> : null}
                       </div>
-                      {c.instagram_handle ? (
-                        <div className="mt-1.5">
-                          <InstagramBadge handle={c.instagram_handle} testId="home-my-crew-instagram" stopPropagation />
-                        </div>
-                      ) : null}
                     </div>
                   </div>
 

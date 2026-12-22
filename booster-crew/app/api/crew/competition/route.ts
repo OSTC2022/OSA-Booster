@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
   const body = await readJsonBody(request);
   const crewId = str(body.crewId);
-  if (!crewId) return jsonError("대항전 대표로 설정할 크루를 선택해 주세요.");
+  if (!crewId) return jsonError("메인 크루로 설정할 크루를 선택해 주세요.");
   const result = await setCompetitionCrew(auth.session.member.id, crewId);
   if (!result.ok) return jsonError(result.error, 403);
   return jsonOk({ crewId });

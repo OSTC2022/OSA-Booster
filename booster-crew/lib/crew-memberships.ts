@@ -457,7 +457,7 @@ export async function setCompetitionCrew(
   const db = getDb();
   const target = await getCrewMembership(memberId, crewId);
   if (!target || (target.join_status ?? "approved") !== "approved") {
-    return { ok: false, error: "이 크루의 크루원만 대항전 대표로 설정할 수 있어요." };
+    return { ok: false, error: "이 크루의 크루원만 메인 크루로 설정할 수 있어요." };
   }
   const nowIso = new Date().toISOString();
   // 유니크(회원당 1개) 제약 때문에 먼저 모두 false 로 해제한 뒤 선택한 크루만 true 로.
@@ -467,7 +467,7 @@ export async function setCompetitionCrew(
     .eq("member_id", memberId);
   if (clearError) {
     console.error("[memberships] setCompetitionCrew clear", clearError.message);
-    return { ok: false, error: "대항전 대표 크루를 변경하지 못했습니다." };
+    return { ok: false, error: "메인 크루를 변경하지 못했습니다." };
   }
   const { error: setError } = await db
     .from("crew_memberships")
@@ -476,7 +476,7 @@ export async function setCompetitionCrew(
     .eq("crew_id", crewId);
   if (setError) {
     console.error("[memberships] setCompetitionCrew set", setError.message);
-    return { ok: false, error: "대항전 대표 크루를 변경하지 못했습니다." };
+    return { ok: false, error: "메인 크루를 변경하지 못했습니다." };
   }
   // 가민 브릿지 연결 행의 crew_id 도 대표 크루를 따라간다
   await db

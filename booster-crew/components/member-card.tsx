@@ -2,7 +2,9 @@ import Link from "next/link";
 
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
+import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
+import { MemberSettingsGear, type MemberCardSettings } from "@/components/member-settings-gear";
 import { MyCardSocial } from "@/components/my-card-social";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
@@ -79,6 +81,7 @@ export function MemberCard({
   nameHref = "/ranking",
   showSocial = true,
   mileageHref = "/me?tab=logs#my-run-logs",
+  settings,
 }: {
   testIdPrefix?: string;
   memberId: string;
@@ -103,6 +106,8 @@ export function MemberCard({
   showSocial?: boolean;
   /** 마일리지 박스 클릭 시 이동할 경로(기본: /me 러닝 기록 탭). null 이면 클릭 비활성(타인 카드·미리보기용) */
   mileageHref?: string | null;
+  /** 본인 /home MY CARD 전용 ⚙ 내 카드 설정 모달 초기값 — 전달될 때만 ⚙ 버튼이 보인다 (/account 미리보기에는 미전달) */
+  settings?: MemberCardSettings;
 }) {
   const isHome = testIdPrefix === "home-my-card";
   const short = testIdPrefix.replace(/-my-card$/, "-my");
@@ -155,6 +160,25 @@ export function MemberCard({
         className="flex flex-1 flex-col"
         innerClassName="flex flex-1 flex-col"
         frontClassName="flex flex-1 flex-col"
+        frontActions={
+          <>
+            <InstagramIconButton handle={instagramHandle} testId={tid.instagram} />
+            {settings ? (
+              <MemberSettingsGear
+                instagramHandle={instagramHandle ?? ""}
+                coverUrl={coverPhotoUrl ?? ""}
+                recordsPublic={settings.recordsPublic}
+                garmin={settings.garmin}
+                suunto={settings.suunto}
+                coros={settings.coros}
+                cardCustomization={cardCustomization}
+                cardStats={settings.cardStats}
+                badges={badges}
+                testIdPrefix={`${testIdPrefix}-gear`}
+              />
+            ) : null}
+          </>
+        }
         flipAriaLabel="카드 뒤집기"
         flipTitle="뒤집어서 카드 배경 사진 보기"
         backAriaLabel="앞면으로 돌아가기"
@@ -188,18 +212,12 @@ export function MemberCard({
             )}
             <div className="relative flex flex-1 flex-col p-5 sm:p-6">
               <div className="relative flex flex-1 flex-col">
-                {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)·같은 여백(pr-[44px])으로 아바타·라인을 맞춘다 */}
-                <div className="flex min-h-[30px] items-center justify-end pr-[44px]" data-testid={tid.actionRow}>
-                  {showSocial && social ? (
-                    <MyCardSocial
-                      memberId={memberId}
-                      initialLikeCount={social.likeCount}
-                      initialLikedByMe={social.likedByMe}
-                      subscriberCount={social.subscriberCount}
-                      testIdPrefix={testIdPrefix}
-                    />
-                  ) : null}
-                </div>
+                {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)·같은 여백(pr-[112px])으로 아바타·라인을 맞춘다 */}
+                <div
+                  className="flex min-h-[30px] items-center justify-end pr-[112px]"
+                  data-testid={tid.actionRow}
+                  aria-hidden="true"
+                />
                 <div className="mt-3 flex items-start gap-3">
                   <MemberAvatar name={name} avatarUrl={avatarUrl} size={56} testId={tid.avatar} />
                   <div className="min-w-0 flex-1">
@@ -229,24 +247,19 @@ export function MemberCard({
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-[12px] text-slate-500">
+                    <p className="mt-1 text-[12.5px] text-slate-500">
                       {bio ? `“${bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
                     </p>
-                    {instagramHandle ? (
-                      <a
-                        href={`https://www.instagram.com/${instagramHandle}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid={tid.instagram}
-                        className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-pink-50 px-2.5 py-1 text-[11.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden="true">
-                          <rect x="3" y="3" width="18" height="18" rx="5" />
-                          <circle cx="12" cy="12" r="4" />
-                          <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
-                        </svg>
-                        @{instagramHandle}
-                      </a>
+                    {/* 팔로워 — MY CREW 카드의 `N명 크루원` 줄과 같은 위치(아바타 우측 · 이름/소개 아래) */}
+                    {showSocial && social ? (
+                      <MyCardSocial
+                        memberId={memberId}
+                        initialLikeCount={social.likeCount}
+                        initialLikedByMe={social.likedByMe}
+                        subscriberCount={social.subscriberCount}
+                        testIdPrefix={testIdPrefix}
+                        className="mt-2"
+                      />
                     ) : null}
                   </div>
                 </div>

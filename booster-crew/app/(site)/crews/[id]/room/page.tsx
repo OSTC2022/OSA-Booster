@@ -261,6 +261,7 @@ export default async function CrewRoomPage({
             hero={hero}
             crewBadges={crewBadgeTask.badges}
             canManage={canManage}
+            isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
         ) : null}
 
@@ -698,6 +699,7 @@ export default async function CrewRoomPage({
             hero={hero}
             crewBadges={crewBadgeTask.badges}
             canManage={canManage}
+            isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
         ) : null}
         <CrewAttendancePanel
@@ -827,6 +829,7 @@ export default async function CrewRoomPage({
             hero={hero}
             crewBadges={crewBadgeTask.badges}
             canManage={canManage}
+            isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
         ) : null}
         <CrewMembersPanel
@@ -884,6 +887,7 @@ export default async function CrewRoomPage({
           hero={hero}
           crewBadges={crewBadgeTask.badges}
           canManage={canManage}
+          isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
         />
       ) : null}
       {canManage && pendingJoinCount > 0 ? (

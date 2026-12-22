@@ -1,7 +1,7 @@
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CREW_BADGE_TONES } from "@/components/crew-card-utils";
-import { InstagramBadge } from "@/components/instagram-link";
+import { InstagramIconButton } from "@/components/instagram-link";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
 /** 크루방·크루 페이지 상단 — 인스타 프로필형 헤더 (대표사진 · 크루명 · 숫자 스탯 · 게이지 · 뱃지) */
@@ -37,7 +37,7 @@ export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirecto
             <CrewStatsRow entry={e} size="lg" />
             {e.sub3Count > 0 ? <Sub3Badge count={e.sub3Count} compact /> : null}
             {e.instagramHandle ? (
-              <InstagramBadge handle={e.instagramHandle} testId="crew-profile-instagram" stopPropagation />
+              <InstagramIconButton handle={e.instagramHandle} testId="crew-profile-instagram" stopPropagation />
             ) : null}
           </div>
         </div>

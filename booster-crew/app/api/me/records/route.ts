@@ -39,11 +39,11 @@ export async function POST(request: Request) {
   if (!season) return jsonError(seasonReason ?? "해당 날짜에 진행 중인 시즌이 없습니다.", 409);
   // 대항전·챌린지 실적은 회원당 '대항전 대표 크루' 1곳에만 집계된다 (이중 집계 방지)
   const competition = await getCompetitionMembership(member.id);
-  if (!competition) return jsonError("대항전·챌린지 기록을 받을 대표 크루가 없습니다. 먼저 크루에 가입해 주세요.");
+  if (!competition) return jsonError("대항전·챌린지 기록을 받을 메인 크루가 없습니다. 먼저 크루에 가입해 주세요.");
   const compCrewId = competition.crew_id;
   const compTeamId = competition.team_id ?? null;
   const entry = await getSeasonEntry(season.id, compCrewId);
-  if (!entry) return jsonError("대항전 대표 크루가 이번 시즌에 참전하지 않았습니다.");
+  if (!entry) return jsonError("메인 크루가 이번 시즌에 참전하지 않았습니다.");
 
   const rules = resolveRules(season, entry);
   const db = getDb();

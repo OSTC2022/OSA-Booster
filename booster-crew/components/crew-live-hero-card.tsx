@@ -5,7 +5,8 @@ import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
-import { InstagramBadge } from "@/components/instagram-link";
+import { CompetitionStarButton } from "@/components/competition-star-button";
+import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
@@ -59,6 +60,7 @@ export function CrewLiveHeroCard({
   stats,
   crewBadges,
   pending = false,
+  isCompetitionCrew,
 }: {
   crewId: string;
   name: string;
@@ -89,6 +91,8 @@ export function CrewLiveHeroCard({
   stats: CrewLiveHeroStat[];
   crewBadges: CrewBadgeResult[];
   pending?: boolean;
+  /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 별표를 그리지 않는다 */
+  isCompetitionCrew?: boolean;
 }) {
   const borderClass = cardBorderClass(cardBorderStyle);
   const fontClass = cardFontClass(cardFontStyle);
@@ -118,6 +122,16 @@ export function CrewLiveHeroCard({
         className="flex flex-1 flex-col"
         innerClassName="flex flex-1 flex-col"
         frontClassName="flex flex-1 flex-col"
+        frontLeftAction={
+          isCompetitionCrew === undefined ? undefined : (
+            <CompetitionStarButton
+              crewId={crewId}
+              isCompetitionCrew={isCompetitionCrew}
+              testIdPrefix="crew-live-hero-star"
+            />
+          )
+        }
+        frontActions={<InstagramIconButton handle={instagramHandle} testId="crew-live-hero-instagram" />}
         flipAriaLabel="카드 뒤집기"
         flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
         backAriaLabel="앞면으로 돌아가기"
@@ -146,8 +160,11 @@ export function CrewLiveHeroCard({
             )}
 
             <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-              {/* 상단 액션 행 — 우측 `↻` 아이콘 전용 플립 버튼(32px) 자리 확보 후 크루 코드·입장 링크 오른쪽 정렬 */}
-              <div className="flex min-h-[30px] items-center justify-end pr-[44px]" data-testid="crew-live-hero-action-row">
+              {/* 상단 액션 행 — 우측 `↻`(+인스타 아이콘) 자리 확보 후 크루 코드·입장 링크 오른쪽 정렬 */}
+              <div
+                className={`flex min-h-[30px] items-center justify-end ${instagramHandle ? "pr-[68px] sm:pr-[64px]" : "pr-[44px]"}`}
+                data-testid="crew-live-hero-action-row"
+              >
                 <CrewCodeReveal
                   code={inviteCode}
                   inviteLink={inviteLink}
@@ -247,7 +264,6 @@ export function CrewLiveHeroCard({
                     ) : null}
                     {sub3Count > 0 ? <Sub3Badge count={sub3Count} compact /> : null}
                   </div>
-                  <InstagramBadge handle={instagramHandle} testId="crew-live-hero-instagram" stopPropagation className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-pink-50 px-2.5 py-1 text-[11.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100" />
                 </div>
               </div>
 

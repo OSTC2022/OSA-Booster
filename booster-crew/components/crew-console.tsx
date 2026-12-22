@@ -134,6 +134,8 @@ type Props = {
     seasonRank: number | null;
     stats: CrewLiveHeroStat[];
     glow: "blue" | "gold" | null;
+    /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 미리보기 별표 숨김 */
+    isCompetitionCrew?: boolean;
   };
 };
 
@@ -650,6 +652,7 @@ export function CrewConsole({
           stats={liveHero.stats}
           crewBadges={crewBadges}
           pending={pending}
+          isCompetitionCrew={liveHero.isCompetitionCrew}
         />
       </section>
 
@@ -1162,8 +1165,8 @@ export function CrewConsole({
             />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            앞의 @는 자동으로 붙습니다. 크루 카드·크루 소개 모달·크루방 상단 카드에 @아이디로 표시되고, 누르면
-            인스타그램으로 바로 연결됩니다. 비워 두면 표시되지 않습니다.
+            앞의 @는 자동으로 붙습니다. 등록하면 크루 카드·크루 소개 모달·크루방 상단 카드의 상단 아이콘으로 표시되고,
+            누르면 인스타그램으로 바로 연결됩니다. 비워 두면 표시되지 않습니다.
           </p>
         </div>
         <div className="mt-3">
