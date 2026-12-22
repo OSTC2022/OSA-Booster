@@ -227,9 +227,11 @@ export function CrewRoomTabs({
                   aria-label={`${short} 왼쪽으로 이동`}
                   disabled={index === 0 || saving}
                   onClick={() => moveDraft(index, index - 1)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 pb-0.5 text-[16px] font-extrabold leading-none text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
                 >
-                  ‹
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M15 18l-6-6 6-6" />
+                  </svg>
                 </button>
                 <button
                   type="button"
@@ -237,9 +239,11 @@ export function CrewRoomTabs({
                   aria-label={`${short} 오른쪽으로 이동`}
                   disabled={index === draft.length - 1 || saving}
                   onClick={() => moveDraft(index, index + 1)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 pb-0.5 text-[16px] font-extrabold leading-none text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
                 >
-                  ›
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
                 </button>
               </div>
             );
