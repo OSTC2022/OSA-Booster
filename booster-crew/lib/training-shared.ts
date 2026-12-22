@@ -1,6 +1,6 @@
 /**
  * 크루 주간 훈련표 — 클라이언트·서버 공용 순수 타입/헬퍼
- * (OneStep-Coach 주간 러닝 훈련 스케줄 구조를 크루허브 크루 단위로 이식)
+ * (OneStep-Coach 주간 러닝 훈련 스케줄 구조를 크루원 크루 단위로 이식)
  */
 
 export const TRAINING_WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"] as const;

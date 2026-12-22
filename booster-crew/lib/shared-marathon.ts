@@ -1,6 +1,6 @@
 /**
  * 전역 공용 마라톤 대회 일정 — 클라이언트·서버 공용 순수 타입/헬퍼
- * (원스텝 OneStep-Coach center_marathon_events 의 종목·상태 구조를 크루허브 공용 일정으로 이식)
+ * (원스텝 OneStep-Coach center_marathon_events 의 종목·상태 구조를 크루원 공용 일정으로 이식)
  */
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 

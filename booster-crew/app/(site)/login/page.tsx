@@ -22,7 +22,7 @@ export default async function LoginPage({
   const sp = await searchParams;
   const session = await getSession();
   const nextPath = sanitizeNext(sp.next);
-  // 이미 로그인한 크루원은 크루허브 메인 홈으로 자동 이동 (next가 있으면 그곳으로)
+  // 이미 로그인한 크루원은 크루원 메인 홈으로 자동 이동 (next가 있으면 그곳으로)
   if (session) redirect(nextPath || "/home");
 
   const initialCode = (sp.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
-  description: "CrewHub(크루허브) 개인정보처리방침 — 수집 항목, 수집 목적, 보유·파기, 타인 비공개 원칙, 문의처를 안내합니다.",
+  description: "CrewOne(크루원) 개인정보처리방침 — 수집 항목, 수집 목적, 보유·파기, 타인 비공개 원칙, 문의처를 안내합니다.",
 };
 
 const UPDATED = "2026년 12월 21일";
@@ -13,10 +13,10 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-3xl space-y-5" data-testid="privacy-page">
       <section className="panel relative overflow-hidden p-5 sm:p-8">
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-600 to-sky-400" />
-        <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">CREWHUB LEGAL</div>
+        <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">CREW ONE LEGAL</div>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">개인정보처리방침</h1>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-500">
-          크루허브(CrewHub)는 회원의 개인정보를 소중히 여기며, 수집·이용·보관·파기 전 과정에서 안전하게 보호하기 위해
+          크루원(CrewOne)은 회원의 개인정보를 소중히 여기며, 수집·이용·보관·파기 전 과정에서 안전하게 보호하기 위해
           최선을 다합니다. 최종 업데이트: {UPDATED}
         </p>
       </section>
@@ -102,7 +102,7 @@ export default function PrivacyPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">5. 제3자 제공 및 처리위탁</h2>
           <ol className="mt-1.5 list-decimal space-y-1 pl-5">
-            <li>크루허브는 원칙적으로 회원의 개인정보를 제3자에게 판매·제공하지 않습니다.</li>
+            <li>크루원은 원칙적으로 회원의 개인정보를 제3자에게 판매·제공하지 않습니다.</li>
             <li>서비스 운영을 위해 아래 업체에 인프라를 위탁하며, 위탁 목적 범위 내에서만 데이터가 처리됩니다.
               <ul className="mt-1.5 list-disc space-y-1 pl-5">
                 <li><b className="text-slate-800">Supabase Inc.</b> — 데이터베이스·사진 저장소·인증 호스팅 (국외 이전 가능)</li>
@@ -121,7 +121,7 @@ export default function PrivacyPage() {
             <li>크루 마일리지·랭킹·이번 달/오늘 누적 거리는 <b className="text-slate-800">가민 러닝 기록(야외·트레드밀·트레일·트랙)</b>을 대상으로 크루 룰(인정 종목·최소 거리·일일 상한·주말 배수)에 따라 집계합니다.</li>
             <li>룰에 맞지 않는 기록(최소 거리 미달 등)과 참고 데이터는 VDOT 산출·훈련 추천에만 활용될 수 있으며, 마일리지 집계에는 포함하지 않습니다.</li>
             <li>내 러닝 기록 공개 여부는 /me·/account에서 설정할 수 있으며, 비공개로 설정하면 다른 회원의 프로필 카드에 최근 러닝 기록이 표시되지 않습니다.</li>
-            <li>연동 해제 시 크루허브의 가민 연동 정보(토큰)는 삭제되며, 다른 서비스에 연결된 가민 연동은 별도로 유지됩니다.</li>
+            <li>연동 해제 시 크루원의 가민 연동 정보(토큰)는 삭제되며, 다른 서비스에 연결된 가민 연동은 별도로 유지됩니다.</li>
           </ul>
         </article>
 
@@ -137,7 +137,7 @@ export default function PrivacyPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">8. 쿠키 및 세션</h2>
           <p className="mt-1.5">
-            크루허브는 로그인 상태 유지를 위해 필수 쿠키(HttpOnly, SameSite=Lax, Secure, 최대 60일)만 사용합니다.
+            크루원은 로그인 상태 유지를 위해 필수 쿠키(HttpOnly, SameSite=Lax, Secure, 최대 60일)만 사용합니다.
             맞춤형 광고·추적을 위한 제3자 마케팅 쿠키는 사용하지 않습니다.
           </p>
         </article>
@@ -154,7 +154,7 @@ export default function PrivacyPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">10. 개인정보 보호책임자 및 문의처</h2>
           <div className="mt-2 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
-            <div className="font-extrabold text-slate-800">CrewHub</div>
+            <div className="font-extrabold text-slate-800">CrewOne</div>
             <div className="mt-1 text-slate-600">개인정보 관련 문의: <a href="mailto:allakj@naver.com" className="font-bold text-blue-700 hover:underline">allakj@naver.com</a></div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
@@ -169,7 +169,7 @@ export default function PrivacyPage() {
           이용약관 보기 →
         </Link>
         <Link href="/" className="btn-ghost !py-2 !text-[12.5px]">
-          CrewHub 홈으로
+          CrewOne 홈으로
         </Link>
       </div>
     </div>

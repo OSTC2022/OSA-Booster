@@ -1,5 +1,5 @@
 /**
- * 크루허브 러닝 공유 카드 스튜디오 — 클라이언트·서버 공용 순수 헬퍼
+ * 크루원 러닝 공유 카드 스튜디오 — 클라이언트·서버 공용 순수 헬퍼
  *  · 템플릿/비율 메타데이터, 기록 → 카드 데이터 변환, 가민 raw_payload 에서 심박·랩타임 추출
  *  · 사진은 브라우저 로컬 ObjectURL 로만 다루고 서버에 저장하지 않는다 (Canvas 2D 로 PNG 렌더)
  */
@@ -246,7 +246,7 @@ function normalizeLapItem(item: unknown, i: number): ShareLap | null {
 
 /**
  * raw_payload 에서 랩타임/스플릿 배열을 정규화해 꺼낸다.
- * 현재 크루허브 DB(crew_mileage_logs · garmin_activities.raw_payload)는 가민 활동 요약만 저장하므로
+ * 현재 크루원 DB(crew_mileage_logs · garmin_activities.raw_payload)는 가민 활동 요약만 저장하므로
  * 랩타임 배열이 없으면 빈 배열을 돌려준다. (저장되기 시작하면 이 함수가 그대로 자동 인식)
  */
 export function extractLapsFromRaw(raw: unknown): ShareLap[] {

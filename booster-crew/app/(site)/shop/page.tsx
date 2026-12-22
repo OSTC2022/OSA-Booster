@@ -62,7 +62,7 @@ function ProductCard({
         <div className="absolute left-3 top-3 flex flex-wrap gap-1">
           {p.is_partner ? (
             <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
-              크루허브 제휴
+              크루원 제휴
             </span>
           ) : null}
           {p.is_featured ? (
@@ -173,7 +173,7 @@ export default async function ShopPage() {
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
-              CREWHUB SHOP
+              CREW ONE SHOP
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
               상점
@@ -305,7 +305,7 @@ export default async function ShopPage() {
         <section data-testid="shop-partner-section">
           <div className="mb-3 flex items-end justify-between gap-2">
             <div>
-              <h2 className="text-[16px] font-extrabold text-slate-900">크루허브 제휴 · 할인 특전 상품</h2>
+              <h2 className="text-[16px] font-extrabold text-slate-900">크루원 제휴 · 할인 특전 상품</h2>
               <p className="mt-0.5 text-[12px] text-slate-500">
                 상위 크루·활동 우수 크루원 쿠폰 코드를 적용할 수 있는 제휴 상품입니다.
               </p>

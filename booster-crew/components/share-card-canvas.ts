@@ -1,5 +1,5 @@
 /**
- * 크루허브 공유 카드 스튜디오 — 순수 Canvas 2D 렌더러 (클라이언트 전용, React 무관)
+ * 크루원 공유 카드 스튜디오 — 순수 Canvas 2D 렌더러 (클라이언트 전용, React 무관)
  *
  *  · 1080px 기준 디자인 좌표로 고화질 PNG(9:16 · 4:5 · 1:1)를 그린다.
  *  · 사진은 브라우저 로컬 이미지(ObjectURL → HTMLImageElement)만 받는다 — 서버 업로드 없음.
@@ -20,10 +20,10 @@ import {
   type ShareTemplateId,
 } from "@/lib/share-card";
 import { BADGE_TIERS, type BadgeTier } from "@/lib/badges";
-import { SITE_NAME_EN } from "@/lib/site-brand";
+import { SITE_NAME_EN_UPPER } from "@/lib/site-brand";
 
-/** 카드에 찍는 브랜드 마크 (도메인 문구 crewhub.co.kr 는 중복이라 넣지 않는다) */
-const BRAND_MARK = SITE_NAME_EN.toUpperCase();
+/** 카드에 찍는 브랜드 마크 (확정 워드마크 표기 그대로 — 도메인 문구는 중복이라 넣지 않는다) */
+const BRAND_MARK = SITE_NAME_EN_UPPER;
 
 export type ShareDefaultBackground = "navy" | "sunset" | "track";
 

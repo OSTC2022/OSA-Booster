@@ -59,7 +59,7 @@ export default async function AdminPage() {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">플랫폼 관리자만 볼 수 있습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-500">크루허브 운영자 계정으로 로그인해 주세요.</p>
+        <p className="mt-2 text-[13px] text-slate-500">크루원 운영자 계정으로 로그인해 주세요.</p>
         <Link href="/board" className="btn-primary mt-5">
           대항전 보드로
         </Link>

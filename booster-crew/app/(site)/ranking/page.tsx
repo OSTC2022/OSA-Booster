@@ -207,7 +207,7 @@ export default async function RankingPage({
               🎽 공식기록 랭킹
             </h1>
             <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
-              전국 크루원 모두의 공식 마라톤 대회 기록을 종목·나이대·성별·활동 지역별로 겨루는 크루허브 개인전
+              전국 크루원 모두의 공식 마라톤 대회 기록을 종목·나이대·성별·활동 지역별로 겨루는 크루원 개인전
               랭킹입니다. 1~3위는 포디움으로, 4위부터는 100명 단위 랭킹 리스트로 보여 줍니다.
               {activeEvent ? ` 지금은 ${activeEvent.label}(${activeEvent.name}) 순위를 보고 있습니다.` : ""}
             </p>

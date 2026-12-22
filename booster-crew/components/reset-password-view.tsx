@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { CrewHubMark } from "@/components/crewhub-logo";
+import { CrewOneWordmark } from "@/components/crewone-logo";
 import { PASSWORD_MIN } from "@/lib/account";
 
 /** 비밀번호 재설정 — 유효한 일회용 토큰으로 새 비밀번호를 입력받는다 */
@@ -52,8 +52,7 @@ export function ResetPasswordView({ token, memberName }: { token: string; member
     <div className="panel relative overflow-hidden p-5 sm:p-7">
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
       <div className="relative flex flex-col items-center text-center">
-        <CrewHubMark className="h-12 w-12" />
-        <div className="mt-1.5 text-[10px] font-bold tracking-[0.22em] text-blue-500">CREWHUB</div>
+        <CrewOneWordmark className="h-20" />
         <h1 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">새 비밀번호 설정</h1>
         <p className="mt-1 text-[13px] text-slate-500">
           <b className="text-slate-800">{memberName}</b>님, 새로 사용할 비밀번호를 입력해 주세요. 링크는 한 번만 사용할 수 있어요.

@@ -81,7 +81,7 @@ type Props = {
   records: MyRecord[];
   /** 내 러닝 기록 공개 여부 — true 공개(기본) / false 비공개(다른 크루원 프로필 카드에서 최근 러닝 기록 숨김) */
   recordsPublic?: boolean;
-  /** 크루허브 전용 뱃지 컬렉션(서버 실데이터 자동 판정) */
+  /** 크루원 전용 뱃지 컬렉션(서버 실데이터 자동 판정) */
   badges?: MemberBadgeResult[];
   /** 이번 달 마일리지(집계 규칙 그대로) — 공유 카드 해금 진행률용 */
   monthKm?: number;
@@ -274,7 +274,7 @@ export function MeView({
   }
 
   async function onDisconnectGarmin() {
-    if (!window.confirm("크루허브 가민 자동 연동을 해제할까요?\n(다른 서비스에 연결된 가민 연동은 그대로 유지됩니다.)")) {
+    if (!window.confirm("크루원 가민 자동 연동을 해제할까요?\n(다른 서비스에 연결된 가민 연동은 그대로 유지됩니다.)")) {
       return;
     }
     setGarminBusy(true);
@@ -656,7 +656,7 @@ export function MeView({
         </div>
       </section>
 
-      {/* 크루허브 전용 뱃지 컬렉션 — /me 상단 통합 카드 아래 */}
+      {/* 크루원 전용 뱃지 컬렉션 — /me 상단 통합 카드 아래 */}
       {!crewless && badges.length > 0 && <BadgeCollection badges={badges} />}
 
       {!crewless && (
@@ -695,7 +695,7 @@ export function MeView({
           <section className="panel p-5" data-testid="garmin-section">
             <h2 className="text-[15px] font-extrabold text-slate-900">⌚ 가민 자동 연동</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
-              가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-800">크루허브 룰</b>에 맞춰 자동으로
+              가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-800">크루원 룰</b>에 맞춰 자동으로
               인증됩니다. <b className="text-slate-800">가민 러닝(야외·트레드밀·트레일·트랙)은 모두 월간 마일리지에</b>{" "}
               반영되고, <b className="text-slate-800">훈련 추천(VDOT)은 최근 90일 가민 러닝 기록</b>을 분석합니다.
             </p>

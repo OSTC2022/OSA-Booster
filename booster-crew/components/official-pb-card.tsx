@@ -166,8 +166,8 @@ async function renderOfficialPbPng(input: {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 헤더 — CrewHub 심볼(흰 라운드 타일) + 워드마크
-  const logo = await loadImage("/crewhub-logo.png?v=4");
+  // 헤더 — CrewOne 심볼(흰 라운드 타일) + 워드마크
+  const logo = await loadImage("/crewone-symbol.png?v=8");
   const boxX = 84;
   const boxY = 86;
   const boxS = 108;
@@ -191,7 +191,7 @@ async function renderOfficialPbPng(input: {
   ctx.fillStyle = "#ffffff";
   ctx.fillText("Crew", 214, 152);
   ctx.fillStyle = "#7dd3fc";
-  ctx.fillText("Hub", 214 + crewW, 152);
+  ctx.fillText("One", 214 + crewW, 152);
   ctx.font = `800 22px ${bodyFont}`;
   ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
   ctx.fillText("OFFICIAL PB CARD", 218, 190);
@@ -333,11 +333,11 @@ async function renderOfficialPbPng(input: {
   // 워터마크
   ctx.font = `900 34px ${bodyFont}`;
   ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.fillText("crewhub.co.kr", 84, H - 78);
+  ctx.fillText("crewone.co.kr", 84, H - 78);
   ctx.font = `700 26px ${bodyFont}`;
   ctx.fillStyle = "rgba(186, 230, 253, 0.75)";
   ctx.textAlign = "right";
-  ctx.fillText("크루허브 공식 인증 PB 카드", W - 84, H - 78);
+  ctx.fillText("크루원 공식 인증 PB 카드", W - 84, H - 78);
   ctx.textAlign = "left";
 
   return new Promise<Blob>((resolve, reject) => {
@@ -372,7 +372,7 @@ export function OfficialPbCard({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `crewhub-official-pb-${hero.distance}-${hero.timeLabel.replace(/[:.]/g, "-")}.png`;
+      a.download = `crewone-official-pb-${hero.distance}-${hero.timeLabel.replace(/[:.]/g, "-")}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -417,12 +417,12 @@ export function OfficialPbCard({
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.6)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/crewhub-logo.png?v=4" alt="" className="h-8 w-8 object-contain" />
+              <img src="/crewone-symbol.png?v=8" alt="" className="h-8 w-8 object-contain" />
             </span>
             <div className="min-w-0 leading-none">
               <div className="text-[15px] font-extrabold tracking-tight">
                 <span className="text-white">Crew</span>
-                <span className="text-sky-300">Hub</span>
+                <span className="text-sky-300">One</span>
               </div>
               <div className="mt-1 text-[8px] font-extrabold tracking-[0.12em] whitespace-nowrap text-sky-200/80 sm:text-[8.5px] sm:tracking-[0.2em]">
                 OFFICIAL PB CARD
@@ -489,7 +489,7 @@ export function OfficialPbCard({
             </div>
           </div>
           <div className="shrink-0 text-right text-[8px] font-extrabold tracking-[0.18em] text-sky-200/70">
-            CREWHUB
+            CREW ONE
             <br />
             OFFICIAL
           </div>
@@ -539,7 +539,7 @@ export function OfficialPbCard({
             </button>
           </div>
           <div className="mt-2 text-center text-[9px] font-bold tracking-[0.18em] text-sky-200/60">
-            CREWHUB.CO.KR · 공식 인증 기록
+            CREWONE.CO.KR · 공식 인증 기록
           </div>
         </div>
       </div>

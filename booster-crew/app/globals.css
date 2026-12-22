@@ -7,7 +7,7 @@
 }
 
 @theme {
-  /* CrewHub brand blue scale — 산뜻한 클리어·스카이 블루 */
+  /* CrewOne brand blue scale — 산뜻한 클리어·스카이 블루 */
   --color-brand-50: #eff6ff;
   --color-brand-100: #dbeafe;
   --color-brand-200: #bfdbfe;
@@ -138,7 +138,7 @@
     height: 0;
   }
   /* 산뜻한 스카이·아이스 블루 기본 배경 */
-  .crewhub-bg {
+  .crewone-bg {
     background:
       radial-gradient(1100px 480px at 10% -12%, rgba(56, 189, 248, 0.22), transparent 60%),
       radial-gradient(900px 420px at 92% -4%, rgba(37, 99, 235, 0.12), transparent 55%),

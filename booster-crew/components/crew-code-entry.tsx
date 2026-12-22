@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { IconArrowRight, IconCode, IconX } from "@/components/crewhub-icons";
+import { IconArrowRight, IconCode, IconX } from "@/components/crewone-icons";
 
 function normalizeCode(value: string): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);

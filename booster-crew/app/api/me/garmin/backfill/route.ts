@@ -64,7 +64,7 @@ export async function POST() {
       permissionRequired: typeof data.permissionRequired === "string" ? data.permissionRequired : null,
     });
   } catch (error) {
-    console.error("[crewhub] garmin backfill proxy failed", error);
+    console.error("[crewone] garmin backfill proxy failed", error);
     return jsonOk({
       status: "error",
       message: "가민 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.",

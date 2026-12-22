@@ -1,16 +1,16 @@
-# OSA-Booster → 크루허브 (CrewHub)
+# OSA-Booster → 크루원 (CrewOne)
 
-러닝 크루들이 모여 겨루는 **크루허브(CrewHub)** — 크루대항전·크루 월 구독·가민 자동 인증 플랫폼입니다.
+러닝 크루들이 모여 겨루는 **크루원(CrewOne)** — 크루대항전·크루 월 구독·가민 자동 인증 플랫폼입니다.
 Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `https://osa-booster.vercel.app` 도 계속 열림)로 배포됩니다.
 
 ## 폴더 구조
 
 | 경로 | 설명 |
 | --- | --- |
-| `booster-crew/` | **현재 운영 중인 크루허브 앱** (Next.js 16 App Router + Tailwind 4 + Supabase). Vercel Root Directory = `booster-crew` |
+| `booster-crew/` | **현재 운영 중인 크루원 앱** (Next.js 16 App Router + Tailwind 4 + Supabase). Vercel Root Directory = `booster-crew` |
 | `OneStep-Coach-main/` | 2026-08 이전 부스터 러닝크루 시절의 원스텝 앱 스냅샷(보관용, 배포에 쓰지 않음) |
 
-## 크루허브 앱 한눈에
+## 크루원 앱 한눈에
 
 - **1호 크루** `부스터 러닝크루`가 기본 시드로 들어 있고, 다른 크루는 초대 코드/새 크루 만들기로 합류합니다.
 - **크루대항전 보드 `/`**: 크루 간 총 누적 거리 랭킹 + 1인당 평균 거리 랭킹, 개인 TOP 5, 최근 러닝 피드(⌚ 가민 자동 인증 / ✍️ 직접 입력 배지).
@@ -41,7 +41,7 @@ Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `http
 - **로그인**: 아이디 + 비밀번호만 사용합니다. 이름·연락처 입장 UI는 제거했습니다. (`/api/auth/session`은 레거시 API로만 남음)
 - **비밀번호 찾기**: `/login` → "비밀번호를 잊으셨나요?" → `/forgot-password` (아이디/이메일 + 이름 + 연락처/이메일 확인)
   → 일회용 토큰(해시 저장, 30분 만료, 1회 사용) → `/reset-password?token=...`에서 새 비밀번호 설정.
-  `lib/mailer.ts`가 `RESEND_API_KEY` 또는 `SMTP_URL`이 있으면 크루허브 브랜드 HTML 메일을 발송하고, 미설정이면
+  `lib/mailer.ts`가 `RESEND_API_KEY` 또는 `SMTP_URL`이 있으면 크루원 브랜드 HTML 메일을 발송하고, 미설정이면
   안내 문구를 돌려주며 플랫폼 관리자(`/admin`)가 재설정 링크를 확인·복사해 전달합니다.
 
 ## 데이터베이스 — 원스텝(onesteptc.com)과 완전 분리
@@ -57,13 +57,13 @@ Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `http
 
 ## 가민 연동 브릿지 (원스텝 OneStep-Coach 와 공유)
 
-1. 크루허브 `/me`의 **[가민 자동 연동]** → `https://onesteptc.com/api/garmin/connect?mode=booster&bm=<크루원 id>&bt=<link token>`
-2. 가민 OAuth 승인 → `https://onesteptc.com/api/garmin/callback` 이 `mode=booster`를 판별해 원스텝 `garmin_connections`가 아니라 **`crew_garmin_connections`** 에 저장 → 크루허브 `/me?garmin=connected` 로 복귀.
+1. 크루원 `/me`의 **[가민 자동 연동]** → `https://onesteptc.com/api/garmin/connect?mode=booster&bm=<크루원 id>&bt=<link token>`
+2. 가민 OAuth 승인 → `https://onesteptc.com/api/garmin/callback` 이 `mode=booster`를 판별해 원스텝 `garmin_connections`가 아니라 **`crew_garmin_connections`** 에 저장 → 크루원 `/me?garmin=connected` 로 복귀.
 3. 가민 활동 웹훅(`https://onesteptc.com/api/garmin/webhook`)이 도착하면,
    - `garmin_connections`(원스텝)에 있으면 → 원스텝 룰대로 원스텝 `mileage_logs` 에 업로드
-   - `crew_garmin_connections`(크루허브)에 있으면 → **시즌·크루 룰**(인정 종목·최소 거리·일일 인정 상한·주말 보너스 배율)을 적용해 `crew_mileage_logs` 에 동시 자동 업로드 (같은 `garmin_summary_id` 는 유니크 인덱스로 중복 차단)
+   - `crew_garmin_connections`(크루원)에 있으면 → **시즌·크루 룰**(인정 종목·최소 거리·일일 인정 상한·주말 보너스 배율)을 적용해 `crew_mileage_logs` 에 동시 자동 업로드 (같은 `garmin_summary_id` 는 유니크 인덱스로 중복 차단)
    - 같은 가민 계정이 양쪽에 연결돼 있으면 **양쪽에 각자의 룰로 동시에** 올라가고, 한쪽에만 연결돼 있으면 그쪽에만 올라갑니다.
-4. 크루허브에서 [가민 연동 해제]는 `crew_garmin_connections` 행만 지웁니다(가민 등록 해제 X → 원스텝 연동 유지).
+4. 크루원에서 [가민 연동 해제]는 `crew_garmin_connections` 행만 지웁니다(가민 등록 해제 X → 원스텝 연동 유지).
 
 원스텝 쪽 설정: Vercel 환경변수 `BOOSTER_SITE_URL=https://crewhub-kr.vercel.app`.
 

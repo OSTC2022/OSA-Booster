@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 
-/** 크루허브 공용 모달 — 블루톤 라이트 테마 (확인·입력·참여자 명단 등) */
+/** 크루원 공용 모달 — 블루톤 라이트 테마 (확인·입력·참여자 명단 등) */
 export function CrewModal({
   open,
   onOpenChange,

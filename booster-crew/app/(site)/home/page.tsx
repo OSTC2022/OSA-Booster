@@ -141,7 +141,7 @@ export default async function HomePage({
       .limit(30),
     // MY CARD ❤️ 좋아요 · 🔔 구독자 수
     getMemberSocialState(member.id, member.id).catch(() => null),
-    // 크루허브 50종 뱃지 판정 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
+    // 크루원 50종 뱃지 판정 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
     loadMemberBadges(db, { id: member.id, crew_id: crew.id, team_id: member.team_id }, today),
     // MY CREW 카드 — 크루방 히어로 카드와 같은 커버·겹침 아바타 스택·오늘 달림·지표 3칸(지역 순위·이달 출석·크루 뱃지)
     loadRoomHeroExtras(crew).catch((err) => {
@@ -192,7 +192,7 @@ export default async function HomePage({
   const garminConnected = Boolean(garminConn);
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
-  // 크루허브 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
+  // 크루원 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
   const { badges: myBadges } = badgeTask;
   const myBadgeEarned = myBadges.filter((b) => b.earned).length;
 
@@ -836,7 +836,7 @@ export default async function HomePage({
               </Link>
             )}
 
-            {/* 크루허브 50종 뱃지 — 획득 N / 50 + 상위 등급 대표 획득 뱃지 최대 3개 미니 칩 */}
+            {/* 크루원 50종 뱃지 — 획득 N / 50 + 상위 등급 대표 획득 뱃지 최대 3개 미니 칩 */}
             {myBadgeEarned > 0 && (
               <Link
                 href="/me#badges"

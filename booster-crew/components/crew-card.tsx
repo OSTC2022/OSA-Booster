@@ -2,7 +2,7 @@
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
-import { IconArrowRight } from "@/components/crewhub-icons";
+import { IconArrowRight } from "@/components/crewone-icons";
 import { InstagramBadge } from "@/components/instagram-link";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";

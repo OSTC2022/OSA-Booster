@@ -17,8 +17,8 @@ import {
   IconTrophy,
   IconUsers,
   IconWatch,
-} from "@/components/crewhub-icons";
-import { CrewHubLogo } from "@/components/crewhub-logo";
+} from "@/components/crewone-icons";
+import { CrewOneLogo } from "@/components/crewone-logo";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession } from "@/lib/auth";
@@ -172,7 +172,7 @@ function LandingHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-sky-100/80 bg-white/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
-        <CrewHubLogo href="/" tone="default" />
+        <CrewOneLogo href="/" sizeClassName="h-7 sm:h-9" />
         <nav
           className="hidden items-center gap-6 text-[14px] font-semibold text-slate-600 lg:flex xl:gap-8"
           aria-label="주요 메뉴"
@@ -235,14 +235,14 @@ function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-70" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
             </span>
-            가민 자동 연동 · 전국 러닝 크루가 모이는 크루허브
+            가민 자동 연동 · 전국 러닝 크루가 모이는 크루원
           </span>
 
           <h1 className="mt-6 text-[32px] leading-[1.24] font-extrabold tracking-[-0.035em] text-slate-950 sm:text-[44px] lg:text-[50px] lg:leading-[1.22]">
             전국 러닝 크루가
             <br className="hidden sm:block" /> 모이는 곳,{" "}
             <span className="relative inline-block whitespace-nowrap text-brand-600">
-              크루허브
+              크루원
               <svg
                 viewBox="0 0 220 12"
                 className="absolute -bottom-1.5 left-0 h-2.5 w-full text-brand-300 sm:-bottom-2"
@@ -258,7 +258,7 @@ function Hero() {
           <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-slate-500 sm:text-[18px]">
             가민 자동 연동부터 크루방 카페, 전체 광장, 주간 훈련표, 대회 일정까지. 달리는 것만으로 크루가
             하나가 되는 곳,{" "}
-            <strong className="font-bold text-slate-900">크루허브</strong>
+            <strong className="font-bold text-slate-900">크루원</strong>
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -304,15 +304,11 @@ function Hero() {
             {/* Main window */}
             <div className="relative rounded-[26px] border border-sky-100 bg-white p-2 shadow-card lg:rotate-[-1.2deg]">
               <div className="rounded-[20px] bg-slate-50/80 p-4 pb-14 sm:p-5 sm:pb-14">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex items-center gap-1.5" aria-hidden="true">
-                    <span className="h-2.5 w-2.5 rounded-full bg-red-300" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
-                  </div>
-                  <span className="hidden items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-500 shadow-sm sm:inline-flex">
+                <div className="flex items-center justify-between gap-2.5">
+                  <CrewOneLogo href={null} sizeClassName="h-5 sm:h-6" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-500 shadow-sm">
                     <IconTrophy className="h-3.5 w-3.5 text-brand-600" />
-                    크루허브 · 실시간 크루대항전
+                    실시간 크루대항전
                   </span>
                 </div>
 
@@ -436,7 +432,7 @@ function Features() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-[12.5px] font-extrabold tracking-[0.16em] text-brand-600">핵심 기능</p>
           <h2 className="mt-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[36px]">
-            달리기만 하면, 크루 운영은 크루허브가 합니다.
+            달리기만 하면, 크루 운영은 크루원이 합니다.
           </h2>
           <p className="mt-4 text-[15.5px] leading-relaxed text-slate-500 sm:text-[16.5px]">
             가민 자동 인증 · 크루방 카페 · 전체 광장 · 주간 훈련표 · 대회 일정까지 한 곳에서.
@@ -688,10 +684,10 @@ function LivePreview({ live }: { live: LiveSummary }) {
                 ? "종료된 시즌 최종 결과"
                 : live.phase === "scheduled"
                   ? "곧 시작되는 크루대항전"
-                  : "지금 크루허브에서 벌어지는 대항전"}
+                  : "지금 크루원에서 벌어지는 대항전"}
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-slate-500 sm:text-[16px]">
-              실제 크루허브 대항전 보드에 올라와 있는 기록을 그대로 보여 드립니다.
+              실제 크루원 대항전 보드에 올라와 있는 기록을 그대로 보여 드립니다.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -787,7 +783,7 @@ function LivePreview({ live }: { live: LiveSummary }) {
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <p className="text-[15px] font-extrabold text-slate-900">아직 이번 시즌에 참전한 크루가 없습니다.</p>
             <p className="mt-1.5 text-[13.5px] text-slate-500">
-              첫 번째 크루가 되어 크루허브를 채워 보세요. 새 크루는 무료로 시작할 수 있어요.
+              첫 번째 크루가 되어 크루원을 채워 보세요. 새 크루는 무료로 시작할 수 있어요.
             </p>
             <Link href="/login?tab=signup&mode=create" className="mt-5 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-5 py-3 text-[14px] font-extrabold text-white transition hover:bg-brand-700">
               첫 크루 개설하기
@@ -1103,9 +1099,9 @@ function FinalCta() {
             aria-hidden="true"
           />
           <div className="relative">
-            <CrewHubLogo href={null} tone="default" className="justify-center" markClassName="h-11 w-11" />
+            <CrewOneLogo href={null} className="justify-center" sizeClassName="h-10" />
             <h2 className="mt-5 text-[26px] leading-tight font-extrabold tracking-[-0.03em] text-slate-950 sm:text-[34px]">
-              우리 크루도 크루허브에서 시작해 볼까요?
+              우리 크루도 크루원에서 시작해 볼까요?
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-slate-500 sm:text-[16px]">
               크루 코드를 받으셨다면 바로 입장하고, 크루를 처음 연다면 무료로 시작하세요.
@@ -1146,9 +1142,9 @@ function LandingFooter() {
     <footer className="border-t border-sky-100 bg-white" data-testid="site-footer">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-5">
         <div>
-          <CrewHubLogo href="/" tone="default" className="shrink-0" />
+          <CrewOneLogo href="/" className="shrink-0" />
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
-            전국 러닝 크루가 모이는 크루허브 — 가민 자동 연동·크루방·광장·훈련표·대회 일정
+            전국 러닝 크루가 모이는 크루원 — 가민 자동 연동·크루방·광장·훈련표·대회 일정
           </p>
           <a href="mailto:allakj@naver.com" className="mt-2 inline-flex text-[12px] font-bold text-slate-500 hover:text-blue-700">
             ✉️ 운영 문의 · allakj@naver.com
@@ -1192,8 +1188,8 @@ function LandingFooter() {
       </div>
       <div className="border-t border-sky-100">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <p>© 2026 CrewHub. All rights reserved.</p>
-          <p>CrewHub — 전국 러닝 크루가 모이는 크루허브</p>
+          <p>© 2026 CrewOne. All rights reserved.</p>
+          <p>CrewOne — 전국 러닝 크루가 모이는 크루원</p>
         </div>
       </div>
     </footer>

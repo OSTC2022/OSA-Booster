@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "이용약관",
-  description: "CrewHub(크루허브) 서비스 이용약관 — 서비스 이용, 크루 운영, 게시판 이용 제한, 면책 사항을 안내합니다.",
+  description: "CrewOne(크루원) 서비스 이용약관 — 서비스 이용, 크루 운영, 게시판 이용 제한, 면책 사항을 안내합니다.",
 };
 
 const UPDATED = "2026년 12월 21일";
@@ -13,10 +13,10 @@ export default function TermsPage() {
     <div className="mx-auto max-w-3xl space-y-5" data-testid="terms-page">
       <section className="panel relative overflow-hidden p-5 sm:p-8">
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-600 to-sky-400" />
-        <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">CREWHUB LEGAL</div>
+        <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">CREW ONE LEGAL</div>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">이용약관</h1>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-500">
-          본 약관은 크루허브(CrewHub, 이하 &ldquo;서비스&rdquo;)의 이용 조건과 절차, 회원과 운영자의 권리·의무 및 책임
+          본 약관은 크루원(CrewOne, 이하 &ldquo;서비스&rdquo;)의 이용 조건과 절차, 회원과 운영자의 권리·의무 및 책임
           사항을 규정합니다. 최종 업데이트: {UPDATED}
         </p>
       </section>
@@ -25,8 +25,8 @@ export default function TermsPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">제1조 (목적)</h2>
           <p className="mt-1.5">
-            이 약관은 크루허브(CrewHub, 이하 &ldquo;운영자&rdquo;)가 제공하는 전국 러닝 크루 커뮤니티 서비스
-            크루허브(CrewHub)와 관련하여 회원의 가입, 서비스 이용, 크루 운영, 게시물 관리 및 책임 사항을 정하는 것을
+            이 약관은 크루원(CrewOne, 이하 &ldquo;운영자&rdquo;)가 제공하는 전국 러닝 크루 커뮤니티 서비스
+            크루원(CrewOne)과 관련하여 회원의 가입, 서비스 이용, 크루 운영, 게시물 관리 및 책임 사항을 정하는 것을
             목적으로 합니다.
           </p>
         </article>
@@ -34,7 +34,7 @@ export default function TermsPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">제2조 (정의)</h2>
           <ul className="mt-1.5 list-disc space-y-1 pl-5">
-            <li>&ldquo;서비스&rdquo;란 크루허브 웹사이트 및 이에 부속된 기능(크루방, 광장, 주간 훈련표, 대회 일정, 가민 연동, VDOT·훈련 페이스, 명예의 전당 등)을 말합니다.</li>
+            <li>&ldquo;서비스&rdquo;란 크루원 웹사이트 및 이에 부속된 기능(크루방, 광장, 주간 훈련표, 대회 일정, 가민 연동, VDOT·훈련 페이스, 명예의 전당 등)을 말합니다.</li>
             <li>&ldquo;회원&rdquo;이란 약관에 동의하고 계정을 생성한 이용자를 말합니다.</li>
             <li>&ldquo;크루&rdquo;란 회원이 개설하거나 참여하는 러닝 모임 단위를 말하며, 크루장(owner)·운영진(manager)·크루원(member)으로 역할이 나뉩니다.</li>
             <li>&ldquo;게시물&rdquo;이란 회원이 크루방·광장 등에 작성한 글, 댓글, 사진, 링크 및 기타 정보를 말합니다.</li>
@@ -90,7 +90,7 @@ export default function TermsPage() {
         <article>
           <h2 className="text-[15px] font-extrabold text-slate-900">제7조 (가민 연동·마일리지·훈련 추천)</h2>
           <ol className="mt-1.5 list-decimal space-y-1 pl-5">
-            <li>회원은 가민 커넥트 연동을 통해 러닝 활동 데이터를 크루허브에 자동 반영할 수 있습니다.</li>
+            <li>회원은 가민 커넥트 연동을 통해 러닝 활동 데이터를 크루원에 자동 반영할 수 있습니다.</li>
             <li>크루 마일리지·랭킹·이번 달/오늘 누적 거리 등 마일리지 집계는 <b className="text-slate-900">가민 러닝 기록(야외·트레드밀·트레일·트랙)</b>을 대상으로 크루 룰(인정 종목·최소 거리·일일 상한·주말 배수)에 따라 반영됩니다. 룰에 맞지 않는 기록은 훈련 분석(VDOT·훈련 추천) 목적으로만 활용될 수 있습니다.</li>
             <li>가민 데이터 또는 입력 기록은 사용자의 실제 활동을 바탕으로 하지만, 기기·동기화 환경에 따라 지연·누락·오차가 발생할 수 있습니다.</li>
             <li>VDOT·훈련 페이스·주간 추천은 일반적인 러닝 과학 공식(잭 대니얼스 VDOT 등)을 활용한 참고 정보이며, 의학적 진단이나 개별 코칭을 대체하지 않습니다.</li>
@@ -143,7 +143,7 @@ export default function TermsPage() {
             본 약관은 대한민국 법률에 따라 해석되며, 서비스 이용 관련 문의는 아래 연락처로 보내 주세요.
           </p>
           <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
-            <div className="font-extrabold text-slate-800">CrewHub</div>
+            <div className="font-extrabold text-slate-800">CrewOne</div>
             <div className="mt-1 text-slate-600">이메일: <a href="mailto:allakj@naver.com" className="font-bold text-blue-700 hover:underline">allakj@naver.com</a></div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
@@ -155,7 +155,7 @@ export default function TermsPage() {
           개인정보처리방침 보기 →
         </Link>
         <Link href="/" className="btn-ghost !py-2 !text-[12.5px]">
-          CrewHub 홈으로
+          CrewOne 홈으로
         </Link>
       </div>
     </div>

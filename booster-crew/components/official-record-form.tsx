@@ -32,7 +32,7 @@ export function OfficialRecordForm({
 }: Props) {
   const router = useRouter();
   const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
-  // 기본은 항상 닫힘 — 상단 제목 옆 [+ 기록 등록] 버튼(crewhub:open-official-record 이벤트)을 눌렀을 때만 하단에 열린다
+  // 기본은 항상 닫힘 — 상단 제목 옆 [+ 기록 등록] 버튼(crewone:open-official-record 이벤트)을 눌렀을 때만 하단에 열린다
   const [formOpen, setFormOpen] = useState(false);
   const [time, setTime] = useState("");
   const [raceName, setRaceName] = useState("");
@@ -52,8 +52,8 @@ export function OfficialRecordForm({
           ?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 80);
     };
-    window.addEventListener("crewhub:open-official-record", open);
-    return () => window.removeEventListener("crewhub:open-official-record", open);
+    window.addEventListener("crewone:open-official-record", open);
+    return () => window.removeEventListener("crewone:open-official-record", open);
   }, []);
 
   const timePlaceholder =

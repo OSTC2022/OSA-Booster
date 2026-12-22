@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/supabase";
 
 /**
- * 크루허브 플랫폼 설정 (crew_site_settings key/value JSONB)
+ * 크루원 플랫폼 설정 (crew_site_settings key/value JSONB)
  *  · beta_instant_crew_approval : 베타 테스트 기간 — 새 크루 개설 즉시 정식 승인 (기본값 true = ON)
  *    ON  → 새 크루 approval_status = 'approved' (개설자 owner·approved)
  *    OFF → 기존처럼 첫 신청자 포함 10명이 모일 때까지 approval_status = 'pending'

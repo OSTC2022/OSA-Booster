@@ -116,7 +116,7 @@ function computeCrewBadges(entry: {
 }): CrewBadge[] {
   const badges: CrewBadge[] = [];
   if (entry.memberCount >= 1) {
-    badges.push({ id: "official", icon: "🏅", label: "정식 크루", hint: "승인된 크루허브 크루", tone: "blue" });
+    badges.push({ id: "official", icon: "🏅", label: "정식 크루", hint: "승인된 크루원 크루", tone: "blue" });
   }
   if (entry.totalKm >= 100) {
     badges.push({ id: "km100", icon: "⚡", label: "누적 100km", hint: "크루 누적 100km 이상", tone: "sky" });

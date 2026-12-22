@@ -3,13 +3,13 @@ import nodemailer from "nodemailer";
 import { resolveSiteUrl } from "@/lib/site-url";
 
 /**
- * 크루허브(CrewHub) 메일 발송 어댑터
+ * 크루원(CrewOne) 메일 발송 어댑터
  *  · RESEND_API_KEY 가 있으면 Resend HTTP API로 즉시 발송
  *  · SMTP_URL 이 있으면 Nodemailer로 SMTP 발송 (예: smtps://user:pass@host:465)
  *  · 둘 다 없으면 발송하지 못한 것으로 표시하고 안내 문구를 돌려준다.
  */
 
-export const MAIL_FROM_NAME_DEFAULT = "크루허브 (CrewHub)";
+export const MAIL_FROM_NAME_DEFAULT = "크루원 (CrewOne)";
 export const MAIL_FROM_ADDRESS_DEFAULT = "onboarding@resend.dev";
 export const MAIL_FROM_DEFAULT = `"${MAIL_FROM_NAME_DEFAULT}" <${MAIL_FROM_ADDRESS_DEFAULT}>`;
 
@@ -124,10 +124,10 @@ function escapeHtml(value: string): string {
 }
 
 /** 비밀번호 재설정 안내 메일 제목 */
-export const PASSWORD_RESET_SUBJECT = "[크루허브] 비밀번호 재설정 안내";
+export const PASSWORD_RESET_SUBJECT = "[크루원] 비밀번호 재설정 안내";
 
 /**
- * 크루허브 블루톤 브랜드 HTML 메일 — 로고·발신자명·제목·유효시간·본인 요청 아님 안내·문의 안내 포함.
+ * 크루원 블루톤 브랜드 HTML 메일 — 로고·발신자명·제목·유효시간·본인 요청 아님 안내·문의 안내 포함.
  * 스팸함에 묻히지 않도록 정보 밀도를 낮추고, 실제 요청 맥락(계정 아이디·요청 시각)을 담는다.
  */
 export function buildPasswordResetEmail(input: {
@@ -166,7 +166,7 @@ export function buildPasswordResetEmail(input: {
                 <tr>
                   <td style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:12px;text-align:center;vertical-align:middle;font-size:20px;font-weight:800;color:#ffffff;">C</td>
                   <td style="padding-left:12px;vertical-align:middle;">
-                    <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">크루허브 <span style="font-weight:600;opacity:.85;">CrewHub</span></div>
+                    <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">크루원 <span style="font-weight:600;opacity:.85;">CrewOne</span></div>
                     <div style="font-size:12px;color:#dbeafe;margin-top:2px;">전국 러닝 크루가 모이는 곳</div>
                   </td>
                 </tr>
@@ -176,10 +176,10 @@ export function buildPasswordResetEmail(input: {
           <tr>
             <td style="padding:30px 28px 8px;">
               <div style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;">비밀번호 재설정 안내</div>
-              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">[크루허브] 비밀번호 재설정 안내</h1>
+              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">[크루원] 비밀번호 재설정 안내</h1>
               <p style="margin:14px 0 0;font-size:14px;line-height:1.8;color:#334155;">
                 안녕하세요, <strong style="color:#0f172a;">${name}</strong>님.<br />
-                크루허브 계정의 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.
+                크루원 계정의 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.
               </p>
             </td>
           </tr>
@@ -219,14 +219,14 @@ export function buildPasswordResetEmail(input: {
           <tr>
             <td style="padding:22px 28px 28px;">
               <div style="border-top:1px solid #e2e8f0;padding-top:16px;font-size:12px;line-height:1.8;color:#94a3b8;">
-                문의가 필요하시면 크루허브 운영팀 또는 소속 크루장에게 연락해 주세요.<br />
+                문의가 필요하시면 크루원 운영팀 또는 소속 크루장에게 연락해 주세요.<br />
                 <a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a>
               </div>
             </td>
           </tr>
         </table>
         <div style="max-width:560px;margin:14px auto 0;font-size:11px;color:#94a3b8;text-align:center;line-height:1.6;">
-          이 메일은 크루허브(CrewHub) 비밀번호 재설정을 요청하신 분께 자동으로 발송되었습니다.
+          이 메일은 크루원(CrewOne) 비밀번호 재설정을 요청하신 분께 자동으로 발송되었습니다.
         </div>
       </td>
     </tr>
@@ -235,10 +235,10 @@ export function buildPasswordResetEmail(input: {
 </html>`;
 
   const text = [
-    "[크루허브] 비밀번호 재설정 안내",
+    "[크루원] 비밀번호 재설정 안내",
     "",
     `안녕하세요, ${input.name || "크루원"}님.`,
-    "크루허브 계정의 비밀번호 재설정 요청을 받았습니다. 아래 주소를 열어 새 비밀번호를 설정해 주세요.",
+    "크루원 계정의 비밀번호 재설정 요청을 받았습니다. 아래 주소를 열어 새 비밀번호를 설정해 주세요.",
     "",
     input.resetUrl,
     "",
@@ -248,7 +248,7 @@ export function buildPasswordResetEmail(input: {
     "",
     "본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 비밀번호는 변경되지 않습니다.",
     "",
-    "문의: 크루허브 운영팀 또는 소속 크루장",
+    "문의: 크루원 운영팀 또는 소속 크루장",
     site,
   ]
     .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
@@ -269,7 +269,7 @@ function formatKoreanNow(): string {
 }
 
 /** 회원가입 이메일 인증번호 메일 제목 */
-export const EMAIL_VERIFICATION_SUBJECT = "[CrewHub] 회원가입 인증번호 안내";
+export const EMAIL_VERIFICATION_SUBJECT = "[CrewOne] 회원가입 인증번호 안내";
 
 /** 회원가입 6자리 이메일 인증번호 브랜드 메일 */
 export function buildEmailVerificationEmail(input: {
@@ -298,15 +298,15 @@ export function buildEmailVerificationEmail(input: {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #dbeafe;border-radius:20px;overflow:hidden;">
           <tr>
             <td style="background:linear-gradient(135deg,#2563eb 0%,#0ea5e9 100%);padding:24px 28px;">
-              <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">CrewHub <span style="font-weight:600;opacity:.85;">크루허브</span></div>
-              <div style="font-size:12px;color:#dbeafe;margin-top:2px;">전국 러닝 크루가 모이는 크루허브</div>
+              <div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">CrewOne <span style="font-weight:600;opacity:.85;">크루원</span></div>
+              <div style="font-size:12px;color:#dbeafe;margin-top:2px;">전국 러닝 크루가 모이는 크루원</div>
             </td>
           </tr>
           <tr>
             <td style="padding:28px 28px 6px;">
               <div style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;">회원가입 이메일 인증</div>
-              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;">[CrewHub] 회원가입 인증번호 안내</h1>
-              <p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:#334155;">크루허브 회원가입을 위해 아래 6자리 인증번호를 입력해 주세요.</p>
+              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;">[CrewOne] 회원가입 인증번호 안내</h1>
+              <p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:#334155;">크루원 회원가입을 위해 아래 6자리 인증번호를 입력해 주세요.</p>
             </td>
           </tr>
           <tr>
@@ -325,7 +325,7 @@ export function buildEmailVerificationEmail(input: {
             </td>
           </tr>
           <tr><td style="padding:18px 28px 26px;"><p style="margin:0;font-size:12.5px;line-height:1.8;color:#64748b;">본인이 요청하지 않으셨다면 이 메일을 무시해 주세요. 인증번호는 타인과 공유하지 마세요.</p></td></tr>
-          <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;"><a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a> · 운영: CrewHub</td></tr>
+          <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;"><a href="${safeSite}" style="color:#2563eb;text-decoration:none;">${safeSite}</a> · 운영: CrewOne</td></tr>
         </table>
       </td>
     </tr>
@@ -334,9 +334,9 @@ export function buildEmailVerificationEmail(input: {
 </html>`;
 
   const text = [
-    "[CrewHub] 회원가입 인증번호 안내",
+    "[CrewOne] 회원가입 인증번호 안내",
     "",
-    `크루허브 회원가입 인증번호: ${input.code}`,
+    `크루원 회원가입 인증번호: ${input.code}`,
     `· 이 인증번호는 ${expires}분 동안만 유효합니다.`,
     "· 본인이 요청하지 않으셨다면 이 메일을 무시해 주세요.",
     "",

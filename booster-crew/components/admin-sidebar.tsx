@@ -170,10 +170,10 @@ export function AdminSidebar() {
   const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT);
   const [couponForm, setCouponForm] = useState({
     topCrewCount: "3",
-    topCrewCode: "CREWHUB20",
+    topCrewCode: "CREWONE20",
     activeKm: "30",
     activeDays: "30",
-    activeCode: "CREWHUB10",
+    activeCode: "CREWONE10",
   });
 
   useEffect(() => {
@@ -1058,7 +1058,7 @@ export function AdminSidebar() {
                               onChange={(e) => setProductForm((f) => ({ ...f, isPartner: e.target.checked }))}
                               data-testid="sidebar-product-partner"
                             />
-                            크루허브 제휴 특전 상품
+                            크루원 제휴 특전 상품
                           </label>
                           <label className="inline-flex items-center gap-1">
                             <input

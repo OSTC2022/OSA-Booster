@@ -7,6 +7,8 @@ import { CREWONE_DOMAIN, CREWONE_PRIMARY_SITE_URL, resolveSiteUrl } from "@/lib/
  */
 export const SITE_NAME = "크루원";
 export const SITE_NAME_EN = "CrewOne";
+/** 대문자 로고·워터마크 표기 (확정 워드마크 그대로) */
+export const SITE_NAME_EN_UPPER = "CREW ONE";
 export const SITE_DOMAIN = CREWONE_DOMAIN; // "crewone.co.kr"
 
 /**
@@ -29,7 +31,7 @@ export const SITE_KEYWORDS = [
   "러닝 기록",
   "전국 러닝 크루",
 ];
-export const SITE_OG_IMAGE = "/brand/crewhub-og.png";
+export const SITE_OG_IMAGE = "/brand/crewone-og.png";
 export const SITE_OG_IMAGE_WIDTH = 1200;
 export const SITE_OG_IMAGE_HEIGHT = 630;
 export const SITE_OG_IMAGE_ALT = `${SITE_NAME_EN} — 전국 러닝 크루가 모이는 ${SITE_NAME}`;

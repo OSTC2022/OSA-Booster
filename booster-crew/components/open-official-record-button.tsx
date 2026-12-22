@@ -7,7 +7,7 @@ export function OpenOfficialRecordButton({ testId = "ranking-open-record-btn" }:
       type="button"
       data-testid={testId}
       onClick={() => {
-        window.dispatchEvent(new CustomEvent("crewhub:open-official-record"));
+        window.dispatchEvent(new CustomEvent("crewone:open-official-record"));
       }}
       className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12.5px] sm:!px-4"
     >

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { CrewHubMark } from "@/components/crewhub-logo";
+import { CrewOneWordmark } from "@/components/crewone-logo";
 
 /** 비밀번호 찾기 — 아이디(또는 이메일) + 이름 + 연락처(또는 이메일) 확인 후 재설정 링크 발송 안내 */
 export function ForgotPasswordView() {
@@ -45,8 +45,7 @@ export function ForgotPasswordView() {
     <div className="panel relative overflow-hidden p-5 sm:p-7">
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
       <div className="relative flex flex-col items-center text-center">
-        <CrewHubMark className="h-12 w-12" />
-        <div className="mt-1.5 text-[10px] font-bold tracking-[0.22em] text-blue-500">CREWHUB</div>
+        <CrewOneWordmark className="h-20" />
         <h1 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">비밀번호 찾기</h1>
         <p className="mt-1 text-[13px] text-slate-500">
           가입할 때 입력한 아이디·이름·연락처(또는 이메일)를 확인한 뒤, 비밀번호를 새로 설정할 수 있는 링크를 보내드립니다.

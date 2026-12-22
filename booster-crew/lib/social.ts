@@ -2,7 +2,7 @@ import { getDb } from "@/lib/supabase";
 import { hasBlockedMember } from "@/lib/blocks";
 
 /**
- * 크루허브 소셜 — 프로필 카드 좋아요 · 작성자 글 알림 구독 · 인앱 알림(🔔)
+ * 크루원 소셜 — 프로필 카드 좋아요 · 작성자 글 알림 구독 · 인앱 알림(🔔)
  *  · crew_profile_likes      : 프로필 카드 좋아요 (대상 · 누른 회원 unique)
  *  · crew_author_subscriptions: 작성자 글 알림 구독 (작성자 · 구독자 unique)
  *  · crew_notifications      : 인앱 알림함

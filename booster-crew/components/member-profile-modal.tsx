@@ -55,7 +55,7 @@ type Profile = {
     isSelf: boolean;
     blockedByMe?: boolean;
   };
-  /** 크루허브 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
+  /** 크루원 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
   badges?: MemberBadgeResult[];
   stats: {
     seasonName: string | null;
@@ -651,7 +651,7 @@ export function MemberNameButton({
                   </p>
                 ) : null}
 
-                {/* 크루허브 전용 뱃지 — 대표 획득 뱃지 최대 3개 */}
+                {/* 크루원 전용 뱃지 — 대표 획득 뱃지 최대 3개 */}
                 {profile.badges && profile.badges.some((b) => b.earned) && (
                   <div
                     data-testid="member-profile-badges"

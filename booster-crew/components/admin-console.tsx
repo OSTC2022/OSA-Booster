@@ -341,7 +341,7 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <span className="chip text-blue-600">PLATFORM ADMIN</span>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루허브 플랫폼 관리</h1>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루원 플랫폼 관리</h1>
           <p className="mt-1 text-[12px] text-slate-500">
             모든 크루·회원을 통합으로 조회하고, 개설 승인·시즌과 기본 룰을 관리합니다. (총 책임 운영자 전용)
           </p>
@@ -943,7 +943,7 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                 className="field"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="예) 2027 크루허브 · 1월 시즌"
+                placeholder="예) 2027 크루원 · 1월 시즌"
               />
             </div>
             <div>

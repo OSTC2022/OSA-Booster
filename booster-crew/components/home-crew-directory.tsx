@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { CrewCard } from "@/components/crew-card";
 import { CrewIntroModal, type CrewDirectoryViewer } from "@/components/crew-directory";
-import { IconArrowRight } from "@/components/crewhub-icons";
+import { IconArrowRight } from "@/components/crewone-icons";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
 /** 메인 홈 하단 — 내 크루를 뺀 다른 크루들 카드 그리드 (지역 필터 칩 + 소개 모달) */

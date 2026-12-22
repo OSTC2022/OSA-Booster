@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PhoneInput } from "@/components/phone-input";
-import { CrewHubMark } from "@/components/crewhub-logo";
+import { CrewOneWordmark } from "@/components/crewone-logo";
 import {
   CREW_DESCRIPTION_MAX,
   PASSWORD_MIN,
@@ -379,14 +379,13 @@ export function LoginView({
     <div className="panel relative overflow-hidden p-5 sm:p-7">
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
       <div className="relative flex flex-col items-center text-center">
-        <CrewHubMark className="h-12 w-12" />
-        <div className="mt-1.5 text-[10px] font-bold tracking-[0.22em] text-blue-500">CREWHUB</div>
+        <CrewOneWordmark className="h-20" />
         <h1 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
-          {tab === "login" ? "크루허브 로그인" : "크루허브 회원가입"}
+          {tab === "login" ? "크루원 로그인" : "크루원 회원가입"}
         </h1>
         <p className="mt-1 text-[13px] text-slate-500">
           {tab === "login"
-            ? "아이디와 비밀번호로 내 크루 허브에 들어가세요."
+            ? "아이디와 비밀번호로 내 크루원에 들어가세요."
             : "계정을 만들고 크루에 합류하거나 새 크루를 개설하세요."}
         </p>
       </div>
@@ -1039,7 +1038,7 @@ export function LoginView({
               {busy
                 ? "가입 중…"
                 : mode === "solo"
-                  ? "회원가입하고 크루허브 시작하기"
+                  ? "회원가입하고 크루원 시작하기"
                   : mode === "join"
                     ? lookup
                       ? `${lookup.crew.name}에 가입 신청하기`
@@ -1047,7 +1046,7 @@ export function LoginView({
                     : "회원가입하고 새 크루 개설하기"}
             </button>
             <p className="text-center text-[11px] leading-relaxed text-slate-500">
-              가입하면 바로 <b className="text-slate-700">크루허브 메인 홈</b>으로 이동합니다. 비밀번호는 암호화해
+              가입하면 바로 <b className="text-slate-700">크루원 메인 홈</b>으로 이동합니다. 비밀번호는 암호화해
               안전하게 저장됩니다.
             </p>
           </form>

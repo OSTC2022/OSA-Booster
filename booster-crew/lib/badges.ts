@@ -1,5 +1,5 @@
 /**
- * 크루허브(CrewHub) 50종 메탈릭 뱃지 컬렉션 — 클라이언트·서버 공용 순수 로직
+ * 크루원(CrewOne) 50종 메탈릭 뱃지 컬렉션 — 클라이언트·서버 공용 순수 로직
  *
  *  · 초급자부터 엘리트까지 5개 등급(브론즈·실버·골드·플래티넘·레전드) · 5개 카테고리 · 정확히 50종
  *      - pb        기록·PB (22종)        — crew_official_records(status='active') 공식 인증 기록 기준
@@ -265,14 +265,14 @@ export const MEMBER_BADGES: readonly BadgeDef[] = [
   badge({ id: "mile_month_300", name: "300km 클럽", emoji: "👑", category: "mileage", tier: "legend", shape: "hex", mark: "300", markSub: "월간", priority: 960, requirement: "한 달 러닝 300km 이상", hint: "한 달 300km — 거의 매일 10km, 최상위 볼륨", rule: { kind: "month_km", km: 300 } }),
 
   /* ── 2) 마일리지 — 누적 총 거리 (5종) ──────────────────────────────── */
-  badge({ id: "mile_total_50", name: "누적 50km", emoji: "🌱", category: "mileage", tier: "bronze", shape: "hex", mark: "50", markSub: "누적", priority: 540, requirement: "누적 러닝 50km 이상", hint: "크루허브에 기록된 러닝 누적 50km", rule: { kind: "total_km", km: 50 } }),
+  badge({ id: "mile_total_50", name: "누적 50km", emoji: "🌱", category: "mileage", tier: "bronze", shape: "hex", mark: "50", markSub: "누적", priority: 540, requirement: "누적 러닝 50km 이상", hint: "크루원에 기록된 러닝 누적 50km", rule: { kind: "total_km", km: 50 } }),
   badge({ id: "mile_total_100", name: "누적 100km", emoji: "🥈", category: "mileage", tier: "silver", shape: "hex", mark: "100", markSub: "누적", priority: 670, requirement: "누적 러닝 100km 이상", hint: "누적 100km — 이제 러너답게 달립니다", rule: { kind: "total_km", km: 100 } }),
   badge({ id: "mile_total_300", name: "누적 300km", emoji: "🥇", category: "mileage", tier: "gold", shape: "hex", mark: "300", markSub: "누적", priority: 770, requirement: "누적 러닝 300km 이상", hint: "누적 300km — 꾸준함이 쌓였습니다", rule: { kind: "total_km", km: 300 } }),
   badge({ id: "mile_total_500", name: "누적 500km", emoji: "💎", category: "mileage", tier: "platinum", shape: "hex", mark: "500", markSub: "누적", priority: 880, requirement: "누적 러닝 500km 이상", hint: "누적 500km — 꾸준히 달려온 시간이 쌓였습니다", rule: { kind: "total_km", km: 500 } }),
   badge({ id: "mile_total_1000", name: "누적 1,000km", emoji: "👑", category: "mileage", tier: "legend", shape: "hex", mark: "1K", markSub: "누적", priority: 970, requirement: "누적 러닝 1,000km 이상", hint: "누적 1,000km — 상위 1% 러너의 이정표", rule: { kind: "total_km", km: 1000 } }),
 
   /* ── 3) 연속·단일 런 (7종) ─────────────────────────────────────────── */
-  badge({ id: "run_first", name: "첫 러닝 인증", emoji: "👟", category: "streak", tier: "bronze", symbol: "shoe", priority: 530, requirement: "러닝 기록 1건 이상", hint: "크루허브에 첫 러닝 기록을 남겼어요", rule: { kind: "first_run" } }),
+  badge({ id: "run_first", name: "첫 러닝 인증", emoji: "👟", category: "streak", tier: "bronze", symbol: "shoe", priority: 530, requirement: "러닝 기록 1건 이상", hint: "크루원에 첫 러닝 기록을 남겼어요", rule: { kind: "first_run" } }),
   badge({ id: "streak_3", name: "3일 연속", emoji: "🔥", category: "streak", tier: "bronze", mark: "3", markSub: "연속", priority: 520, requirement: "3일 연속 러닝", hint: "3일 연속 러닝 — 습관의 시작", rule: { kind: "streak", days: 3 } }),
   badge({ id: "streak_7", name: "7일 연속", emoji: "📅", category: "streak", tier: "silver", mark: "7", markSub: "연속", priority: 665, requirement: "7일 연속 러닝", hint: "일주일 내내 달렸습니다", rule: { kind: "streak", days: 7 } }),
   badge({ id: "streak_14", name: "14일 연속", emoji: "🔥", category: "streak", tier: "gold", mark: "14", markSub: "연속", priority: 770, requirement: "14일 연속 러닝", hint: "2주 연속 러닝 — 멘탈의 승리", rule: { kind: "streak", days: 14 } }),
@@ -286,7 +286,7 @@ export const MEMBER_BADGES: readonly BadgeDef[] = [
   badge({ id: "attend_10", name: "정기런 10회", emoji: "🏅", category: "community", tier: "gold", mark: "10", markSub: "출석", priority: 765, requirement: "정기런 출석 인정 10회 이상", hint: "정기런 10회 출석 — 이제 크루의 중심", rule: { kind: "attendance", count: 10 } }),
   badge({ id: "post_first", name: "소통 시작", emoji: "💬", category: "community", tier: "bronze", symbol: "chat", priority: 500, requirement: "크루방·광장에 글 1개 이상 작성", hint: "첫 글을 남겨 크루와 소통을 시작했습니다", rule: { kind: "first_post" } }),
   badge({ id: "followers_10", name: "팔로워 10명", emoji: "👥", category: "community", tier: "gold", symbol: "users", priority: 760, requirement: "나를 팔로우하는 크루원 10명 이상", hint: "10명 이상의 크루원이 내 소식을 팔로우합니다", rule: { kind: "followers", count: 10 } }),
-  badge({ id: "official_any", name: "공식 기록 인증", emoji: "📜", category: "community", tier: "silver", symbol: "medal", priority: 650, requirement: "종목 무관 공식 인증 기록 1건 이상", hint: "마라톤 대회 공식 기록을 크루허브에 인증한 러너", rule: { kind: "official_any" } }),
+  badge({ id: "official_any", name: "공식 기록 인증", emoji: "📜", category: "community", tier: "silver", symbol: "medal", priority: 650, requirement: "종목 무관 공식 인증 기록 1건 이상", hint: "마라톤 대회 공식 기록을 크루원에 인증한 러너", rule: { kind: "official_any" } }),
 
   /* ── 5) 스페셜·스타일 (5종) ────────────────────────────────────────── */
   badge({ id: "garmin", name: "가민 연동러", emoji: "⌚", category: "special", tier: "bronze", shape: "hex", symbol: "watch", priority: 490, requirement: "가민 자동 연동 완료", hint: "가민 커넥트 시계 기록이 자동으로 올라오는 러너", rule: { kind: "garmin" } }),

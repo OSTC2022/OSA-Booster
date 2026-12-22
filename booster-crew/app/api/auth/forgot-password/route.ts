@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   }
 
   const mailReady = isMailConfigured();
-  const genericOk = "입력하신 정보와 일치하는 계정이 있으면 재설정 안내를 보내드립니다. 메일함에서 [크루허브] 비밀번호 재설정 안내를 확인해 주세요. (링크 유효시간 30분)";
+  const genericOk = "입력하신 정보와 일치하는 계정이 있으면 재설정 안내를 보내드립니다. 메일함에서 [크루원] 비밀번호 재설정 안내를 확인해 주세요. (링크 유효시간 30분)";
 
   const contactMatches = Boolean(
     member &&

@@ -8,7 +8,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewCard, CrewStatsRow, MonthlyMileageGauge } from "@/components/crew-card";
 import { InstagramBadge } from "@/components/instagram-link";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
-import { IconX } from "@/components/crewhub-icons";
+import { IconX } from "@/components/crewone-icons";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import { regionEntryLabel, type CrewRegionEntry } from "@/lib/regions";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";

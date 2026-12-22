@@ -15,7 +15,7 @@ import type { CrewShopProductRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 /**
- * 크루허브 스토어 운영자 관리 (플랫폼 관리자 전용)
+ * 크루원 스토어 운영자 관리 (플랫폼 관리자 전용)
  *  · action=saveProduct     { id?, name, brand, category, summary, description, priceText, imageUrl, emoji,
  *                             purchaseUrl, purchaseLabel, isPartner, isFeatured, isHidden,
  *                             couponRate, couponCondition, couponCode, sortOrder }

@@ -16,10 +16,7 @@ export const CREWONE_LEGACY_HOSTS = [
   "osa-booster.vercel.app",
 ] as const;
 
-/* 예전 이름 호환 별칭 (다른 코드에서 CREWHUB_* 를 참조해도 동작하도록) */
-export const CREWHUB_PRIMARY_SITE_URL = CREWONE_PRIMARY_SITE_URL;
-export const CREWHUB_LEGACY_HOSTS = CREWONE_LEGACY_HOSTS;
-export const CREWHUB_LEGACY_HOST = CREWONE_LEGACY_HOSTS[2];
+export const CREWONE_LEGACY_HOST = CREWONE_LEGACY_HOSTS[2];
 
 export function resolveSiteUrl(raw: string | null | undefined = process.env.NEXT_PUBLIC_SITE_URL): string {
   const value = (raw ?? "").trim().replace(/\/+$/, "");

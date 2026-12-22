@@ -322,7 +322,7 @@ export function ShareCardStudio({
         try {
           await navigator.share({
             files: [file],
-            title: "CrewHub 러닝 카드",
+            title: "CrewOne 러닝 카드",
             text: `${memberName} · ${formatShareKm(record.distanceKm)}km 러닝`,
           });
           setMessage("공유 창을 열었습니다.");

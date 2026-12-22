@@ -1,4 +1,4 @@
-/** 크루허브 계정(아이디·비밀번호) 검증 규칙 — 클라이언트·서버 공용 */
+/** 크루원 계정(아이디·비밀번호) 검증 규칙 — 클라이언트·서버 공용 */
 
 export const USERNAME_MIN = 4;
 export const USERNAME_MAX = 30;

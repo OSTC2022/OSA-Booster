@@ -55,7 +55,7 @@ export default async function LoungePage({
         <div className="relative">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              🏟️ 크루허브 광장
+              🏟️ 크루원 광장
             </h1>
             <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500">
               지역별 인기 크루를 둘러보고, 전국 공용 마라톤 대회 일정에서 종목을 골라 참여 신청하며, 네이버

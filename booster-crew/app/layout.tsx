@@ -59,14 +59,13 @@ export const metadata: Metadata = {
   // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
   icons: {
     icon: [
-      { url: "/crewhub-icon.svg?v=5", type: "image/svg+xml", sizes: "any" },
-      { url: "/icon-192.png?v=7", type: "image/png", sizes: "192x192" },
-      { url: "/icon-512.png?v=7", type: "image/png", sizes: "512x512" },
-      { url: "/crewhub-logo.png?v=5", type: "image/png", sizes: "any" },
-      { url: "/favicon.ico?v=4", sizes: "any" },
+      { url: "/crewone-icon.svg?v=8", type: "image/svg+xml", sizes: "any" },
+      { url: "/icon-192.png?v=8", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png?v=8", type: "image/png", sizes: "512x512" },
+      { url: "/favicon.ico?v=8", sizes: "any" },
     ],
-    shortcut: [{ url: "/favicon.ico?v=4", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=7", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/favicon.ico?v=8", sizes: "any" }],
+    apple: [{ url: "/apple-icon.png?v=8", sizes: "180x180", type: "image/png" }],
   },
   manifest: "/manifest.webmanifest",
   openGraph: {

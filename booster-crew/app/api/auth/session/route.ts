@@ -6,7 +6,7 @@ import type { CrewMemberRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 기존 회원 간편 입장 — 이름 + 연락처. 없으면 needsOnboarding=true. 있으면 크루허브 메인 홈으로 이동 */
+/** 기존 회원 간편 입장 — 이름 + 연락처. 없으면 needsOnboarding=true. 있으면 크루원 메인 홈으로 이동 */
 export async function POST(request: Request) {
   const body = await readJsonBody(request);
   const name = str(body.name);
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       crewRole: member.crew_role,
       platformRole: member.platform_role,
     },
-    // 로그인 직후 크루허브 메인 홈으로 이동 (next 파라미터는 클라이언트에서 우선 적용)
+    // 로그인 직후 크루원 메인 홈으로 이동 (next 파라미터는 클라이언트에서 우선 적용)
     redirect: "/home",
   });
   setSessionCookie(response, token, remember);

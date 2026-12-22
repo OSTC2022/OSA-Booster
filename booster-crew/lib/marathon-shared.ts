@@ -1,6 +1,6 @@
 /**
  * 크루 대회 일정 — 클라이언트·서버 공용 순수 타입/헬퍼
- * (OneStep-Coach center_marathon_schedule + 종목별 참가 신청 구조를 크루허브 크루 단위로 이식)
+ * (OneStep-Coach center_marathon_schedule + 종목별 참가 신청 구조를 크루원 크루 단위로 이식)
  */
 
 import { addDaysToDateKey, diffDateKeys, todayKstDateKey } from "@/lib/kst";

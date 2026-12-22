@@ -1,15 +1,15 @@
 import Link from "next/link";
 
-import { CrewHubLogo } from "@/components/crewhub-logo";
+import { CrewOneLogo } from "@/components/crewone-logo";
 
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t border-sky-100 bg-gradient-to-b from-white to-sky-50/80" data-testid="site-footer">
       <div className="mx-auto grid w-full max-w-6xl gap-7 px-4 py-8 sm:px-6 lg:grid-cols-[1.5fr_0.8fr_0.8fr] lg:gap-10 lg:px-8">
         <div>
-          <CrewHubLogo href="/" markClassName="h-10 w-10" />
+          <CrewOneLogo href="/" sizeClassName="h-9 sm:h-10" />
           <p className="mt-3 max-w-sm text-[12.5px] leading-relaxed text-slate-500">
-            전국 러닝 크루가 모이는 크루허브.
+            전국 러닝 크루가 모이는 크루원.
             <br />
             가민 자동 연동·크루방·광장·주간 훈련표·대회 일정까지 한 곳에서 함께 달려요.
           </p>
@@ -62,8 +62,8 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-sky-100">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 text-[11.5px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <span>© 2026 CrewHub. All rights reserved.</span>
-          <span>CrewHub — 전국 러닝 크루가 모이는 크루허브</span>
+          <span>© 2026 CrewOne. All rights reserved.</span>
+          <span>CrewOne — 전국 러닝 크루가 모이는 크루원</span>
         </div>
       </div>
     </footer>

@@ -59,7 +59,7 @@ export default async function HallPage() {
             HALL OF FAME
           </span>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            🏆 크루허브 명예의 전당
+            🏆 크루원 명예의 전당
           </h1>
           <p className="mx-auto mt-2 max-w-xl text-[13px] leading-relaxed text-slate-700 sm:text-[14px]">
             종료된 시즌의 최종 순위를 포디움으로 보관합니다. 1위(금) · 2위(은) · 3위(동) 주인공과

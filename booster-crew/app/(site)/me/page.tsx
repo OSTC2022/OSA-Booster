@@ -138,7 +138,7 @@ export default async function MePage({
       .limit(50),
     // VDOT·훈련 페이스 — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
     loadVdotGarminLogs(db, member),
-    // 크루허브 50종 뱃지 판정 — 가민 연동 · 공식 기록 · 마일리지로그 · 출석·게시글·팔로워·챌린지 병렬 조회
+    // 크루원 50종 뱃지 판정 — 가민 연동 · 공식 기록 · 마일리지로그 · 출석·게시글·팔로워·챌린지 병렬 조회
     loadMemberBadges(db, { id: member.id, crew_id: crew.id, team_id: member.team_id }, today),
   ]);
   const season = current?.season ?? null;
@@ -201,7 +201,7 @@ export default async function MePage({
   const rules = season ? resolveRules(season, entry) : null;
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
 
-  // 크루허브 50종 뱃지 — 공식 인증 기록 · 가민 연동 · 러닝 로그 · 커뮤니티 실데이터로 즉시 판정
+  // 크루원 50종 뱃지 — 공식 인증 기록 · 가민 연동 · 러닝 로그 · 커뮤니티 실데이터로 즉시 판정
   const { badges, summary: badgeSummary } = badgeTask;
 
   // 공유 카드 스튜디오용 — 가민 raw_payload 에서 심박·랩타임을 꺼내 records 에 붙인다(없으면 null/[])

@@ -191,7 +191,7 @@ export function buildHomeRaces(input: {
       href: "/board",
       hrefLabel: "크루대항전 보드 보기 →",
       notes: season.seasonCrewCount > 0 ? `참전 크루 ${season.seasonCrewCount}개 크루` : null,
-      organizer: "크루허브",
+      organizer: "크루원",
     });
   }
 

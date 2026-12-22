@@ -10,7 +10,7 @@ import type { GarminTrainingLog } from "@/lib/training-vdot";
  *  · 마일리지(오늘/이번 달/시즌/랭킹)는 기존처럼 가민 연동 시점(connected_at) 이후 기록만 집계한다.
  *  · VDOT는 "연동 시점" 제한을 두지 않고, 해당 회원이 연동한 가민 계정의 기존 러닝 기록을 그대로 활용한다.
  *    1) crew_garmin_connections.garmin_user_id가 있으면 그 계정의 가민 기록
- *    2) 크루허브 가민 연동이 없어도, 같은 이메일·전화번호로 원스텝(OneStep-Coach) 회원과 일치하면
+ *    2) 크루원 가민 연동이 없어도, 같은 이메일·전화번호로 원스텝(OneStep-Coach) 회원과 일치하면
  *       원스텝 garmin_connections / garmin_activities / running_league_mileage_logs(가민 가져오기)의 기록
  *    3) crew_mileage_logs(source = garmin)에 쌓인 과거·연동 전 훈련 기록(mileage_counted=false 포함)
  *

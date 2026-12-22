@@ -99,7 +99,7 @@ export async function GET(
       isSelf: Boolean(session?.member.id && session.member.id === member.id),
       blockedByMe: false,
     })),
-    // 크루허브 50종 뱃지 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
+    // 크루원 50종 뱃지 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
     loadMemberBadges(db, { id: member.id, crew_id: member.crew_id, team_id: member.team_id }),
   ]);
 
@@ -177,7 +177,7 @@ export async function GET(
       }))
     : [];
 
-  // 크루허브 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
+  // 크루원 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
   const { badges } = badgeTask;
 
   // PB 달성 대회 정보 (pb_details) + 공식기록 폴백

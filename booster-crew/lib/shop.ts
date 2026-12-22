@@ -1,5 +1,5 @@
 /**
- * 크루허브 스토어(/shop) — 클라이언트·서버 공용 상수/헬퍼
+ * 크루원 스토어(/shop) — 클라이언트·서버 공용 상수/헬퍼
  */
 
 export const SHOP_CATEGORIES = [
@@ -55,11 +55,11 @@ export const DEFAULT_SHOP_COUPON_RULES: ShopCouponRules = {
   enabled: true,
   topCrewCount: 3,
   topCrewRate: 20,
-  topCrewCode: "CREWHUB20",
+  topCrewCode: "CREWONE20",
   activeKm: 30,
   activeDays: 30,
   activeRate: 10,
-  activeCode: "CREWHUB10",
+  activeCode: "CREWONE10",
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
