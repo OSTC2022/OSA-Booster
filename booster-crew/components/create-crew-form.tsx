@@ -81,7 +81,7 @@ export function CreateCrewForm({
           <input
             data-testid="new-crew-code"
             className="field font-mono tracking-[0.16em] uppercase sm:max-w-[300px]"
-            placeholder="크루 코드 (선택 · 영문·숫자 6~8자, 비우면 자동 발급)"
+            placeholder="크루 코드 (선택 · 영문·숫자 6~8자)"
             value={crewCode}
             onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
             autoCapitalize="characters"
@@ -100,7 +100,7 @@ export function CreateCrewForm({
         </div>
       </form>
       <p className="mt-1.5 text-[11px] text-slate-400">
-        크루 코드는 대문자로 자동 변환되고 특수문자·한글은 입력되지 않아요.
+        크루 코드는 대문자로 자동 변환되고 특수문자·한글은 입력되지 않아요. 비우면 자동으로 발급돼요.
       </p>
       {error ? (
         <p className="mt-2 text-[12px] font-semibold text-rose-600" data-testid="create-crew-error">
