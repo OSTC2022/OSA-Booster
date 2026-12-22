@@ -10,7 +10,14 @@ import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
-import type { CrewBadgeResult } from "@/lib/crew-badges";
+import {
+  crewCardGlowClass,
+  crewCardTopBarBackground,
+  parseCrewCardCustomization,
+  resolveCrewCardCustomization,
+  type CrewCardCustomization,
+} from "@/lib/crew-card-custom";
+import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 
 export type CrewLiveHeroStat = {
   key: string;
@@ -53,6 +60,7 @@ export function CrewLiveHeroCard({
   monthlyTargetKm,
   stats,
   crewBadges,
+  cardCustomization,
   pending = false,
   isCompetitionCrew,
 }: {
@@ -79,6 +87,8 @@ export function CrewLiveHeroCard({
   monthlyTargetKm: number;
   stats: CrewLiveHeroStat[];
   crewBadges: CrewBadgeResult[];
+  /** MY CREW 카드 꾸미기 저장값 (없으면 기본값) */
+  cardCustomization?: CrewCardCustomization;
   pending?: boolean;
   /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 별표를 그리지 않는다 */
   isCompetitionCrew?: boolean;
@@ -88,6 +98,13 @@ export function CrewLiveHeroCard({
   const displayName = name.trim() || "크루 이름";
   const displayTagline = tagline.trim() || "같이 달리는 사람들";
   const hasCover = Boolean(coverUrl);
+  // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
+  const cardCustom = resolveCrewCardCustomization(
+    cardCustomization ?? parseCrewCardCustomization(null),
+    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+  );
+  const glowValue = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : glow;
+  const glowClass = glowValue ? `crew-card-glow crew-card-glow--${glowValue}` : "";
 
   return (
     <article
@@ -98,12 +115,14 @@ export function CrewLiveHeroCard({
       data-color={color}
       data-has-cover={hasCover ? "true" : "false"}
       data-achieved-glow={glow ?? "false"}
-      className={`crew-card ${borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]`}
+      data-crew-glow={cardCustom.glow}
+      className={`crew-card ${borderClass} ${glowClass} relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]`}
     >
       <span
         className="absolute inset-x-0 top-0 z-10 h-1.5 transition-colors"
-        style={{ background: `linear-gradient(90deg, ${color}, #3b82f6)` }}
+        style={{ background: crewCardTopBarBackground(cardCustom.topColor, color) }}
         aria-hidden="true"
+        data-testid="crew-live-hero-topbar"
       />
       <RoomHeroFlip
         testIdPrefix="crew-live-hero"
@@ -255,7 +274,7 @@ export function CrewLiveHeroCard({
                 </div>
               </div>
 
-              <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-3" />
+              <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="crew-live-hero-badges" className="mt-3" />
 
               {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
               <div className="mt-auto pt-3" data-testid="crew-live-hero-bottom">

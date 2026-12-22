@@ -25,16 +25,27 @@ export function CrewBadgeSummary({
   testId = "crew-badge-summary",
   max = 3,
   className = "",
+  pickedIds,
 }: {
   badges: CrewBadgeResult[];
   testId?: string;
   max?: number;
   className?: string;
+  /** MY CREW 카드 꾸미기에서 고른 대표 크루 뱃지 id (획득한 것만, 최대 3개) — 나머지는 자동 상위 등급으로 채움 */
+  pickedIds?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const { tip, showTip, hideHover, closeTip } = useBadgeTooltip();
   const total = countEarnedCrewBadges(badges);
-  const top = pickTopEarnedCrewBadges(badges, max);
+  const earned = badges.filter((b) => b.earned);
+  const picked = (pickedIds ?? [])
+    .map((id) => earned.find((b) => b.id === id))
+    .filter((b): b is CrewBadgeResult => Boolean(b));
+  const pickedSet = new Set(picked.map((b) => b.id));
+  const top = [
+    ...picked,
+    ...pickTopEarnedCrewBadges(badges, max).filter((b) => !pickedSet.has(b.id)),
+  ].slice(0, max);
   const rest = total - top.length;
 
   return (

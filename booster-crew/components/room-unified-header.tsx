@@ -10,6 +10,13 @@ import { CompetitionStarButton } from "@/components/competition-star-button";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
+import {
+  crewCardGlowClass,
+  crewCardTopBarBackground,
+  parseCrewCardCustomization,
+  resolveCrewCardCustomization,
+} from "@/lib/crew-card-custom";
+import { countEarnedCrewBadges } from "@/lib/crew-badges";
 import { resolveSiteUrl } from "@/lib/site-url";
 import type { CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
@@ -45,7 +52,14 @@ export function RoomUnifiedHeader({
   /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — 좌측 상단 별표(★/☆) */
   isCompetitionCrew?: boolean;
 }) {
-  const glow = crewAchievementGlow(e);
+  const achievementGlow = crewAchievementGlow(e);
+  // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
+  const cardCustom = resolveCrewCardCustomization(
+    e.cardCustomization ?? parseCrewCardCustomization(null),
+    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+  );
+  const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
+  const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const hasCover = Boolean(hero.coverImageUrl);
   const rankAlone = hero.regionCrewCount <= 1 && hero.regionRank === 1;
   const regionRankValue = rankAlone ? `${e.region} 1위` : `${hero.regionRank}위`;
@@ -95,14 +109,16 @@ export function RoomUnifiedHeader({
     <section
       data-testid="room-unified-header"
       data-has-cover={hasCover ? "true" : "false"}
-      data-achieved-glow={glow ?? "false"}
+      data-achieved-glow={achievementGlow ?? "false"}
+      data-crew-glow={cardCustom.glow}
       data-competition-crew={isCompetitionCrew ? "true" : "false"}
-      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative flex flex-col overflow-hidden [perspective:1600px]`}
+      className={`crew-card ${e.borderClass} ${glowClass} relative flex flex-col overflow-hidden [perspective:1600px]`}
     >
       <span
         className="absolute inset-x-0 top-0 z-10 h-1.5"
-        style={{ background: `linear-gradient(90deg, ${e.color}, #3b82f6)` }}
+        style={{ background: crewCardTopBarBackground(cardCustom.topColor, e.color) }}
         aria-hidden="true"
+        data-testid="room-hero-topbar"
       />
       <RoomHeroFlip
         className="flex flex-1 flex-col"
@@ -124,6 +140,14 @@ export function RoomUnifiedHeader({
                 inviteCode={crew.invite_code}
                 inviteLink={`${resolveSiteUrl()}/login?code=${crew.invite_code}`}
                 coverUrl={hero.coverImageUrl ?? ""}
+                crewBadges={crewBadges}
+                crewName={e.name}
+                crewTagline={e.tagline ?? "같이 달리는 사람들"}
+                crewColor={e.color}
+                crewAvatarUrl={e.avatarUrl}
+                crewBorderClass={e.borderClass}
+                crewFontClass={e.fontClass}
+                cardCustomization={cardCustom}
                 testIdPrefix="room-hero-gear"
               />
             ) : null}
@@ -238,7 +262,7 @@ export function RoomUnifiedHeader({
           ) : null}
         </div>
 
-        <CrewBadgeSummary badges={crewBadges} testId="room-hero-badges" className="mt-3" />
+        <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="room-hero-badges" className="mt-3" />
 
         {/* 다음 정기런 D-day 슬림 1줄 바 — 없으면 일반 크루원 숨김, 크루장·운영진은 등록 링크만 */}
         {run ? (

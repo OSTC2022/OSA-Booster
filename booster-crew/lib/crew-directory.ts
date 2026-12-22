@@ -7,6 +7,7 @@ import {
   normalizeFontStyle,
   normalizeRegion,
 } from "@/lib/card-styles";
+import { parseCrewCardCustomization, type CrewCardCustomization } from "@/lib/crew-card-custom";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
@@ -67,6 +68,8 @@ export type CrewDirectoryEntry = {
   fontStyle: string;
   borderClass: string;
   fontClass: string;
+  /** MY CREW 카드 꾸미기 (포인트 색상·글로우·대표 크루 뱃지) — 해금 해석은 카드 컴포넌트에서 */
+  cardCustomization: CrewCardCustomization;
   memberCount: number;
   recentRunCount: number;
   recentKm: number;
@@ -371,6 +374,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         fontStyle,
         borderClass: cardBorderClass(borderStyle),
         fontClass: cardFontClass(fontStyle),
+        cardCustomization: parseCrewCardCustomization(crew.card_customization),
         memberCount,
         recentRunCount,
         recentKm,

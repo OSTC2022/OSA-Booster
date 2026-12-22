@@ -11,7 +11,13 @@ import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
-import type { CrewBadgeResult } from "@/lib/crew-badges";
+import {
+  crewCardGlowClass,
+  crewCardTopBarBackground,
+  parseCrewCardCustomization,
+  resolveCrewCardCustomization,
+} from "@/lib/crew-card-custom";
+import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { SessionMembership } from "@/lib/crew-memberships";
 import type { RoomHeroExtras } from "@/lib/room-hero";
@@ -46,7 +52,14 @@ export function HomeCrewCard({
   const roleLabel = ms.role === "owner" ? "크루장" : ms.role === "manager" ? "운영진" : null;
   const borderClass = entry?.borderClass ?? cardBorderClass(c.card_border_style);
   const fontClass = entry?.fontClass ?? cardFontClass(c.card_font_style);
-  const glow = entry ? crewAchievementGlow(entry) : null;
+  const achievementGlow = entry ? crewAchievementGlow(entry) : null;
+  // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
+  const cardCustom = resolveCrewCardCustomization(
+    entry?.cardCustomization ?? parseCrewCardCustomization(c.card_customization),
+    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+  );
+  const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
+  const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const isPendingCrew = (c.approval_status ?? "approved") !== "approved";
   const canManageCrew = ms.role === "owner" || ms.role === "manager";
   const memberCountValue = entry?.memberCount ?? hero.memberAvatars.length;
@@ -93,16 +106,18 @@ export function HomeCrewCard({
           data-crew-id={c.id}
           data-crew-index={index}
           data-competition-crew={ms.isCompetitionCrew ? "true" : "false"}
-          data-achieved-glow={glow ?? "false"}
+          data-achieved-glow={achievementGlow ?? "false"}
+          data-crew-glow={cardCustom.glow}
           data-crew-border={borderClass}
           data-crew-font={fontClass}
           data-has-cover={hero.coverImageUrl ? "true" : "false"}
-          className={`crew-card ${borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]`}
+          className={`crew-card ${borderClass} ${glowClass} relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]`}
         >
           <span
             className="absolute inset-x-0 top-0 z-10 h-1.5"
-            style={{ background: `linear-gradient(90deg, ${c.color}, #3b82f6)` }}
+            style={{ background: crewCardTopBarBackground(cardCustom.topColor, c.color) }}
             aria-hidden="true"
+            data-testid="home-my-crew-topbar"
           />
           <RoomHeroFlip
             testIdPrefix="home-my-crew"
@@ -125,6 +140,14 @@ export function HomeCrewCard({
                     inviteCode={c.invite_code}
                     inviteLink={inviteLink}
                     coverUrl={hero.coverImageUrl ?? ""}
+                    crewBadges={crewBadges}
+                    crewName={c.name}
+                    crewTagline={c.tagline ?? "같이 달리는 사람들"}
+                    crewColor={c.color}
+                    crewAvatarUrl={entry?.avatarUrl ?? c.avatar_url ?? null}
+                    crewBorderClass={borderClass}
+                    crewFontClass={fontClass}
+                    cardCustomization={cardCustom}
                     testIdPrefix="home-crew-gear"
                   />
                 ) : null}
@@ -250,7 +273,7 @@ export function HomeCrewCard({
                     </div>
                   </div>
 
-                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-3" />
+                  <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="home-my-crew-badges" className="mt-3" />
 
                   {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
                   <div className="mt-auto pt-3" data-testid="home-crew-bottom">

@@ -36,6 +36,8 @@ export type CrewRow = {
   extra_regions?: unknown;
   /** 크루방 상단 탭 순서 JSON 배열 (기본: ranking · board · training · marathon · challenge · members) */
   room_tab_order?: unknown;
+  /** MY CREW 카드 꾸미기 JSON — { topColor, glow, badgeIds[] } (크루 뱃지 해금형) */
+  card_customization?: unknown;
 };
 
 export type CrewSubscriptionEventRow = {

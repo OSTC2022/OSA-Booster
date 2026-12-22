@@ -1,0 +1,152 @@
+/**
+ * 크루원(CrewOne) MY CREW 카드 꾸미기 — 크루 뱃지 해금형 옵션 정의 (클라이언트·서버 공용 순수 로직)
+ *
+ *  · MY CARD 꾸미기(lib/card-custom.ts)와 같은 결의 심플한 포인트 요소 3가지
+ *      - 포인트 색상 · 상단 바 (topColor) : 크루 대표색(기본) · 로열 블루 · 에메랄드 · 선셋 코랄 · 챔피언 골드 · 오로라
+ *      - 테두리 · 글로우 (glow)          : 기본 · 블루 글로우 · 골드 글로우 · 오로라 글로우
+ *      - 대표 크루 뱃지 (badgeIds)        : 획득한 크루 뱃지(31종) 중 최대 3개
+ *  · 해금 단계는 크루가 획득한 단체 뱃지 수(earnedBadges) 기준
+ *      tier 0 : 누구나
+ *      tier 1 : 크루 뱃지 3개
+ *      tier 2 : 크루 뱃지 6개
+ *      tier 3 : 크루 뱃지 10개
+ *  · 저장은 crews.card_customization JSONB — 잠긴 선택은 resolve 단계에서 기본값으로 되돌린다.
+ */
+
+export type CrewCardTier = 0 | 1 | 2 | 3;
+
+export type CrewCardUnlockStats = {
+  /** 크루가 획득한 단체 뱃지 수 (CrewBadgeResult.earned) */
+  earnedBadges: number;
+};
+
+export type CrewCardTopColorOption = {
+  id: string;
+  label: string;
+  tier: CrewCardTier;
+};
+
+export const CREW_CARD_TOP_COLORS: readonly CrewCardTopColorOption[] = [
+  { id: "crew", label: "크루 대표색", tier: 0 },
+  { id: "blue", label: "로열 블루", tier: 0 },
+  { id: "emerald", label: "에메랄드", tier: 1 },
+  { id: "coral", label: "선셋 코랄", tier: 1 },
+  { id: "gold", label: "챔피언 골드", tier: 2 },
+  { id: "aurora", label: "오로라", tier: 3 },
+];
+
+export type CrewCardGlowOption = {
+  id: string;
+  label: string;
+  tier: CrewCardTier;
+  desc: string;
+};
+
+export const CREW_CARD_GLOWS: readonly CrewCardGlowOption[] = [
+  { id: "none", label: "기본", tier: 0, desc: "차분한 기본 테두리" },
+  { id: "blue", label: "블루 글로우", tier: 1, desc: "시원한 블루 빛" },
+  { id: "gold", label: "골드 글로우", tier: 2, desc: "챔피언 골드 빛" },
+  { id: "aurora", label: "오로라 글로우", tier: 3, desc: "오로라빛 테두리" },
+];
+
+export type CrewCardCustomization = {
+  topColor: string;
+  glow: string;
+  /** 대표 크루 뱃지 최대 3개 (획득한 크루 뱃지 id) */
+  badgeIds: string[];
+};
+
+export const CREW_CARD_MAX_PICKED_BADGES = 3;
+
+export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
+  topColor: "crew",
+  glow: "none",
+  badgeIds: [],
+};
+
+export function isCrewCardTierUnlocked(tier: CrewCardTier, stats: CrewCardUnlockStats): boolean {
+  if (tier <= 0) return true;
+  if (tier === 1) return stats.earnedBadges >= 3;
+  if (tier === 2) return stats.earnedBadges >= 6;
+  return stats.earnedBadges >= 10;
+}
+
+/** 잠긴 옵션에 표시할 1줄 조건 */
+export function crewCardTierLockLabel(tier: CrewCardTier): string {
+  if (tier === 1) return "크루 뱃지 3개 달성 시 해금";
+  if (tier === 2) return "크루 뱃지 6개 달성 시 해금";
+  if (tier === 3) return "크루 뱃지 10개 달성 시 해금";
+  return "";
+}
+
+export function getCrewTopColor(id: string | null | undefined): CrewCardTopColorOption {
+  return CREW_CARD_TOP_COLORS.find((o) => o.id === id) ?? CREW_CARD_TOP_COLORS[0];
+}
+
+export function getCrewGlow(id: string | null | undefined): CrewCardGlowOption {
+  return CREW_CARD_GLOWS.find((o) => o.id === id) ?? CREW_CARD_GLOWS[0];
+}
+
+/** 카드 상단 1.5px 포인트 바 그라데이션 — "crew" 는 크루 대표색 → 블루 */
+export function crewCardTopBarBackground(id: string | null | undefined, crewColor: string): string {
+  switch (getCrewTopColor(id).id) {
+    case "blue":
+      return "linear-gradient(90deg, #2563eb, #38bdf8)";
+    case "emerald":
+      return "linear-gradient(90deg, #047857, #34d399)";
+    case "coral":
+      return "linear-gradient(90deg, #e11d48, #fb923c)";
+    case "gold":
+      return "linear-gradient(90deg, #b45309, #fbbf24)";
+    case "aurora":
+      return "linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #facc15)";
+    default:
+      return `linear-gradient(90deg, ${crewColor}, #3b82f6)`;
+  }
+}
+
+/** 글로우 CSS 클래스 (globals.css 의 .crew-card-glow--* ) — "none" 이면 null */
+export function crewCardGlowClass(id: string | null | undefined): string | null {
+  const glow = getCrewGlow(id);
+  if (glow.id === "none") return null;
+  return `crew-card-glow crew-card-glow--${glow.id}`;
+}
+
+/** DB의 JSONB 값(또는 요청 본문)을 안전하게 정규화 */
+export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  const rec = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const topColor = typeof rec.topColor === "string" ? getCrewTopColor(rec.topColor).id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor;
+  const glow = typeof rec.glow === "string" ? getCrewGlow(rec.glow).id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow;
+  const rawIds = Array.isArray(rec.badgeIds) ? rec.badgeIds : [];
+  const badgeIds: string[] = [];
+  for (const item of rawIds) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!id || badgeIds.includes(id)) continue;
+    badgeIds.push(id);
+    if (badgeIds.length >= CREW_CARD_MAX_PICKED_BADGES) break;
+  }
+  return { topColor, glow, badgeIds };
+}
+
+/** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
+export function resolveCrewCardCustomization(
+  custom: CrewCardCustomization,
+  stats: CrewCardUnlockStats,
+): CrewCardCustomization {
+  const top = getCrewTopColor(custom.topColor);
+  const glow = getCrewGlow(custom.glow);
+  return {
+    topColor: isCrewCardTierUnlocked(top.tier, stats) ? top.id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor,
+    glow: isCrewCardTierUnlocked(glow.tier, stats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
+    badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
+  };
+}

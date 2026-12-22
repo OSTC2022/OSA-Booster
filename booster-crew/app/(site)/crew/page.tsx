@@ -8,6 +8,7 @@ import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { countMemberCrews, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
+import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
@@ -181,6 +182,7 @@ export default async function CrewConsolePage({
         instagramHandle: crew.instagram_handle ?? "",
         cardBorderStyle: crew.card_border_style,
         cardFontStyle: crew.card_font_style,
+        cardCustomization: parseCrewCardCustomization(crew.card_customization),
         plan: crew.plan,
         status: crew.subscription_status,
         trialEndsAt: crew.trial_ends_at,

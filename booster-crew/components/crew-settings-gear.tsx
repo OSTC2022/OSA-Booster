@@ -5,9 +5,29 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { BadgeEmblem } from "@/components/badge-emblem";
+import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage } from "@/components/image-uploader";
 import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
+import {
+  CREW_CARD_GLOWS,
+  CREW_CARD_MAX_PICKED_BADGES,
+  CREW_CARD_TOP_COLORS,
+  DEFAULT_CREW_CARD_CUSTOMIZATION,
+  crewCardGlowClass,
+  crewCardTierLockLabel,
+  crewCardTopBarBackground,
+  isCrewCardTierUnlocked,
+  parseCrewCardCustomization,
+  resolveCrewCardCustomization,
+  type CrewCardCustomization,
+} from "@/lib/crew-card-custom";
+import { countEarnedCrewBadges, pickTopEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
+
+/** 1줄 가로 슬라이드 옵션 줄 (MY CARD 꾸미기와 동일한 리듬) */
+const H_SLIDE_CLASS =
+  "flex flex-nowrap items-stretch gap-2 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 async function copyText(value: string): Promise<boolean> {
   try {
@@ -33,12 +53,51 @@ async function copyText(value: string): Promise<boolean> {
   }
 }
 
+function CopyIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </svg>
+  );
+}
+
+function PencilIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function KeyIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="7.5" cy="15.5" r="3.5" />
+      <path d="M10 13 20 3" />
+      <path d="M16 7l3 3" />
+      <path d="M13 10l2.5 2.5" />
+    </svg>
+  );
+}
+
+function LinkIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" />
+      <path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" />
+    </svg>
+  );
+}
+
 /**
  * 크루방 히어로 카드 · MY CREW 카드 우측 상단 `⚙` 톱니바퀴 버튼 (크루장·운영진·플랫폼 관리자 전용)
- *  · `↻` 뒤집기 버튼(32×32) 바로 왼쪽에 동일 32×32 미니멀 아이콘으로 나란히 놓인다 (RoomHeroFlip frontActions, gap-2).
- *  · 클릭 시 모달 하나로 크루 코드(표시·복사·변경) · 입장 링크(복사) · 커버 사진(미리보기·업로드/교체·삭제) · 크루 뱃지(전체 보기·관리)를 정리.
- *  · 저장 성공 → 상단 고정 플로팅 토스트(2.2초, CLS 0) + router.refresh() 로 히어로 카드 즉시 반영.
- *  · 기존 API 그대로 재사용: POST /api/crew/settings { crewId, inviteCode } · POST/DELETE /api/crew/cover?crewId=
+ *  · MY CARD `⚙ 내 카드 설정` 처럼 — 상단 실시간 MY CREW 카드 미리보기 + 가로 슬라이드 꾸미기 옵션
+ *    (포인트 색상·상단 바 / 테두리·글로우 / 대표 크루 뱃지) · 크루 뱃지 해금형(lib/crew-card-custom.ts)
+ *  · 크루 코드 · 초대링크는 아이콘 + 짧은 라벨 + 복사/변경 아이콘의 1줄 컴팩트 바로 정리
+ *  · 커버 사진 · 크루 뱃지 전체 보기 링크 유지
+ *  · 저장 성공 → 상단 고정 플로팅 토스트(2.2초, CLS 0) + router.refresh() 로 카드 즉시 반영
  */
 export function CrewSettingsGear({
   crewId,
@@ -46,12 +105,28 @@ export function CrewSettingsGear({
   inviteLink,
   coverUrl = "",
   testIdPrefix = "room-hero-gear",
+  crewBadges = [],
+  crewName = "",
+  crewTagline = "",
+  crewColor = "#2563eb",
+  crewAvatarUrl = null,
+  crewBorderClass = "",
+  crewFontClass = "",
+  cardCustomization,
 }: {
   crewId: string;
   inviteCode: string;
   inviteLink: string;
   coverUrl?: string;
   testIdPrefix?: string;
+  crewBadges?: CrewBadgeResult[];
+  crewName?: string;
+  crewTagline?: string;
+  crewColor?: string;
+  crewAvatarUrl?: string | null;
+  crewBorderClass?: string;
+  crewFontClass?: string;
+  cardCustomization?: CrewCardCustomization;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,11 +138,30 @@ export function CrewSettingsGear({
   const [codeOverride, setCodeOverride] = useState<string | null>(null);
   const [coverOverride, setCoverOverride] = useState<string | null>(null);
   const [codeInput, setCodeInput] = useState("");
-  const [busy, setBusy] = useState<"code" | "cover" | "delete" | null>(null);
+  const [editingCode, setEditingCode] = useState(false);
+  const [busy, setBusy] = useState<"code" | "cover" | "delete" | "style" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [styleError, setStyleError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
+  const [style, setStyle] = useState<CrewCardCustomization>(() =>
+    cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION },
+  );
   const code = codeOverride ?? inviteCode;
   const cover = coverOverride ?? coverUrl;
+
+  const earnedCount = countEarnedCrewBadges(crewBadges);
+  const unlockStats = { earnedBadges: earnedCount };
+  const resolved = resolveCrewCardCustomization(style, unlockStats);
+  const previewGlowClass = crewCardGlowClass(resolved.glow) ?? "";
+  const earnedBadges = crewBadges.filter((b) => b.earned);
+  const pickedIds = resolved.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
+  const pickedSet = new Set(pickedIds);
+  const previewBadges = [
+    ...earnedBadges.filter((b) => pickedSet.has(b.id)),
+    ...pickTopEarnedCrewBadges(crewBadges, CREW_CARD_MAX_PICKED_BADGES).filter((b) => !pickedSet.has(b.id)),
+  ].slice(0, CREW_CARD_MAX_PICKED_BADGES);
+  const previewRest = earnedCount - previewBadges.length;
+  const pickFull = pickedIds.length >= CREW_CARD_MAX_PICKED_BADGES;
 
   useEffect(
     () => () => {
@@ -90,6 +184,39 @@ export function CrewSettingsGear({
   async function copyWithToast(value: string, okText: string) {
     const ok = await copyText(value);
     showToast(ok ? okText : "클립보드 복사가 차단되어 직접 복사해 주세요.");
+  }
+
+  function togglePickedBadge(id: string) {
+    setStyle((cur) => {
+      const picked = resolved.badgeIds;
+      if (picked.includes(id)) return { ...cur, badgeIds: picked.filter((x) => x !== id) };
+      if (picked.length >= CREW_CARD_MAX_PICKED_BADGES) return cur;
+      return { ...cur, badgeIds: [...picked, id] };
+    });
+  }
+
+  async function saveCardStyle() {
+    setStyleError(null);
+    setError(null);
+    setBusy("style");
+    try {
+      const res = await fetch("/api/crew/card-style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crewId, topColor: style.topColor, glow: style.glow, badgeIds: style.badgeIds }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "카드 꾸미기를 저장하지 못했습니다.");
+      }
+      if (data.cardCustomization) setStyle(parseCrewCardCustomization(data.cardCustomization));
+      showToast("MY CREW 카드 꾸미기를 저장했습니다.");
+      router.refresh();
+    } catch (err) {
+      setStyleError(err instanceof Error ? err.message : "카드 꾸미기를 저장하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function saveCode() {
@@ -121,6 +248,7 @@ export function CrewSettingsGear({
       const nextCode = typeof data.inviteCode === "string" && data.inviteCode ? data.inviteCode : result.code;
       setCodeOverride(nextCode);
       setCodeInput("");
+      setEditingCode(false);
       showToast(`크루 코드를 ${nextCode}(으)로 변경했습니다.`);
       router.refresh();
     } catch (err) {
@@ -178,6 +306,9 @@ export function CrewSettingsGear({
     }
   }
 
+  const iconBtnClass =
+    "inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-lg border border-sky-200 bg-white p-0 text-slate-600 transition-colors hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700 disabled:opacity-50";
+
   // 히어로 카드는 3D 플립(perspective·transform-style)과 overflow-hidden 안이라 fixed 모달이 갇힌다
   // → 모달·토스트는 body 로 포털 렌더링해 뷰포트 기준으로 띄운다
   const overlay = (
@@ -189,118 +320,394 @@ export function CrewSettingsGear({
           setOpen(next);
         }}
         title="⚙ 크루 설정"
-        description="크루 코드 · 입장 링크 · 커버 사진 · 크루 뱃지를 여기서 한번에 관리합니다."
+        description="MY CREW 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
         maxWidthClass="max-w-lg"
       >
-        <div className="space-y-3.5" data-testid={`${testIdPrefix}-modal`}>
-          {/* 크루 코드 */}
-          <section className="rounded-2xl border border-sky-100 bg-sky-50/50 p-3.5" data-testid={`${testIdPrefix}-code-section`}>
-            <div className="text-[11.5px] font-extrabold text-slate-700">🔑 크루 코드</div>
-            <div className="mt-2 flex items-center gap-2">
+        <div className="space-y-3" data-testid={`${testIdPrefix}-modal`}>
+          {/* 1) 카드 꾸미기 — 상단 실시간 MY CREW 미리보기 + 가로 슬라이드 옵션 */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-style-section`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11.5px] font-extrabold text-slate-700">✨ MY CREW 카드 꾸미기</span>
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
+                🎖️ 크루 뱃지 {earnedCount}개 획득
+              </span>
+            </div>
+
+            {/* 실시간 미리보기 */}
+            <div
+              className="mt-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
+              data-testid={`${testIdPrefix}-style-preview`}
+            >
+              <div className="mx-auto w-full max-w-[400px] select-none [zoom:0.86]">
+                <article
+                  data-testid={`${testIdPrefix}-style-preview-card`}
+                  data-top-color={resolved.topColor}
+                  data-glow={resolved.glow}
+                  className={`crew-card ${crewBorderClass} ${previewGlowClass} relative overflow-hidden !p-0`}
+                >
+                  <span
+                    className="absolute inset-x-0 top-0 z-10 h-1.5"
+                    style={{ background: crewCardTopBarBackground(resolved.topColor, crewColor) }}
+                    aria-hidden="true"
+                    data-testid={`${testIdPrefix}-style-preview-topbar`}
+                  />
+                  <div className="p-4 pt-4">
+                    <div className="flex items-center gap-2.5">
+                      <CrewAvatar name={crewName || "크루"} color={crewColor} avatarUrl={crewAvatarUrl} size={44} />
+                      <div className="min-w-0 flex-1">
+                        <div className={`truncate text-[19px] font-extrabold tracking-tight text-slate-900 ${crewFontClass}`}>
+                          {crewName || "크루 이름"}
+                        </div>
+                        <div className={`mt-0.5 truncate text-[11.5px] text-slate-500 ${crewFontClass}`}>
+                          {crewTagline || "같이 달리는 사람들"}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {previewBadges.length > 0 ? (
+                        previewBadges.map((b) => (
+                          <span
+                            key={b.id}
+                            title={b.name}
+                            data-testid={`${testIdPrefix}-style-preview-badge-${b.id}`}
+                            className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full"
+                          >
+                            <BadgeEmblem badge={b} earned size={24} />
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-[10.5px] font-bold text-slate-400">아직 획득한 크루 뱃지가 없어요</span>
+                      )}
+                      {previewRest > 0 ? (
+                        <span className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[10px] font-extrabold text-slate-500">
+                          +{previewRest}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            {/* 포인트 색상 · 상단 바 */}
+            <div className="mt-3">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_CARD_TOP_COLORS.find((o) => o.id === resolved.topColor)?.label ?? "크루 대표색"}
+                </span>
+              </div>
+              <div className={H_SLIDE_CLASS} role="group" aria-label="포인트 색상" data-testid={`${testIdPrefix}-topcolor-row`}>
+                {CREW_CARD_TOP_COLORS.map((o) => {
+                  const unlocked = isCrewCardTierUnlocked(o.tier, unlockStats);
+                  const active = resolved.topColor === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      data-testid={`${testIdPrefix}-topcolor-${o.id}`}
+                      data-locked={unlocked ? "false" : "true"}
+                      data-selected={active ? "true" : "false"}
+                      aria-pressed={active}
+                      disabled={!unlocked}
+                      title={unlocked ? o.label : crewCardTierLockLabel(o.tier)}
+                      onClick={() => setStyle((cur) => ({ ...cur, topColor: o.id }))}
+                      className={`w-[96px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                        active
+                          ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                          : unlocked
+                            ? "border-sky-100 bg-white hover:border-blue-300"
+                            : "cursor-not-allowed border-slate-100 bg-slate-50/70"
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-full rounded-md ${unlocked ? "" : "opacity-35 grayscale"}`}
+                        style={{ background: crewCardTopBarBackground(o.id, crewColor) }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className={`mt-1 flex items-center justify-between gap-1 text-[10.5px] leading-tight font-extrabold ${
+                          active ? "text-blue-700" : unlocked ? "text-slate-700" : "text-slate-400"
+                        }`}
+                      >
+                        <span className="truncate">
+                          {unlocked ? "" : "🔒 "}
+                          {o.label}
+                        </span>
+                        {active ? <span aria-hidden="true">✓</span> : null}
+                      </span>
+                      {!unlocked ? (
+                        <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
+                          {crewCardTierLockLabel(o.tier)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 테두리 · 글로우 */}
+            <div className="mt-2">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 테두리 · 글로우</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_CARD_GLOWS.find((o) => o.id === resolved.glow)?.label ?? "기본"}
+                </span>
+              </div>
+              <div className={H_SLIDE_CLASS} role="group" aria-label="테두리 글로우" data-testid={`${testIdPrefix}-glow-row`}>
+                {CREW_CARD_GLOWS.map((o) => {
+                  const unlocked = isCrewCardTierUnlocked(o.tier, unlockStats);
+                  const active = resolved.glow === o.id;
+                  const swatchGlow = crewCardGlowClass(o.id);
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      data-testid={`${testIdPrefix}-glow-${o.id}`}
+                      data-locked={unlocked ? "false" : "true"}
+                      data-selected={active ? "true" : "false"}
+                      aria-pressed={active}
+                      disabled={!unlocked}
+                      title={unlocked ? o.desc : crewCardTierLockLabel(o.tier)}
+                      onClick={() => setStyle((cur) => ({ ...cur, glow: o.id }))}
+                      className={`flex w-[122px] shrink-0 snap-start items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                        active
+                          ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                          : unlocked
+                            ? "border-sky-100 bg-white hover:border-blue-300"
+                            : "cursor-not-allowed border-slate-100 bg-slate-50/70"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-8 w-9 shrink-0 rounded-lg border bg-white ${
+                          swatchGlow ?? "border-sky-200"
+                        } ${unlocked ? "" : "opacity-40 grayscale"}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`flex items-center gap-1 text-[10.5px] leading-tight font-extrabold ${
+                            active ? "text-blue-700" : unlocked ? "text-slate-800" : "text-slate-400"
+                          }`}
+                        >
+                          <span className="truncate">
+                            {unlocked ? "" : "🔒 "}
+                            {o.label}
+                          </span>
+                          {active ? <span aria-hidden="true">✓</span> : null}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
+                          {unlocked ? o.desc : crewCardTierLockLabel(o.tier)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 대표 크루 뱃지 선택 */}
+            <div className="mt-2">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🎖️ 대표 크루 뱃지</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {pickedIds.length}/{CREW_CARD_MAX_PICKED_BADGES} 선택 · 안 하면 상위 3개 자동
+                </span>
+              </div>
+              {earnedBadges.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-3 py-2.5 text-center text-[11px] font-semibold text-slate-500">
+                  아직 획득한 크루 뱃지가 없어요. 뱃지를 얻으면 대표 뱃지를 고를 수 있어요.
+                </p>
+              ) : (
+                <div className={H_SLIDE_CLASS} role="group" aria-label="대표 크루 뱃지 선택" data-testid={`${testIdPrefix}-badge-row`}>
+                  {earnedBadges.map((b) => {
+                    const active = pickedSet.has(b.id);
+                    const disabled = !active && pickFull;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        data-testid={`${testIdPrefix}-badge-pick-${b.id}`}
+                        data-selected={active ? "true" : "false"}
+                        aria-pressed={active}
+                        disabled={disabled}
+                        onClick={() => togglePickedBadge(b.id)}
+                        title={`${b.name} · ${b.requirement}`}
+                        className={`inline-flex shrink-0 snap-start items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-[10.5px] font-extrabold transition-colors ${
+                          active
+                            ? "border-blue-500 bg-blue-50 text-blue-700"
+                            : disabled
+                              ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300"
+                              : "border-sky-100 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                        }`}
+                      >
+                        <BadgeEmblem badge={b} earned size={18} />
+                        {b.name}
+                        {active ? <span aria-hidden="true">✓</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {styleError ? (
+              <p role="alert" data-testid={`${testIdPrefix}-style-error`} className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600">
+                {styleError}
+              </p>
+            ) : null}
+
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <span className="text-[10px] text-slate-400">잠긴 옵션은 크루 뱃지 조건을 달성하면 열려요</span>
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-style-save`}
+                disabled={busy === "style"}
+                onClick={() => void saveCardStyle()}
+                className="btn-primary shrink-0 !h-8 !px-3.5 !py-0 !text-[12px]"
+              >
+                {busy === "style" ? "저장 중…" : "꾸미기 저장"}
+              </button>
+            </div>
+          </section>
+
+          {/* 2) 크루 코드 · 초대링크 — 아이콘 + 짧은 라벨의 1줄 컴팩트 바 */}
+          <section className="space-y-1.5 rounded-2xl border border-sky-100 bg-sky-50/50 p-2.5">
+            <div className="flex items-center gap-1.5 rounded-xl border border-sky-100 bg-white px-2 py-1" data-testid={`${testIdPrefix}-code-section`}>
+              <KeyIcon className="h-4 w-4 shrink-0 text-blue-600" />
+              <span className="shrink-0 text-[11px] font-extrabold text-slate-700">크루 코드</span>
               <span
                 data-testid={`${testIdPrefix}-code-value`}
-                className="inline-flex min-w-0 flex-1 items-center justify-center rounded-xl border border-blue-200 bg-white px-3 py-2 font-mono text-[16px] font-extrabold tracking-[0.18em] text-slate-900"
+                className="min-w-0 flex-1 truncate px-1 text-center font-mono text-[15px] font-extrabold tracking-[0.16em] text-slate-900"
               >
                 {code}
               </span>
               <button
                 type="button"
                 data-testid={`${testIdPrefix}-code-copy`}
+                aria-label="크루 코드 복사"
+                title="크루 코드 복사"
                 onClick={() => void copyWithToast(code, "크루 코드를 복사했습니다.")}
-                className="btn-ghost shrink-0 !px-3 !py-2 !text-[12px]"
+                className={iconBtnClass}
               >
-                복사
+                <CopyIcon />
               </button>
-            </div>
-            <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-              <input
-                data-testid={`${testIdPrefix}-code-input`}
-                aria-label="새 크루 코드"
-                value={codeInput}
-                maxLength={8}
-                placeholder="새 크루 코드 (영문·숫자 6~8자)"
-                onChange={(e) => setCodeInput(normalizeCrewCodeInput(e.target.value))}
-                className="field min-w-0 flex-1 !py-2 !text-[13px]"
-              />
               <button
                 type="button"
-                data-testid={`${testIdPrefix}-code-save`}
-                disabled={busy != null}
-                onClick={() => void saveCode()}
-                className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12.5px] disabled:opacity-50"
+                data-testid={`${testIdPrefix}-code-edit`}
+                aria-label="크루 코드 변경"
+                title="크루 코드 변경"
+                aria-expanded={editingCode}
+                onClick={() => {
+                  setEditingCode((v) => !v);
+                  setError(null);
+                }}
+                className={iconBtnClass}
               >
-                {busy === "code" ? "변경 중…" : "코드 변경"}
+                <PencilIcon />
               </button>
             </div>
-            <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
-              영문·숫자 6~8자. 코드를 바꾸면 입장 링크도 새 코드로 바로 바뀝니다.
-            </p>
-          </section>
+            {editingCode ? (
+              <div className="flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-2 py-1.5">
+                <input
+                  data-testid={`${testIdPrefix}-code-input`}
+                  aria-label="새 크루 코드"
+                  value={codeInput}
+                  maxLength={8}
+                  placeholder="새 코드 (영문·숫자 6~8자)"
+                  onChange={(e) => setCodeInput(normalizeCrewCodeInput(e.target.value))}
+                  className="field min-w-0 flex-1 !py-1.5 !text-[13px]"
+                />
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-code-save`}
+                  disabled={busy != null}
+                  onClick={() => void saveCode()}
+                  className="btn-primary shrink-0 !h-8 !px-3 !py-0 !text-[12px] disabled:opacity-50"
+                >
+                  {busy === "code" ? "변경 중…" : "변경"}
+                </button>
+              </div>
+            ) : null}
 
-          {/* 입장 링크 */}
-          <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-link-section`}>
-            <div className="text-[11.5px] font-extrabold text-slate-700">🔗 입장 링크</div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl border border-sky-100 bg-white px-2 py-1" data-testid={`${testIdPrefix}-link-section`}>
+              <LinkIcon className="h-4 w-4 shrink-0 text-blue-600" />
+              <span className="shrink-0 text-[11px] font-extrabold text-slate-700">초대링크</span>
               <span
                 data-testid={`${testIdPrefix}-invite-link`}
-                className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2 text-[11.5px] font-bold break-all text-slate-700"
+                className="min-w-0 flex-1 truncate px-1 text-[10.5px] font-semibold text-slate-600"
+                title={link}
               >
                 {link}
               </span>
               <button
                 type="button"
                 data-testid={`${testIdPrefix}-invite-copy`}
-                onClick={() => void copyWithToast(link, "입장 링크를 복사했습니다.")}
-                className="btn-ghost shrink-0 !px-3 !py-2 !text-[12px]"
+                aria-label="초대링크 복사"
+                title="초대링크 복사"
+                onClick={() => void copyWithToast(link, "초대링크를 복사했습니다.")}
+                className={iconBtnClass}
               >
-                복사
+                <CopyIcon />
               </button>
             </div>
+            {error ? (
+              <p
+                role="alert"
+                data-testid={`${testIdPrefix}-error`}
+                className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-600"
+              >
+                {error}
+              </p>
+            ) : null}
           </section>
 
-          {/* 커버 사진 */}
-          <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-cover-section`}>
-            <div className="text-[11.5px] font-extrabold text-slate-700">📷 커버 사진</div>
-            <div className="mt-2 overflow-hidden rounded-xl border border-sky-100 bg-sky-50/60">
-              {cover ? (
-                // eslint-disable-next-line @next/next/no-img-element
+          {/* 3) 커버 사진 */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-cover-section`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-extrabold text-slate-700">📷 커버 사진</span>
+              <span className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-cover-upload`}
+                  disabled={busy != null}
+                  onClick={() => inputRef.current?.click()}
+                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                >
+                  {busy === "cover" ? "저장 중…" : cover ? "📷 교체" : "📷 업로드"}
+                </button>
+                {cover ? (
+                  <button
+                    type="button"
+                    data-testid={`${testIdPrefix}-cover-delete`}
+                    disabled={busy != null}
+                    onClick={() => void removeCover()}
+                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    {busy === "delete" ? "삭제 중…" : "🗑️ 삭제"}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            {cover ? (
+              <div className="mt-2 overflow-hidden rounded-xl border border-sky-100 bg-sky-50/60">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={cover}
                   alt="크루 커버 사진 미리보기"
                   data-testid={`${testIdPrefix}-cover-preview`}
-                  className="h-32 w-full object-cover"
+                  className="h-24 w-full object-cover"
                 />
-              ) : (
-                <div
-                  data-testid={`${testIdPrefix}-cover-empty`}
-                  className="flex h-24 items-center justify-center text-[12px] font-bold text-slate-400"
-                >
-                  등록된 커버 사진이 없어요
-                </div>
-              )}
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-testid={`${testIdPrefix}-cover-upload`}
-                disabled={busy != null}
-                onClick={() => inputRef.current?.click()}
-                className="btn-ghost !px-3 !py-2 !text-[12px] disabled:opacity-50"
+              </div>
+            ) : (
+              <div
+                data-testid={`${testIdPrefix}-cover-empty`}
+                className="mt-2 flex h-14 items-center justify-center rounded-xl border border-dashed border-sky-100 bg-sky-50/40 text-[11.5px] font-bold text-slate-400"
               >
-                {busy === "cover" ? "저장 중…" : cover ? "📷 커버 사진 교체" : "📷 커버 사진 업로드"}
-              </button>
-              {cover ? (
-                <button
-                  type="button"
-                  data-testid={`${testIdPrefix}-cover-delete`}
-                  disabled={busy != null}
-                  onClick={() => void removeCover()}
-                  className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-[12px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                >
-                  {busy === "delete" ? "삭제 중…" : "🗑️ 커버 사진 삭제"}
-                </button>
-              ) : null}
-            </div>
+                등록된 커버 사진이 없어요
+              </div>
+            )}
             <input
               ref={inputRef}
               type="file"
@@ -313,38 +720,24 @@ export function CrewSettingsGear({
                 if (file) void uploadCover(file);
               }}
             />
-            <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
-              크루 단체사진을 올리면 히어로 카드 배경과 뒷면에 바로 반영됩니다.
-            </p>
           </section>
 
-          {/* 크루 뱃지 — 전체 보기·관리로 바로 이동 */}
-          <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-badges-section`}>
-            <div className="text-[11.5px] font-extrabold text-slate-700">🎖️ 크루 뱃지</div>
-            <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
-              크루원 모두가 모은 뱃지를 한눈에 보고 조건·진행 상황을 확인할 수 있어요.
-            </p>
-            <Link
-              href={`/crew?crewId=${encodeURIComponent(crewId)}&tab=badges#badges`}
-              prefetch={false}
-              data-testid={`${testIdPrefix}-badges-link`}
-              onClick={() => setOpen(false)}
-              className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100"
-            >
-              <span>전체 뱃지 보기 · 관리</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-          </section>
-
-          {error ? (
-            <p
-              role="alert"
-              data-testid={`${testIdPrefix}-error`}
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-[12px] font-semibold text-red-600"
-            >
-              {error}
-            </p>
-          ) : null}
+          {/* 4) 크루 뱃지 — 전체 보기·관리로 바로 이동 */}
+          <Link
+            href={`/crew?crewId=${encodeURIComponent(crewId)}&tab=badges#badges`}
+            prefetch={false}
+            data-testid={`${testIdPrefix}-badges-section`}
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-[12px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              🎖️ 크루 뱃지 전체 보기 · 관리
+              <span className="font-bold text-blue-500">
+                {earnedCount}/{crewBadges.length || 31}
+              </span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
         </div>
       </CrewModal>
 
@@ -371,11 +764,14 @@ export function CrewSettingsGear({
       <button
         type="button"
         data-testid={`${testIdPrefix}-button`}
-        aria-label="크루 설정 — 크루 코드 · 입장 링크 · 커버 사진"
+        aria-label="크루 설정 — 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
         aria-haspopup="dialog"
-        title="크루 설정 — 크루 코드 · 입장 링크 · 커버 사진"
+        title="크루 설정 — 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
         onClick={() => {
           setError(null);
+          setStyleError(null);
+          setEditingCode(false);
+          setStyle(cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION });
           setOpen(true);
         }}
         className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"

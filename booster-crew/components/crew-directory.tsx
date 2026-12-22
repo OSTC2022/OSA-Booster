@@ -11,6 +11,11 @@ import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
+import {
+  crewCardGlowClass,
+  crewCardTopBarBackground,
+  resolveCrewCardCustomization,
+} from "@/lib/crew-card-custom";
 import { regionEntryLabel, type CrewRegionEntry } from "@/lib/regions";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
@@ -304,7 +309,11 @@ export function CrewIntroModal({
 
   if (typeof document === "undefined") return null;
 
-  const glow = crewAchievementGlow(entry);
+  const achievementGlow = crewAchievementGlow(entry);
+  // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 반영 (뱃지 해금은 저장 시 검증 · 상세 모달은 저장값 그대로 표시)
+  const cardCustom = resolveCrewCardCustomization(entry.cardCustomization, { earnedBadges: 99 });
+  const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
+  const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const hasCover = Boolean(entry.coverImageUrl);
   const infoRows: { label: string; value: string }[] = [];
   const allRegions: CrewRegionEntry[] = [
@@ -334,12 +343,13 @@ export function CrewIntroModal({
         <article
           data-testid="crew-detail-card"
           data-has-cover={hasCover ? "true" : "false"}
-          className={`crew-card ${entry.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative overflow-hidden !rounded-b-none !border-0 !border-b !border-b-sky-100 !p-0 !shadow-none [perspective:1600px]`}
+          className={`crew-card ${entry.borderClass} ${glowClass} relative overflow-hidden !rounded-b-none !border-0 !border-b !border-b-sky-100 !p-0 !shadow-none [perspective:1600px]`}
         >
           <span
             className="absolute inset-x-0 top-0 z-10 h-1.5"
-            style={{ background: `linear-gradient(90deg, ${entry.color}, #3b82f6)` }}
+            style={{ background: crewCardTopBarBackground(cardCustom.topColor, entry.color) }}
             aria-hidden="true"
+            data-testid="crew-detail-topbar"
           />
           <RoomHeroFlip
             testIdPrefix="crew-detail"

@@ -26,6 +26,11 @@ import {
   normalizeFontStyle,
 } from "@/lib/card-styles";
 import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
+import {
+  parseCrewCardCustomization,
+  resolveCrewCardCustomization,
+  type CrewCardCustomization,
+} from "@/lib/crew-card-custom";
 import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
@@ -33,7 +38,7 @@ import { CREW_APPROVAL_THRESHOLD, CREW_PLANS, getPlan } from "@/lib/plans";
 import { MAX_EXTRA_REGIONS, PROVINCES, citiesOfProvince, normalizeProvince, regionLabel, type CrewRegionEntry } from "@/lib/regions";
 import { ACTIVITY_CATEGORIES, CATEGORY_LABELS } from "@/lib/rules";
 import type { PendingJoinItem } from "@/lib/join-requests";
-import type { CrewBadgeResult, CrewBadgeStats } from "@/lib/crew-badges";
+import { countEarnedCrewBadges, type CrewBadgeResult, type CrewBadgeStats } from "@/lib/crew-badges";
 import type { CrewApprovalStatus, CrewPlan, CrewSubscriptionStatus } from "@/lib/types";
 
 
@@ -58,6 +63,8 @@ type Props = {
     instagramHandle?: string;
     cardBorderStyle: string;
     cardFontStyle: string;
+    /** MY CREW 카드 꾸미기 (상단 바·글로우·대표 뱃지) — 서버에서 해석한 저장값 */
+    cardCustomization?: CrewCardCustomization;
     plan: CrewPlan;
     status: CrewSubscriptionStatus;
     trialEndsAt: string | null;
@@ -258,6 +265,11 @@ export function CrewConsole({
   const cityOptions = citiesOfProvince(region);
   const [cardBorder, setCardBorder] = useState(normalizeBorderStyle(crew.cardBorderStyle));
   const [cardFont, setCardFont] = useState(normalizeFontStyle(crew.cardFontStyle));
+  // MY CREW 카드 꾸미기 — ⚙ 저장 후 router.refresh() 로 내려오는 서버값을 해금 조건에 맞게 해석
+  const cardCustom = resolveCrewCardCustomization(
+    crew.cardCustomization ?? parseCrewCardCustomization(null),
+    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+  );
   const subscribedForStyle = canUseCardStyles(crew.status);
 
   // 시즌 룰
@@ -649,6 +661,7 @@ export function CrewConsole({
           monthlyTargetKm={liveHero.monthlyTargetKm}
           stats={liveHero.stats}
           crewBadges={crewBadges}
+          cardCustomization={cardCustom}
           pending={pending}
           isCompetitionCrew={liveHero.isCompetitionCrew}
         />
