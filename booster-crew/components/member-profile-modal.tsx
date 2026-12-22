@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
@@ -674,7 +675,43 @@ export function MemberNameButton({
                 )}
 
                 <div>
-                  <div className="mb-1.5 text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>
+                    {/* 공개/비공개 상태 배지 — 본인 카드에서는 현재 설정이 한눈에 보이고, 비공개일 때는 클릭해서 /account 로 이동 */}
+                    {profile.recordsPublic === false ? (
+                      profile.social?.isSelf ? (
+                        <Link
+                          href="/account#records-visibility"
+                          data-testid="member-profile-records-visibility-badge"
+                          data-records-public="false"
+                          title="내 러닝 기록 비공개 설정을 바꾸려면 내 계정 설정으로 이동"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-amber-700 transition-colors hover:border-amber-300 hover:bg-amber-100"
+                        >
+                          🔒 비공개 · 나만 보임
+                          <span className="font-bold text-amber-500">· 설정 →</span>
+                        </Link>
+                      ) : (
+                        <span
+                          data-testid="member-profile-records-visibility-badge"
+                          data-records-public="false"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-slate-600"
+                        >
+                          🔒 비공개
+                        </span>
+                      )
+                    ) : profile.social?.isSelf ? (
+                      <Link
+                        href="/account#records-visibility"
+                        data-testid="member-profile-records-visibility-badge"
+                        data-records-public="true"
+                        title="내 러닝 기록 공개 설정을 바꾸려면 내 계정 설정으로 이동"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100"
+                      >
+                        🌐 공개 중
+                        <span className="font-bold text-blue-400">· 설정 →</span>
+                      </Link>
+                    ) : null}
+                  </div>
                   {profile.recordsPublic === false ? (
                     <p
                       data-testid="member-profile-records-private"
