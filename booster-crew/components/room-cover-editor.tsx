@@ -15,10 +15,13 @@ export function RoomCoverEditor({
   crewId,
   hasCover,
   testIdPrefix = "room",
+  label = "📷 커버 사진",
 }: {
   crewId: string;
   hasCover: boolean;
   testIdPrefix?: string;
+  /** 버튼에 보여 줄 문구 (기본: 📷 커버 사진) */
+  label?: string;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,7 +87,7 @@ export function RoomCoverEditor({
         }}
         className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-white/85 px-2 py-1 text-[10.5px] leading-none font-bold whitespace-nowrap text-slate-600 backdrop-blur-sm transition-colors hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
       >
-        📷 커버 {busy ? "저장 중…" : "사진"}
+        {busy ? "📷 커버 저장 중…" : label}
       </button>
 
       {open ? (

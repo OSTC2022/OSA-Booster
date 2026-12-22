@@ -369,7 +369,7 @@ export default async function CrewRoomPage({
                             {rank}위
                           </span>
                         </span>
-                        <span className={`relative shrink-0 ${first ? "mt-1 ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : "mt-0.5"} rounded-full`}>
+                        <span className={`relative inline-flex shrink-0 ${first ? "mt-1 ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : "mt-0.5"} rounded-full`}>
                           <MemberAvatar
                             name={m.name}
                             avatarUrl={m.avatarUrl}

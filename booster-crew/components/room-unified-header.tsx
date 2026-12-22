@@ -7,6 +7,7 @@ import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomCoverEditor } from "@/components/room-cover-editor";
+import { RoomHeroFlip } from "@/components/room-hero-flip";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { RoomHeroExtras } from "@/lib/room-hero";
 
@@ -17,6 +18,7 @@ import type { RoomHeroExtras } from "@/lib/room-hero";
  * · 좌측 원형 대표사진·크루명·지역/활성·크루원 수 + 겹침 아바타 스택 + ● 오늘 N명 달림 펄스
  * · 우측(데스크톱) / 마일리지 아래(모바일) 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지
  * · 이번 달 누적 마일리지 게이지 · 크루 목표 뱃지 · 다음 정기런 D-day 슬림 바
+ * · 우측 상단 모서리 `↻ 사진` 버튼 → 3D 카드 플립, 뒷면에 크루 단체사진(커버) 풀블리드
  */
 export function RoomUnifiedHeader({
   entry: e,
@@ -84,13 +86,16 @@ export function RoomUnifiedHeader({
       data-testid="room-unified-header"
       data-has-cover={hasCover ? "true" : "false"}
       data-achieved-glow={glow ?? "false"}
-      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative overflow-hidden`}
+      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative overflow-hidden [perspective:1600px]`}
     >
       <span
         className="absolute inset-x-0 top-0 z-10 h-1.5"
         style={{ background: `linear-gradient(90deg, ${e.color}, #3b82f6)` }}
         aria-hidden="true"
       />
+      <RoomHeroFlip
+        front={
+          <>
       {hasCover ? (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="room-hero-cover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -115,7 +120,7 @@ export function RoomUnifiedHeader({
         </>
       )}
 
-      <div className="relative p-4 pt-5 sm:p-5 sm:pt-6">
+      <div className="relative p-4 pt-8 sm:p-5 sm:pt-9">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
@@ -301,6 +306,44 @@ export function RoomUnifiedHeader({
           </Link>
         ) : null}
       </div>
+          </>
+        }
+        back={
+          hasCover ? (
+            <div className="absolute inset-0" data-testid="room-hero-back-cover">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={hero.coverImageUrl ?? ""}
+                alt={`${e.name} 크루 단체사진`}
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+            </div>
+          ) : (
+            <div
+              data-testid="room-hero-back-empty"
+              className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
+            >
+              <span className="text-[28px] leading-none" aria-hidden="true">
+                🖼️
+              </span>
+              <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
+              <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
+                크루장·운영진이 크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
+              </p>
+              {canManage ? (
+                <span className="mt-1 inline-flex">
+                  <RoomCoverEditor
+                    crewId={crew.id}
+                    hasCover={hasCover}
+                    testIdPrefix="room-hero-back"
+                    label="📷 커버 사진 등록"
+                  />
+                </span>
+              ) : null}
+            </div>
+          )
+        }
+      />
     </section>
   );
 }

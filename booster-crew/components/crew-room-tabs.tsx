@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { H_CHIP_CLASS, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 import {
@@ -18,7 +18,7 @@ export type CrewRoomTab = RoomTabKey;
 /**
  * 크루방 상단 탭 — crews.room_tab_order 순서대로 한 줄 가로 슬라이드, 크루 관리는 우측 끝 고정
  *  · 크루장·운영진은 `⇄ 순서 편집`을 눌러 페이지 이동 없이 그 자리에서 탭 순서를 바꾸고 저장한다.
- *  · 모바일·터치: 각 칩의 ‹ / › 버튼, PC: 드래그 앤 드롭(HTML5 DnD)
+ *  · 모바일·터치·PC 모두: 각 칩의 ‹ / › 버튼, 또는 칩을 눌러 끌면 포인터(터치·마우스) 기반으로 지나가는 칩과 실시간 자리 교환
  *  · 저장은 기존 POST /api/crew/settings (roomTabOrder) 재사용, 낙관적 UI + 실패 시 롤백
  */
 export function CrewRoomTabs({
@@ -45,9 +45,16 @@ export function CrewRoomTabs({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
-  const [dragging, setDragging] = useState<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
-  const dragIndexRef = useRef<number | null>(null);
+  // 포인터(터치·마우스) 기반 드래그 앤 드롭 — 편집 모드 칩을 눌러 끌면 지나가는 칩과 실시간으로 자리를 바꾼다
+  const [pointerDragKey, setPointerDragKey] = useState<RoomTabKey | null>(null);
+  const pointerDragRef = useRef<{
+    key: RoomTabKey;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
 
   // 서버에서 새 순서가 내려오면(저장 후 router.refresh 등) 편집 중이 아닐 때만 맞춘다
@@ -83,8 +90,8 @@ export function CrewRoomTabs({
     setDraft([...order]);
     setError(null);
     setSavedFlash(false);
-    setDragging(null);
-    setDragOver(null);
+    pointerDragRef.current = null;
+    setPointerDragKey(null);
     setEditing(true);
   }
 
@@ -92,9 +99,79 @@ export function CrewRoomTabs({
     if (saving) return;
     setDraft([...order]);
     setError(null);
-    setDragging(null);
-    setDragOver(null);
+    pointerDragRef.current = null;
+    setPointerDragKey(null);
     setEditing(false);
+  }
+
+  /* ── 포인터 드래그: 포인터가 올라가 있는 '다른 칩'의 현재 인덱스 ── */
+  function findPointerDropIndex(clientX: number, clientY: number, dragKey: RoomTabKey): number | null {
+    const root = listRef.current;
+    if (!root) return null;
+    const chips = Array.from(root.querySelectorAll<HTMLElement>("[data-tab-key]"));
+    for (const chip of chips) {
+      const key = chip.getAttribute("data-tab-key");
+      if (!key || key === dragKey) continue;
+      const r = chip.getBoundingClientRect();
+      if (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 4 && clientY <= r.bottom + 4) {
+        const idx = Number(chip.getAttribute("data-index"));
+        if (Number.isInteger(idx)) return idx;
+      }
+    }
+    return null;
+  }
+
+  function onChipPointerDown(e: ReactPointerEvent<HTMLDivElement>, key: RoomTabKey) {
+    if (saving) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // ‹ › 이동 버튼 위에서 누르면 드래그를 시작하지 않는다(클릭으로 이동)
+    if ((e.target as HTMLElement).closest("button")) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* 포인터 캡처를 지원하지 않는 환경이면 무시 */
+    }
+    pointerDragRef.current = {
+      key,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+  }
+
+  function onChipPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const drag = pointerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6) return;
+      drag.moved = true;
+      setPointerDragKey(drag.key);
+    }
+    e.preventDefault();
+    const overIndex = findPointerDropIndex(e.clientX, e.clientY, drag.key);
+    if (overIndex === null) return;
+    setDraft((cur) => {
+      const fromIndex = cur.indexOf(drag.key);
+      if (fromIndex < 0 || fromIndex === overIndex) return cur;
+      const next = [...cur];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(Math.min(overIndex, next.length), 0, moved);
+      return next;
+    });
+    setError(null);
+  }
+
+  function endChipPointerDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    const drag = pointerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    pointerDragRef.current = null;
+    setPointerDragKey(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 이미 해제됐으면 무시 */
+    }
   }
 
   function moveDraft(from: number, to: number) {
@@ -152,60 +229,34 @@ export function CrewRoomTabs({
         className="min-w-0 rounded-2xl border border-blue-200 bg-blue-50/60 p-2 sm:p-2.5"
       >
         <div
+          ref={listRef}
           role="list"
           aria-label="크루방 탭 순서 편집"
           className="flex flex-wrap items-center gap-1.5"
         >
           {draft.map((key, index) => {
             const short = ROOM_TAB_SHORT_LABEL[key];
-            const isDragging = dragging === index;
-            const isOver = dragOver === index && dragging !== null && dragging !== index;
+            const isDragging = pointerDragKey === key;
             return (
               <div
                 key={key}
                 role="listitem"
-                draggable={!saving}
                 data-testid={`crew-tab-order-chip-${key}`}
+                data-tab-key={key}
                 data-index={index}
-                onDragStart={(e) => {
-                  dragIndexRef.current = index;
-                  setDragging(index);
-                  e.dataTransfer.effectAllowed = "move";
-                  try {
-                    e.dataTransfer.setData("text/plain", String(index));
-                  } catch {
-                    /* 일부 브라우저는 setData 를 거부할 수 있음 — ref 로 폴백 */
-                  }
-                }}
-                onDragOver={(e) => {
-                  if (dragIndexRef.current === null) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  if (dragOver !== index) setDragOver(index);
-                }}
-                onDragLeave={() => {
-                  if (dragOver === index) setDragOver(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const raw = dragIndexRef.current ?? Number(e.dataTransfer.getData("text/plain"));
-                  dragIndexRef.current = null;
-                  setDragging(null);
-                  setDragOver(null);
-                  if (Number.isInteger(raw)) moveDraft(raw, index);
-                }}
-                onDragEnd={() => {
-                  dragIndexRef.current = null;
-                  setDragging(null);
-                  setDragOver(null);
-                }}
+                data-dragging={isDragging ? "true" : "false"}
+                onPointerDown={(e) => onChipPointerDown(e, key)}
+                onPointerMove={onChipPointerMove}
+                onPointerUp={endChipPointerDrag}
+                onPointerCancel={endChipPointerDrag}
+                style={{ touchAction: "none" }}
                 className={`inline-flex select-none items-center gap-1 rounded-xl border bg-white py-1 pl-2 pr-1 transition-all ${
-                  isOver
-                    ? "border-blue-500 ring-2 ring-blue-300"
+                  isDragging
+                    ? "z-10 scale-[1.04] border-blue-500 bg-blue-50 shadow-[0_10px_24px_-12px_rgba(37,99,235,0.75)] ring-2 ring-blue-400"
                     : index === 0
                       ? "border-blue-300"
                       : "border-sky-200"
-                } ${isDragging ? "opacity-45" : ""} ${saving ? "" : "cursor-grab active:cursor-grabbing"}`}
+                } ${saving ? "" : "cursor-grab active:cursor-grabbing"}`}
               >
                 <span aria-hidden className="hidden text-[13px] leading-none text-slate-300 sm:inline">
                   ⠿
@@ -276,8 +327,8 @@ export function CrewRoomTabs({
             </span>
           ) : (
             <>
-              <b className="text-slate-700">‹ ›</b> 버튼이나 드래그로 순서를 바꾸고 저장하세요. 맨 앞 탭이 크루방 첫
-              화면이 되고, 크루 관리는 항상 오른쪽 끝에 고정됩니다.
+              <b className="text-slate-700">‹ ›</b> 버튼을 누르거나, 칩을 누른 채로 끌어(터치·마우스) 다른 칩 위로 옮기면 바로
+              자리가 바뀝니다. 맨 앞 탭이 크루방 첫 화면이 되고, 크루 관리는 항상 오른쪽 끝에 고정됩니다.
             </>
           )}
         </p>
