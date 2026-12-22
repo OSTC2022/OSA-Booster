@@ -121,7 +121,7 @@ export function CrewRoomTabs({
       label: "⚙️ 크루 관리",
       testId: "crew-tab-manage",
       prefetch: false,
-      className: "border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700",
+      // 색·테두리·높이·간격 모두 다른 탭과 같은 규격(H_CHIP_CLASS_COMPACT + H_CHIP_IDLE)을 그대로 쓴다
     });
   }
 
