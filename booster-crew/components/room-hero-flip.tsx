@@ -19,6 +19,7 @@ export function RoomHeroFlip({
   frontClassName = "",
   backClassName = "",
   showFlipButton = true,
+  frontActions,
   flipAriaLabel = "카드 뒤집기",
   flipTitle = "카드 뒤집기",
   backAriaLabel = "앞면으로 돌아가기",
@@ -33,6 +34,8 @@ export function RoomHeroFlip({
   backClassName?: string;
   /** false 면 앞면·뒷면 뒤집기 버튼을 모두 숨긴다 */
   showFlipButton?: boolean;
+  /** 앞면 우측 상단 `↻` 왼쪽에 나란히 놓을 추가 아이콘 버튼(예: ⚙ 크루 설정) — flex gap-2 로 절대 겹치지 않는다 */
+  frontActions?: ReactNode;
   flipAriaLabel?: string;
   flipTitle?: string;
   backAriaLabel?: string;
@@ -56,30 +59,38 @@ export function RoomHeroFlip({
           className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${frontClassName}`}
         >
           {front}
-          {showFlipButton ? (
-            <button
-              type="button"
-              data-testid={`${testIdPrefix}-flip-button`}
-              aria-label={flipAriaLabel}
-              aria-pressed={flipped}
-              title={flipTitle}
-              onClick={() => setFlipped(true)}
-              className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+          {showFlipButton || frontActions ? (
+            <div
+              data-testid={`${testIdPrefix}-front-actions`}
+              className="absolute top-1.5 right-1.5 z-20 flex items-center gap-2"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2.4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                <path d="M21 3v6h-6" />
-              </svg>
-            </button>
+              {frontActions}
+              {showFlipButton ? (
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-flip-button`}
+                  aria-label={flipAriaLabel}
+                  aria-pressed={flipped}
+                  title={flipTitle}
+                  onClick={() => setFlipped(true)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.4}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <path d="M21 3v6h-6" />
+                  </svg>
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

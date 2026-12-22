@@ -4,12 +4,12 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
-import { CrewCodeReveal } from "@/components/crew-code-reveal";
+import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
-import { RoomCoverEditor } from "@/components/room-cover-editor";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
+import { resolveSiteUrl } from "@/lib/site-url";
 import type { CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { RoomHeroExtras } from "@/lib/room-hero";
@@ -22,6 +22,7 @@ import type { RoomHeroExtras } from "@/lib/room-hero";
  * · 우측(데스크톱) / 마일리지 아래(모바일) 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지
  * · 이번 달 누적 마일리지 게이지 · 크루 목표 뱃지 · 다음 정기런 D-day 슬림 바
  * · 우측 상단 모서리 `↻` 아이콘 전용 버튼 → 3D 카드 플립, 뒷면에 크루 단체사진(커버) 풀블리드
+ * · 크루장·운영진에게는 `↻` 바로 왼쪽에 `⚙` 설정 버튼(32×32) — 클릭 시 크루 코드·입장 링크·커버 사진 모달
  */
 export function RoomUnifiedHeader({
   entry: e,
@@ -99,6 +100,17 @@ export function RoomUnifiedHeader({
         aria-hidden="true"
       />
       <RoomHeroFlip
+        frontActions={
+          canManage ? (
+            <CrewSettingsGear
+              crewId={crew.id}
+              inviteCode={crew.invite_code}
+              inviteLink={`${resolveSiteUrl()}/login?code=${crew.invite_code}`}
+              coverUrl={hero.coverImageUrl ?? ""}
+              testIdPrefix="room-hero-gear"
+            />
+          ) : undefined
+        }
         front={
           <>
       {hasCover ? (
@@ -237,15 +249,6 @@ export function RoomUnifiedHeader({
               ⏳ 승인 대기
             </span>
           ) : null}
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
-            {canManage ? <RoomCoverEditor crewId={crew.id} hasCover={hasCover} testIdPrefix="room" /> : null}
-            <CrewCodeReveal
-              code={crew.invite_code}
-              testIdPrefix="room-crew-code"
-              label="🔑 크루 코드"
-              buttonClassName="btn-ghost !px-2 !py-1 !text-[11px]"
-            />
-          </span>
         </div>
 
         <div className="relative mt-4 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
@@ -330,18 +333,8 @@ export function RoomUnifiedHeader({
               </span>
               <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
               <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                크루장·운영진이 크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
+                크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
               </p>
-              {canManage ? (
-                <span className="mt-1 inline-flex">
-                  <RoomCoverEditor
-                    crewId={crew.id}
-                    hasCover={hasCover}
-                    testIdPrefix="room-hero-back"
-                    label="📷 커버 사진 등록"
-                  />
-                </span>
-              ) : null}
             </div>
           )
         }

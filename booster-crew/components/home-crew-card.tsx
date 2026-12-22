@@ -4,11 +4,10 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
-import { CrewCodeReveal } from "@/components/crew-code-reveal";
+import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
-import { RoomCoverEditor } from "@/components/room-cover-editor";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { SetCompetitionCrewButton } from "@/components/crew-competition-panel";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
@@ -34,12 +33,10 @@ export function HomeCrewCard({
   view,
   index,
   total,
-  memberName,
 }: {
   view: HomeCrewCardView;
   index: number;
   total: number;
-  memberName: string;
 }) {
   const c = view.crew;
   const ms = view.membership;
@@ -115,6 +112,17 @@ export function HomeCrewCard({
             className="flex flex-1 flex-col"
             innerClassName="flex flex-1 flex-col"
             frontClassName="flex flex-1 flex-col"
+            frontActions={
+              canManageCrew ? (
+                <CrewSettingsGear
+                  crewId={c.id}
+                  inviteCode={c.invite_code}
+                  inviteLink={inviteLink}
+                  coverUrl={hero.coverImageUrl ?? ""}
+                  testIdPrefix="home-crew-gear"
+                />
+              ) : undefined
+            }
             flipAriaLabel="카드 뒤집기"
             flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
             backAriaLabel="앞면으로 돌아가기"
@@ -144,22 +152,12 @@ export function HomeCrewCard({
 
                 {/* MY CARD 와 동일한 패딩(p-5 / sm:p-6)·상단 액션 행(30px)으로 아바타·라인을 픽셀 단위 정렬 */}
                 <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-                  {/* 상단 액션 행 — 우측 `↻` 아이콘 전용 플립 버튼(32px) 자리를 비워 두고 크루 코드·입장 링크를 오른쪽 정렬 */}
+                  {/* 상단 액션 행 — 우측 `⚙`·`↻` 아이콘(32px) 자리를 비워 두고 MY CARD 와 픽셀 정렬 유지 */}
                   <div
                     className="flex min-h-[30px] items-center justify-end pr-[44px]"
                     data-testid="home-crew-action-row"
-                  >
-                    <CrewCodeReveal
-                      code={c.invite_code}
-                      inviteLink={inviteLink}
-                      testIdPrefix="home-crew-code"
-                      label="🔑 크루 코드"
-                      linkLabel="🔗 입장 링크"
-                      className="justify-end"
-                      buttonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
-                      linkButtonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
-                    />
-                  </div>
+                    aria-hidden="true"
+                  />
                   <div className="mt-3 flex items-start gap-3">
                     <CrewAvatar name={c.name} color={c.color} avatarUrl={entry?.avatarUrl ?? c.avatar_url ?? null} size={56} />
                     <div className="min-w-0 flex-1">
@@ -208,10 +206,6 @@ export function HomeCrewCard({
                         </p>
                       ) : null}
                       <p className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>{c.tagline ?? "같이 달리는 사람들"}</p>
-                      <p className="mt-0.5 text-[12px] text-slate-600">
-                        안녕하세요, <b className="font-bold text-slate-900">{memberName}</b>님
-                        {team ? ` · 내 팀 ${team.name}` : " · 내 팀 미배정"}
-                      </p>
 
                       {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 (크루방 히어로 카드와 동일) */}
                       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="home-crew-members">
@@ -302,15 +296,6 @@ export function HomeCrewCard({
                     <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
                       🏁 이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
                     </span>
-                    {canManageCrew ? (
-                      <span className="ml-auto inline-flex shrink-0">
-                        <RoomCoverEditor
-                          crewId={c.id}
-                          hasCover={Boolean(hero.coverImageUrl)}
-                          testIdPrefix="home-crew"
-                        />
-                      </span>
-                    ) : null}
                   </div>
 
                   <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
@@ -334,18 +319,8 @@ export function HomeCrewCard({
                   </span>
                   <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
                   <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                    크루장·운영진이 크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
+                    크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
                   </p>
-                  {canManageCrew ? (
-                    <span className="mt-1 inline-flex">
-                      <RoomCoverEditor
-                        crewId={c.id}
-                        hasCover={false}
-                        testIdPrefix="home-crew-back"
-                        label="📷 커버 사진 등록"
-                      />
-                    </span>
-                  ) : null}
                 </div>
               )
             }

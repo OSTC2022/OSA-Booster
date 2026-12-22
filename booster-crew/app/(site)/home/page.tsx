@@ -385,7 +385,6 @@ export default async function HomePage({
               view={{ membership: v.ms, crew: v.crew, entry: v.entry, teams: v.teams, hero: v.hero, crewBadges: v.crewBadges }}
               index={idx}
               total={crewViews.length}
-              memberName={member.name}
             />
           ),
         }))}

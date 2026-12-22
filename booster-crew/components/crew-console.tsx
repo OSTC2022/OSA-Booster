@@ -636,7 +636,6 @@ export function CrewConsole({
           cardBorderStyle={cardBorder}
           cardFontStyle={cardFont}
           glow={liveHero.glow}
-          viewerName={liveHero.viewerName}
           teamName={liveHero.teamName}
           teamColor={liveHero.teamColor}
           roleLabel={liveHero.roleLabel}

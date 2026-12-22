@@ -45,7 +45,6 @@ export function CrewLiveHeroCard({
   cardBorderStyle,
   cardFontStyle,
   glow = null,
-  viewerName,
   teamName,
   teamColor,
   roleLabel,
@@ -76,7 +75,6 @@ export function CrewLiveHeroCard({
   cardBorderStyle: string;
   cardFontStyle: string;
   glow?: "blue" | "gold" | null;
-  viewerName: string;
   teamName: string | null;
   teamColor: string | null;
   roleLabel: string | null;
@@ -201,10 +199,6 @@ export function CrewLiveHeroCard({
                   </div>
                   <p data-testid="crew-live-hero-tagline" className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>
                     {displayTagline}
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">
-                    안녕하세요, <b className="font-bold text-slate-900">{viewerName}</b>님
-                    {teamName ? ` · 내 팀 ${teamName}` : " · 내 팀 미배정"}
                   </p>
 
                   {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 */}
