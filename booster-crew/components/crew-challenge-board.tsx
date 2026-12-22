@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CrewModal } from "@/components/crew-modal";
@@ -904,6 +904,21 @@ export function CrewChallengeBoard({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // 네이티브 confirm()/alert() 대신 자체 확인 모달 + 토스트 (삼성인터넷·사파리 팝업 차단으로 무반응이 되는 일 방지)
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    busyKey: string;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    run: () => Promise<{ ok: boolean; text: string }>;
+  } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3800);
+    return () => window.clearTimeout(t);
+  }, [toast]);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
   const [newTeamName, setNewTeamName] = useState("");
@@ -941,7 +956,12 @@ export function CrewChallengeBoard({
   const activeAdjustments = (active?.adjustments ?? []).filter((a) => !a.revoked);
   const adjTargetType: "member" | "team" = active?.mode === "team" && adjForm.targetType === "team" ? "team" : "member";
 
-  async function callApi(url: string, payload: Record<string, unknown>, key: string, okText: string) {
+  async function callApiResult(
+    url: string,
+    payload: Record<string, unknown>,
+    key: string,
+    okText: string,
+  ): Promise<{ ok: boolean; text: string }> {
     setBusy(key);
     setMessage(null);
     try {
@@ -955,13 +975,32 @@ export function CrewChallengeBoard({
         throw new Error(typeof data.error === "string" ? data.error : "처리하지 못했습니다.");
       }
       setMessage({ type: "ok", text: okText });
+      setToast({ type: "ok", text: okText });
       router.refresh();
-      return true;
+      return { ok: true, text: okText };
     } catch (err) {
-      setMessage({ type: "err", text: err instanceof Error ? err.message : "처리하지 못했습니다." });
-      return false;
+      const text = err instanceof Error ? err.message : "처리하지 못했습니다.";
+      setMessage({ type: "err", text });
+      setToast({ type: "err", text });
+      return { ok: false, text };
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function callApi(url: string, payload: Record<string, unknown>, key: string, okText: string) {
+    return (await callApiResult(url, payload, key, okText)).ok;
+  }
+
+  /** 자체 확인 모달 — [취소]/[확인] 후에만 실행되고, 처리 중에는 버튼을 잠근다 */
+  async function runPendingConfirm() {
+    if (!pendingConfirm || busy !== null) return;
+    setConfirmError(null);
+    const res = await pendingConfirm.run();
+    if (res.ok) {
+      setPendingConfirm(null);
+    } else {
+      setConfirmError(res.text);
     }
   }
 
@@ -1034,24 +1073,29 @@ export function CrewChallengeBoard({
     setOpenHistoryId(null);
   }
 
-  async function deleteChallenge(challengeId: string, title: string) {
-    if (
-      !window.confirm(
-        `‘${title}’ 챌린지를 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다. (진행 중이었다면 즉시 내려갑니다)`,
-      )
-    ) {
-      return;
-    }
-    const done = await callApi(
+  async function performDeleteChallenge(challengeId: string, title: string) {
+    const res = await callApiResult(
       "/api/crew/challenges",
       { crewId, action: "delete", challengeId },
       "delete",
       `‘${title}’ 챌린지를 삭제했습니다.`,
     );
-    if (done) {
+    if (res.ok) {
       if (editingId === challengeId) setEditingId(null);
       if (openHistoryId === challengeId) setOpenHistoryId(null);
     }
+    return res;
+  }
+
+  function deleteChallenge(challengeId: string, title: string) {
+    setConfirmError(null);
+    setPendingConfirm({
+      busyKey: "delete",
+      title: "챌린지를 삭제할까요?",
+      description: `‘${title}’ 챌린지를 삭제합니다. 삭제 후에는 되돌릴 수 없습니다. (진행 중이었다면 즉시 내려갑니다)`,
+      confirmLabel: "🗑️ 삭제",
+      run: () => performDeleteChallenge(challengeId, title),
+    });
   }
 
   async function addTeam() {
@@ -1115,21 +1159,14 @@ export function CrewChallengeBoard({
     if (done) setEditingTeamId(null);
   }
 
-  async function deleteTeam(teamId: string, name: string) {
-    if (
-      !window.confirm(
-        `'${name}' 팀을 삭제할까요?\n소속 크루원은 팀 미배정으로 전환되고, 팀전 집계에서 빠집니다.`,
-      )
-    ) {
-      return;
-    }
-    const done = await callApi(
+  async function performDeleteTeam(teamId: string, name: string) {
+    const res = await callApiResult(
       "/api/crew/teams",
       { action: "delete", teamId },
       "team-delete",
       `'${name}' 팀을 삭제했습니다. 소속 크루원은 팀 미배정으로 전환했습니다.`,
     );
-    if (done) {
+    if (res.ok) {
       setTeamOverrides((o) => {
         const next = { ...o };
         for (const m of members) {
@@ -1140,6 +1177,18 @@ export function CrewChallengeBoard({
       if (editingTeamId === teamId) setEditingTeamId(null);
       router.refresh();
     }
+    return res;
+  }
+
+  function deleteTeam(teamId: string, name: string) {
+    setConfirmError(null);
+    setPendingConfirm({
+      busyKey: "team-delete",
+      title: "팀을 삭제할까요?",
+      description: `‘${name}’ 팀을 삭제합니다. 소속 크루원은 팀 미배정으로 전환되고, 팀전 집계에서 빠집니다.`,
+      confirmLabel: "🗑️ 삭제",
+      run: () => performDeleteTeam(teamId, name),
+    });
   }
 
   function startEditEvent(ev: ChallengeEventView) {
@@ -1183,14 +1232,24 @@ export function CrewChallengeBoard({
     }
   }
 
-  async function endEvent(ev: ChallengeEventView) {
-    if (!window.confirm(`‘${ev.title}’ 이벤트를 종료할까요? 종료하면 배너가 내려갑니다.`)) return;
-    await callApi(
+  async function performEndEvent(ev: ChallengeEventView) {
+    return callApiResult(
       "/api/crew/challenges",
       { crewId, action: "endEvent", eventId: ev.id },
       "event-end",
       `‘${ev.title}’ 이벤트를 종료했습니다.`,
     );
+  }
+
+  function endEvent(ev: ChallengeEventView) {
+    setConfirmError(null);
+    setPendingConfirm({
+      busyKey: "event-end",
+      title: "이벤트를 종료할까요?",
+      description: `‘${ev.title}’ 이벤트를 종료합니다. 종료하면 챌린지 상단 배너가 내려갑니다.`,
+      confirmLabel: "종료",
+      run: () => performEndEvent(ev),
+    });
   }
 
   async function submitAdjustment(e: React.FormEvent) {
@@ -1226,14 +1285,24 @@ export function CrewChallengeBoard({
     if (done) setAdjForm((f) => ({ ...defaultAdjustForm(), targetType: f.targetType }));
   }
 
-  async function cancelAdjustment(id: string, label: string) {
-    if (!window.confirm(`${label} 보정을 취소할까요? 취소하면 합계·순위에서 제외됩니다.`)) return;
-    await callApi(
+  async function performCancelAdjustment(id: string) {
+    return callApiResult(
       "/api/crew/challenges",
       { crewId, action: "cancelAdjustment", adjustmentId: id },
       "adjust-cancel",
       "보정을 취소했습니다.",
     );
+  }
+
+  function cancelAdjustment(id: string, label: string) {
+    setConfirmError(null);
+    setPendingConfirm({
+      busyKey: "adjust-cancel",
+      title: "보정을 취소할까요?",
+      description: `${label} 보정을 취소합니다. 취소하면 합계·순위에서 제외됩니다.`,
+      confirmLabel: "보정 취소",
+      run: () => performCancelAdjustment(id),
+    });
   }
 
   return (
@@ -2221,6 +2290,64 @@ export function CrewChallengeBoard({
             })}
           </ul>
         </section>
+      ) : null}
+
+      {/* 자체 확인 모달 — window.confirm() 대신 [취소]/[확인] + 처리 중 상태 + 실패 안내 */}
+      <CrewModal
+        open={pendingConfirm != null}
+        onOpenChange={(open) => {
+          if (!open && busy === null) setPendingConfirm(null);
+        }}
+        maxWidthClass="max-w-md"
+        title={pendingConfirm?.title ?? ""}
+        description={pendingConfirm?.description ?? ""}
+      >
+        <div className="space-y-3" data-testid="challenge-confirm-modal" data-confirm-key={pendingConfirm?.busyKey ?? ""}>
+          {confirmError ? (
+            <p
+              role="alert"
+              data-testid="challenge-confirm-error"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-600"
+            >
+              {confirmError}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              data-testid="challenge-confirm-cancel"
+              disabled={busy !== null}
+              onClick={() => setPendingConfirm(null)}
+              className="btn-ghost !py-2 !text-[12.5px]"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              data-testid="challenge-confirm-ok"
+              disabled={busy !== null}
+              onClick={() => void runPendingConfirm()}
+              className="rounded-xl bg-rose-500 px-4 py-2 text-[12.5px] font-extrabold text-white transition hover:bg-rose-600 disabled:opacity-60"
+            >
+              {busy !== null ? "처리 중…" : pendingConfirm?.confirmLabel}
+            </button>
+          </div>
+        </div>
+      </CrewModal>
+
+      {/* 성공·실패 토스트 — 화면 어디서든 결과를 바로 확인 */}
+      {toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="challenge-toast"
+          data-toast-type={toast.type}
+          className={`pointer-events-none fixed inset-x-4 bottom-5 z-[80] mx-auto max-w-md rounded-2xl px-4 py-3 text-center text-[12.5px] font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] ${
+            toast.type === "ok" ? "bg-emerald-600" : "bg-rose-600"
+          }`}
+        >
+          {toast.text}
+        </div>
       ) : null}
     </div>
   );
