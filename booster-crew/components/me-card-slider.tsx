@@ -3,7 +3,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 /**
- * /me 2장 전환 카드 — [📐 페이스표 · VDOT] ↔ [🏃 러닝 기록 (N)]
+ * /me 2장 전환 카드 — [페이스표 · VDOT] ↔ [러닝 기록 (N)]
  *  · 상단 세그먼트 탭 · 좌우 스와이프(터치/포인터) · 하단 점 인디케이터로 전환
  *  · 활성 카드만 흐름에 배치해 두 카드 높이가 달라도 빈 여백이 생기지 않는다.
  */
@@ -82,8 +82,8 @@ export function MeCardSlider({
   }
 
   const tabs: { index: 0 | 1; id: string; label: string }[] = [
-    { index: 0, id: "vdot", label: "📐 페이스표 · VDOT" },
-    { index: 1, id: "records", label: `🏃 러닝 기록 (${recordCount})` },
+    { index: 0, id: "vdot", label: "페이스표 · VDOT" },
+    { index: 1, id: "records", label: `러닝 기록 (${recordCount})` },
   ];
 
   return (

@@ -1062,11 +1062,15 @@ export function MeView({
           <section className="panel p-5" data-testid="vdot-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-slate-900">
-                📐 VDOT 자동 산출 · 나의 훈련 페이스 기준표
+                VDOT 자동 산출 · 나의 훈련 페이스 기준표
               </h2>
-              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600">
-                {vdot?.isFallback ? "보유 가민 기록 기반 참고치" : "최근 90일 가민 실제 기록 기준"}
-              </span>
+            </div>
+            <div
+              data-testid="vdot-intro"
+              className="mt-2.5 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-slate-600"
+            >
+              <b className="font-extrabold text-slate-800">VDOT</b>는 잭 다니엘스 코치가 고안한 러닝 체력·효율 지표예요.
+              수치가 높을수록 현재 기록이 빠르고, 내 수준에 맞는 권장 훈련 페이스(E·M·T·I·R)를 바로 계산해 줍니다.
             </div>
 
             {!vdot ? (
@@ -1093,7 +1097,7 @@ export function MeView({
                 <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-4 text-white shadow-[0_14px_30px_-18px_rgba(37,99,235,0.75)] sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="text-[11px] font-extrabold tracking-wide text-blue-50">
-                      ⌚ 가민 실제 기록 자동 산출 · {vdot.level}
+                      가민 실제 기록 자동 산출 · {vdot.level}
                     </div>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span data-testid="vdot-value" className="font-mono text-[34px] leading-none font-extrabold tracking-tight">
