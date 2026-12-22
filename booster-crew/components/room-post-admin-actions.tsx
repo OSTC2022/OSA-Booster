@@ -4,25 +4,34 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * 크루방 게시글 관리 — 크루장·운영진 전용
- * 각 글 카드 우측 상단 끝의 점 세개(⋯) 버튼 → 드롭다운 메뉴에서
- * 상단 고정/해제 · 공지 전환/해제 · 삭제를 고른다. (버튼이 즉시 낙관적 반영)
+ * 크루방 게시글 ⋯ 메뉴
+ * · 크루장·운영진: 상단 고정/해제 · 공지 전환/해제 · 삭제
+ * · 크루원 누구나: 다른 회원의 글에서 조용한 차단하기 (상대방에게 알림 없음)
  */
 export function RoomPostAdminActions({
   postId,
   pinned,
   category,
   testIdPrefix = "room-manage",
+  canManage = true,
+  postAuthorId = null,
+  viewerId = null,
+  onBlocked,
 }: {
   postId: string;
   pinned: boolean;
   category: string;
   testIdPrefix?: string;
+  canManage?: boolean;
+  postAuthorId?: string | null;
+  viewerId?: string | null;
+  /** 차단 성공 시 즉시 해당 회원의 글을 목록에서 숨기는 콜백(낙관적 UI) */
+  onBlocked?: (authorId: string) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const [busy, setBusy] = useState<"pin" | "notice" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"pin" | "notice" | "delete" | "block" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 삭제 성공 시 서버 새로고침을 기다리지 않고 목록에서 즉시 숨긴다
   const [deleted, setDeleted] = useState(false);
@@ -80,8 +89,8 @@ export function RoomPostAdminActions({
     }
     const rect = btnRef.current?.getBoundingClientRect();
     if (rect) {
-      const MENU_W = 168;
-      const MENU_H = 164;
+      const MENU_W = 176;
+      const MENU_H = canManage && canBlock ? 204 : 120;
       const left = Math.min(Math.max(8, rect.right - MENU_W), window.innerWidth - MENU_W - 8);
       const top =
         rect.bottom + 6 + MENU_H > window.innerHeight ? Math.max(8, rect.top - MENU_H - 6) : rect.bottom + 6;
@@ -142,6 +151,31 @@ export function RoomPostAdminActions({
     }
   }
 
+  const canBlock = Boolean(postAuthorId && viewerId && postAuthorId !== viewerId);
+  const canOpenMenu = canManage || canBlock;
+
+  async function blockAuthor() {
+    if (busy || !postAuthorId) return;
+    setOpen(false);
+    if (
+      !window.confirm(
+        "차단하면 이 회원의 글과 댓글이 내 화면에서 보이지 않아요. 상대방에게는 알려지지 않습니다.",
+      )
+    ) {
+      return;
+    }
+    setBusy("block");
+    setError(null);
+    try {
+      await request(`/api/members/${postAuthorId}/block`, "POST", { blocked: true });
+      onBlocked?.(postAuthorId);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "차단하지 못했습니다.");
+      setBusy(null);
+    }
+  }
+
   async function deletePost() {
     if (busy) return;
     setOpen(false);
@@ -159,6 +193,7 @@ export function RoomPostAdminActions({
   }
 
   if (deleted) return null;
+  if (!canOpenMenu) return null;
 
   return (
     <span
@@ -191,37 +226,58 @@ export function RoomPostAdminActions({
           aria-label="게시글 관리"
           data-testid={`${testIdPrefix}-dropdown-${postId}`}
           style={{ top: pos.top, left: pos.left }}
-          className="fixed z-[80] w-[168px] overflow-hidden rounded-xl border border-sky-100 bg-white p-1 shadow-[0_18px_38px_-16px_rgba(15,23,42,0.35)]"
+          className="fixed z-[80] w-[176px] overflow-hidden rounded-xl border border-sky-100 bg-white p-1 shadow-[0_18px_38px_-16px_rgba(15,23,42,0.35)]"
         >
-          <button
-            type="button"
-            role="menuitem"
-            data-testid={`${testIdPrefix}-pin-${postId}`}
-            disabled={busy != null}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              void togglePin();
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800 disabled:opacity-40"
-          >
-            📌 {isPinned ? "상단 고정 해제" : "상단 고정"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-testid={`${testIdPrefix}-notice-${postId}`}
-            disabled={busy != null}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              void toggleNotice();
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
-          >
-            📢 {isNotice ? "공지 해제" : "공지 전환"}
-          </button>
-          <div className="my-1 h-px bg-sky-50" />
+          {canManage ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid={`${testIdPrefix}-pin-${postId}`}
+                disabled={busy != null}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void togglePin();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800 disabled:opacity-40"
+              >
+                📌 {isPinned ? "상단 고정 해제" : "상단 고정"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid={`${testIdPrefix}-notice-${postId}`}
+                disabled={busy != null}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void toggleNotice();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-700 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+              >
+                📢 {isNotice ? "공지 해제" : "공지 전환"}
+              </button>
+              <div className="my-1 h-px bg-sky-50" />
+            </>
+          ) : null}
+          {canBlock ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid={`${testIdPrefix}-block-${postId}`}
+              disabled={busy != null}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void blockAuthor();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-extrabold text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+            >
+              🚫 차단하기
+            </button>
+          ) : null}
+          {canManage ? (
           <button
             type="button"
             role="menuitem"
@@ -236,6 +292,7 @@ export function RoomPostAdminActions({
           >
             🗑️ 삭제
           </button>
+          ) : null}
         </div>
       ) : null}
 

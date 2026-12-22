@@ -34,7 +34,7 @@ export default async function LoungePage({
 
   const [directory, board, marathonBundle] = await Promise.all([
     tab === "crews" ? getCrewDirectory() : Promise.resolve(null),
-    tab === "feed" ? getLoungeBoardPosts({ category, q, page }) : Promise.resolve(null),
+    tab === "feed" ? getLoungeBoardPosts({ category, q, page, viewerId: session?.member.id ?? null }) : Promise.resolve(null),
     tab === "marathon" ? loadSharedMarathonBundle(session?.member ?? null, null) : Promise.resolve(null),
   ]);
   const tabItems: { id: LoungeTab; href: string; label: string; testId: string }[] = [

@@ -52,7 +52,7 @@ export default async function CrewPage({
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
-    isRoomMember ? getCrewRoomPreview(crew.id) : Promise.resolve([]),
+    isRoomMember ? getCrewRoomPreview(crew.id, session?.member.id ?? null) : Promise.resolve([]),
     getCrewDirectory(),
   ]);
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;

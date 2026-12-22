@@ -92,6 +92,7 @@ export default async function CrewConsolePage({
         instagramHandle: crew.instagram_handle ?? "",
         cardBorderStyle: crew.card_border_style,
         cardFontStyle: crew.card_font_style,
+        roomTabOrder: crew.room_tab_order,
         plan: crew.plan,
         status: crew.subscription_status,
         trialEndsAt: crew.trial_ends_at,

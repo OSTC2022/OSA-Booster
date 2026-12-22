@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/supabase";
+import { hasBlockedMember } from "@/lib/blocks";
 
 /**
  * 크루허브 소셜 — 프로필 카드 좋아요 · 작성자 글 알림 구독 · 인앱 알림(🔔)
@@ -14,6 +15,7 @@ export type MemberSocialState = {
   subscriberCount: number;
   subscribedByMe: boolean;
   isSelf: boolean;
+  blockedByMe: boolean;
 };
 
 export type NotificationItem = {
@@ -40,7 +42,7 @@ export async function getMemberSocialState(
   viewerId: string | null,
 ): Promise<MemberSocialState> {
   const db = getDb();
-  const [likesRes, subsRes, likedRes, subRes] = await Promise.all([
+  const [likesRes, subsRes, likedRes, subRes, blockedByMe] = await Promise.all([
     db
       .from("crew_profile_likes")
       .select("id", { count: "exact", head: true })
@@ -65,6 +67,7 @@ export async function getMemberSocialState(
           .eq("subscriber_member_id", viewerId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    hasBlockedMember(viewerId, targetMemberId),
   ]);
   return {
     likeCount: countOf(likesRes),
@@ -72,6 +75,7 @@ export async function getMemberSocialState(
     subscriberCount: countOf(subsRes),
     subscribedByMe: Boolean((subRes as { data?: { id?: string } | null }).data?.id),
     isSelf: Boolean(viewerId && viewerId === targetMemberId),
+    blockedByMe,
   };
 }
 
@@ -118,7 +122,7 @@ export async function toggleAuthorSubscription(
   authorId: string,
 ): Promise<ToggleResult> {
   if (subscriberId === authorId) {
-    return { ok: false, error: "내 글은 직접 쓰니 구독할 필요가 없어요.", status: 400 };
+    return { ok: false, error: "내 글은 직접 쓰니 팔로우할 필요가 없어요.", status: 400 };
   }
   const db = getDb();
   const { data: author } = await db.from("crew_members").select("id").eq("id", authorId).maybeSingle();
@@ -133,14 +137,14 @@ export async function toggleAuthorSubscription(
 
   if (existing?.id) {
     const { error } = await db.from("crew_author_subscriptions").delete().eq("id", existing.id);
-    if (error) return { ok: false, error: "알림 구독을 해제하지 못했습니다.", status: 500 };
+    if (error) return { ok: false, error: "팔로우를 해제하지 못했습니다.", status: 500 };
   } else {
     const { error } = await db
       .from("crew_author_subscriptions")
       .insert({ author_member_id: authorId, subscriber_member_id: subscriberId });
     if (error && error.code !== "23505") {
       console.error("[social] subscribe insert", error.message);
-      return { ok: false, error: "알림 구독을 저장하지 못했습니다.", status: 500 };
+      return { ok: false, error: "팔로우를 저장하지 못했습니다.", status: 500 };
     }
   }
 

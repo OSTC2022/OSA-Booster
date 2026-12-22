@@ -77,7 +77,7 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="challenge" canManage={canManage} memberCount={members.length} />
+      <CrewRoomTabs crewId={crew.id} active="challenge" canManage={canManage} memberCount={members.length} tabOrder={crew.room_tab_order} />
       <CrewChallengeBoard
         crewId={crew.id}
         viewerId={session.member.id}

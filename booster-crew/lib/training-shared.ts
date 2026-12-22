@@ -23,6 +23,8 @@ export type TrainingDayInput = {
   location_label: string;
   map_url: string;
   is_hidden: boolean;
+  /** 정기런 여부 — 정기런 일정 카드에 🏃 정기런 배지 강조 */
+  is_regular_run: boolean;
 };
 
 export type TrainingDayView = TrainingDayInput & {
@@ -34,6 +36,8 @@ export type TrainingDayView = TrainingDayInput & {
   signup_count: number;
   signups: TrainingSignup[];
   is_signed_up: boolean;
+  /** 출석 인정된 크루원 id 목록 (크루장·운영진이 승인) */
+  attended_member_ids: string[];
 };
 
 export type TrainingPlaceView = {
@@ -212,6 +216,7 @@ export function createEmptyTrainingDays(weekStart: string): TrainingDayInput[] {
     location_label: "",
     map_url: "",
     is_hidden: false,
+    is_regular_run: false,
   }));
 }
 
@@ -260,6 +265,7 @@ export function normalizeSnapshotDays(raw: unknown): TrainingDayInput[] {
       location_label: String(row.location_label ?? ""),
       map_url: String(row.map_url ?? ""),
       is_hidden: Boolean(row.is_hidden),
+      is_regular_run: Boolean(row.is_regular_run),
     });
   }
   return out.sort((a, b) => a.weekday - b.weekday);
@@ -280,6 +286,7 @@ export function mergeDaysIntoWeek(loaded: TrainingDayInput[], weekStart: string)
       location_label: found.location_label ?? "",
       map_url: found.map_url ?? "",
       is_hidden: Boolean(found.is_hidden),
+      is_regular_run: Boolean(found.is_regular_run),
     };
   });
 }
@@ -298,6 +305,7 @@ export function buildWeekPayload(days: TrainingDayInput[]): TrainingDayInput[] {
       location_label: (found?.location_label ?? "").trim(),
       map_url: (found?.map_url ?? "").trim(),
       is_hidden: Boolean(found?.is_hidden),
+      is_regular_run: Boolean(found?.is_regular_run),
     };
   });
 }

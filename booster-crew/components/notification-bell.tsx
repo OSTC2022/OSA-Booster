@@ -214,7 +214,7 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
               <div className="px-4 py-8 text-center">
                 <p className="text-[13px] font-bold text-slate-700">아직 알림이 없어요.</p>
                 <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
-                  마음에 드는 크루원 프로필 카드에서 <b className="text-slate-700">🔔 글 알림 받기</b>를 누르면
+                  마음에 드는 크루원 프로필 카드에서 <b className="text-slate-700">🔔 팔로우</b>를 누르면
                   새 글을 올릴 때 알려 드려요.
                 </p>
               </div>

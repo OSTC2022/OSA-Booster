@@ -358,6 +358,7 @@ export function LoungeBoard({
                             memberId={post.author.id}
                             name={post.author.name}
                             avatarUrl={post.author.avatarUrl ?? null}
+                            avatarSize={18}
                             className="text-[11.5px] font-bold text-slate-700"
                           />
                         ) : (
@@ -427,6 +428,7 @@ export function LoungeBoard({
                         memberId={post.author.id}
                         name={post.author.name}
                         avatarUrl={post.author.avatarUrl ?? null}
+                        avatarSize={18}
                         className="text-[11px] font-bold text-slate-700"
                       />
                     ) : (

@@ -21,6 +21,8 @@ export type RoomMemberItem = {
   pbFull: string | null;
   monthlyKm: number;
   totalKm: number;
+  /** 이번 달 정기런 출석 인정 횟수 */
+  attendanceCount?: number;
   garminConnected: boolean;
   joinedAt: string;
 };
@@ -272,6 +274,9 @@ export function CrewMembersPanel({
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-slate-500">
                         <span>
                           이번 달 <b className="text-blue-700">{formatKm(m.monthlyKm)}km</b>
+                        </span>
+                        <span>
+                          ✅ 출석 <b className="text-emerald-700">{m.attendanceCount ?? 0}회</b>
                         </span>
                         <span>
                           누적 <b className="text-slate-800">{formatKm(m.totalKm)}km</b>

@@ -65,6 +65,7 @@ function toDayInput(row: CrewTrainingDayRow): TrainingDayInput {
     location_label: row.location_label ?? "",
     map_url: row.map_url ?? "",
     is_hidden: Boolean(row.is_hidden),
+    is_regular_run: Boolean(row.is_regular_run),
   };
 }
 
@@ -102,7 +103,7 @@ export async function loadTrainingWeekBundle(
   const weekLabel = formatWeekRangeLabel(weekStart);
   const dates = TRAINING_WEEKDAY_LABELS.map((_, i) => addDays(weekStart, i));
 
-  const [daysRes, signupsRes, snapsRes, placesRes, membersRes, prevRes, recentDaysRes] = await Promise.all([
+  const [daysRes, signupsRes, attendanceRes, snapsRes, placesRes, membersRes, prevRes, recentDaysRes] = await Promise.all([
     db.from("crew_training_days").select("*").eq("crew_id", crew.id).in("schedule_date", dates),
     db
       .from("crew_training_signups")
@@ -110,6 +111,13 @@ export async function loadTrainingWeekBundle(
       .eq("crew_id", crew.id)
       .in("schedule_date", dates)
       .order("created_at", { ascending: true }),
+    // 정기런 출석 인정 — 이번 주 날짜에 승인된 출석 기록
+    db
+      .from("crew_attendance_records")
+      .select("schedule_id, member_id")
+      .eq("crew_id", crew.id)
+      .eq("status", "attended")
+      .in("attended_date", dates),
     db
       .from("crew_training_snapshots")
       .select("*")
@@ -147,6 +155,7 @@ export async function loadTrainingWeekBundle(
 
   if (daysRes.error) console.error("[crew-training] load days", daysRes.error.message);
   if (signupsRes.error) console.error("[crew-training] load signups", signupsRes.error.message);
+  if (attendanceRes.error) console.error("[crew-training] load attendance", attendanceRes.error.message);
   if (snapsRes.error) console.error("[crew-training] load snapshots", snapsRes.error.message);
   if (placesRes.error) console.error("[crew-training] load places", placesRes.error.message);
   if (recentDaysRes.error) console.error("[crew-training] load recent days", recentDaysRes.error.message);
@@ -160,6 +169,12 @@ export async function loadTrainingWeekBundle(
     const list = signupsByDate.get(key) ?? [];
     list.push(signupView(row));
     signupsByDate.set(key, list);
+  }
+  const attendedByDayId = new Map<string, string[]>();
+  for (const row of (attendanceRes.data ?? []) as { schedule_id: string; member_id: string }[]) {
+    const list = attendedByDayId.get(row.schedule_id) ?? [];
+    if (!list.includes(row.member_id)) list.push(row.member_id);
+    attendedByDayId.set(row.schedule_id, list);
   }
 
   const days: TrainingDayView[] = TRAINING_WEEKDAY_LABELS.map((label, i) => {
@@ -180,10 +195,12 @@ export async function loadTrainingWeekBundle(
         location_label: "",
         map_url: "",
         is_hidden: false,
+        is_regular_run: false,
         map_href: null,
         signup_count: 0,
         signups: [],
         is_signed_up: false,
+        attended_member_ids: [],
       };
     }
     const input = toDayInput(row);
@@ -197,6 +214,7 @@ export async function loadTrainingWeekBundle(
       signup_count: signups.length,
       signups,
       is_signed_up: signups.some((s) => s.member_id === viewer.id),
+      attended_member_ids: attendedByDayId.get(row.id) ?? [],
     };
   });
 
@@ -363,6 +381,7 @@ export async function saveTrainingWeek(
       location_label: day.location_label,
       map_url: day.map_url,
       is_hidden: day.is_hidden,
+      is_regular_run: day.is_regular_run,
       updated_at: now,
     });
     // 같은 주 내용이 바뀌면 그날 참여 신청은 초기화 (OneStep 스케줄과 동일 규칙)
@@ -660,4 +679,75 @@ export async function deleteTrainingSnapshot(
 
 export function trainingDateLabel(dateKey: string | null | undefined): string | null {
   return formatDateShort(dateKey);
+}
+
+/** 정기런 출석 인정 토글 (크루장·운영진) — 참여자 명단에서 원클릭 */
+export async function toggleTrainingAttendance(
+  crewId: string,
+  actor: CrewMemberRow,
+  dayId: string,
+  memberId: string,
+): Promise<TrainingResult<{ attended: boolean; attendedMemberIds: string[] }>> {
+  if (!isCrewManager(actor) || actor.crew_id !== crewId) {
+    return { ok: false, error: "크루장·운영진만 출석을 인정할 수 있습니다." };
+  }
+  const db = getDb();
+  const { data: dayData } = await db
+    .from("crew_training_days")
+    .select("*")
+    .eq("id", dayId)
+    .eq("crew_id", crewId)
+    .maybeSingle();
+  if (!dayData) return { ok: false, error: "훈련 일정을 찾을 수 없습니다." };
+  const day = dayData as CrewTrainingDayRow;
+  if (!day.is_regular_run) return { ok: false, error: "정기런으로 설정된 일정에서만 출석을 인정할 수 있습니다." };
+
+  const { data: target } = await db
+    .from("crew_members")
+    .select("id")
+    .eq("id", memberId)
+    .eq("crew_id", crewId)
+    .eq("join_status", "approved")
+    .maybeSingle();
+  if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
+
+  const { data: existing } = await db
+    .from("crew_attendance_records")
+    .select("id")
+    .eq("schedule_id", day.id)
+    .eq("member_id", memberId)
+    .maybeSingle();
+
+  let attended: boolean;
+  if (existing?.id) {
+    const { error } = await db.from("crew_attendance_records").delete().eq("id", existing.id);
+    if (error) return { ok: false, error: "출석 취소에 실패했습니다." };
+    attended = false;
+  } else {
+    const now = new Date().toISOString();
+    const { error } = await db.from("crew_attendance_records").insert({
+      crew_id: crewId,
+      schedule_id: day.id,
+      member_id: memberId,
+      status: "attended",
+      attended_date: String(day.schedule_date).slice(0, 10),
+      approved_by: actor.id,
+      approved_at: now,
+    });
+    if (error && error.code !== "23505") {
+      console.error("[crew-training] attendance insert", error.message);
+      return { ok: false, error: "출석 인정에 실패했습니다." };
+    }
+    attended = true;
+  }
+
+  const { data: rows } = await db
+    .from("crew_attendance_records")
+    .select("member_id")
+    .eq("schedule_id", day.id)
+    .eq("status", "attended");
+  const attendedMemberIds = Array.from(
+    new Set(((rows ?? []) as { member_id: string }[]).map((r) => r.member_id)),
+  );
+  return { ok: true, attended, attendedMemberIds };
 }

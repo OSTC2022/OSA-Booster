@@ -10,6 +10,7 @@ import {
   saveTrainingWeek,
   staffAddTrainingSignup,
   staffRemoveTrainingSignup,
+  toggleTrainingAttendance,
   toggleTrainingSignup,
 } from "@/lib/crew-training-data";
 import { getDb } from "@/lib/supabase";
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
     "delete-snapshot",
     "staff-add-signup",
     "staff-remove-signup",
+    "toggle-attendance",
   ]);
   if (managerOnlyActions.has(action) && !isCrewManager(member)) {
     return jsonError("크루장·운영진만 훈련표를 수정할 수 있습니다.", 403);
@@ -109,6 +111,14 @@ export async function POST(request: Request) {
       const result = await staffRemoveTrainingSignup(crewId, member, dayId, targetMemberId);
       if (!result.ok) return jsonError(result.error);
       return jsonOk({ signupCount: result.signupCount, signups: result.signups });
+    }
+    case "toggle-attendance": {
+      const dayId = str(body.dayId);
+      const targetMemberId = str(body.memberId);
+      if (!dayId || !targetMemberId) return jsonError("출석을 인정할 크루원을 선택해 주세요.");
+      const result = await toggleTrainingAttendance(crewId, member, dayId, targetMemberId);
+      if (!result.ok) return jsonError(result.error);
+      return jsonOk({ attended: result.attended, attendedMemberIds: result.attendedMemberIds });
     }
     case "save-place": {
       const result = await saveTrainingPlace(crewId, member, {

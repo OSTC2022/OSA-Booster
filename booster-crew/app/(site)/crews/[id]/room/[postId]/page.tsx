@@ -19,14 +19,16 @@ export default async function RoomPostPage({
 }) {
   const { id, postId } = await params;
   const db = getDb();
-  const { data: crewData } = await db.from("crews").select("*").eq("id", id).maybeSingle();
+  const [{ data: crewData }, session] = await Promise.all([
+    db.from("crews").select("*").eq("id", id).maybeSingle(),
+    getSession(),
+  ]);
   if (!crewData) notFound();
   const crew = crewData as CrewRow;
 
-  const detail = await getCrewPostDetail(postId);
+  const detail = await getCrewPostDetail(postId, session?.member.id ?? null);
   if (!detail || detail.post.crew_id !== crew.id) notFound();
 
-  const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/${postId}`)}`);
   if (isPendingCrewMember(session)) redirect("/home");
   if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {

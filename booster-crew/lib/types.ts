@@ -32,6 +32,8 @@ export type CrewRow = {
   updated_at: string;
   /** 추가 활동 지역 [{region, regionCity, mainSpot}] — 대표 활동 지역은 region/region_city/main_spot */
   extra_regions?: unknown;
+  /** 크루방 상단 탭 순서 JSON 배열 (기본: ranking · board · training · marathon · challenge · members) */
+  room_tab_order?: unknown;
 };
 
 export type CrewSubscriptionEventRow = {
@@ -215,6 +217,8 @@ export type CrewTrainingDayRow = {
   location_label: string;
   map_url: string;
   is_hidden: boolean;
+  /** 정기런 여부 — 정기런 일정 카드에 🏃 정기런 배지·출석 인정 */
+  is_regular_run?: boolean;
   created_at: string;
   updated_at: string;
 };

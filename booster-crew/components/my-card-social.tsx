@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 /**
- * /home MY CARD 하단 소셜 바 — ❤️ 좋아요 토글(낙관적 UI) + 받은 좋아요/구독자 수.
+ * /home MY CARD 하단 소셜 바 — ❤️ 좋아요 토글(낙관적 UI) + 받은 좋아요/팔로워 수.
  *  · 클릭 즉시 하트·카운트가 바뀌고, 실패할 때만 롤백한다.
  */
 export function MyCardSocial({
@@ -71,7 +71,7 @@ export function MyCardSocial({
         data-testid="home-my-card-subscribers"
         className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/70 px-2.5 text-[11px] font-bold leading-none text-slate-600"
       >
-        🔔 구독자 <span className="tabular-nums text-blue-700">{subscriberCount}</span>명
+        🔔 팔로워 <span className="tabular-nums text-blue-700">{subscriberCount}</span>명
       </span>
       {error ? <span className="text-[10.5px] font-bold text-rose-600">{error}</span> : null}
     </div>

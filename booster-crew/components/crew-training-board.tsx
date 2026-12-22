@@ -359,6 +359,32 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
     showMessage({ type: "ok", text: "참여자를 삭제했습니다." });
   }
 
+  async function toggleAttendance(day: TrainingDayView, memberId: string) {
+    if (!day.id) return;
+    const prev = day.attended_member_ids;
+    const wasAttended = prev.includes(memberId);
+    // 낙관적 반영 — 클릭 즉시 출석 인정/취소가 보인다
+    patchDay(day.id, {
+      attended_member_ids: wasAttended ? prev.filter((id) => id !== memberId) : [...prev, memberId],
+    });
+    const key = `attendance-${day.id}-${memberId}`;
+    setBusy(key);
+    setMessage(null);
+    const result = await post<{ attended: boolean; attendedMemberIds: string[] }>({
+      action: "toggle-attendance",
+      dayId: day.id,
+      memberId,
+    });
+    setBusy(null);
+    if (!result.ok) {
+      patchDay(day.id, { attended_member_ids: prev });
+      showMessage({ type: "err", text: result.error });
+      return;
+    }
+    patchDay(day.id, { attended_member_ids: result.attendedMemberIds });
+    showMessage({ type: "ok", text: result.attended ? `출석을 인정했습니다.` : `출석 인정을 취소했습니다.` });
+  }
+
   const visibleDays = bundle.days.filter((day) => isTrainingDayVotable(day));
   const hasAnySchedule = bundle.days.some((day) => day.id !== null);
   const mySignedCount = visibleDays.filter((d) => d.is_signed_up).length;
@@ -520,12 +546,22 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                       {formatDateWithWeekdayLabel(day.schedule_date) ?? ""}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     {savedDay?.id ? (
                       <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
                         👥 {signups.length}명 참여
                       </span>
                     ) : null}
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-bold text-emerald-700">
+                      <input
+                        type="checkbox"
+                        data-testid={`day-regular-${day.weekday}`}
+                        className="h-3.5 w-3.5 accent-emerald-600"
+                        checked={day.is_regular_run}
+                        onChange={(e) => updateDay(day.weekday, { is_regular_run: e.target.checked })}
+                      />
+                      🏃 정기런
+                    </label>
                     <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-slate-500">
                       <input
                         type="checkbox"
@@ -716,7 +752,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               <div
                 key={`day-${day.weekday}`}
                 data-testid={`view-day-${day.weekday}`}
-                className="panel p-4"
+                className={`panel p-4 ${day.is_regular_run ? "border-emerald-200" : ""}`}
               >
                 <div className="flex items-start gap-3">
                   <button
@@ -738,6 +774,14 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                         {day.training_summary}
                       </span>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {day.is_regular_run ? (
+                          <span
+                            data-testid={`view-day-regular-${day.weekday}`}
+                            className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700"
+                          >
+                            🏃 정기런
+                          </span>
+                        ) : null}
                         {timesLabel ? (
                           <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-blue-700">
                             🕒 {timesLabel}
@@ -785,6 +829,18 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                         {day.signups.length > 0 ? (
                           <span className="text-[11.5px] font-semibold text-slate-600">
                             {day.signups.map((s) => s.member_name).join(", ")}
+                          </span>
+                        ) : null}
+                        {day.is_regular_run ? (
+                          <span
+                            data-testid={`view-day-attendance-${day.weekday}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                              day.attended_member_ids.length > 0
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                : "border-sky-100 bg-slate-50 text-slate-400"
+                            }`}
+                          >
+                            ✅ 출석 {day.attended_member_ids.length}명
                           </span>
                         ) : null}
                         {day.is_signed_up ? (
@@ -938,6 +994,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
         description={
           participantDay
             ? [
+                participantDay.is_regular_run ? "🏃 정기런" : "",
                 participantDay.schedule_date_label,
                 formatTrainingTimesLabel(participantDay.training_time),
                 participantDay.location_label ? `📍 ${participantDay.location_label}` : "",
@@ -955,13 +1012,32 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               </p>
             ) : (
               <ul className="max-h-56 space-y-1.5 overflow-y-auto" data-testid="participant-list">
-                {participantDay.signups.map((signup) => (
+                {participantDay.signups.map((signup) => {
+                  const attended = participantDay.attended_member_ids.includes(signup.member_id);
+                  const attendanceKey = participantDay.id ? `attendance-${participantDay.id}-${signup.member_id}` : "";
+                  return (
                   <li
                     key={signup.member_id}
                     className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2 text-[12.5px]"
                   >
                     <span className="font-bold text-slate-800">{signup.member_name}</span>
                     <span className="flex items-center gap-2">
+                      {canEdit && participantDay.is_regular_run ? (
+                        <button
+                          type="button"
+                          data-testid={`attendance-toggle-${signup.member_id}`}
+                          aria-pressed={attended}
+                          disabled={busy === attendanceKey}
+                          onClick={() => void toggleAttendance(participantDay, signup.member_id)}
+                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
+                            attended
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              : "border-sky-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700"
+                          }`}
+                        >
+                          {attended ? "출석 인정됨 ✓" : "출석 인정"}
+                        </button>
+                      ) : null}
                       <span className="text-[11px] text-slate-400">{formatKstDateTime(signup.signed_at)}</span>
                       {canEdit ? (
                         <button
@@ -976,7 +1052,8 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                       ) : null}
                     </span>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
 

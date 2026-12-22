@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { useBoardViewMode } from "@/components/board-view-mode";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -57,9 +58,11 @@ function PostNumber({ pinned, number }: { pinned: boolean; number: number }) {
 function PostAuthor({
   post,
   className = "",
+  avatarSize = 22,
 }: {
   post: RoomPostSummary;
   className?: string;
+  avatarSize?: number;
 }) {
   if (post.author_id) {
     return (
@@ -67,6 +70,7 @@ function PostAuthor({
         memberId={post.author_id}
         name={post.authorName}
         avatarUrl={post.authorAvatarUrl ?? null}
+        avatarSize={avatarSize}
         className={`text-[11.5px] font-bold text-slate-700 ${className}`}
       />
     );
@@ -85,16 +89,23 @@ export function RoomBoardList({
   base,
   canManage,
   isMember,
+  viewerId = null,
 }: {
   posts: RoomPostSummary[];
   crewId: string;
   base: string;
   canManage: boolean;
   isMember: boolean;
+  viewerId?: string | null;
 }) {
   const viewMode = useBoardViewMode();
-  const pinnedPosts = posts.filter((p) => p.pinned);
-  const regularPosts = posts.filter((p) => !p.pinned);
+  // 낙관적 차단 — 차단 성공 즉시 해당 회원의 글을 목록에서 사라지게 한다
+  const [hiddenAuthors, setHiddenAuthors] = useState<string[]>([]);
+  const onBlocked = (authorId: string) =>
+    setHiddenAuthors((cur) => (cur.includes(authorId) ? cur : [...cur, authorId]));
+  const visiblePosts = posts.filter((p) => !p.author_id || !hiddenAuthors.includes(p.author_id));
+  const pinnedPosts = visiblePosts.filter((p) => p.pinned);
+  const regularPosts = visiblePosts.filter((p) => !p.pinned);
   const pinnedIds = pinnedPosts.map((p) => p.id);
   const canReorderPins = canManage && pinnedPosts.length >= 2;
   // 네이버 카페식 번호: 최신 글이 가장 큰 번호
@@ -103,7 +114,7 @@ export function RoomBoardList({
     return idx >= 0 ? regularPosts.length - idx : 0;
   };
 
-  if (posts.length === 0) {
+  if (visiblePosts.length === 0) {
     return (
       <div className="panel p-10 text-center">
         <p className="text-[15px] font-bold text-slate-900">아직 이 게시판에 글이 없습니다.</p>
@@ -122,7 +133,7 @@ export function RoomBoardList({
   return (
     <div className="space-y-3">
       <div className="text-[11.5px] font-bold text-slate-500">
-        고정 {pinnedPosts.length} · 전체 {posts.length}개
+        고정 {pinnedPosts.length} · 전체 {visiblePosts.length}개
       </div>
 
       {viewMode === "list" ? (
@@ -138,7 +149,7 @@ export function RoomBoardList({
                   <th className="w-32 px-3 py-2 text-right font-bold">작성자</th>
                   <th className="w-12 px-2 py-2 text-center font-bold">❤️</th>
                   <th className="w-20 px-3 py-2 text-center font-bold">작성일</th>
-                  {canManage && <th className="w-12 px-2 py-2 text-center font-bold">관리</th>}
+                  <th className="w-10 px-2 py-2 text-center font-bold">{canManage ? "관리" : ""}</th>
                 </tr>
               </thead>
               <tbody>
@@ -187,11 +198,18 @@ export function RoomBoardList({
                       <td className="px-3 py-2.5 text-center align-middle text-[11px] tabular-nums text-slate-400">
                         {formatKstShort(post.created_at)}
                       </td>
-                      {canManage && (
-                        <td className="px-1 py-2.5 text-center align-middle">
-                          <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-d" />
-                        </td>
-                      )}
+                      <td className="px-1 py-2.5 text-center align-middle">
+                        <RoomPostAdminActions
+                          postId={post.id}
+                          pinned={post.pinned}
+                          category={post.category}
+                          testIdPrefix="room-manage-d"
+                          canManage={canManage}
+                          postAuthorId={post.author_id}
+                          viewerId={viewerId}
+                          onBlocked={onBlocked}
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -230,11 +248,18 @@ export function RoomBoardList({
                       <td className="px-3 py-2.5 text-center text-[11px] tabular-nums text-slate-400">
                         {formatKstShort(post.created_at)}
                       </td>
-                      {canManage && (
-                        <td className="px-1 py-2.5 text-center align-middle">
-                          <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-d" />
-                        </td>
-                      )}
+                      <td className="px-1 py-2.5 text-center align-middle">
+                        <RoomPostAdminActions
+                          postId={post.id}
+                          pinned={post.pinned}
+                          category={post.category}
+                          testIdPrefix="room-manage-d"
+                          canManage={canManage}
+                          postAuthorId={post.author_id}
+                          viewerId={viewerId}
+                          onBlocked={onBlocked}
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -242,7 +267,7 @@ export function RoomBoardList({
             </table>
           </div>
 
-          {/* 모바일 목록 — 카드형 행: 좌측 번호/[공지], 우측 상단 ⋯, 우측 하단 작성자 */}
+          {/* 모바일 목록 — 좌측 번호/[공지], 우측 상단 ⋯, 제목 아래 한 줄 메타([말머리] 날짜 · ♥ N) + 미니 아바타 작성자 */}
           <ul className="divide-y divide-sky-50 sm:hidden">
             {pinnedPosts.map((post, pinIndex) => {
               const meta = roomCategoryMeta(post.category);
@@ -251,7 +276,7 @@ export function RoomBoardList({
                   key={post.id}
                   data-testid={`room-post-${post.id}`}
                   data-pinned="true"
-                  className="bg-gradient-to-r from-amber-50/70 via-sky-50/30 to-white px-3.5 py-3"
+                  className="bg-gradient-to-r from-amber-50/70 via-sky-50/30 to-white px-3.5 py-2.5"
                 >
                   <div className="flex items-start gap-2">
                     <span className="mt-0.5 flex w-10 shrink-0 justify-center">
@@ -266,44 +291,49 @@ export function RoomBoardList({
                           {post.title}
                           <PostExtras post={post} />
                         </Link>
-                        {canManage ? (
-                          <div className="-mt-1 -mr-1 shrink-0">
-                            <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-m" />
-                          </div>
-                        ) : null}
+                        <div className="-mt-1 -mr-1 shrink-0">
+                          <RoomPostAdminActions
+                            postId={post.id}
+                            pinned={post.pinned}
+                            category={post.category}
+                            testIdPrefix="room-manage-m"
+                            canManage={canManage}
+                            postAuthorId={post.author_id}
+                            viewerId={viewerId}
+                            onBlocked={onBlocked}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                        <span className={`inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
-                          {meta.icon} {meta.label}
-                        </span>
-                        <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
-                        <span>· ❤️ {post.likeCount}</span>
-                        {post.commentCount > 0 ? <span>· 💬 {post.commentCount}</span> : null}
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
+                            {meta.icon} {meta.label}
+                          </span>
+                          <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
+                          <span>· ❤️ {post.likeCount}</span>
+                          {post.commentCount > 0 ? <span>· 💬 {post.commentCount}</span> : null}
+                        </div>
+                        <PostAuthor post={post} avatarSize={18} className="shrink-0 whitespace-nowrap" />
                       </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 pl-12">
-                    <div className="flex items-center">
-                      {canReorderPins ? (
-                        <PinOrderButtons
-                          crewId={crewId}
-                          postId={post.id}
-                          canUp={pinIndex > 0}
-                          canDown={pinIndex < pinnedPosts.length - 1}
-                        />
-                      ) : null}
+                  {canReorderPins ? (
+                    <div className="mt-1 flex items-center pl-12">
+                      <PinOrderButtons
+                        crewId={crewId}
+                        postId={post.id}
+                        canUp={pinIndex > 0}
+                        canDown={pinIndex < pinnedPosts.length - 1}
+                      />
                     </div>
-                    <div className="ml-auto flex items-center justify-end">
-                      <PostAuthor post={post} />
-                    </div>
-                  </div>
+                  ) : null}
                 </li>
               );
             })}
             {regularPosts.map((post) => {
               const meta = roomCategoryMeta(post.category);
               return (
-                <li key={post.id} data-testid={`room-post-${post.id}`} data-pinned="false" className="px-3.5 py-3">
+                <li key={post.id} data-testid={`room-post-${post.id}`} data-pinned="false" className="px-3.5 py-2.5">
                   <div className="flex items-start gap-2">
                     <span className="mt-0.5 flex w-10 shrink-0 justify-center">
                       <PostNumber pinned={false} number={numberOf(post)} />
@@ -316,24 +346,31 @@ export function RoomBoardList({
                             <PostExtras post={post} />
                           </div>
                         </Link>
-                        {canManage ? (
-                          <div className="-mt-1 -mr-1 shrink-0">
-                            <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-m" />
-                          </div>
-                        ) : null}
+                        <div className="-mt-1 -mr-1 shrink-0">
+                          <RoomPostAdminActions
+                            postId={post.id}
+                            pinned={post.pinned}
+                            category={post.category}
+                            testIdPrefix="room-manage-m"
+                            canManage={canManage}
+                            postAuthorId={post.author_id}
+                            viewerId={viewerId}
+                            onBlocked={onBlocked}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                        <span className={`inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
-                          {meta.icon} {meta.label}
-                        </span>
-                        <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
-                        <span>· ❤️ {post.likeCount}</span>
-                        {post.commentCount > 0 ? <span>· 💬 {post.commentCount}</span> : null}
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
+                            {meta.icon} {meta.label}
+                          </span>
+                          <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
+                          <span>· ❤️ {post.likeCount}</span>
+                          {post.commentCount > 0 ? <span>· 💬 {post.commentCount}</span> : null}
+                        </div>
+                        <PostAuthor post={post} avatarSize={18} className="shrink-0 whitespace-nowrap" />
                       </div>
                     </div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-end gap-2 pr-0.5">
-                    <PostAuthor post={post} />
                   </div>
                 </li>
               );
@@ -342,7 +379,7 @@ export function RoomBoardList({
         </section>
       ) : (
         <section className="space-y-2.5" data-testid="room-card-view">
-          {posts.map((post) => {
+          {visiblePosts.map((post) => {
             const meta = roomCategoryMeta(post.category);
             const isMeetup = post.category === "meetup";
             const pinIndex = post.pinned ? pinnedIds.indexOf(post.id) : -1;
@@ -402,9 +439,16 @@ export function RoomBoardList({
                     </Link>
                   </div>
                   <div className="-mt-1 -mr-1 flex shrink-0 flex-col items-end gap-1.5">
-                    {canManage && (
-                      <RoomPostAdminActions postId={post.id} pinned={post.pinned} category={post.category} testIdPrefix="room-manage-c" />
-                    )}
+                    <RoomPostAdminActions
+                      postId={post.id}
+                      pinned={post.pinned}
+                      category={post.category}
+                      testIdPrefix="room-manage-c"
+                      canManage={canManage}
+                      postAuthorId={post.author_id}
+                      viewerId={viewerId}
+                      onBlocked={onBlocked}
+                    />
                     {canReorder ? (
                       <PinOrderButtons
                         crewId={crewId}

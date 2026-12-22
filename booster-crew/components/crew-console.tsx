@@ -24,6 +24,7 @@ import { formatKm, formatPhone } from "@/lib/format";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD, CREW_PLANS, getPlan } from "@/lib/plans";
 import { MAX_EXTRA_REGIONS, PROVINCES, citiesOfProvince, normalizeProvince, regionLabel, type CrewRegionEntry } from "@/lib/regions";
+import { ROOM_TAB_SHORT_LABEL, normalizeRoomTabOrder, type RoomTabKey } from "@/lib/room-tabs";
 import { ACTIVITY_CATEGORIES, CATEGORY_LABELS } from "@/lib/rules";
 import type { CrewApprovalStatus, CrewPlan, CrewSubscriptionStatus } from "@/lib/types";
 
@@ -47,6 +48,7 @@ type Props = {
     instagramHandle?: string;
     cardBorderStyle: string;
     cardFontStyle: string;
+    roomTabOrder?: unknown;
     plan: CrewPlan;
     status: CrewSubscriptionStatus;
     trialEndsAt: string | null;
@@ -132,7 +134,18 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
   const cityOptions = citiesOfProvince(region);
   const [cardBorder, setCardBorder] = useState(normalizeBorderStyle(crew.cardBorderStyle));
   const [cardFont, setCardFont] = useState(normalizeFontStyle(crew.cardFontStyle));
+  const [tabOrder, setTabOrder] = useState<RoomTabKey[]>(() => normalizeRoomTabOrder(crew.roomTabOrder));
   const subscribedForStyle = canUseCardStyles(crew.status);
+
+  function moveTab(index: number, dir: -1 | 1) {
+    setTabOrder((cur) => {
+      const target = index + dir;
+      if (target < 0 || target >= cur.length) return cur;
+      const next = [...cur];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
 
   // 시즌 룰
   const [useDefaults, setUseDefaults] = useState(
@@ -780,6 +793,85 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
           <div className="mt-1 text-right text-[10.5px] font-semibold text-slate-500">
             {description.length}/{CREW_DESCRIPTION_MAX}자
           </div>
+        </div>
+      </section>
+
+      {/* 크루방 탭 순서 설정 — 맨 앞 탭이 크루방 기본 진입 화면, 크루 관리는 우측 끝 고정 */}
+      <section className="panel p-5" data-testid="room-tab-order-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-extrabold text-slate-900">🗂️ 크루방 탭 순서 설정</h2>
+          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-500">
+            크루원 전체에 바로 반영
+          </span>
+        </div>
+        <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+          ↑/↓로 순서를 바꾸고 저장하세요. <b className="text-blue-700">맨 앞에 놓인 탭</b>이 크루방 첫 화면이 되고,
+          <b className="text-slate-700"> 크루 관리</b>는 운영진·크루장에게 항상 오른쪽 끝에 고정됩니다.
+        </p>
+        <ol className="mt-3 space-y-1.5" data-testid="room-tab-order-list">
+          {tabOrder.map((key, index) => (
+            <li
+              key={key}
+              data-testid={`room-tab-order-item-${key}`}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                index === 0 ? "border-blue-300 bg-blue-50/70" : "border-sky-100 bg-white"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-extrabold text-slate-500">
+                  {index + 1}
+                </span>
+                <span className="truncate text-[13px] font-extrabold text-slate-800">
+                  {ROOM_TAB_SHORT_LABEL[key]}
+                </span>
+                {index === 0 ? (
+                  <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
+                    첫 화면
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`room-tab-up-${key}`}
+                  aria-label={`${ROOM_TAB_SHORT_LABEL[key]} 위로`}
+                  disabled={index === 0 || busyKey === "room-tab-order"}
+                  onClick={() => moveTab(index, -1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-white text-[11px] font-extrabold text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-30"
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  data-testid={`room-tab-down-${key}`}
+                  aria-label={`${ROOM_TAB_SHORT_LABEL[key]} 아래로`}
+                  disabled={index === tabOrder.length - 1 || busyKey === "room-tab-order"}
+                  onClick={() => moveTab(index, 1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-white text-[11px] font-extrabold text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-30"
+                >
+                  ▼
+                </button>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            data-testid="room-tab-order-save"
+            className="btn-primary !px-4 !py-2 !text-[12.5px]"
+            disabled={busyKey === "room-tab-order"}
+            onClick={() =>
+              void run(
+                "room-tab-order",
+                "/api/crew/settings",
+                { roomTabOrder: tabOrder },
+                "크루방 탭 순서를 저장했습니다. 크루원 화면에 바로 반영됩니다.",
+              )
+            }
+          >
+            {busyKey === "room-tab-order" ? "저장 중…" : "순서 저장"}
+          </button>
         </div>
       </section>
 

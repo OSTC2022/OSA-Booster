@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
@@ -44,13 +45,14 @@ type Profile = {
   featuredPb?: string | null;
   /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} — 대표 PB 카드 3D 플립 뒷면 */
   pbDetails?: PbDetails | null;
-  /** ❤️ 좋아요 · 🔔 글 알림 구독 상태 (로그인한 보는 사람 기준) */
+  /** ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 상태 (로그인한 보는 사람 기준) */
   social?: {
     likeCount: number;
     likedByMe: boolean;
     subscriberCount: number;
     subscribedByMe: boolean;
     isSelf: boolean;
+    blockedByMe?: boolean;
   };
   /** 크루허브 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
   badges?: MemberBadgeResult[];
@@ -90,6 +92,7 @@ export function MemberNameButton({
   className = "",
   showAvatar = true,
   avatarSize = 22,
+  children,
 }: {
   memberId: string;
   name: string;
@@ -97,17 +100,22 @@ export function MemberNameButton({
   className?: string;
   showAvatar?: boolean;
   avatarSize?: number;
+  /** 커스텀 트리거 (예: 랭킹 행 전체) — 넘기면 기본 아바타·이름·ⓘ 대신 이 내용을 버튼 안에 그린다 */
+  children?: React.ReactNode;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // ❤️ 좋아요 · 🔔 글 알림 구독 — 낙관적 UI(클릭 즉시 반영, 실패 시 롤백)
+  // ❤️ 좋아요 · 🔔 팔로우 — 낙관적 UI(클릭 즉시 반영, 실패 시 롤백)
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [subscribed, setSubscribed] = useState(false);
   const [subscriberCount, setSubscriberCount] = useState(0);
+  const [blocked, setBlocked] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const [subBusy, setSubBusy] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
   const [socialMsg, setSocialMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
@@ -149,7 +157,7 @@ export function MemberNameButton({
       const res = await fetch(`/api/members/${profile.id}/subscribe`, { method: "POST" });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
-        throw new Error(typeof data.error === "string" ? data.error : "알림 구독을 처리하지 못했습니다.");
+        throw new Error(typeof data.error === "string" ? data.error : "팔로우를 처리하지 못했습니다.");
       }
       const nowSubscribed = Boolean(data.subscribed);
       setSubscribed(nowSubscribed);
@@ -157,15 +165,57 @@ export function MemberNameButton({
       setSocialMsg({
         type: "ok",
         text: nowSubscribed
-          ? `알림 구독 시작! ${profile.name} 님의 새 글이 헤더 🔔에 표시됩니다.`
-          : `${profile.name} 님의 글 알림을 해제했습니다.`,
+          ? `팔로우 시작! ${profile.name} 님의 새 글이 헤더 🔔에 표시됩니다.`
+          : `${profile.name} 님 팔로우를 해제했습니다.`,
       });
     } catch (err) {
       setSubscribed(!next);
       setSubscriberCount(prevCount);
-      setSocialMsg({ type: "err", text: err instanceof Error ? err.message : "알림 구독을 처리하지 못했습니다." });
+      setSocialMsg({ type: "err", text: err instanceof Error ? err.message : "팔로우를 처리하지 못했습니다." });
     } finally {
       setSubBusy(false);
+    }
+  }
+
+  async function toggleBlock() {
+    if (!profile || blockBusy || profile.social?.isSelf) return;
+    const next = !blocked;
+    if (
+      next &&
+      !window.confirm(
+        "차단하면 이 회원의 글과 댓글이 내 화면에서 보이지 않아요. 상대방에게는 알려지지 않습니다.",
+      )
+    ) {
+      return;
+    }
+    const prev = blocked;
+    setBlocked(next);
+    setBlockBusy(true);
+    setSocialMsg(null);
+    try {
+      const res = await fetch(`/api/members/${profile.id}/block`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blocked: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "차단을 처리하지 못했습니다.");
+      }
+      const nowBlocked = Boolean(data.blocked);
+      setBlocked(nowBlocked);
+      setSocialMsg({
+        type: "ok",
+        text: nowBlocked
+          ? "차단했습니다. 이 회원의 글과 댓글이 내 화면에서 보이지 않아요."
+          : "차단을 해제했습니다.",
+      });
+      router.refresh();
+    } catch (err) {
+      setBlocked(prev);
+      setSocialMsg({ type: "err", text: err instanceof Error ? err.message : "차단을 처리하지 못했습니다." });
+    } finally {
+      setBlockBusy(false);
     }
   }
 
@@ -185,6 +235,7 @@ export function MemberNameButton({
           setLikeCount(Number(p.social?.likeCount ?? 0));
           setSubscribed(Boolean(p.social?.subscribedByMe));
           setSubscriberCount(Number(p.social?.subscriberCount ?? 0));
+          setBlocked(Boolean(p.social?.blockedByMe));
         }
       })
       .catch((err) => {
@@ -232,16 +283,26 @@ export function MemberNameButton({
           setSocialMsg(null);
           setOpen(true);
         }}
-        className={`inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`}
+        className={
+          children !== undefined
+            ? `text-left underline-offset-2 hover:underline ${className}`
+            : `inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`
+        }
         title={`${name} 프로필 보기`}
       >
-        {showAvatar ? (
-          <MemberAvatar name={name} avatarUrl={profile?.avatarUrl ?? avatarUrl ?? null} size={avatarSize} ring={false} />
-        ) : null}
-        {name}
-        <span aria-hidden className="text-[10px] opacity-60">
-          ⓘ
-        </span>
+        {children !== undefined ? (
+          children
+        ) : (
+          <>
+            {showAvatar ? (
+              <MemberAvatar name={name} avatarUrl={profile?.avatarUrl ?? avatarUrl ?? null} size={avatarSize} ring={false} />
+            ) : null}
+            {name}
+            <span aria-hidden className="text-[10px] opacity-60">
+              ⓘ
+            </span>
+          </>
+        )}
       </button>
 
       {open && (
@@ -314,7 +375,7 @@ export function MemberNameButton({
                   </button>
                 </div>
 
-                {/* ❤️ 좋아요 · 🔔 글 알림 구독 (낙관적 UI) */}
+                {/* ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 (낙관적 UI) */}
                 <div className="rounded-2xl border border-sky-100 bg-white p-3" data-testid="member-profile-social">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -351,19 +412,36 @@ export function MemberNameButton({
                         }`}
                       >
                         <span aria-hidden="true">{subscribed ? "🔔" : "🔕"}</span>
-                        {subscribed ? "알림 중" : "글 알림 받기"}
+                        {subscribed ? "팔로잉" : "팔로우"}
                         <span className="tabular-nums text-[11px] font-bold opacity-70">
                           {subscriberCount}
                         </span>
                       </button>
                     )}
+                    {!profile.social?.isSelf ? (
+                      <button
+                        type="button"
+                        data-testid="member-profile-block"
+                        aria-pressed={blocked}
+                        disabled={blockBusy}
+                        onClick={() => void toggleBlock()}
+                        className={`ml-auto inline-flex h-9 items-center gap-1 rounded-xl border px-3 text-[12px] font-extrabold transition-all active:scale-95 disabled:opacity-60 ${
+                          blocked
+                            ? "border-rose-300 bg-rose-50 text-rose-600"
+                            : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+                        }`}
+                      >
+                        <span aria-hidden="true">🚫</span>
+                        {blocked ? "차단 해제" : "차단하기"}
+                      </button>
+                    ) : null}
                   </div>
                   <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
                     {profile.social?.isSelf
-                      ? `글 알림 구독자 ${subscriberCount}명 · 이 카드를 누르면 다른 크루원이 좋아요를 남길 수 있어요.`
+                      ? `팔로워 ${subscriberCount}명 · 이 카드를 누르면 다른 크루원이 좋아요를 남길 수 있어요.`
                       : subscribed
-                        ? "구독 중인 작성자의 새 글은 헤더 🔔 알림에서 확인할 수 있어요."
-                        : "좋아요를 남기거나, 좋은 글을 쓰는 크루원의 새 글 알림을 받아 보세요."}
+                        ? "팔로잉 중인 작성자의 새 글은 헤더 🔔 알림에서 확인할 수 있어요."
+                        : "좋아요를 남기거나, 좋은 글을 쓰는 크루원을 팔로우해 새 글 알림을 받아 보세요."}
                   </p>
                   {socialMsg ? (
                     <p

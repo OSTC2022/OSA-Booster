@@ -15,7 +15,7 @@ import {
   type ShopCouponRules,
 } from "@/lib/shop";
 
-type SidebarTab = "battle" | "records" | "shop" | "links";
+type SidebarTab = "battle" | "records" | "shop" | "inquiries" | "links";
 
 type OverviewCrew = {
   id: string;
@@ -71,6 +71,17 @@ type OverviewProduct = {
   sort_order: number;
 };
 
+type OverviewInquiry = {
+  id: string;
+  companyName: string;
+  contactName: string;
+  contactInfo: string;
+  inquiryType: string;
+  message: string;
+  status: string;
+  createdAt: string;
+};
+
 type Overview = {
   season: {
     id: string;
@@ -83,6 +94,7 @@ type Overview = {
   products: OverviewProduct[];
   couponRules: ShopCouponRules;
   betaInstantCrewApproval: boolean;
+  inquiries?: OverviewInquiry[];
 };
 
 type ProductForm = {
@@ -290,6 +302,8 @@ export function AdminSidebar() {
   const records = data?.records ?? [];
   const products = data?.products ?? [];
   const crews = data?.crews ?? [];
+  const inquiries = data?.inquiries ?? [];
+  const inquiryStatusLabel: Record<string, string> = { received: "접수", reviewing: "검토중", done: "완료" };
 
   return (
     <>
@@ -346,12 +360,13 @@ export function AdminSidebar() {
               </div>
 
               {/* 탭 */}
-              <div className="grid grid-cols-4 gap-1 border-b border-sky-100 bg-sky-50/60 px-3 py-2" role="tablist">
+              <div className="grid grid-cols-5 gap-1 border-b border-sky-100 bg-sky-50/60 px-3 py-2" role="tablist">
                 {(
                   [
                     { id: "battle", label: "대항전", testId: "sidebar-tab-battle" },
                     { id: "records", label: "공식랭킹", testId: "sidebar-tab-records" },
                     { id: "shop", label: "스토어", testId: "sidebar-tab-shop" },
+                    { id: "inquiries", label: "제휴 문의", testId: "sidebar-tab-inquiries" },
                     { id: "links", label: "바로가기", testId: "sidebar-tab-links" },
                   ] as { id: SidebarTab; label: string; testId: string }[]
                 ).map((t) => (
@@ -365,7 +380,7 @@ export function AdminSidebar() {
                       setTab(t.id);
                       setMessage(null);
                     }}
-                    className={`rounded-lg px-2 py-2 text-[12px] font-extrabold transition-colors ${
+                    className={`rounded-lg px-1 py-2 text-[11.5px] font-extrabold transition-colors ${
                       tab === t.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
                     }`}
                   >
@@ -1157,6 +1172,101 @@ export function AdminSidebar() {
                         </li>
                       ))}
                     </ul>
+                  </>
+                )}
+
+                {/* ── 3-2. 제휴 문의 ─────────────────────────────── */}
+                {tab === "inquiries" && data && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[12px] font-extrabold text-slate-900">
+                        🤝 입점·제휴 문의 ({inquiries.length}건)
+                      </div>
+                      <span className="text-[10.5px] font-bold text-slate-500">
+                        접수 {inquiries.filter((i) => i.status === "received").length} · 완료{" "}
+                        {inquiries.filter((i) => i.status === "done").length}
+                      </span>
+                    </div>
+                    {inquiries.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-sky-100 bg-sky-50/40 px-3 py-8 text-center text-[12px] text-slate-500">
+                        아직 접수된 제휴 문의가 없습니다. /shop 상단 [🤝 입점·제휴 문의]로 들어온 문의가 여기에
+                        표시됩니다.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2" data-testid="sidebar-inquiry-list">
+                        {inquiries.map((q) => (
+                          <li
+                            key={q.id}
+                            data-testid={`sidebar-inquiry-${q.id}`}
+                            data-status={q.status}
+                            className="rounded-xl border border-sky-100 bg-white p-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[13px] font-extrabold text-slate-900">{q.companyName}</span>
+                                  <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700">
+                                    {q.inquiryType}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                      q.status === "done"
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : q.status === "reviewing"
+                                          ? "bg-amber-50 text-amber-700"
+                                          : "bg-rose-50 text-rose-600"
+                                    }`}
+                                  >
+                                    {inquiryStatusLabel[q.status] ?? q.status}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 text-[11px] font-bold text-slate-600">
+                                  {q.contactName} · {q.contactInfo}
+                                </div>
+                                <div className="mt-0.5 text-[10.5px] text-slate-400">
+                                  {new Intl.DateTimeFormat("ko-KR", {
+                                    timeZone: "Asia/Seoul",
+                                    year: "2-digit",
+                                    month: "2-digit",
+                                    day: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  }).format(new Date(q.createdAt))}
+                                </div>
+                              </div>
+                            </div>
+                            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-sky-50/60 px-2.5 py-2 text-[11.5px] leading-relaxed text-slate-700">
+                              {q.message}
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {(["received", "reviewing", "done"] as const).map((st) => (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  data-testid={`sidebar-inquiry-status-${q.id}-${st}`}
+                                  disabled={busy !== null || q.status === st}
+                                  onClick={() =>
+                                    void post(
+                                      "/api/admin/inquiries",
+                                      { id: q.id, status: st },
+                                      `문의 상태를 [${inquiryStatusLabel[st]}](으)로 바꿨습니다.`,
+                                    )
+                                  }
+                                  aria-pressed={q.status === st}
+                                  className={`rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition-colors disabled:opacity-50 ${
+                                    q.status === st
+                                      ? "border-blue-400 bg-blue-600 text-white"
+                                      : "border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                                  }`}
+                                >
+                                  {inquiryStatusLabel[st]}
+                                </button>
+                              ))}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </>
                 )}
 

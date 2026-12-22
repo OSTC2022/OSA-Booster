@@ -7,6 +7,8 @@ import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { HChipStrip } from "@/components/h-scroll-chips";
+import { MemberAvatar } from "@/components/member-avatar";
+import { MemberNameButton } from "@/components/member-profile-modal";
 import { RoomBoardList } from "@/components/room-board-list";
 import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { getCrewDirectory } from "@/lib/crew-directory";
@@ -15,18 +17,44 @@ import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-r
 import { todayKstDateKey } from "@/lib/kst";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import { ROOM_CATEGORIES, isRoomCategory } from "@/lib/room";
+import { isRoomTabKey, normalizeRoomTabOrder, type RoomTabKey } from "@/lib/room-tabs";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루방" };
 
+function isMonthKey(value: string | undefined): value is string {
+  return Boolean(value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
+}
+
+function shiftMonth(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthRange(monthKey: string): { start: string; end: string } {
+  const [y, m] = monthKey.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { start: `${monthKey}-01`, end: `${monthKey}-${String(lastDay).padStart(2, "0")}` };
+}
+
+function monthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  return `${y}년 ${m}월`;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
 export default async function CrewRoomPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ category?: string; q?: string; welcome?: string; tab?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; welcome?: string; tab?: string; month?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -98,49 +126,92 @@ export default async function CrewRoomPage({
 
   const canManage =
     session?.member.crew_id === crew.id && isApprovedMember(session?.member) && isCrewAdmin(session?.member);
-  const tab = sp.tab === "members" ? "members" : "board";
+  const tabOrder = normalizeRoomTabOrder(crew.room_tab_order);
+  // 쿼리스트링 tab 이 없으면 운영진이 저장한 순서의 맨 앞 탭이 기본 진입 화면
+  const activeTab: RoomTabKey = isRoomTabKey(sp.tab) ? sp.tab : tabOrder[0];
+  if (activeTab === "training") redirect(`/crews/${crew.id}/training`);
+  if (activeTab === "marathon") redirect(`/crews/${crew.id}/marathon`);
+  if (activeTab === "challenge") redirect(`/crews/${crew.id}/challenge`);
 
-  if (tab === "members") {
-    const [directory, pendingRequests, membersList, logsRes, connsRes] = await Promise.all([
+  const base = `/crews/${crew.id}/room`;
+  const viewerId = session.member.id;
+  const currentMonthKey = todayKstDateKey().slice(0, 7);
+
+  /* ─────────────────────────── 월간 마일리지 랭킹 탭 ─────────────────────────── */
+  if (activeTab === "ranking") {
+    const monthKey = isMonthKey(sp.month) ? sp.month : currentMonthKey;
+    const { start: monthStart, end: monthEnd } = monthRange(monthKey);
+    const prevMonth = shiftMonth(monthKey, -1);
+    const nextMonth = shiftMonth(monthKey, 1);
+    const [directory, membersList, logsRes, attendanceRes, connsRes] = await Promise.all([
       getCrewDirectory(),
-      canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
       getMembersByCrew(crew.id),
-      db.from("crew_mileage_logs").select("member_id, credited_km, activity_date").eq("crew_id", crew.id).eq("mileage_counted", true),
+      db
+        .from("crew_mileage_logs")
+        .select("member_id, credited_km, activity_date")
+        .eq("crew_id", crew.id)
+        .eq("mileage_counted", true)
+        .gte("activity_date", monthStart)
+        .lte("activity_date", monthEnd),
+      db
+        .from("crew_attendance_records")
+        .select("member_id")
+        .eq("crew_id", crew.id)
+        .eq("status", "attended")
+        .gte("attended_date", monthStart)
+        .lte("attended_date", monthEnd),
       db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
     ]);
-    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
-    const monthKey = todayKstDateKey().slice(0, 7);
-    const monthly = new Map<string, number>();
-    const total = new Map<string, number>();
-    for (const log of (logsRes.data as { member_id: string; credited_km: number | string; activity_date: string }[]) ?? []) {
+    if (logsRes.error) console.error("[room-ranking] logs", logsRes.error.message);
+    if (attendanceRes.error) console.error("[room-ranking] attendance", attendanceRes.error.message);
+
+    const kmByMember = new Map<string, number>();
+    const runsByMember = new Map<string, number>();
+    for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
       const km = Number(log.credited_km ?? 0);
-      total.set(log.member_id, (total.get(log.member_id) ?? 0) + km);
-      if ((log.activity_date ?? "").slice(0, 7) === monthKey) {
-        monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + km);
-      }
+      kmByMember.set(log.member_id, (kmByMember.get(log.member_id) ?? 0) + km);
+      runsByMember.set(log.member_id, (runsByMember.get(log.member_id) ?? 0) + 1);
     }
-    const garminIds = new Set(((connsRes.data as { member_id: string }[]) ?? []).map((c) => c.member_id));
-    const roomMembers: RoomMemberItem[] = membersList.map((m) => ({
-      id: m.id,
-      name: m.name,
-      avatarUrl: m.avatar_url ?? null,
-      crewRole: m.crew_role,
-      pb5k: m.pb_5k ?? null,
-      pb10k: m.pb_10k ?? null,
-      pbHalf: m.pb_half ?? null,
-      pbFull: m.pb_full ?? null,
-      monthlyKm: Math.round((monthly.get(m.id) ?? 0) * 10) / 10,
-      totalKm: Math.round((total.get(m.id) ?? 0) * 10) / 10,
-      garminConnected: garminIds.has(m.id),
-      joinedAt: m.created_at,
-    }));
-    roomMembers.sort((a, b) => {
-      const rank = (r: string) => (r === "owner" ? 0 : r === "manager" ? 1 : 2);
-      return rank(a.crewRole) - rank(b.crewRole) || b.monthlyKm - a.monthlyKm || a.name.localeCompare(b.name);
-    });
+    const attendanceByMember = new Map<string, number>();
+    for (const row of (attendanceRes.data as { member_id: string }[] | null) ?? []) {
+      attendanceByMember.set(row.member_id, (attendanceByMember.get(row.member_id) ?? 0) + 1);
+    }
+    const garminIds = new Set(((connsRes.data as { member_id: string }[] | null) ?? []).map((c) => c.member_id));
+    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+
+    const ranked = membersList
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        avatarUrl: m.avatar_url ?? null,
+        crewRole: m.crew_role,
+        monthlyKm: round1(kmByMember.get(m.id) ?? 0),
+        runCount: runsByMember.get(m.id) ?? 0,
+        attendanceCount: attendanceByMember.get(m.id) ?? 0,
+        garminConnected: garminIds.has(m.id),
+      }))
+      .sort(
+        (a, b) =>
+          b.monthlyKm - a.monthlyKm ||
+          b.runCount - a.runCount ||
+          b.attendanceCount - a.attendanceCount ||
+          a.name.localeCompare(b.name, "ko"),
+      );
+    const maxKm = Math.max(ranked[0]?.monthlyKm ?? 0, 0.01);
+    const top3 = ranked.slice(0, 3);
+    const rest = ranked.slice(3);
+    const medal = ["🥇", "🥈", "🥉"];
+    const roleTag = (role: string) => (role === "owner" ? "크루장" : role === "manager" ? "운영진" : null);
+
     return (
       <div className="space-y-5">
-        <CrewRoomTabs crewId={crew.id} active="members" canManage={canManage} memberCount={crewEntry?.memberCount} />
+        <CrewRoomTabs
+          crewId={crew.id}
+          active="ranking"
+          canManage={canManage}
+          tabOrder={tabOrder}
+          memberCount={crewEntry?.memberCount ?? membersList.length}
+        />
         {crewEntry ? (
           <RoomUnifiedHeader
             entry={crewEntry}
@@ -151,34 +222,351 @@ export default async function CrewRoomPage({
               approval_status: crew.approval_status,
             }}
             windowDays={directory.windowDays}
-            canWrite={isMember}
-            writeHref={`/crews/${crew.id}/room/new`}
+            pending={(crew.approval_status ?? "approved") !== "approved"}
+          />
+        ) : null}
+
+        <section className="panel relative overflow-hidden p-4 sm:p-5" data-testid="crew-monthly-ranking">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-100/70 blur-3xl" />
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[17px] font-extrabold tracking-tight text-slate-900 sm:text-[19px]">
+                🏅 월간 마일리지 랭킹
+              </h2>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">
+                인정 마일리지 기준 · 출석은 정기런 출석 인정 횟수
+              </p>
+            </div>
+            <div className="flex items-center gap-1" data-testid="ranking-month-picker">
+              <Link
+                href={`${base}?tab=ranking&month=${prevMonth}`}
+                data-testid="ranking-month-prev"
+                aria-label="이전 달"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 bg-white text-[12px] font-extrabold text-slate-600 hover:border-sky-300 hover:text-blue-700"
+              >
+                ◀
+              </Link>
+              <span
+                data-testid="ranking-month-label"
+                className="inline-flex h-8 min-w-[102px] items-center justify-center rounded-lg border border-sky-100 bg-sky-50 px-3 text-[12px] font-extrabold tabular-nums text-slate-800"
+              >
+                {monthLabel(monthKey)}
+              </span>
+              {nextMonth <= currentMonthKey ? (
+                <Link
+                  href={`${base}?tab=ranking&month=${nextMonth}`}
+                  data-testid="ranking-month-next"
+                  aria-label="다음 달"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 bg-white text-[12px] font-extrabold text-slate-600 hover:border-sky-300 hover:text-blue-700"
+                >
+                  ▶
+                </Link>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-50 bg-slate-50 text-[12px] font-extrabold text-slate-300"
+                >
+                  ▶
+                </span>
+              )}
+            </div>
+          </div>
+
+          {ranked.length === 0 ? (
+            <p className="mt-6 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-3 py-8 text-center text-[12.5px] text-slate-500">
+              아직 크루원이 없습니다.
+            </p>
+          ) : (
+            <>
+              {/* 포디움 1~3위 — 2위 좌 · 1위 중앙 강조 · 3위 우 */}
+              <div className="relative mt-5 grid grid-cols-3 items-end gap-2 sm:gap-3" data-testid="ranking-podium">
+                {[top3[1], top3[0], top3[2]].map((m, slot) => {
+                  if (!m) return <div key={`empty-${slot}`} aria-hidden="true" />;
+                  const rank = m.id === top3[0]?.id ? 1 : m.id === top3[1]?.id ? 2 : 3;
+                  const isSelf = m.id === viewerId;
+                  const role = roleTag(m.crewRole);
+                  const first = rank === 1;
+                  return (
+                    <MemberNameButton
+                      key={m.id}
+                      memberId={m.id}
+                      name={m.name}
+                      avatarUrl={m.avatarUrl}
+                      className={`w-full rounded-2xl border p-2.5 text-center transition-transform active:scale-[0.98] sm:p-3 ${
+                        first
+                          ? "border-amber-300 bg-gradient-to-b from-amber-50 via-white to-blue-50 shadow-[0_14px_30px_-18px_rgba(245,158,11,0.75)]"
+                          : rank === 2
+                            ? "border-slate-200 bg-gradient-to-b from-slate-50 to-white"
+                            : "border-orange-200 bg-gradient-to-b from-orange-50/70 to-white"
+                      } ${isSelf ? "ring-2 ring-blue-300" : ""}`}
+                    >
+                      <span
+                        className="flex w-full flex-col items-center gap-1"
+                        data-testid={`ranking-podium-${rank}`}
+                        data-member-id={m.id}
+                      >
+                        <span className="flex w-full flex-col items-center gap-0.5">
+                          <span className="text-[16px] leading-none" aria-hidden="true">
+                            {medal[rank - 1]}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              first ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {rank}위
+                          </span>
+                        </span>
+                        <span className={`relative mt-1 ${first ? "ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : ""} rounded-full`}>
+                          <MemberAvatar
+                            name={m.name}
+                            avatarUrl={m.avatarUrl}
+                            size={first ? 54 : 42}
+                            ring={false}
+                            testId={`ranking-podium-avatar-${rank}`}
+                          />
+                        </span>
+                        <span className="flex w-full items-center justify-center gap-1">
+                          <span className="max-w-full truncate text-[12.5px] font-extrabold text-slate-900">
+                            {m.name}
+                          </span>
+                          {isSelf ? (
+                            <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                              나
+                            </span>
+                          ) : null}
+                        </span>
+                        {role ? (
+                          <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700">
+                            {role}
+                          </span>
+                        ) : null}
+                        <span className={`mt-0.5 font-mono font-extrabold ${first ? "text-[17px] text-blue-600" : "text-[14px] text-blue-600"}`}>
+                          {m.monthlyKm.toFixed(1)}
+                          <span className="ml-0.5 text-[10px] font-bold text-slate-500">km</span>
+                        </span>
+                        <span className="text-[10px] font-semibold whitespace-nowrap text-slate-500">
+                          🏃 {m.runCount}회 · ✅ 출석 {m.attendanceCount}회
+                        </span>
+                      </span>
+                    </MemberNameButton>
+                  );
+                })}
+              </div>
+
+              {/* 4위 ~ 전체 순위 리스트 */}
+              {rest.length > 0 ? (
+                <ol className="mt-5 space-y-2" data-testid="ranking-list">
+                  {rest.map((m, idx) => {
+                    const rank = idx + 4;
+                    const isSelf = m.id === viewerId;
+                    const role = roleTag(m.crewRole);
+                    const pct = Math.min(100, Math.max(0, (m.monthlyKm / maxKm) * 100));
+                    return (
+                      <li
+                        key={m.id}
+                        data-testid={`ranking-row-${m.id}`}
+                        data-rank={rank}
+                        data-self={isSelf ? "true" : "false"}
+                        className={`rounded-2xl border px-2.5 py-2 transition-colors ${
+                          isSelf
+                            ? "border-blue-300 bg-blue-50/70"
+                            : "border-sky-100 bg-white hover:border-sky-200"
+                        }`}
+                      >
+                        <MemberNameButton
+                          memberId={m.id}
+                          name={m.name}
+                          avatarUrl={m.avatarUrl}
+                          className="w-full"
+                        >
+                          <span className="flex w-full items-center gap-2.5">
+                            <span className="w-5 shrink-0 text-center text-[13px] font-extrabold tabular-nums text-slate-500">
+                              {rank}
+                            </span>
+                            <MemberAvatar
+                              name={m.name}
+                              avatarUrl={m.avatarUrl}
+                              size={34}
+                              ring={false}
+                              testId={`ranking-row-avatar-${m.id}`}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex flex-wrap items-center gap-1">
+                                <span className="truncate text-[13px] font-extrabold text-slate-900">
+                                  {m.name}
+                                </span>
+                                {isSelf ? (
+                                  <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
+                                    나
+                                  </span>
+                                ) : null}
+                                {role ? (
+                                  <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700">
+                                    {role}
+                                  </span>
+                                ) : null}
+                                {m.garminConnected ? (
+                                  <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-700">
+                                    ⌚
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-sky-50">
+                                <span
+                                  className="block h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right whitespace-nowrap">
+                              <span className="block font-mono text-[13.5px] font-extrabold text-blue-600">
+                                {m.monthlyKm.toFixed(1)}
+                                <span className="ml-0.5 text-[10px] font-bold text-slate-500">km</span>
+                              </span>
+                              <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
+                                🏃 {m.runCount}회 · ✅ 출석 {m.attendanceCount}회
+                              </span>
+                            </span>
+                          </span>
+                        </MemberNameButton>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : rest.length === 0 && ranked.length <= 3 ? (
+                <p className="mt-4 text-center text-[11.5px] text-slate-400">
+                  크루원이 3명 이하라 포디움에 모두 표시됐어요.
+                </p>
+              ) : null}
+
+              <p className="mt-4 text-center text-[10.5px] text-slate-400">
+                이름을 누르면 멤버 프로필 카드가 열립니다 · 이번 달 인정 기록 {ranked.reduce((s, m) => s + m.runCount, 0)}회
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  /* ─────────────────────────────── 멤버 탭 ─────────────────────────────── */
+  if (activeTab === "members") {
+    const { start: monthStart, end: monthEnd } = monthRange(currentMonthKey);
+    const [directory, pendingRequests, membersList, logsRes, attendanceRes, connsRes] = await Promise.all([
+      getCrewDirectory(),
+      canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
+      getMembersByCrew(crew.id),
+      db
+        .from("crew_mileage_logs")
+        .select("member_id, credited_km, activity_date")
+        .eq("crew_id", crew.id)
+        .eq("mileage_counted", true)
+        .gte("activity_date", monthStart)
+        .lte("activity_date", monthEnd),
+      db
+        .from("crew_attendance_records")
+        .select("member_id")
+        .eq("crew_id", crew.id)
+        .eq("status", "attended")
+        .gte("attended_date", monthStart)
+        .lte("attended_date", monthEnd),
+      db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+    ]);
+    const allLogsRes = await db
+      .from("crew_mileage_logs")
+      .select("member_id, credited_km")
+      .eq("crew_id", crew.id)
+      .eq("mileage_counted", true);
+    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+    const monthly = new Map<string, number>();
+    for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
+      monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + Number(log.credited_km ?? 0));
+    }
+    const total = new Map<string, number>();
+    for (const log of (allLogsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
+      total.set(log.member_id, (total.get(log.member_id) ?? 0) + Number(log.credited_km ?? 0));
+    }
+    const attendanceMap = new Map<string, number>();
+    for (const row of (attendanceRes.data as { member_id: string }[] | null) ?? []) {
+      attendanceMap.set(row.member_id, (attendanceMap.get(row.member_id) ?? 0) + 1);
+    }
+    const garminIds = new Set(((connsRes.data as { member_id: string }[] | null) ?? []).map((c) => c.member_id));
+    const roomMembers: RoomMemberItem[] = membersList.map((m) => ({
+      id: m.id,
+      name: m.name,
+      avatarUrl: m.avatar_url ?? null,
+      crewRole: m.crew_role,
+      pb5k: m.pb_5k ?? null,
+      pb10k: m.pb_10k ?? null,
+      pbHalf: m.pb_half ?? null,
+      pbFull: m.pb_full ?? null,
+      monthlyKm: round1(monthly.get(m.id) ?? 0),
+      totalKm: round1(total.get(m.id) ?? 0),
+      attendanceCount: attendanceMap.get(m.id) ?? 0,
+      garminConnected: garminIds.has(m.id),
+      joinedAt: m.created_at,
+    }));
+    roomMembers.sort((a, b) => {
+      const rank = (r: string) => (r === "owner" ? 0 : r === "manager" ? 1 : 2);
+      return rank(a.crewRole) - rank(b.crewRole) || b.monthlyKm - a.monthlyKm || a.name.localeCompare(b.name);
+    });
+    return (
+      <div className="space-y-5">
+        <CrewRoomTabs
+          crewId={crew.id}
+          active="members"
+          canManage={canManage}
+          tabOrder={tabOrder}
+          memberCount={crewEntry?.memberCount ?? membersList.length}
+        />
+        {crewEntry ? (
+          <RoomUnifiedHeader
+            entry={crewEntry}
+            crew={{
+              id: crew.id,
+              name: crew.name,
+              invite_code: crew.invite_code,
+              approval_status: crew.approval_status,
+            }}
+            windowDays={directory.windowDays}
             pending={(crew.approval_status ?? "approved") !== "approved"}
           />
         ) : null}
         <CrewMembersPanel
           members={roomMembers}
           pendingRequests={pendingRequests}
-          viewerId={session?.member.id ?? ""}
-          viewerRole={session?.member.crew_role ?? "member"}
+          viewerId={viewerId}
+          viewerRole={session.member.crew_role ?? "member"}
           canManage={canManage}
         />
       </div>
     );
   }
 
+  /* ─────────────────────────────── 게시판 탭 ─────────────────────────────── */
   const [posts, directory, pendingJoinCount] = await Promise.all([
-    getCrewRoomPosts({ crewId: crew.id, category, q }),
+    getCrewRoomPosts({ crewId: crew.id, category, q, viewerId }),
     getCrewDirectory(),
     canManage ? getPendingJoinRequestCount(crew.id) : Promise.resolve(0),
   ]);
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
-  const base = `/crews/${crew.id}/room`;
-  const qs = q ? `q=${encodeURIComponent(q)}` : "";
+  const boardHref = (params: { category?: string | null; q?: string | null }) => {
+    const search = new URLSearchParams({ tab: "board" });
+    if (params.category) search.set("category", params.category);
+    if (params.q) search.set("q", params.q);
+    return `${base}?${search.toString()}`;
+  };
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="board" canManage={canManage} memberCount={crewEntry?.memberCount} />
+      <CrewRoomTabs
+        crewId={crew.id}
+        active="board"
+        canManage={canManage}
+        tabOrder={tabOrder}
+        memberCount={crewEntry?.memberCount}
+      />
       {crewEntry ? (
         <RoomUnifiedHeader
           entry={crewEntry}
@@ -189,8 +577,6 @@ export default async function CrewRoomPage({
             approval_status: crew.approval_status,
           }}
           windowDays={directory.windowDays}
-          canWrite={isMember}
-          writeHref={`${base}/new${category ? `?category=${category}` : ""}`}
           pending={(crew.approval_status ?? "approved") !== "approved"}
         />
       ) : null}
@@ -227,20 +613,20 @@ export default async function CrewRoomPage({
         </section>
       )}
 
-      {/* 말머리 칩(1줄 가로 슬라이드) + 보기 방식 전환 + 검색 */}
+      {/* 말머리 칩(1줄 가로 슬라이드) + 보기 방식 전환 + 검색 + 글쓰기 */}
       <section className="space-y-2.5">
         <HChipStrip
           items={[
             {
               key: "all",
-              href: `${base}${qs ? `?${qs}` : ""}`,
+              href: boardHref({ q }),
               label: "전체",
               active: !category,
               testId: "room-cat-all",
             },
             ...ROOM_CATEGORIES.map((c) => ({
               key: c.id,
-              href: `${base}?category=${c.id}${q ? `&${qs}` : ""}`,
+              href: boardHref({ category: c.id, q }),
               label: `${c.icon} ${c.label}`,
               active: category === c.id,
               testId: `room-cat-${c.id}`,
@@ -254,18 +640,28 @@ export default async function CrewRoomPage({
           <BoardViewSwitch testIdPrefix="room" />
         </div>
 
-        <form action={base} method="get" className="flex gap-2">
+        <form action={base} method="get" className="flex items-center gap-1.5">
+          <input type="hidden" name="tab" value="board" />
           {category && <input type="hidden" name="category" value={category} />}
           <input
             name="q"
             defaultValue={q}
-            className="field"
+            className="field min-w-0 flex-1"
             placeholder="제목·내용·작성자로 검색"
             aria-label="크루방 검색"
           />
-          <button type="submit" className="btn-ghost shrink-0">
+          <button type="submit" className="btn-ghost shrink-0 whitespace-nowrap !px-3">
             검색
           </button>
+          {isMember ? (
+            <Link
+              href={`${base}/new${category ? `?category=${category}` : ""}`}
+              data-testid="room-write-button"
+              className="btn-primary shrink-0 whitespace-nowrap !px-3 !py-2 !text-[12.5px]"
+            >
+              ✏️ 글쓰기
+            </Link>
+          ) : null}
         </form>
       </section>
 
@@ -276,6 +672,7 @@ export default async function CrewRoomPage({
         base={base}
         canManage={canManage}
         isMember={isMember}
+        viewerId={viewerId}
       />
     </div>
   );

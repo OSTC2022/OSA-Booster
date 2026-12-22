@@ -89,13 +89,14 @@ export async function GET(
     member.team_id
       ? db.from("crew_teams").select("name, color").eq("id", member.team_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    // ❤️ 좋아요 · 🔔 글 알림 구독 상태
+    // ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 상태
     getMemberSocialState(member.id, session?.member.id ?? null).catch(() => ({
       likeCount: 0,
       likedByMe: false,
       subscriberCount: 0,
       subscribedByMe: false,
       isSelf: Boolean(session?.member.id && session.member.id === member.id),
+      blockedByMe: false,
     })),
   ]);
 

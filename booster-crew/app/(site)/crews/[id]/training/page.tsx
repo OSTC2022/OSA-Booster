@@ -57,7 +57,7 @@ export default async function CrewTrainingPage({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="training" canManage={isCrewAdmin(session.member)} />
+      <CrewRoomTabs crewId={crew.id} active="training" canManage={isCrewAdmin(session.member)} tabOrder={crew.room_tab_order} />
       <CrewTrainingBoard initialBundle={bundle} />
     </div>
   );

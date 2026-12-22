@@ -60,7 +60,7 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="marathon" canManage={isCrewAdmin(session.member)} />
+      <CrewRoomTabs crewId={crew.id} active="marathon" canManage={isCrewAdmin(session.member)} tabOrder={crew.room_tab_order} />
       <SharedMarathonBoard initialBundle={bundle} />
     </div>
   );

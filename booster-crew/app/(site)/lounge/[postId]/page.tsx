@@ -18,7 +18,7 @@ export default async function LoungePostPage({
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/lounge/${postId}`)}`);
   if (isPendingCrewMember(session)) redirect("/home");
-  const detail = await getLoungePostDetail(postId);
+  const detail = await getLoungePostDetail(postId, session.member.id);
   if (!detail) notFound();
 
   // 전용 상세 페이지 조회수 증가

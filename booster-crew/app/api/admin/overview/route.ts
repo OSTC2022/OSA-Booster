@@ -61,12 +61,36 @@ export async function GET() {
       return ra - rb || Number(a.pending) - Number(b.pending) || a.name.localeCompare(b.name);
     });
 
-  const [records, products, couponRules, betaInstantCrewApproval] = await Promise.all([
+  const [records, products, couponRules, betaInstantCrewApproval, inquiriesRes] = await Promise.all([
     loadOfficialRecords({ includeDeleted: true, limit: 80 }),
     getShopProducts(true),
     getShopCouponRules(),
     getBetaInstantCrewApproval(),
+    db
+      .from("crew_partner_inquiries")
+      .select("id, company_name, contact_name, contact_info, inquiry_type, message, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
+  const inquiries = ((inquiriesRes.data ?? []) as {
+    id: string;
+    company_name: string;
+    contact_name: string;
+    contact_info: string;
+    inquiry_type: string;
+    message: string;
+    status: string;
+    created_at: string;
+  }[]).map((row) => ({
+    id: row.id,
+    companyName: row.company_name,
+    contactName: row.contact_name,
+    contactInfo: row.contact_info,
+    inquiryType: row.inquiry_type,
+    message: row.message,
+    status: row.status,
+    createdAt: row.created_at,
+  }));
 
   return jsonOk({
     season: season
@@ -86,5 +110,6 @@ export async function GET() {
     products,
     couponRules,
     betaInstantCrewApproval,
+    inquiries,
   });
 }

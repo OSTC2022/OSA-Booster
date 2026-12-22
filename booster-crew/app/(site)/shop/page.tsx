@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CopyButton } from "@/components/copy-button";
+import { PartnerInquiryModal } from "@/components/partner-inquiry-modal";
 import { getSession } from "@/lib/auth";
 import {
   couponCodeForProduct,
@@ -177,12 +178,7 @@ export default async function ShopPage() {
             할인 쿠폰이 함께 열립니다.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href="/ranking" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
-              🎽 공식기록 랭킹
-            </Link>
-            <Link href="/board" className="btn-ghost !px-3.5 !py-2 !text-[12px]">
-              🏆 크루대항전 보드
-            </Link>
+            <PartnerInquiryModal />
           </div>
         </div>
       </section>

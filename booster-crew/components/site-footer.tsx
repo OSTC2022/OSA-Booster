@@ -22,39 +22,41 @@ export function SiteFooter() {
           </a>
         </div>
 
-        <div>
-          <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">COMMUNITY</div>
-          <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
-            <Link href="/lounge" className="transition hover:text-blue-700">
-              🏟️ 광장
-            </Link>
-            <Link href="/lounge?tab=marathon" className="transition hover:text-blue-700">
-              🏆 대회 일정
-            </Link>
-            <Link href="/hall" className="transition hover:text-blue-700">
-              🏅 명예의 전당
-            </Link>
-            <Link href="/board" className="transition hover:text-blue-700">
-              📊 대항전 보드
-            </Link>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:gap-x-6 lg:contents" data-testid="footer-link-columns">
+          <div>
+            <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">COMMUNITY</div>
+            <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
+              <Link href="/lounge" className="transition hover:text-blue-700">
+                🏟️ 광장
+              </Link>
+              <Link href="/lounge?tab=marathon" className="transition hover:text-blue-700">
+                🏆 대회 일정
+              </Link>
+              <Link href="/hall" className="transition hover:text-blue-700">
+                🏅 명예의 전당
+              </Link>
+              <Link href="/board" className="transition hover:text-blue-700">
+                📊 대항전 보드
+              </Link>
+            </div>
           </div>
-        </div>
 
-        <div>
-          <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">INFORMATION</div>
-          <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
-            <Link href="/terms" data-testid="footer-terms" className="transition hover:text-blue-700">
-              📄 이용약관
-            </Link>
-            <Link href="/privacy" data-testid="footer-privacy" className="transition hover:text-blue-700">
-              🔒 개인정보처리방침
-            </Link>
-            <Link href="/login?tab=signup" className="transition hover:text-blue-700">
-              회원가입
-            </Link>
-            <Link href="/login?tab=login" className="transition hover:text-blue-700">
-              로그인
-            </Link>
+          <div>
+            <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">INFORMATION</div>
+            <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
+              <Link href="/terms" data-testid="footer-terms" className="transition hover:text-blue-700">
+                📄 이용약관
+              </Link>
+              <Link href="/privacy" data-testid="footer-privacy" className="transition hover:text-blue-700">
+                🔒 개인정보처리방침
+              </Link>
+              <Link href="/login?tab=signup" className="transition hover:text-blue-700">
+                회원가입
+              </Link>
+              <Link href="/login?tab=login" className="transition hover:text-blue-700">
+                로그인
+              </Link>
+            </div>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { LOUNGE_PAGE_SIZE, type LoungeCategory } from "@/lib/lounge";
+import { getBlockedMemberIds } from "@/lib/blocks";
 import { parseImageUrls } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
 
@@ -127,6 +128,8 @@ export async function getLoungeBoardPosts(input: {
   q?: string | null;
   page?: number | null;
   pageSize?: number | null;
+  /** 로그인한 보는 사람 — 차단한 회원의 글은 이 화면에서만 숨긴다 */
+  viewerId?: string | null;
 }): Promise<LoungeBoardData> {
   const db = getDb();
   const pageSize = Math.min(50, Math.max(1, input.pageSize ?? LOUNGE_PAGE_SIZE));
@@ -137,8 +140,12 @@ export async function getLoungeBoardPosts(input: {
     .order("pinned", { ascending: false })
     .order("created_at", { ascending: false });
   const authorP = getAuthorLookup();
-  const [{ data: postsData }, authorOf] = await Promise.all([postsP, authorP]);
-  const rawPosts = ((postsData ?? []) as RawLoungePostRow[]).slice().sort(compareLoungePosts);
+  const blockedP = getBlockedMemberIds(input.viewerId);
+  const [{ data: postsData }, authorOf, blockedIds] = await Promise.all([postsP, authorP, blockedP]);
+  const rawPosts = ((postsData ?? []) as RawLoungePostRow[])
+    .filter((p) => !p.author_id || !blockedIds.has(p.author_id))
+    .slice()
+    .sort(compareLoungePosts);
   const ids = rawPosts.map((p) => p.id);
   const [{ data: commentsData }, { data: likesData }] = ids.length
     ? await Promise.all([
@@ -210,19 +217,27 @@ export async function getLoungeBoardPosts(input: {
 export async function getLoungePosts(input: {
   category?: string | null;
   q?: string | null;
+  viewerId?: string | null;
 }): Promise<LoungePostSummary[]> {
-  const board = await getLoungeBoardPosts({ category: input.category, q: input.q, page: 1, pageSize: 1000 });
+  const board = await getLoungeBoardPosts({
+    category: input.category,
+    q: input.q,
+    page: 1,
+    pageSize: 1000,
+    viewerId: input.viewerId,
+  });
   return board.posts;
 }
 
-export async function getLoungePostDetail(postId: string): Promise<LoungePostDetailData | null> {
+export async function getLoungePostDetail(postId: string, viewerId?: string | null): Promise<LoungePostDetailData | null> {
   const db = getDb();
-  // 글·댓글·좋아요·작성자 조회를 한 번에 병렬로
-  const [{ data: postData }, { data: commentsData }, { data: likesData }, authorOf] = await Promise.all([
+  // 글·댓글·좋아요·작성자·차단목록 조회를 한 번에 병렬로
+  const [{ data: postData }, { data: commentsData }, { data: likesData }, authorOf, blockedIds] = await Promise.all([
     db.from("crew_lounge_posts").select("*").eq("id", postId).maybeSingle(),
     db.from("crew_lounge_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
     db.from("crew_lounge_likes").select("member_id").eq("post_id", postId),
     getAuthorLookup(),
+    getBlockedMemberIds(viewerId),
   ]);
   if (!postData) return null;
   const row = postData as RawLoungePostRow;
@@ -241,18 +256,20 @@ export async function getLoungePostDetail(postId: string): Promise<LoungePostDet
   };
   const comments = (
     (commentsData as { id: string; author_id: string | null; content: string; created_at: string }[]) ?? []
-  ).map((c) => {
-    const a = authorOf(c.author_id);
-    return {
-      id: c.id,
-      authorId: c.author_id,
-      authorName: a.name,
-      authorCrewName: a.crewName,
-      authorCrewColor: a.crewColor,
-      content: c.content,
-      createdAt: c.created_at,
-    };
-  });
+  )
+    .filter((c) => !c.author_id || !blockedIds.has(c.author_id))
+    .map((c) => {
+      const a = authorOf(c.author_id);
+      return {
+        id: c.id,
+        authorId: c.author_id,
+        authorName: a.name,
+        authorCrewName: a.crewName,
+        authorCrewColor: a.crewColor,
+        content: c.content,
+        createdAt: c.created_at,
+      };
+    });
   const likedMemberIds = ((likesData as { member_id: string }[]) ?? []).map((l) => l.member_id);
   return {
     post,

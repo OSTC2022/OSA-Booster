@@ -1,4 +1,5 @@
 import type { RoomPostSummary } from "@/lib/room";
+import { getBlockedMemberIds } from "@/lib/blocks";
 import { parseImageUrls } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
 import type {
@@ -24,10 +25,12 @@ export async function getCrewRoomPosts(input: {
   crewId: string;
   category?: string | null;
   q?: string | null;
+  /** 로그인한 보는 사람 — 차단한 회원의 글은 이 화면에서만 숨긴다 */
+  viewerId?: string | null;
 }): Promise<RoomPostSummary[]> {
   const db = getDb();
   const { crewId } = input;
-  const [{ data: postsData }, { data: commentsData }] = await Promise.all([
+  const [{ data: postsData }, { data: commentsData }, blockedIds] = await Promise.all([
     db
       .from("crew_posts")
       .select("*")
@@ -35,6 +38,7 @@ export async function getCrewRoomPosts(input: {
       .order("pinned", { ascending: false })
       .order("created_at", { ascending: false }),
     db.from("crew_post_comments").select("post_id").eq("crew_id", crewId),
+    getBlockedMemberIds(input.viewerId),
   ]);
   const postIds = ((postsData as CrewPostRow[]) ?? []).map((p) => p.id);
   // 좋아요 · 참석 · 작성자 조회를 병렬로
@@ -60,7 +64,9 @@ export async function getCrewRoomPosts(input: {
     rsvpCount.set(row.post_id, (rsvpCount.get(row.post_id) ?? 0) + 1);
   }
 
-  let posts = ((postsData as CrewPostRow[]) ?? []).map((p) => ({
+  let posts = ((postsData as CrewPostRow[]) ?? [])
+    .filter((p) => !p.author_id || !blockedIds.has(p.author_id))
+    .map((p) => ({
     ...p,
     images: parseImageUrls(p.images),
     pin_order: Number(p.pin_order ?? 0),
@@ -95,7 +101,7 @@ export async function getCrewRoomPosts(input: {
   return posts;
 }
 
-export async function getCrewPostDetail(postId: string): Promise<{
+export async function getCrewPostDetail(postId: string, viewerId?: string | null): Promise<{
   post: CrewPostRow;
   author: { id: string; name: string; crew_role: string; avatarUrl?: string | null } | null;
   comments: { id: string; authorId: string | null; authorName: string; content: string; createdAt: string }[];
@@ -110,11 +116,12 @@ export async function getCrewPostDetail(postId: string): Promise<{
   post.images = parseImageUrls(post.images);
   post.pin_order = Number(post.pin_order ?? 0);
 
-  const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }, members] = await Promise.all([
+  const [{ data: commentsData }, { data: likesData }, { data: rsvpsData }, members, blockedIds] = await Promise.all([
     db.from("crew_post_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
     db.from("crew_post_likes").select("member_id").eq("post_id", postId),
     db.from("crew_meetup_rsvps").select("*").eq("post_id", postId).order("created_at", { ascending: true }),
     getCrewMemberMap(post.crew_id),
+    getBlockedMemberIds(viewerId),
   ]);
 
   const authorRow = post.author_id ? members.get(post.author_id) ?? null : null;
@@ -123,13 +130,15 @@ export async function getCrewPostDetail(postId: string): Promise<{
     author: authorRow
       ? { id: authorRow.id, name: authorRow.name, crew_role: authorRow.crew_role, avatarUrl: authorRow.avatar_url ?? null }
       : null,
-    comments: ((commentsData as CrewPostCommentRow[]) ?? []).map((c) => ({
-      id: c.id,
-      authorId: c.author_id,
-      authorName: c.author_id ? (members.get(c.author_id)?.name ?? "크루원") : "크루원",
-      content: c.content,
-      createdAt: c.created_at,
-    })),
+    comments: ((commentsData as CrewPostCommentRow[]) ?? [])
+      .filter((c) => !c.author_id || !blockedIds.has(c.author_id))
+      .map((c) => ({
+        id: c.id,
+        authorId: c.author_id,
+        authorName: c.author_id ? (members.get(c.author_id)?.name ?? "크루원") : "크루원",
+        content: c.content,
+        createdAt: c.created_at,
+      })),
     likeCount: ((likesData as { member_id: string }[]) ?? []).length,
     likedMemberIds: ((likesData as { member_id: string }[]) ?? []).map((l) => l.member_id),
     rsvps: ((rsvpsData as CrewMeetupRsvpRow[]) ?? []).map((r) => ({
@@ -141,7 +150,7 @@ export async function getCrewPostDetail(postId: string): Promise<{
 }
 
 /** 크루 페이지 미리보기용 최신 글 3개 */
-export async function getCrewRoomPreview(crewId: string): Promise<RoomPostSummary[]> {
-  const all = await getCrewRoomPosts({ crewId });
+export async function getCrewRoomPreview(crewId: string, viewerId?: string | null): Promise<RoomPostSummary[]> {
+  const all = await getCrewRoomPosts({ crewId, viewerId });
   return all.slice(0, 3);
 }

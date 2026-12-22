@@ -3,39 +3,36 @@
 import Link from "next/link";
 
 import { H_CHIP_CLASS, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
+import {
+  normalizeRoomTabOrder,
+  roomTabHref,
+  roomTabLabel,
+  type RoomTabKey,
+} from "@/lib/room-tabs";
 
-export type CrewRoomTab = "board" | "training" | "marathon" | "challenge" | "members";
+export type CrewRoomTab = RoomTabKey;
 
-/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 챌린지 · 멤버 (한 줄 가로 슬라이드) */
+/** 크루방 상단 탭 — crews.room_tab_order 순서대로 한 줄 가로 슬라이드, 크루 관리는 우측 끝 고정 */
 export function CrewRoomTabs({
   crewId,
   active,
   canManage = false,
   memberCount,
+  tabOrder,
 }: {
   crewId: string;
   active: CrewRoomTab;
   canManage?: boolean;
   memberCount?: number;
+  tabOrder?: unknown;
 }) {
-  const base = `/crews/${crewId}`;
-  const tabs: { id: CrewRoomTab; href: string; label: string }[] = [
-    { id: "board", href: `${base}/room`, label: "💬 게시판" },
-    { id: "training", href: `${base}/training`, label: "🏃 주간 훈련표" },
-    { id: "marathon", href: `${base}/marathon`, label: "🏆 대회 일정" },
-    { id: "challenge", href: `${base}/challenge`, label: "🔥 챌린지" },
-    {
-      id: "members",
-      href: `${base}/room?tab=members`,
-      label: memberCount !== undefined ? `👥 멤버 (${memberCount}명)` : "👥 멤버",
-    },
-  ];
-  const items: HChipItem[] = tabs.map((tab) => ({
-    key: tab.id,
-    href: tab.href,
-    label: tab.label,
-    active: tab.id === active,
-    testId: `crew-tab-${tab.id}`,
+  const order = normalizeRoomTabOrder(tabOrder);
+  const items: HChipItem[] = order.map((key) => ({
+    key,
+    href: roomTabHref(crewId, key),
+    label: roomTabLabel(key, key === "members" ? memberCount : undefined),
+    active: key === active,
+    testId: `crew-tab-${key}`,
   }));
 
   return (

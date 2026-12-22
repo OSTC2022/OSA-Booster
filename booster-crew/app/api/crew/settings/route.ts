@@ -9,6 +9,7 @@ import {
   canUseCardStyles,
 } from "@/lib/card-styles";
 import { isValidProvince, isValidProvinceCity, MAX_EXTRA_REGIONS } from "@/lib/regions";
+import { normalizeRoomTabOrder } from "@/lib/room-tabs";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -151,6 +152,11 @@ export async function POST(request: Request) {
       if (!CARD_FONT_STYLES.some((s) => s.id === v)) return jsonError("글씨체 스타일을 확인해 주세요.");
       update.card_font_style = v;
     }
+  }
+
+  // 크루방 탭 순서 — 크루장·운영진 모두 설정 가능 (운영진이 탭 배치를 바꿔 달라는 요청)
+  if (has("roomTabOrder")) {
+    update.room_tab_order = normalizeRoomTabOrder(body.roomTabOrder);
   }
 
   if (Object.keys(update).length <= 1) return jsonError("변경할 내용이 없습니다.");
