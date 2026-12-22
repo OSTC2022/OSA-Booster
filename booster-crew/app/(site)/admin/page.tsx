@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import { AdminConsole } from "@/components/admin-console";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { getAllApprovedMemberships } from "@/lib/crew-memberships";
+import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { resetPasswordUrl, siteUrlFromEnv } from "@/lib/password-reset";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
@@ -73,7 +75,7 @@ export default async function AdminPage() {
   const recentCutoffIso = new Date(now.getTime() - 28 * 86_400_000).toISOString();
 
   // 현재 시즌·베타 스위치도 같은 병렬 단계로 (기존: 순차 await 2회)
-  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval] = await Promise.all([
+  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval, membershipRows] = await Promise.all([
     getCurrentSeason(),
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db
@@ -98,6 +100,7 @@ export default async function AdminPage() {
     db.from("crew_garmin_connections").select("member_id"),
     db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at").eq("mileage_counted", true),
     getBetaInstantCrewApproval(),
+    getAllApprovedMemberships().catch(() => []),
   ]);
   const season = current?.season ?? null;
   const crews = (crewsRes.data as CrewRow[]) ?? [];
@@ -115,7 +118,8 @@ export default async function AdminPage() {
   const crewById = new Map(crews.map((c) => [c.id, c]));
   const memberById = new Map(members.map((m) => [m.id, m]));
 
-  // 회원별 총 마일리지 (전체 기간)
+  // 회원별 총 마일리지 (전체 기간) — 단순 크루 최근 28일 통계는 기록의 member_id 가 승인된 크루 전부에 반영
+  const memberCrews = buildMemberCrewsMap(membershipRows);
   const totalKmByMember = new Map<string, number>();
   const recentRunsByCrew = new Map<string, number>();
   const recentKmByCrew = new Map<string, number>();
@@ -123,8 +127,10 @@ export default async function AdminPage() {
     const km = Number(log.credited_km ?? 0);
     totalKmByMember.set(log.member_id, (totalKmByMember.get(log.member_id) ?? 0) + km);
     if (log.created_at >= recentCutoffIso) {
-      recentRunsByCrew.set(log.crew_id, (recentRunsByCrew.get(log.crew_id) ?? 0) + 1);
-      recentKmByCrew.set(log.crew_id, (recentKmByCrew.get(log.crew_id) ?? 0) + km);
+      for (const crewId of simpleMileageCrewIds(log.member_id, log.crew_id, memberCrews)) {
+        recentRunsByCrew.set(crewId, (recentRunsByCrew.get(crewId) ?? 0) + 1);
+        recentKmByCrew.set(crewId, (recentKmByCrew.get(crewId) ?? 0) + km);
+      }
     }
   }
 

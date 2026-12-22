@@ -8,6 +8,7 @@ import {
 } from "@/lib/crew-badges";
 import { parseFullPbMinutes } from "@/lib/crew-directory";
 import { getAllApprovedMemberships, getCrewApprovedMembers } from "@/lib/crew-memberships";
+import { simpleMileageCrewFilter } from "@/lib/crew-mileage-scope";
 import { getEndedSeasons, getSeasonLogs } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { rankCrewStats } from "@/lib/season-ranking";
@@ -68,11 +69,13 @@ export async function loadCrewBadges(
       allMembersRes,
       endedSeasons,
     ] = await Promise.all([
+      // 월간·누적 마일리지는 단순 크루 마일리지 — 이 크루 승인 크루원의 기록 전부(2개 크루 가입 시 양쪽 반영,
+      // 과거 원래 crew_id 기록도 포함해 탈퇴 후에도 누적이 줄지 않게). 공식 시즌 집계는 아래에서 crew_id 기준 유지.
       db
         .from("crew_mileage_logs")
         .select("activity_date, credited_km")
-        .eq("crew_id", crew.id)
-        .eq("mileage_counted", true),
+        .eq("mileage_counted", true)
+        .or(simpleMileageCrewFilter(crew.id, memberIds)),
       memberIds.length > 0
         ? db
             .from("crew_official_records")

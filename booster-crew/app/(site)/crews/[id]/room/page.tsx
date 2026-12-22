@@ -167,16 +167,21 @@ export default async function CrewRoomPage({
     const { start: monthStart, end: monthEnd } = monthRange(monthKey);
     const prevMonth = shiftMonth(monthKey, -1);
     const nextMonth = shiftMonth(monthKey, 1);
-    const [directory, membersList, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
+    // 단순 크루 마일리지 — 기록의 member_id 가 이 크루 승인 크루원이면 반영(2개 크루 가입 시 양쪽 크루방 모두에 반영).
+    //  · crew_mileage_logs 는 대항전 메인 크루 1곳에만 저장되지만, 단순 랭킹은 크루원 기준으로 집계한다.
+    const membersList = await getMembersByCrew(crew.id);
+    const memberIds = membersList.map((m) => m.id);
+    const [directory, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
       getCrewDirectory(),
-      getMembersByCrew(crew.id),
-      db
-        .from("crew_mileage_logs")
-        .select("member_id, credited_km, activity_date")
-        .eq("crew_id", crew.id)
-        .eq("mileage_counted", true)
-        .gte("activity_date", monthStart)
-        .lte("activity_date", monthEnd),
+      memberIds.length > 0
+        ? db
+            .from("crew_mileage_logs")
+            .select("member_id, credited_km, activity_date")
+            .in("member_id", memberIds)
+            .eq("mileage_counted", true)
+            .gte("activity_date", monthStart)
+            .lte("activity_date", monthEnd)
+        : Promise.resolve({ data: [] as { member_id: string; credited_km: number | string; activity_date: string }[], error: null }),
       db
         .from("crew_attendance_records")
         .select("member_id")
@@ -744,17 +749,21 @@ export default async function CrewRoomPage({
   /* ─────────────────────────────── 멤버 탭 ─────────────────────────────── */
   if (activeTab === "members") {
     const { start: monthStart, end: monthEnd } = monthRange(currentMonthKey);
-    const [directory, pendingRequests, membersList, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
+    // 단순 크루 마일리지 — 이 크루 승인 크루원의 기록을 크루원 기준으로 집계(2개 크루 가입 시 양쪽 반영)
+    const membersList = await getMembersByCrew(crew.id);
+    const memberIds = membersList.map((m) => m.id);
+    const [directory, pendingRequests, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
       getCrewDirectory(),
       canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
-      getMembersByCrew(crew.id),
-      db
-        .from("crew_mileage_logs")
-        .select("member_id, credited_km, activity_date")
-        .eq("crew_id", crew.id)
-        .eq("mileage_counted", true)
-        .gte("activity_date", monthStart)
-        .lte("activity_date", monthEnd),
+      memberIds.length > 0
+        ? db
+            .from("crew_mileage_logs")
+            .select("member_id, credited_km, activity_date")
+            .in("member_id", memberIds)
+            .eq("mileage_counted", true)
+            .gte("activity_date", monthStart)
+            .lte("activity_date", monthEnd)
+        : Promise.resolve({ data: [] as { member_id: string; credited_km: number | string; activity_date: string }[], error: null }),
       db
         .from("crew_attendance_records")
         .select("member_id")
@@ -766,11 +775,14 @@ export default async function CrewRoomPage({
       loadRoomHeroExtras(crew),
       loadCrewBadges(db, crew),
     ]);
-    const allLogsRes = await db
-      .from("crew_mileage_logs")
-      .select("member_id, credited_km")
-      .eq("crew_id", crew.id)
-      .eq("mileage_counted", true);
+    const allLogsRes =
+      memberIds.length > 0
+        ? await db
+            .from("crew_mileage_logs")
+            .select("member_id, credited_km")
+            .in("member_id", memberIds)
+            .eq("mileage_counted", true)
+        : { data: [] as { member_id: string; credited_km: number | string }[], error: null };
     const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
     const monthly = new Map<string, number>();
     for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
