@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "크루 관리" };
 export default async function CrewConsolePage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string; crewId?: string; create?: string }>;
+  searchParams: Promise<{ created?: string; crewId?: string; create?: string; tab?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
@@ -33,9 +33,9 @@ export default async function CrewConsolePage({
   const platformAdmin = isPlatformAdmin(member);
   const requestedCrewId = (sp.crewId ?? "").trim();
 
-  // 운영자 콘솔에서 특정 크루를 눌러 들어오면(/crew?crewId=...) 그 크루를 연다.
-  // 플랫폼 총관리자는 소속이 아닌 크루도 바로 열고 수정할 수 있다.
-  const managed = platformAdmin && requestedCrewId ? await resolveManagedCrew(session, requestedCrewId) : null;
+  // 운영자 콘솔·크루 설정 ⚙ 크루 뱃지 링크에서 특정 크루를 누르거나(/crew?crewId=...) 들어오면 그 크루를 연다.
+  //  · 소속 멤버는 자기 크루 중 해당 크루를, 플랫폼 총관리자는 소속이 아닌 크루도 열고 수정할 수 있다.
+  const managed = requestedCrewId ? await resolveManagedCrew(session, requestedCrewId) : null;
   const crew = managed?.crew ?? session.crew;
   const viewerMember = managed?.member ?? member;
 
@@ -260,6 +260,7 @@ export default async function CrewConsolePage({
           : null
       }
       justCreated={sp.created === "1"}
+      initialTab={sp.tab === "badges" ? "badges" : undefined}
       viewerId={viewerMember.id}
       viewerRole={viewerMember.crew_role}
       viewerIsAdmin={platformAdmin}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -35,7 +36,7 @@ async function copyText(value: string): Promise<boolean> {
 /**
  * 크루방 히어로 카드 · MY CREW 카드 우측 상단 `⚙` 톱니바퀴 버튼 (크루장·운영진·플랫폼 관리자 전용)
  *  · `↻` 뒤집기 버튼(32×32) 바로 왼쪽에 동일 32×32 미니멀 아이콘으로 나란히 놓인다 (RoomHeroFlip frontActions, gap-2).
- *  · 클릭 시 모달 하나로 크루 코드(표시·복사·변경) · 입장 링크(복사) · 커버 사진(미리보기·업로드/교체·삭제)를 정리.
+ *  · 클릭 시 모달 하나로 크루 코드(표시·복사·변경) · 입장 링크(복사) · 커버 사진(미리보기·업로드/교체·삭제) · 크루 뱃지(전체 보기·관리)를 정리.
  *  · 저장 성공 → 상단 고정 플로팅 토스트(2.2초, CLS 0) + router.refresh() 로 히어로 카드 즉시 반영.
  *  · 기존 API 그대로 재사용: POST /api/crew/settings { crewId, inviteCode } · POST/DELETE /api/crew/cover?crewId=
  */
@@ -188,7 +189,7 @@ export function CrewSettingsGear({
           setOpen(next);
         }}
         title="⚙ 크루 설정"
-        description="크루 코드 · 입장 링크 · 커버 사진을 여기서 한번에 관리합니다."
+        description="크루 코드 · 입장 링크 · 커버 사진 · 크루 뱃지를 여기서 한번에 관리합니다."
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3.5" data-testid={`${testIdPrefix}-modal`}>
@@ -315,6 +316,24 @@ export function CrewSettingsGear({
             <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
               크루 단체사진을 올리면 히어로 카드 배경과 뒷면에 바로 반영됩니다.
             </p>
+          </section>
+
+          {/* 크루 뱃지 — 전체 보기·관리로 바로 이동 */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-badges-section`}>
+            <div className="text-[11.5px] font-extrabold text-slate-700">🎖️ 크루 뱃지</div>
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+              크루원 모두가 모은 뱃지를 한눈에 보고 조건·진행 상황을 확인할 수 있어요.
+            </p>
+            <Link
+              href={`/crew?crewId=${encodeURIComponent(crewId)}&tab=badges#badges`}
+              prefetch={false}
+              data-testid={`${testIdPrefix}-badges-link`}
+              onClick={() => setOpen(false)}
+              className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100"
+            >
+              <span>전체 뱃지 보기 · 관리</span>
+              <span aria-hidden="true">→</span>
+            </Link>
           </section>
 
           {error ? (

@@ -91,14 +91,6 @@ export function CrewBadgeSummary({
         <span className="text-[10.5px] font-extrabold text-slate-500">
           크루 뱃지 <b className="text-blue-700">{total}</b> / {badges.length}
         </span>
-        <button
-          type="button"
-          data-testid={`${testId}-view-all`}
-          onClick={() => setOpen(true)}
-          className="shrink-0 rounded text-[10.5px] font-extrabold text-blue-600 transition-colors hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-        >
-          전체 보기 ›
-        </button>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         {top.length > 0 ? (
@@ -145,7 +137,7 @@ export function CrewBadgeSummary({
             data-testid={`${testId}-more`}
             aria-label={`크루 뱃지 ${rest}개 더 보기`}
             onClick={() => setOpen(true)}
-            className="inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 p-0 text-[10.5px] font-extrabold text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+            className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 p-0 text-[10.5px] leading-none font-extrabold text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
           >
             +{rest}
           </button>

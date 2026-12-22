@@ -113,6 +113,8 @@ type Props = {
   canCreateCrew?: boolean;
   /** /crew?create=1 — 새 크루 개설 폼을 열어 둔 채 시작 */
   openCreateForm?: boolean;
+  /** /crew?tab=badges — 특정 탭을 연 상태로 시작 */
+  initialTab?: ConsoleTab;
   /** 멤버·승인 탭의 가입 신청 관리 */
   pendingJoinRequests: PendingJoinItem[];
   /** 크루 전용 단체 뱃지(31종) 판정 결과 */
@@ -139,7 +141,7 @@ type Props = {
   };
 };
 
-type ConsoleTab = "info" | "members" | "teams" | "badges" | "settings";
+export type ConsoleTab = "info" | "members" | "teams" | "badges" | "settings";
 const CONSOLE_TABS: readonly { key: ConsoleTab; icon: string; label: string }[] = [
   { key: "info", icon: "🪪", label: "기본정보·사진" },
   { key: "members", icon: "👥", label: "멤버·승인" },
@@ -164,6 +166,7 @@ export function CrewConsole({
   adminViewingCrew = null,
   canCreateCrew = false,
   openCreateForm = false,
+  initialTab,
   pendingJoinRequests,
   crewBadges,
   crewBadgeStats,
@@ -187,7 +190,7 @@ export function CrewConsole({
   const earnedCrewBadgeCount = crewBadges.filter((b) => b.earned).length;
 
   // 한 줄 가로 슬라이드 설정 탭 — 클릭한 탭 섹션만 표시
-  const [tab, setTab] = useState<ConsoleTab>("info");
+  const [tab, setTab] = useState<ConsoleTab>(initialTab ?? "info");
   // 새 크루 개설 폼 펼침 상태 — 다른 크루에 남은 자리(최대 2개)가 있을 때 `+ 크루 생성`으로 연다
   const [showCreateCrew, setShowCreateCrew] = useState(canCreateCrew && openCreateForm);
   const tabScrollerRef = useRef<HTMLDivElement>(null);
