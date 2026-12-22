@@ -102,6 +102,16 @@
 }
 
 @layer utilities {
+  /* 가로 슬라이드 칩 스트립 스크롤바 숨김 */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
   /* 산뜻한 스카이·아이스 블루 기본 배경 */
   .crewhub-bg {
     background:

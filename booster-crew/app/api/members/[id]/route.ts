@@ -1,5 +1,7 @@
 import { jsonError, jsonOk } from "@/lib/api";
+import { getSession } from "@/lib/auth";
 import { getCurrentSeason } from "@/lib/data";
+import { getMemberSocialState } from "@/lib/social";
 import { normalizeExtraRegions } from "@/lib/regions";
 import { normalizeFeaturedPb, normalizePbDetails, FEATURED_PB_KEYS } from "@/lib/pb";
 import { categoryLabel } from "@/lib/rules";
@@ -47,15 +49,19 @@ export async function GET(
 ) {
   const { id } = await params;
   const db = getDb();
-  const { data: memberData } = await db
-    .from("crew_members")
-    .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, created_at")
-    .eq("id", id)
-    .maybeSingle();
+  // 회원 조회와 로그인 세션(좋아요·구독 상태용)을 병렬로 시작
+  const [{ data: memberData }, session] = await Promise.all([
+    db
+      .from("crew_members")
+      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, created_at")
+      .eq("id", id)
+      .maybeSingle(),
+    getSession(),
+  ]);
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
   const member = memberData as ProfileMember;
 
-  const [crewRes, garminRes, logsRes, season, officialRes] = await Promise.all([
+  const [crewRes, garminRes, logsRes, season, officialRes, teamRes, social] = await Promise.all([
     member.crew_id
       ? db
           .from("crews")
@@ -78,6 +84,18 @@ export async function GET(
       .eq("member_id", member.id)
       .eq("status", "active")
       .order("record_seconds", { ascending: true }),
+    // 팀 조회도 같은 병렬 단계로 (기존에는 Promise.all 뒤 순차 await)
+    member.team_id
+      ? db.from("crew_teams").select("name, color").eq("id", member.team_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    // ❤️ 좋아요 · 🔔 글 알림 구독 상태
+    getMemberSocialState(member.id, session?.member.id ?? null).catch(() => ({
+      likeCount: 0,
+      likedByMe: false,
+      subscriberCount: 0,
+      subscribedByMe: false,
+      isSelf: Boolean(session?.member.id && session.member.id === member.id),
+    })),
   ]);
 
   const crewRow = (crewRes.data as
@@ -96,15 +114,7 @@ export async function GET(
         avatarUrl: crewRow.avatar_url ?? null,
       }
     : null;
-  let team: Pick<CrewTeamRow, "name" | "color"> | null = null;
-  if (member.team_id) {
-    const { data: teamData } = await db
-      .from("crew_teams")
-      .select("name, color")
-      .eq("id", member.team_id)
-      .maybeSingle();
-    team = (teamData as Pick<CrewTeamRow, "name" | "color"> | null) ?? null;
-  }
+  const team = (teamRes.data as Pick<CrewTeamRow, "name" | "color"> | null) ?? null;
 
   const logs = (logsRes.data as Pick<
     CrewMileageLogRow,
@@ -198,6 +208,7 @@ export async function GET(
       },
       featuredPb: normalizeFeaturedPb(member.featured_pb),
       pbDetails,
+      social,
       stats: {
         seasonName: season?.season.name ?? null,
         seasonKm: round2(seasonKm),

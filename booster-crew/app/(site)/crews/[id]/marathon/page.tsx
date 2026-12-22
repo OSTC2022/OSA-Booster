@@ -15,11 +15,14 @@ export const metadata: Metadata = { title: "대회 일정" };
 export default async function CrewMarathonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
-  const { data: crewData } = await db.from("crews").select("*").eq("id", id).maybeSingle();
+  // 크루 정보와 로그인 세션을 병렬 조회
+  const [{ data: crewData }, session] = await Promise.all([
+    db.from("crews").select("*").eq("id", id).maybeSingle(),
+    getSession(),
+  ]);
   if (!crewData) notFound();
   const crew = crewData as CrewRow;
 
-  const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/marathon`)}`);
   if (isPendingCrewMember(session)) redirect("/home");
   if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {

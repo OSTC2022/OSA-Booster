@@ -24,6 +24,8 @@ export function RoomPostAdminActions({
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [busy, setBusy] = useState<"pin" | "notice" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 삭제 성공 시 서버 새로고침을 기다리지 않고 목록에서 즉시 숨긴다
+  const [deleted, setDeleted] = useState(false);
   // 서버 refresh가 끝나기 전에도 버튼 라벨이 즉시 바뀌도록 낙관적 로컬 값을 우선 사용한다.
   const [localPinned, setLocalPinned] = useState<boolean | null>(null);
   const [localCategory, setLocalCategory] = useState<string | null>(null);
@@ -148,13 +150,15 @@ export function RoomPostAdminActions({
     setError(null);
     try {
       await request(`/api/room/posts/${postId}`, "DELETE");
+      setDeleted(true); // 즉시 목록에서 숨김
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "삭제하지 못했습니다.");
-    } finally {
       setBusy(null);
     }
   }
+
+  if (deleted) return null;
 
   return (
     <span

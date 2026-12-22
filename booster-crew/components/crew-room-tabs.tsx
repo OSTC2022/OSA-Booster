@@ -1,8 +1,12 @@
+"use client";
+
 import Link from "next/link";
+
+import { H_CHIP_CLASS, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 
 export type CrewRoomTab = "board" | "training" | "marathon" | "challenge" | "members";
 
-/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 챌린지 · 멤버 (크루 내부 전용) */
+/** 크루방 상단 탭 — 게시판 · 주간 훈련표 · 대회 일정 · 챌린지 · 멤버 (한 줄 가로 슬라이드) */
 export function CrewRoomTabs({
   crewId,
   active,
@@ -26,35 +30,31 @@ export function CrewRoomTabs({
       label: memberCount !== undefined ? `👥 멤버 (${memberCount}명)` : "👥 멤버",
     },
   ];
+  const items: HChipItem[] = tabs.map((tab) => ({
+    key: tab.id,
+    href: tab.href,
+    label: tab.label,
+    active: tab.id === active,
+    testId: `crew-tab-${tab.id}`,
+  }));
 
   return (
-    <nav aria-label="크루방 메뉴" className="flex flex-wrap items-center gap-2">
-      {tabs.map((tab) => {
-        const isActive = tab.id === active;
-        return (
+    <HChipStrip
+      items={items}
+      ariaLabel="크루방 메뉴"
+      testId="crew-room-tabs"
+      trailing={
+        canManage ? (
           <Link
-            key={tab.id}
-            href={tab.href}
-            aria-current={isActive ? "page" : undefined}
-            data-testid={`crew-tab-${tab.id}`}
-            className={`rounded-xl border px-3.5 py-2 text-[12.5px] font-bold transition-colors ${
-              isActive
-                ? "border-blue-500 bg-blue-50 text-blue-700"
-                : "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
-            }`}
+            href="/crew"
+            prefetch
+            data-testid="crew-tab-manage"
+            className={`${H_CHIP_CLASS} border-sky-100 bg-white !px-3 !text-[12px] text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
           >
-            {tab.label}
+            ⚙️ 크루 관리
           </Link>
-        );
-      })}
-      {canManage ? (
-        <Link
-          href="/crew"
-          className="ml-auto rounded-xl border border-sky-100 bg-white px-3.5 py-2 text-[12px] font-bold text-slate-500 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700"
-        >
-          ⚙️ 크루 관리
-        </Link>
-      ) : null}
-    </nav>
+        ) : null
+      }
+    />
   );
 }

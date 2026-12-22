@@ -6,6 +6,7 @@ import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
+import { HChipStrip } from "@/components/h-scroll-chips";
 import { RoomBoardList } from "@/components/room-board-list";
 import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { getCrewDirectory } from "@/lib/crew-directory";
@@ -226,34 +227,30 @@ export default async function CrewRoomPage({
         </section>
       )}
 
-      {/* 카테고리 탭 + 검색 + 보기 방식 전환 */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`${base}${qs ? `?${qs}` : ""}`}
-              className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold transition-colors ${
-                !category
-                  ? "border-blue-500 bg-blue-50 text-blue-700"
-                  : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
-              }`}
-            >
-              전체
-            </Link>
-            {ROOM_CATEGORIES.map((c) => (
-              <Link
-                key={c.id}
-                href={`${base}?category=${c.id}${q ? `&${qs}` : ""}`}
-                className={`rounded-xl border px-3.5 py-2 text-[12px] font-bold transition-colors ${
-                  category === c.id
-                    ? "border-blue-500 bg-blue-50 text-blue-700"
-                    : "border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300"
-                }`}
-              >
-                {c.icon} {c.label}
-              </Link>
-            ))}
-          </div>
+      {/* 말머리 칩(1줄 가로 슬라이드) + 보기 방식 전환 + 검색 */}
+      <section className="space-y-2.5">
+        <HChipStrip
+          items={[
+            {
+              key: "all",
+              href: `${base}${qs ? `?${qs}` : ""}`,
+              label: "전체",
+              active: !category,
+              testId: "room-cat-all",
+            },
+            ...ROOM_CATEGORIES.map((c) => ({
+              key: c.id,
+              href: `${base}?category=${c.id}${q ? `&${qs}` : ""}`,
+              label: `${c.icon} ${c.label}`,
+              active: category === c.id,
+              testId: `room-cat-${c.id}`,
+            })),
+          ]}
+          ariaLabel="게시판 말머리"
+          testId="room-category-chips"
+        />
+
+        <div className="flex items-center justify-between gap-2">
           <BoardViewSwitch testIdPrefix="room" />
         </div>
 

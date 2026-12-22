@@ -108,7 +108,7 @@ export function MeView({
   garmin,
   season,
   summary,
-  records,
+  records: allRecords,
   banner,
   vdot,
   marathons,
@@ -118,6 +118,9 @@ export function MeView({
 }: Props) {
   const router = useRouter();
   const [visibleCount, setVisibleCount] = useState(RECORDS_PAGE_SIZE);
+  // 직접 입력 기록 삭제 — 서버 새로고침을 기다리지 않고 목록에서 즉시 제거(실패 시 롤백)
+  const [deletedIds, setDeletedIds] = useState<Record<string, boolean>>({});
+  const records = allRecords.filter((r) => !deletedIds[r.id]);
   const [date, setDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -176,8 +179,17 @@ export function MeView({
 
   async function onDeleteRecord(id: string) {
     if (!window.confirm("이 직접 입력 기록을 삭제할까요?")) return;
-    const res = await fetch(`/api/me/records?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (res.ok) router.refresh();
+    setDeletedIds((o) => ({ ...o, [id]: true }));
+    try {
+      const res = await fetch(`/api/me/records?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("delete failed");
+    } catch {
+      setDeletedIds((o) => {
+        const next = { ...o };
+        delete next[id];
+        return next;
+      });
+    }
   }
 
   async function onLoadPastGarmin() {

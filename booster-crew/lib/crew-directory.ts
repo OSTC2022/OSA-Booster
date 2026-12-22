@@ -10,6 +10,7 @@ import {
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { normalizeExtraRegions, type CrewRegionEntry } from "@/lib/regions";
+import { withTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
 import { buildCrewStats } from "@/lib/stats";
 import type { CrewSeasonEntryRow, CrewRow } from "@/lib/types";
@@ -148,6 +149,11 @@ function round1(value: number): number {
 
 /** 광장 크루 탐색용 — 지역·활성 점수·이번 시즌 기록을 포함한 크루 목록 (점수 높은 순) */
 export const getCrewDirectory = cache(async function getCrewDirectory(): Promise<CrewDirectoryData> {
+  // 무거운 집계(크루·멤버·전체 마일리지·게시글·참석·광장 글 + 시즌 기록)를 10초 TTL 로 공유
+  return withTtlCache("crew-directory", "all", 10_000, loadCrewDirectory);
+});
+
+async function loadCrewDirectory(): Promise<CrewDirectoryData> {
   const empty: CrewDirectoryData = {
     entries: [],
     seasonName: null,
@@ -335,4 +341,4 @@ export const getCrewDirectory = cache(async function getCrewDirectory(): Promise
     console.error("[crew-directory] getCrewDirectory", error instanceof Error ? error.message : error);
     return empty;
   }
-});
+}

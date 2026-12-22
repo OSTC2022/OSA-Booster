@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isoToKstDateKey } from "@/lib/kst";
+import { withTtlCache } from "@/lib/server-cache";
 import type { GarminTrainingLog } from "@/lib/training-vdot";
 
 /**
@@ -149,6 +150,20 @@ async function findOneStepMemberIds(db: SupabaseClient, member: CrewMemberLite):
  * 여기서는 기간 제한 없이 기록을 모은다.
  */
 export async function loadVdotGarminLogs(
+  db: SupabaseClient,
+  member: CrewMemberLite,
+  options: { crewGarminUserId?: string | null } = {},
+): Promise<VdotGarminSource> {
+  // 홈·/me·프로필에서 반복 호출되는 다단계 가민 조회 — 20초 TTL 캐시로 왕복 절감
+  return withTtlCache(
+    "vdot-garmin",
+    `${member.id}|${options.crewGarminUserId ?? ""}`,
+    20_000,
+    () => loadVdotGarminLogsUncached(db, member, options),
+  );
+}
+
+async function loadVdotGarminLogsUncached(
   db: SupabaseClient,
   member: CrewMemberLite,
   options: { crewGarminUserId?: string | null } = {},

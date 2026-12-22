@@ -102,12 +102,9 @@ export default async function MePage({
   // 가민 과거 기록 불러오기(백필) UI — 기본 비노출. Enterprise Access 전환 시 CREWHUB_GARMIN_BACKFILL_UI=1 로 노출.
   const garminBackfillEnabled = process.env.CREWHUB_GARMIN_BACKFILL_UI === "1";
   const db = getDb();
-  const current = await getCurrentSeason();
-  const season = current?.season ?? null;
-  const seasonPhase = current?.phase ?? null;
-  const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
-
-  const [teams, membersRes, seasonLogs, connRes, myLogsRes, signupsRes, vdotSource] = await Promise.all([
+  // 현재 시즌을 포함해 서로 독립인 조회를 1차 병렬로 시작 (기존: getCurrentSeason() 순차 대기)
+  const [current, teams, membersRes, connRes, myLogsRes, signupsRes, vdotSource] = await Promise.all([
+    getCurrentSeason(),
     getTeamsByCrew(crew.id),
     // 랭킹 계산에 필요한 최소 컬럼만 — 아바타 URL 등 무거운 필드 제외
     db
@@ -116,7 +113,6 @@ export default async function MePage({
       .eq("crew_id", crew.id)
       .eq("join_status", "approved")
       .order("created_at", { ascending: true }),
-    season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
     db
       .from("crew_garmin_connections")
       .select("garmin_user_id, connected_at, permissions")
@@ -138,14 +134,18 @@ export default async function MePage({
     // VDOT·훈련 페이스 — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
     loadVdotGarminLogs(db, member),
   ]);
+  const season = current?.season ?? null;
+  const seasonPhase = current?.phase ?? null;
+  const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
   const members = (membersRes.data as CrewMemberRow[] | null) ?? [];
 
   const conn = (connRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at" | "permissions"> | null) ?? null;
   const signups = (signupsRes.data as SignupRow[]) ?? [];
   const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
 
-  // 가민 백필 상태 · 대회 일정을 병렬 조회
-  const [bfResult, eventResult] = await Promise.all([
+  // 2차 — 시즌 기록 · 가민 백필 상태 · 대회 일정을 한 번에 병렬 조회
+  const [seasonLogs, bfResult, eventResult] = await Promise.all([
+    season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
     conn?.garmin_user_id
       ? db
           .from("garmin_backfill_log")

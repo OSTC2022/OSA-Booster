@@ -68,13 +68,13 @@ export default async function AdminPage() {
   }
 
   const db = getDb();
-  const current = await getCurrentSeason();
-  const season = current?.season ?? null;
   const now = new Date();
   const nowIso = now.toISOString();
   const recentCutoffIso = new Date(now.getTime() - 28 * 86_400_000).toISOString();
 
-  const [crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes] = await Promise.all([
+  // 현재 시즌·베타 스위치도 같은 병렬 단계로 (기존: 순차 await 2회)
+  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval] = await Promise.all([
+    getCurrentSeason(),
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db
       .from("crew_members")
@@ -97,7 +97,9 @@ export default async function AdminPage() {
       .limit(20),
     db.from("crew_garmin_connections").select("member_id"),
     db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at").eq("mileage_counted", true),
+    getBetaInstantCrewApproval(),
   ]);
+  const season = current?.season ?? null;
   const crews = (crewsRes.data as CrewRow[]) ?? [];
   const members = (membersRes.data as AdminMemberRow[]) ?? [];
   const seasons = (seasonsRes.data as CrewSeasonRow[]) ?? [];
@@ -188,7 +190,6 @@ export default async function AdminPage() {
   });
 
   const siteUrl = siteUrlFromEnv();
-  const betaInstantCrewApproval = await getBetaInstantCrewApproval();
   const resetRequests = resetTokens
     .filter((t) => Boolean(t.token_plain))
     .map((t) => {

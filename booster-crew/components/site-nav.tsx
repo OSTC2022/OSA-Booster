@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { CrewHubLogo } from "@/components/crewhub-logo";
 import { LogoutButton } from "@/components/logout-button";
+import { NotificationBell } from "@/components/notification-bell";
 
 type NavItem = { href: string; label: string };
 
@@ -18,6 +19,7 @@ export type SiteNavProps = {
   isPlatformAdmin: boolean;
   memberName: string;
   crewName: string;
+  unreadCount?: number;
 };
 
 function isActivePath(pathname: string, href: string): boolean {
@@ -36,6 +38,7 @@ export function SiteNav({
   isPlatformAdmin,
   memberName,
   crewName,
+  unreadCount = 0,
 }: SiteNavProps) {
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -182,6 +185,8 @@ export function SiteNav({
 
           {isLoggedIn ? (
             <>
+              <span className="mx-0.5" aria-hidden="true" />
+              <NotificationBell initialUnread={unreadCount} />
               <span className="mx-1.5 h-5 w-px bg-sky-200" />
               <div ref={profileRef} className="relative">
                 <button
@@ -259,15 +264,17 @@ export function SiteNav({
           )}
         </nav>
 
-        {/* 모바일·태블릿 메뉴 버튼 */}
+        {/* 모바일·태블릿 메뉴 버튼 (+ 알림 종) */}
         {isLoggedIn ? (
+          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+          <NotificationBell initialUnread={unreadCount} testId="notification-bell-mobile" />
           <button
             type="button"
             aria-label={mobileOpen ? "메뉴 닫기" : "메뉴 열기"}
             aria-expanded={mobileOpen}
             aria-controls="site-mobile-menu"
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-700 lg:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-700"
           >
             <span className="relative block h-3.5 w-4.5">
               <span
@@ -287,6 +294,7 @@ export function SiteNav({
               />
             </span>
           </button>
+          </div>
         ) : (
           <div className="ml-auto flex items-center gap-1.5 lg:hidden">
             <Link

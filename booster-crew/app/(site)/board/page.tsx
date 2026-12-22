@@ -170,7 +170,14 @@ export default async function BoardPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/board");
   if (isPendingCrewMember(session)) redirect("/home");
-  const [directory, current] = await Promise.all([getCrewDirectory(), getCurrentSeason()]);
+  // 1차 — 디렉터리·시즌·크루·멤버·지난 시즌을 한 번에 병렬 조회 (기존 3단계 → 2단계)
+  const [directory, current, crewsRes, membersRes, endedSeasons] = await Promise.all([
+    getCrewDirectory(),
+    getCurrentSeason(),
+    db.from("crews").select("*").order("created_at", { ascending: true }),
+    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved").order("created_at", { ascending: true }),
+    getEndedSeasons(),
+  ]);
   const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
   const modalViewer = {
     loggedIn: Boolean(session),
@@ -181,14 +188,13 @@ export default async function BoardPage() {
   const phase: SeasonPhase | null = current?.phase ?? null;
   const entries = current?.entries ?? [];
 
-  // 크루·멤버·시즌 기록·운영자 순위조정·지난 시즌을 한 번에 병렬 조회
-  const [{ data: crewsData }, { data: membersData }, logs, adjustments, endedSeasons] = await Promise.all([
-    db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved").order("created_at", { ascending: true }),
+  // 2차 — 시즌 기록·운영자 순위조정 (크루 디렉터리가 이미 불러온 시즌 기록은 TTL 캐시에서 즉시 반환)
+  const [logs, adjustments] = await Promise.all([
     season ? getSeasonLogs(season) : Promise.resolve([] as CrewMileageLogRow[]),
     season ? getBattleAdjustments(season.id) : Promise.resolve(new Map()),
-    getEndedSeasons(),
   ]);
+  const crewsData = crewsRes.data;
+  const membersData = membersRes.data;
   const crews = ((crewsData as CrewRow[]) ?? []).filter(
     (c) => (c.approval_status ?? "approved") === "approved",
   );

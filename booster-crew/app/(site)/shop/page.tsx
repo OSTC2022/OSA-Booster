@@ -145,8 +145,12 @@ function ProductCard({
 }
 
 export default async function ShopPage() {
-  const session = await getSession();
-  const [products, rules] = await Promise.all([getShopProducts(false), getShopCouponRules()]);
+  // 세션·상품·쿠폰 룰을 병렬 조회한 뒤 내 등급 계산
+  const [session, products, rules] = await Promise.all([
+    getSession(),
+    getShopProducts(false),
+    getShopCouponRules(),
+  ]);
   const tier = await getMemberShopTier(session, rules);
 
   const partnerProducts = products.filter((p) => p.is_partner);

@@ -283,7 +283,37 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
   }
 
   async function submitJoin(event: SharedMarathonEventView, distances: string[]) {
+    const wasSignedUp = event.is_signed_up;
+    const prevSnapshot = event;
     setBusy(`signup-${event.id}`);
+    setMessage(null);
+    // 즉시 반영(낙관적) — 서버 응답 전에 버튼·참여자 표시가 바로 바뀐다
+    if (wasSignedUp) {
+      const myId = bundle.viewerMemberId ?? "me";
+      patchEvent(event.id, {
+        is_signed_up: false,
+        my_distances: [],
+        signup_count: Math.max(0, event.signup_count - 1),
+        signups: event.signups.filter((s) => s.member_id !== myId),
+      });
+    } else {
+      const myId = bundle.viewerMemberId ?? "me";
+      const optimisticSignup: SharedMarathonSignupView = {
+        member_id: myId,
+        member_name: bundle.viewerName ?? "나",
+        crew_id: bundle.viewerCrewId,
+        crew_name: bundle.viewerCrewName,
+        crew_color: null,
+        signed_at: new Date().toISOString(),
+        distances,
+      };
+      patchEvent(event.id, {
+        is_signed_up: true,
+        my_distances: distances,
+        signup_count: event.signup_count + 1,
+        signups: [...event.signups.filter((s) => s.member_id !== myId), optimisticSignup],
+      });
+    }
     const result = await post<{
       signedUp: boolean;
       signupCount: number;
@@ -292,6 +322,7 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
     }>({ action: "toggle-signup", eventId: event.id, distances });
     setBusy(null);
     if (!result.ok) {
+      patchEvent(event.id, prevSnapshot);
       setMessage({ type: "err", text: result.error });
       return;
     }
@@ -310,7 +341,15 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
   }
 
   async function submitDistanceUpdate(event: SharedMarathonEventView, distances: string[]) {
+    const prevSnapshot = event;
     setBusy(`signup-${event.id}`);
+    setMessage(null);
+    patchEvent(event.id, {
+      my_distances: distances,
+      signups: event.signups.map((s) =>
+        s.member_id === (bundle.viewerMemberId ?? "me") ? { ...s, distances } : s,
+      ),
+    });
     const result = await post<{ distances: string[]; signupCount: number; signups: SharedMarathonSignupView[] }>({
       action: "update-distances",
       eventId: event.id,
@@ -318,6 +357,7 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
     });
     setBusy(null);
     if (!result.ok) {
+      patchEvent(event.id, prevSnapshot);
       setMessage({ type: "err", text: result.error });
       return;
     }

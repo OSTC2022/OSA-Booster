@@ -17,13 +17,12 @@ export default async function AccountPage() {
   const { member } = session;
   const crew = session.crew;
   const approvedCrew = Boolean(crew && isApprovedMember(member));
-  const myJoin = await getMyJoinApplications(member, crew);
-
-  let otherMemberCount = 0;
-  if (approvedCrew && crew) {
-    const members = await getMembersByCrew(crew.id);
-    otherMemberCount = Math.max(0, members.length - 1);
-  }
+  // 가입 신청 현황과 크루원 수를 병렬 조회
+  const [myJoin, members] = await Promise.all([
+    getMyJoinApplications(member, crew),
+    approvedCrew && crew ? getMembersByCrew(crew.id) : Promise.resolve([]),
+  ]);
+  const otherMemberCount = Math.max(0, members.length - 1);
 
   const placeholderCrew = {
     id: "",

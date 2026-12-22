@@ -8,18 +8,21 @@ import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
 import { HomeDualCarousel } from "@/components/home-dual-carousel";
+import { HomeRaceList } from "@/components/home-race-list";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
+import { MyCardSocial } from "@/components/my-card-social";
 import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-card";
 import { PbFlipCard } from "@/components/pb-flip-card";
-import { IconTrophy } from "@/components/crewhub-icons";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
 import { formatKm } from "@/lib/format";
 import { getMyJoinApplications } from "@/lib/join-requests";
+import { buildHomeRaces, type HomeRaceSignupSource } from "@/lib/home-races";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
+import { getMemberSocialState } from "@/lib/social";
 import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb, normalizePbDetails, pbDetailFor, type PbDetail } from "@/lib/pb";
 import {
   formatPace,
@@ -60,9 +63,12 @@ export default async function HomePage({
   if (!session) redirect("/login?next=/home");
   const { member, crew } = session;
 
-  const myJoin = await getMyJoinApplications(member, crew);
   if (!crew || !isApprovedMember(member)) {
-    const directory = await getCrewDirectory();
+    // 가입 신청 현황과 크루 디렉터리를 병렬 조회 (승인된 크루원은 이 조회를 아예 하지 않는다)
+    const [myJoin, directory] = await Promise.all([
+      getMyJoinApplications(member, crew),
+      getCrewDirectory(),
+    ]);
     return (
       <CrewlessHome
         memberName={member.name}
@@ -86,7 +92,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -119,6 +125,17 @@ export default async function HomePage({
       .order("record_seconds", { ascending: true }),
     // 가민 실제 러닝 데이터 기준 VDOT — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
     loadVdotGarminLogs(db, member),
+    // 내가 참여 신청한 공용 마라톤 대회 — 대회 정보를 임베드해 1쿼리로
+    db
+      .from("crew_shared_marathon_signups")
+      .select(
+        "event_id, distances, created_at, event:crew_shared_marathons!crew_shared_marathon_signups_event_id_fkey(id, title, event_date, location_label, region, distances, status, detail_url, homepage_url, registration_url, notes, custom_labels, is_hidden)",
+      )
+      .eq("member_id", member.id)
+      .order("created_at", { ascending: false })
+      .limit(30),
+    // MY CARD ❤️ 좋아요 · 🔔 구독자 수
+    getMemberSocialState(member.id, member.id).catch(() => null),
   ]);
   const members = ((membersRes.data as { id: string; name: string; crew_role: string }[] | null) ?? []) as Pick<
     CrewMemberRow,
@@ -196,6 +213,38 @@ export default async function HomePage({
 
   const hasAccount = Boolean(member.username && member.password_hash);
   const roleLabel = member.crew_role === "owner" ? "크루장" : member.crew_role === "manager" ? "운영진" : null;
+
+  // 최근 참가 대회 · 시즌 목록 바 (크루대항전 / 메이저 / 일반 색상 구분 + 상세 모달)
+  type RawSignupRow = {
+    event_id: string;
+    distances: string[] | null;
+    event: HomeRaceSignupSource["event"] | HomeRaceSignupSource["event"][] | null;
+  };
+  const signupSources: HomeRaceSignupSource[] = ((signupsRes.data as RawSignupRow[] | null) ?? []).map((r) => ({
+    eventId: r.event_id,
+    distances: r.distances ?? null,
+    event: Array.isArray(r.event) ? (r.event[0] ?? null) : (r.event ?? null),
+  }));
+  const homeRaces = buildHomeRaces({
+    today,
+    season: season
+      ? {
+          id: season.id,
+          name: season.name,
+          startDate: season.start_date,
+          endDate: season.end_date,
+          phase: phase ?? "ended",
+          ddayLabel,
+          rankLabel,
+          seasonCrewCount: directory.seasonCrewCount,
+          mySeasonRank,
+        }
+      : null,
+    signups: signupSources,
+    officialRecords: myOfficialRows,
+    maxItems: 5,
+  });
+  const mySocial = socialRes ?? { likeCount: 0, likedByMe: false, subscriberCount: 0, subscribedByMe: false, isSelf: true }; 
 
   // MY CREW 카드 — 광장·크루방과 동일한 크루장 꾸미기(테두리·글씨체·목표 달성 글로우·대표사진·뱃지)
   const myCrewBorderClass = myEntry?.borderClass ?? cardBorderClass(crew.card_border_style);
@@ -549,6 +598,14 @@ export default async function HomePage({
                 <span className="shrink-0 text-[10.5px] font-bold text-blue-600">/me →</span>
               </Link>
             )}
+
+            {/* ❤️ 좋아요(낙관적) · 🔔 구독자 수 */}
+            <MyCardSocial
+              memberId={member.id}
+              initialLikeCount={mySocial.likeCount}
+              initialLikedByMe={mySocial.likedByMe}
+              subscriberCount={mySocial.subscriberCount}
+            />
           </div>
         </article>
         }
@@ -563,35 +620,14 @@ export default async function HomePage({
         </div>
       )}
 
-      {/* 중단 — 진행 중인 대항전 1줄 요약 바 */}
+      {/* 중단 — 크루대항전 · 최근 참가 대회 · 시즌 목록 바 (색상 3분류 + 탭하면 상세 모달) */}
       {pending ? (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-white px-4 py-3.5 text-[13px] font-bold text-slate-700">
           크루 개설 승인이 완료되면 대항전에 참전할 수 있어요
           <span className="shrink-0 text-[12px] font-semibold text-slate-400">승인 후 참전 가능</span>
         </div>
-      ) : season ? (
-        <Link
-          href="/board"
-          className="group flex items-center gap-3 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-3.5 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.7)] transition hover:brightness-105"
-        >
-          <IconTrophy className="h-5 w-5 shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-bold">
-            <span className="min-w-0 truncate">{season.name}</span>
-            <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-extrabold">
-              {ddayLabel}
-            </span>
-            <span className="text-[12px] font-semibold text-sky-100">{rankLabel}</span>
-          </div>
-          <span className="hidden shrink-0 text-[12px] font-bold text-white/90 sm:inline">보드 보기 →</span>
-        </Link>
       ) : (
-        <Link
-          href="/board"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-white px-4 py-3.5 text-[13px] font-bold text-slate-700 transition hover:border-sky-300"
-        >
-          진행 중인 대항전이 없어요
-          <span className="text-blue-600">대항전 보기 →</span>
-        </Link>
+        <HomeRaceList items={homeRaces} />
       )}
 
     </div>

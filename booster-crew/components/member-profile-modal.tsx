@@ -42,6 +42,14 @@ type Profile = {
   featuredPb?: string | null;
   /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} — 대표 PB 카드 3D 플립 뒷면 */
   pbDetails?: PbDetails | null;
+  /** ❤️ 좋아요 · 🔔 글 알림 구독 상태 (로그인한 보는 사람 기준) */
+  social?: {
+    likeCount: number;
+    likedByMe: boolean;
+    subscriberCount: number;
+    subscribedByMe: boolean;
+    isSelf: boolean;
+  };
   stats: {
     seasonName: string | null;
     seasonKm: number;
@@ -89,8 +97,73 @@ export function MemberNameButton({
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // ❤️ 좋아요 · 🔔 글 알림 구독 — 낙관적 UI(클릭 즉시 반영, 실패 시 롤백)
+  const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [subscribed, setSubscribed] = useState(false);
+  const [subscriberCount, setSubscriberCount] = useState(0);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [subBusy, setSubBusy] = useState(false);
+  const [socialMsg, setSocialMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
+
+  async function toggleLike() {
+    if (!profile || likeBusy) return;
+    const next = !liked;
+    const prevCount = likeCount;
+    setLiked(next);
+    setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    setLikeBusy(true);
+    setSocialMsg(null);
+    try {
+      const res = await fetch(`/api/members/${profile.id}/like`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "좋아요를 처리하지 못했습니다.");
+      }
+      setLiked(Boolean(data.liked));
+      setLikeCount(Number(data.likeCount ?? 0));
+    } catch (err) {
+      setLiked(!next);
+      setLikeCount(prevCount);
+      setSocialMsg({ type: "err", text: err instanceof Error ? err.message : "좋아요를 처리하지 못했습니다." });
+    } finally {
+      setLikeBusy(false);
+    }
+  }
+
+  async function toggleSubscribe() {
+    if (!profile || subBusy || profile.social?.isSelf) return;
+    const next = !subscribed;
+    const prevCount = subscriberCount;
+    setSubscribed(next);
+    setSubscriberCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    setSubBusy(true);
+    setSocialMsg(null);
+    try {
+      const res = await fetch(`/api/members/${profile.id}/subscribe`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "알림 구독을 처리하지 못했습니다.");
+      }
+      const nowSubscribed = Boolean(data.subscribed);
+      setSubscribed(nowSubscribed);
+      setSubscriberCount(Number(data.subscriberCount ?? 0));
+      setSocialMsg({
+        type: "ok",
+        text: nowSubscribed
+          ? `알림 구독 시작! ${profile.name} 님의 새 글이 헤더 🔔에 표시됩니다.`
+          : `${profile.name} 님의 글 알림을 해제했습니다.`,
+      });
+    } catch (err) {
+      setSubscribed(!next);
+      setSubscriberCount(prevCount);
+      setSocialMsg({ type: "err", text: err instanceof Error ? err.message : "알림 구독을 처리하지 못했습니다." });
+    } finally {
+      setSubBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +174,14 @@ export function MemberNameButton({
         if (!res.ok || data.ok !== true) {
           throw new Error(typeof data.error === "string" ? data.error : "프로필을 불러오지 못했습니다.");
         }
-        if (!cancelled) setProfile(data.profile as Profile);
+        if (!cancelled) {
+          const p = data.profile as Profile;
+          setProfile(p);
+          setLiked(Boolean(p.social?.likedByMe));
+          setLikeCount(Number(p.social?.likeCount ?? 0));
+          setSubscribed(Boolean(p.social?.subscribedByMe));
+          setSubscriberCount(Number(p.social?.subscriberCount ?? 0));
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "프로필을 불러오지 못했습니다.");
@@ -145,6 +225,7 @@ export function MemberNameButton({
           e.stopPropagation();
           setProfile(null);
           setError(null);
+          setSocialMsg(null);
           setOpen(true);
         }}
         className={`inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`}
@@ -227,6 +308,67 @@ export function MemberNameButton({
                   >
                     ×
                   </button>
+                </div>
+
+                {/* ❤️ 좋아요 · 🔔 글 알림 구독 (낙관적 UI) */}
+                <div className="rounded-2xl border border-sky-100 bg-white p-3" data-testid="member-profile-social">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="member-profile-like"
+                      aria-pressed={liked}
+                      disabled={likeBusy}
+                      onClick={() => void toggleLike()}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-extrabold transition-all active:scale-95 disabled:opacity-60 ${
+                        liked
+                          ? "border-rose-300 bg-rose-50 text-rose-600"
+                          : "border-sky-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+                      }`}
+                    >
+                      <span aria-hidden="true">{liked ? "❤️" : "🤍"}</span>
+                      좋아요
+                      <span data-testid="member-profile-like-count" className="tabular-nums">
+                        {likeCount}
+                      </span>
+                    </button>
+                    {profile.social?.isSelf ? (
+                      <span className="text-[11px] font-semibold text-slate-400">내 카드 · 받은 좋아요 {likeCount}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="member-profile-subscribe"
+                        aria-pressed={subscribed}
+                        disabled={subBusy}
+                        onClick={() => void toggleSubscribe()}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-extrabold transition-all active:scale-95 disabled:opacity-60 ${
+                          subscribed
+                            ? "border-blue-500 bg-blue-50 text-blue-700"
+                            : "border-sky-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-700"
+                        }`}
+                      >
+                        <span aria-hidden="true">{subscribed ? "🔔" : "🔕"}</span>
+                        {subscribed ? "알림 중" : "글 알림 받기"}
+                        <span className="tabular-nums text-[11px] font-bold opacity-70">
+                          {subscriberCount}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+                    {profile.social?.isSelf
+                      ? `글 알림 구독자 ${subscriberCount}명 · 이 카드를 누르면 다른 크루원이 좋아요를 남길 수 있어요.`
+                      : subscribed
+                        ? "구독 중인 작성자의 새 글은 헤더 🔔 알림에서 확인할 수 있어요."
+                        : "좋아요를 남기거나, 좋은 글을 쓰는 크루원의 새 글 알림을 받아 보세요."}
+                  </p>
+                  {socialMsg ? (
+                    <p
+                      data-testid="member-profile-social-msg"
+                      className={`mt-1.5 text-[11px] font-bold ${socialMsg.type === "ok" ? "text-emerald-700" : "text-rose-600"}`}
+                    >
+                      {socialMsg.text}
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* 소속 크루 미니 카드 */}

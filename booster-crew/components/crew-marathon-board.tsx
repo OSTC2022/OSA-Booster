@@ -756,7 +756,33 @@ export function CrewMarathonBoard({ initialBundle }: { initialBundle: MarathonBu
   }
 
   async function submitSignupToggle(event: MarathonEventView, distances: MarathonDistance[]) {
+    const wasSignedUp = event.is_signed_up;
+    const prevSnapshot = event;
+    const myId = bundle.viewerMemberId;
     setBusy(`signup-${event.id}`);
+    setMessage(null);
+    // 즉시 반영(낙관적) — 서버 응답 전에 버튼·참여자 표시가 바로 바뀐다
+    if (wasSignedUp) {
+      patchEvent(event.id, {
+        is_signed_up: false,
+        my_distances: [],
+        signup_count: Math.max(0, event.signup_count - 1),
+        signups: event.signups.filter((s) => s.member_id !== myId),
+      });
+    } else {
+      const optimisticSignup: MarathonSignupView = {
+        member_id: myId,
+        member_name: bundle.viewerName ?? "나",
+        signed_at: new Date().toISOString(),
+        distances,
+      };
+      patchEvent(event.id, {
+        is_signed_up: true,
+        my_distances: distances,
+        signup_count: event.signup_count + 1,
+        signups: [...event.signups.filter((s) => s.member_id !== myId), optimisticSignup],
+      });
+    }
     const result = await post<{
       signedUp: boolean;
       signupCount: number;
@@ -767,6 +793,7 @@ export function CrewMarathonBoard({ initialBundle }: { initialBundle: MarathonBu
     }>({ action: "toggle-signup", eventId: event.id, distances });
     setBusy(null);
     if (!result.ok) {
+      patchEvent(event.id, prevSnapshot);
       setMessage({ type: "err", text: result.error });
       return;
     }
@@ -785,7 +812,14 @@ export function CrewMarathonBoard({ initialBundle }: { initialBundle: MarathonBu
   }
 
   async function submitDistanceUpdate(event: MarathonEventView, distances: MarathonDistance[]) {
+    const prevSnapshot = event;
+    const myId = bundle.viewerMemberId;
     setBusy(`signup-${event.id}`);
+    setMessage(null);
+    patchEvent(event.id, {
+      my_distances: distances,
+      signups: event.signups.map((s) => (s.member_id === myId ? { ...s, distances } : s)),
+    });
     const result = await post<{ distances: MarathonDistance[]; signupCount: number; signups: MarathonSignupView[] }>({
       action: "update-distances",
       eventId: event.id,
@@ -793,6 +827,7 @@ export function CrewMarathonBoard({ initialBundle }: { initialBundle: MarathonBu
     });
     setBusy(null);
     if (!result.ok) {
+      patchEvent(event.id, prevSnapshot);
       setMessage({ type: "err", text: result.error });
       return;
     }

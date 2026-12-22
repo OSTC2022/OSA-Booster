@@ -18,18 +18,22 @@ export default async function HallPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/hall");
   if (isPendingCrewMember(session)) redirect("/home");
-  const [seasons, directory] = await Promise.all([getEndedSeasons(), getCrewDirectory()]);
+  const db = getDb();
+  // 1차 — 종료 시즌·크루 디렉터리·크루·멤버를 한 번에 병렬 조회 (기존 2단계 → 1단계)
+  const [seasons, directory, crewsRes, membersRes] = await Promise.all([
+    getEndedSeasons(),
+    getCrewDirectory(),
+    db.from("crews").select("*").order("created_at", { ascending: true }),
+    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved"),
+  ]);
   const entryMap = Object.fromEntries(directory.entries.map((e) => [e.id, e]));
   const modalViewer = {
     loggedIn: Boolean(session),
     myCrewId: session?.crew?.id ?? null,
     memberStatus: session?.member.join_status ?? "approved",
   };
-  const db = getDb();
-  const [{ data: crewsData }, { data: membersData }] = await Promise.all([
-    db.from("crews").select("*").order("created_at", { ascending: true }),
-    db.from("crew_members").select("id, crew_id, name, team_id").eq("join_status", "approved"),
-  ]);
+  const crewsData = crewsRes.data;
+  const membersData = membersRes.data;
   const crews = ((crewsData as CrewRow[]) ?? []).filter(
     (c) => (c.approval_status ?? "approved") === "approved",
   );

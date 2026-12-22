@@ -1,9 +1,12 @@
+import { after } from "next/server";
+
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { checkPostRateLimit } from "@/lib/anti-spam";
 import { isPlatformAdmin } from "@/lib/auth";
 import { isLoungeCategory } from "@/lib/lounge";
 import { MAX_POST_IMAGES, parseImageUrls } from "@/lib/media-shared";
 import { nextLoungePinOrder } from "@/lib/pin-order";
+import { notifySubscribers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -45,5 +48,18 @@ export async function POST(request: Request) {
     .select("*")
     .single();
   if (error || !data) return jsonError(error?.message ?? "글을 저장하지 못했습니다.", 500);
-  return jsonOk({ post: data });
+  const created = data as { id: string; title: string };
+
+  // 구독자에게 인앱 알림 — 응답을 막지 않도록 after() 로 비차단 INSERT
+  after(async () => {
+    await notifySubscribers({
+      authorId: member.id,
+      authorName: member.name,
+      title: `${member.name} 님이 광장에 새 글을 올렸어요`,
+      body: created.title,
+      linkUrl: `/lounge/${created.id}`,
+    });
+  });
+
+  return jsonOk({ post: created });
 }

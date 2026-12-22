@@ -76,64 +76,98 @@ export function CrewMembersPanel({
   const [transferDemote, setTransferDemote] = useState<"manager" | "member">("manager");
   const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // 낙관적 UI 오버라이드 — 역할 변경·내보내기를 서버 새로고침 없이 즉시 반영(실패 시 롤백)
+  const [roleOverrides, setRoleOverrides] = useState<Record<string, string>>({});
+  const [removedIds, setRemovedIds] = useState<Record<string, boolean>>({});
 
   const isOwner = viewerRole === "owner";
   const q = query.trim().toLowerCase();
-  const filtered = q ? members.filter((m) => m.name.toLowerCase().includes(q)) : members;
+  const effectiveMembers = members
+    .filter((m) => !removedIds[m.id])
+    .map((m) => (roleOverrides[m.id] ? { ...m, crewRole: roleOverrides[m.id] } : m));
+  const filtered = q ? effectiveMembers.filter((m) => m.name.toLowerCase().includes(q)) : effectiveMembers;
 
-  async function call(url: string, body: Record<string, unknown>, key: string, okText: string) {
+  async function postApi(url: string, body: Record<string, unknown>, key: string) {
     setBusy(key);
     setMsg(null);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || data.ok !== true) {
+      throw new Error(typeof data.error === "string" ? data.error : "처리하지 못했습니다.");
+    }
+    return data;
+  }
+
+  async function setRole(m: RoomMemberItem, role: "manager" | "member") {
+    const prev = roleOverrides[m.id] ?? m.crewRole;
+    // 즉시 반영 (0ms) → 실패 시 롤백
+    setRoleOverrides((o) => ({ ...o, [m.id]: role }));
+    setMsg(null);
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok || data.ok !== true) {
-        throw new Error(typeof data.error === "string" ? data.error : "처리하지 못했습니다.");
-      }
-      setMsg({ type: "ok", text: okText });
-      router.refresh();
-      return true;
+      await postApi("/api/crew/roles", { action: "set-role", memberId: m.id, role }, `role-${m.id}`);
+      setMsg({ type: "ok", text: role === "manager" ? `${m.name} 님을 운영진으로 임명했습니다.` : `${m.name} 님의 운영진을 해제했습니다.` });
     } catch (err) {
+      setRoleOverrides((o) => ({ ...o, [m.id]: prev }));
       setMsg({ type: "err", text: err instanceof Error ? err.message : "처리하지 못했습니다." });
-      return false;
     } finally {
       setBusy(null);
     }
   }
 
-  async function setRole(m: RoomMemberItem, role: "manager" | "member") {
-    await call(
-      "/api/crew/roles",
-      { action: "set-role", memberId: m.id, role },
-      `role-${m.id}`,
-      role === "manager" ? `${m.name} 님을 운영진으로 임명했습니다.` : `${m.name} 님의 운영진을 해제했습니다.`,
-    );
-  }
-
   async function confirmTransfer() {
     if (!transferTarget) return;
-    const okDone = await call(
-      "/api/crew/roles",
-      { action: "transfer", memberId: transferTarget.id, demoteTo: transferDemote },
-      "transfer",
-      `${transferTarget.name} 님에게 크루장을 넘겼습니다.${transferDemote === "member" ? " 이제 일반 크루원입니다." : " 이제 운영진입니다."}`,
-    );
-    if (okDone) setTransferTarget(null);
+    const target = transferTarget;
+    setTransferTarget(null);
+    setRoleOverrides((o) => ({ ...o, [target.id]: "owner", [viewerId]: transferDemote }));
+    setMsg(null);
+    try {
+      await postApi(
+        "/api/crew/roles",
+        { action: "transfer", memberId: target.id, demoteTo: transferDemote },
+        "transfer",
+      );
+      setMsg({
+        type: "ok",
+        text: `${target.name} 님에게 크루장을 넘겼습니다.${transferDemote === "member" ? " 이제 일반 크루원입니다." : " 이제 운영진입니다."}`,
+      });
+      router.refresh();
+    } catch (err) {
+      setRoleOverrides((o) => {
+        const next = { ...o };
+        delete next[target.id];
+        delete next[viewerId];
+        return next;
+      });
+      setMsg({ type: "err", text: err instanceof Error ? err.message : "처리하지 못했습니다." });
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function confirmRemove() {
     if (!removeTarget) return;
-    const okDone = await call(
-      "/api/crew/members/remove",
-      { memberId: removeTarget.id },
-      "remove",
-      `${removeTarget.name} 님을 크루에서 내보냈습니다.`,
-    );
-    if (okDone) setRemoveTarget(null);
+    const target = removeTarget;
+    setRemoveTarget(null);
+    // 즉시 목록에서 숨김 → 실패 시 롤백
+    setRemovedIds((o) => ({ ...o, [target.id]: true }));
+    setMsg(null);
+    try {
+      await postApi("/api/crew/members/remove", { memberId: target.id }, "remove");
+      setMsg({ type: "ok", text: `${target.name} 님을 크루에서 내보냈습니다.` });
+    } catch (err) {
+      setRemovedIds((o) => {
+        const next = { ...o };
+        delete next[target.id];
+        return next;
+      });
+      setMsg({ type: "err", text: err instanceof Error ? err.message : "처리하지 못했습니다." });
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function leaveCrew() {
@@ -161,7 +195,7 @@ export function CrewMembersPanel({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-[16px] font-extrabold text-slate-900" data-testid="room-member-count">
-              👥 크루 멤버 <span className="text-blue-600">{members.length}명</span>
+              👥 크루 멤버 <span className="text-blue-600">{effectiveMembers.length}명</span>
             </h2>
             <p className="mt-0.5 text-[12px] text-slate-500">
               이름을 누르면 프로필이 열립니다. 이번 달·누적 거리와 가민 연동까지 한눈에 보여요.

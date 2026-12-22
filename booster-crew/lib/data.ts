@@ -2,6 +2,7 @@ import { cache } from "react";
 
 import { formatKstDateTime, todayKstDateKey } from "@/lib/kst";
 import { seasonDateKeys, seasonPhase, seasonWindow, type SeasonPhase } from "@/lib/season";
+import { withTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
 import type {
   CrewMileageLogRow,
@@ -90,27 +91,30 @@ export async function listSeasons(): Promise<CrewSeasonRow[]> {
 export const getCurrentSeason = cache(async (): Promise<CurrentSeason | null> => {
   // 상태 동기화는 응답을 막지 않도록 비동기로 돌리고, 시즌 + 참전 크루 목록을 한 번에 읽는다
   void syncSeasonStates();
-  const db = getDb();
-  const { data: seasons, error } = await db
-    .from("crew_seasons")
-    .select("*, crew_season_entries(*)")
-    .eq("is_active", true)
-    .order("starts_at", { ascending: false });
-  if (error || !seasons?.length) return null;
-  const rows = seasons as (CrewSeasonRow & { crew_season_entries?: CrewSeasonEntryRow[] | null })[];
-  const now = new Date();
-  const active = rows.find((s) => seasonPhase(s, now) === "active");
-  const scheduled = rows
-    .filter((s) => seasonPhase(s, now) === "scheduled")
-    .sort((a, b) => windowStartMs(a) - windowStartMs(b))[0];
-  const ended = rows
-    .filter((s) => seasonPhase(s, now) === "ended")
-    .sort((a, b) => windowEndMs(b) - windowEndMs(a))[0];
-  const picked = active ?? scheduled ?? ended ?? rows[0];
-  const { crew_season_entries: entriesRaw, ...season } = picked;
-  const entries =
-    entriesRaw ?? (await entriesForSeason(season.id));
-  return { season: season as CrewSeasonRow, entries, phase: seasonPhase(season as CrewSeasonRow, now) };
+  // 짧은 TTL 캐시 — 헤더·페이지·크루 디렉터리가 같은 요청/연속 요청에서 공유
+  return withTtlCache("season", "current", 8000, async () => {
+    const db = getDb();
+    const { data: seasons, error } = await db
+      .from("crew_seasons")
+      .select("*, crew_season_entries(*)")
+      .eq("is_active", true)
+      .order("starts_at", { ascending: false });
+    if (error || !seasons?.length) return null;
+    const rows = seasons as (CrewSeasonRow & { crew_season_entries?: CrewSeasonEntryRow[] | null })[];
+    const now = new Date();
+    const active = rows.find((s) => seasonPhase(s, now) === "active");
+    const scheduled = rows
+      .filter((s) => seasonPhase(s, now) === "scheduled")
+      .sort((a, b) => windowStartMs(a) - windowStartMs(b))[0];
+    const ended = rows
+      .filter((s) => seasonPhase(s, now) === "ended")
+      .sort((a, b) => windowEndMs(b) - windowEndMs(a))[0];
+    const picked = active ?? scheduled ?? ended ?? rows[0];
+    const { crew_season_entries: entriesRaw, ...season } = picked;
+    const entries =
+      entriesRaw ?? (await entriesForSeason(season.id));
+    return { season: season as CrewSeasonRow, entries, phase: seasonPhase(season as CrewSeasonRow, now) };
+  });
 });
 
 /** 가장 최근에 끝난 시즌 (currentSeasonId 와 다른 시즌만 — 새 시즌의 '지난 시즌 챔피언' 배너용) */
@@ -168,27 +172,29 @@ export const getSeasonLogs = cache(async function getSeasonLogs(
   const now = new Date();
   if (seasonPhase(season, now) === "scheduled") return [];
 
-  const db = getDb();
-  const { startsAt, endsAt } = seasonWindow(season);
-  const { startKey, endKey } = seasonDateKeys(season);
-  let query = db
-    .from("crew_mileage_logs")
-    .select("*")
-    .eq("season_id", season.id)
-    .eq("mileage_counted", true)
-    .gte("activity_date", startKey)
-    .lte("activity_date", endKey)
-    .gte("created_at", startsAt.toISOString())
-    .lte("created_at", endsAt.toISOString())
-    .order("activity_date", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (crewId) query = query.eq("crew_id", crewId);
-  const { data, error } = await query;
-  if (error) {
-    console.error("[data] getSeasonLogs", error.message);
-    return [];
-  }
-  return (data as CrewMileageLogRow[]) ?? [];
+  return withTtlCache("season-logs", `${season.id}|${crewId ?? "all"}`, 5000, async () => {
+    const db = getDb();
+    const { startsAt, endsAt } = seasonWindow(season);
+    const { startKey, endKey } = seasonDateKeys(season);
+    let query = db
+      .from("crew_mileage_logs")
+      .select("*")
+      .eq("season_id", season.id)
+      .eq("mileage_counted", true)
+      .gte("activity_date", startKey)
+      .lte("activity_date", endKey)
+      .gte("created_at", startsAt.toISOString())
+      .lte("created_at", endsAt.toISOString())
+      .order("activity_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (crewId) query = query.eq("crew_id", crewId);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[data] getSeasonLogs", error.message);
+      return [];
+    }
+    return (data as CrewMileageLogRow[]) ?? [];
+  });
 });
 
 export async function getTeamsByCrew(crewId: string): Promise<CrewTeamRow[]> {

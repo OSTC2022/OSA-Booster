@@ -1,0 +1,114 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/** 크루방 상단 탭 · 게시판 카테고리 칩 공통 규격 — 높이·패딩·폰트 크기를 하나로 통일 */
+export const H_CHIP_CLASS =
+  "inline-flex h-9 shrink-0 snap-start items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3.5 text-[12.5px] font-bold leading-none transition-colors";
+export const H_CHIP_ACTIVE = "border-blue-500 bg-blue-50 text-blue-700";
+export const H_CHIP_IDLE = "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50";
+
+export type HChipItem = {
+  key: string;
+  href: string;
+  label: string;
+  active?: boolean;
+  testId?: string;
+};
+
+/**
+ * 한 줄 가로 슬라이드 칩 스트립 (모바일 390px에서도 절대 줄바꿈 없음)
+ *  · flex-nowrap + overflow-x-auto + no-scrollbar + snap
+ *  · 활성 탭이 화면 밖이면 가운데로 부드럽게 스크롤
+ *  · 오른쪽에 더 볼 칩이 있을 때만 페이드 힌트(mask-image)
+ */
+export function HChipStrip({
+  items,
+  ariaLabel,
+  testId,
+  trailing,
+  className = "",
+}: {
+  items: HChipItem[];
+  ariaLabel: string;
+  testId?: string;
+  trailing?: React.ReactNode;
+  className?: string;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [showFade, setShowFade] = useState(false);
+  const activeSignature = items.map((i) => `${i.key}:${i.active ? "1" : "0"}`).join("|");
+
+  const updateFade = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setShowFade(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const activeEl = el.querySelector<HTMLElement>('[data-chip-active="true"]');
+    if (activeEl) {
+      const max = Math.max(0, el.scrollWidth - el.clientWidth);
+      const target = activeEl.offsetLeft - (el.clientWidth - activeEl.offsetWidth) / 2;
+      const clamped = Math.max(0, Math.min(max, Math.round(target)));
+      if (Math.abs(el.scrollLeft - clamped) > 4) el.scrollTo({ left: clamped, behavior: "smooth" });
+    }
+    const raf = window.requestAnimationFrame(updateFade);
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeSignature, updateFade]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    updateFade();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateFade);
+      ro.observe(el);
+    }
+    window.addEventListener("resize", updateFade);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateFade);
+    };
+  }, [updateFade]);
+
+  const fadeStyle: React.CSSProperties | undefined = showFade
+    ? {
+        maskImage: "linear-gradient(to right, #000 88%, transparent 100%)",
+        WebkitMaskImage: "linear-gradient(to right, #000 88%, transparent 100%)",
+      }
+    : undefined;
+
+  return (
+    <div className={`relative min-w-0 ${className}`} data-testid={testId}>
+      <div
+        ref={scrollerRef}
+        onScroll={updateFade}
+        role="navigation"
+        aria-label={ariaLabel}
+        data-testid={testId ? `${testId}-scroller` : undefined}
+        style={fadeStyle}
+        className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity"
+      >
+        {items.map((item) => (
+          <Link
+            key={item.key}
+            href={item.href}
+            prefetch
+            aria-current={item.active ? "page" : undefined}
+            data-testid={item.testId}
+            data-chip-active={item.active ? "true" : "false"}
+            className={`${H_CHIP_CLASS} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+          >
+            {item.label}
+          </Link>
+        ))}
+        {trailing}
+      </div>
+    </div>
+  );
+}
