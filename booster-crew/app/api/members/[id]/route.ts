@@ -1,5 +1,5 @@
 import { jsonError, jsonOk } from "@/lib/api";
-import { getSession } from "@/lib/auth";
+import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { loadMemberBadges } from "@/lib/badges-server";
 import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
 import { getCurrentSeason } from "@/lib/data";
@@ -213,7 +213,11 @@ export async function GET(
         : null,
       team: team ? { name: team.name, color: team.color } : null,
       crewRole: member.crew_role,
-      platformRole: member.platform_role,
+      // 플랫폼 관리자 여부는 본인 또는 플랫폼 관리자(관리 콘솔)에게만 그대로 내려 준다 — 다른 회원 화면·응답에는 노출하지 않는다
+      platformRole:
+        session && (session.member.id === member.id || isPlatformAdmin(session.member))
+          ? member.platform_role
+          : "member",
       garminConnected: Boolean(garminRes.data),
       bio: member.bio ?? null,
       avatarUrl: member.avatar_url ?? null,
