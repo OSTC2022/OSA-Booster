@@ -68,9 +68,12 @@ export function RoomUnifiedHeader({
     : `${e.region} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
   const regionRankTitle = `${e.region} ${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`;
 
+  // ⚙ 크루 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 히어로에서 숨김)
+  const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
   const stats = [
     {
       key: "region-rank",
+      hideKey: "regionRank",
       icon: "",
       label: "지역 순위",
       value: regionRankValue,
@@ -80,6 +83,7 @@ export function RoomUnifiedHeader({
     },
     {
       key: "monthly-attendance",
+      hideKey: "attendance",
       icon: "",
       label: "이달 출석",
       value: `${hero.monthlyAttendanceCount}회`,
@@ -89,6 +93,7 @@ export function RoomUnifiedHeader({
     },
     {
       key: "member-badges",
+      hideKey: "badgeCount",
       icon: "",
       label: "크루 뱃지",
       value: `총 ${hero.memberBadgeTotal}개`,
@@ -98,6 +103,9 @@ export function RoomUnifiedHeader({
     },
   ];
 
+  const visibleStats = stats.filter((st) => !hideCrewItem(st.hideKey));
+  const statGridCols =
+    visibleStats.length >= 3 ? "grid-cols-3" : visibleStats.length === 2 ? "grid-cols-2" : "grid-cols-1";
   const run = hero.nextRegularRun;
   const runTitle = run
     ? [`다음 정기런`, `${run.weekdayLabel} ${run.dateShort}`, run.time ?? "", run.location ?? "", run.ddayLabel, `${run.signupCount}명 참여`]
@@ -195,13 +203,15 @@ export function RoomUnifiedHeader({
                 {e.tagline ?? "공지 · 정기런 · 훈련인증을 이곳에 쌓아 둡니다"}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                <div className="flex items-end gap-1.5" data-testid="room-header-members">
-                  <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
-                    {e.memberCount}
-                  </span>
-                  <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
-                </div>
-                {hero.memberAvatars.length > 0 ? (
+                {!hideCrewItem("members") ? (
+                  <div className="flex items-end gap-1.5" data-testid="room-header-members">
+                    <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
+                      {e.memberCount}
+                    </span>
+                    <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
+                  </div>
+                ) : null}
+                {!hideCrewItem("members") && hero.memberAvatars.length > 0 ? (
                   <div
                     className="flex items-center"
                     data-testid="room-header-avatar-stack"
@@ -240,7 +250,7 @@ export function RoomUnifiedHeader({
                     오늘 {hero.todayRunnerCount}명 달림
                   </span>
                 ) : null}
-                {e.sub3Count > 0 ? <Sub3Badge count={e.sub3Count} compact /> : null}
+                {!hideCrewItem("sub3") && e.sub3Count > 0 ? <Sub3Badge count={e.sub3Count} compact /> : null}
               </div>
             </div>
           </div>
@@ -248,21 +258,27 @@ export function RoomUnifiedHeader({
         </div>
 
         {/* 활성 뱃지 · 승인 대기 뱃지 (지역 알약 제거) */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="room-header-badge-row">
-          <span
-            className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-blue-700"
-            title={`최근 ${windowDays}일 활동 기준`}
-          >
-            활성 {e.score}
-          </span>
-          {pending ? (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-amber-700">
-              승인 대기
-            </span>
-          ) : null}
-        </div>
+        {(!hideCrewItem("active") || pending) ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="room-header-badge-row">
+            {!hideCrewItem("active") ? (
+              <span
+                className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-blue-700"
+                title={`최근 ${windowDays}일 활동 기준`}
+              >
+                활성 {e.score}
+              </span>
+            ) : null}
+            {pending ? (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-amber-700">
+                승인 대기
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
-        <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="room-hero-badges" className="mt-3" />
+        {!hideCrewItem("badges") ? (
+          <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="room-hero-badges" className="mt-3" />
+        ) : null}
 
         {/* 다음 정기런 D-day 슬림 1줄 바 — 없으면 일반 크루원 숨김, 크루장·운영진은 등록 링크만 */}
         {run ? (
@@ -302,8 +318,9 @@ export function RoomUnifiedHeader({
         {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
         <div className="mt-auto pt-3" data-testid="room-hero-bottom">
         {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 (카드 하단) */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2" data-testid="room-hero-stats">
-          {stats.map((s) => (
+        {visibleStats.length > 0 ? (
+        <div className={`grid ${statGridCols} gap-1.5 sm:gap-2`} data-testid="room-hero-stats">
+          {visibleStats.map((s) => (
             <div
               key={s.key}
               data-testid={s.testId}
@@ -322,11 +339,14 @@ export function RoomUnifiedHeader({
             </div>
           ))}
         </div>
+        ) : null}
 
         {/* 마일리지 게이지 — 카드 제일 하단 */}
-        <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm" data-testid="room-hero-gauge">
-          <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large variant="simple" />
-        </div>
+        {!hideCrewItem("gauge") ? (
+          <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm" data-testid="room-hero-gauge">
+            <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large variant="simple" />
+          </div>
+        ) : null}
         </div>
       </div>
           </>

@@ -100,12 +100,27 @@ export const CARD_PB_TONES: readonly CardPbToneOption[] = [
   },
 ];
 
+/** MY CARD 표시 항목 — 켜고 끄면 카드에서 해당 영역이 숨겨진다(기본 전부 표시) */
+export const CARD_DISPLAY_ITEMS = [
+  { id: "bio", label: "한 줄 소개" },
+  { id: "pb", label: "대표 PB" },
+  { id: "mileage", label: "마일리지" },
+  { id: "vdot", label: "VDOT" },
+  { id: "badges", label: "내 뱃지" },
+  { id: "social", label: "팔로워" },
+] as const;
+
+export type CardDisplayItemId = (typeof CARD_DISPLAY_ITEMS)[number]["id"];
+const CARD_DISPLAY_IDS: readonly string[] = CARD_DISPLAY_ITEMS.map((i) => i.id);
+
 export type MemberCardCustomization = {
   topColor: string;
   frame: string;
   pbTone: string;
   /** MY CARD 대표 뱃지 최대 3개 (획득한 개인 뱃지 id) */
   badgeIds: string[];
+  /** 숨긴 표시 항목 id 목록 (CARD_DISPLAY_ITEMS 중 끈 것) */
+  hidden: string[];
 };
 
 export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
@@ -113,6 +128,7 @@ export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
   frame: "simple",
   pbTone: "classic",
   badgeIds: [],
+  hidden: [],
 };
 
 export const CARD_MAX_PICKED_BADGES = 3;
@@ -173,7 +189,15 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
     badgeIds.push(id);
     if (badgeIds.length >= CARD_MAX_PICKED_BADGES) break;
   }
-  return { topColor, frame, pbTone, badgeIds };
+  const rawHidden = Array.isArray(rec.hidden) ? rec.hidden : [];
+  const hidden: string[] = [];
+  for (const item of rawHidden) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!CARD_DISPLAY_IDS.includes(id) || hidden.includes(id)) continue;
+    hidden.push(id);
+  }
+  return { topColor, frame, pbTone, badgeIds, hidden };
 }
 
 /** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
@@ -189,6 +213,7 @@ export function resolveCardCustomization(
     frame: isCardTierUnlocked(frame.tier, stats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
     pbTone: isCardTierUnlocked(tone.tier, stats) ? tone.id : DEFAULT_CARD_CUSTOMIZATION.pbTone,
     badgeIds: custom.badgeIds.slice(0, CARD_MAX_PICKED_BADGES),
+    hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CARD_DISPLAY_IDS.includes(id)) : [],
   };
 }
 

@@ -113,6 +113,48 @@ export async function compressCoverImage(file: File): Promise<{ blob: Blob; size
   }
 }
 
+/**
+ * 원형 프로필 사진 · 크루 심볼용 — 가운데를 정사각형으로 잘라 size×size JPEG data URL 로 압축
+ *  · /api/me/profile avatarUrl(≤400KB) · /api/crew/settings avatarUrl(≤600KB) 저장용
+ */
+export async function compressSquareImage(
+  file: File,
+  size = 256,
+  quality = 0.86,
+): Promise<{ dataUrl: string; size: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(objectUrl);
+    const wid = img.naturalWidth || img.width;
+    const hei = img.naturalHeight || img.height;
+    if (!wid || !hei) throw new Error("이미지 크기를 확인하지 못했습니다.");
+    const side = Math.min(wid, hei);
+    const sx = Math.round((wid - side) / 2);
+    const sy = Math.round((hei - side) / 2);
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("이미지를 처리하지 못했습니다.");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    let q = quality;
+    let dataUrl = canvas.toDataURL("image/jpeg", q);
+    // 400KB(약 400,000자) 이하로 맞추기 위해 품질을 단계적으로 낮춘다
+    while (dataUrl.length > 380_000 && q > 0.4) {
+      q = Math.round((q - 0.08) * 100) / 100;
+      dataUrl = canvas.toDataURL("image/jpeg", q);
+    }
+    if (dataUrl.length > 400_000) throw new Error("사진 용량이 너무 커요. 더 작은 이미지를 올려 주세요.");
+    return { dataUrl, size: file.size };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function ImageUploader({
   value,
   onChange,

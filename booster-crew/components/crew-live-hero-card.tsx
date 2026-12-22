@@ -104,6 +104,13 @@ export function CrewLiveHeroCard({
     { earnedBadges: countEarnedCrewBadges(crewBadges) },
   );
   const glowValue = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : glow;
+  // ⚙ 크루 설정 — 표시 항목 ON/OFF
+  const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
+  const visibleStats = stats.filter((st) =>
+    !hideCrewItem(st.key === "region-rank" ? "regionRank" : st.key === "monthly-attendance" ? "attendance" : "badgeCount"),
+  );
+  const statGridCols =
+    visibleStats.length >= 3 ? "grid-cols-3" : visibleStats.length === 2 ? "grid-cols-2" : "grid-cols-1";
   const glowClass = glowValue ? `crew-card-glow crew-card-glow--${glowValue}` : "";
 
   return (
@@ -227,13 +234,15 @@ export function CrewLiveHeroCard({
 
                   {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 */}
                   <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="crew-live-hero-members">
+                    {!hideCrewItem("members") ? (
                     <div className="flex items-end gap-1.5">
                       <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
                         {memberCount}
                       </span>
                       <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                     </div>
-                    {memberAvatars.length > 0 ? (
+                    ) : null}
+                    {!hideCrewItem("members") && memberAvatars.length > 0 ? (
                       <div
                         className="flex items-center"
                         data-testid="crew-live-hero-avatar-stack"
@@ -269,18 +278,21 @@ export function CrewLiveHeroCard({
                         오늘 {todayRunnerCount}명 달림
                       </span>
                     ) : null}
-                    {sub3Count > 0 ? <Sub3Badge count={sub3Count} compact /> : null}
+                    {!hideCrewItem("sub3") && sub3Count > 0 ? <Sub3Badge count={sub3Count} compact /> : null}
                   </div>
                 </div>
               </div>
 
-              <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="crew-live-hero-badges" className="mt-3" />
+              {!hideCrewItem("badges") ? (
+                <CrewBadgeSummary badges={crewBadges} pickedIds={cardCustom.badgeIds} testId="crew-live-hero-badges" className="mt-3" />
+              ) : null}
 
               {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
               <div className="mt-auto pt-3" data-testid="crew-live-hero-bottom">
               {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 */}
-              <div className="grid grid-cols-3 gap-1.5" data-testid="crew-live-hero-stats">
-                {stats.map((s) => (
+              {visibleStats.length > 0 ? (
+              <div className={`grid ${statGridCols} gap-1.5`} data-testid="crew-live-hero-stats">
+                {visibleStats.map((s) => (
                   <div
                     key={s.key}
                     data-testid={s.testId}
@@ -297,9 +309,10 @@ export function CrewLiveHeroCard({
                   </div>
                 ))}
               </div>
+              ) : null}
 
               {/* 마일리지 게이지 — 카드 제일 하단 */}
-              {monthlyTargetKm > 0 ? (
+              {monthlyTargetKm > 0 && !hideCrewItem("gauge") ? (
                 <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
                   <div data-testid="crew-live-hero-gauge">
                     <MonthlyMileageGauge km={monthlyKm} targetKm={monthlyTargetKm} variant="simple" />

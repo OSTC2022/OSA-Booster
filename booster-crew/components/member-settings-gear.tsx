@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 
 import { CardCustomizer } from "@/components/card-customizer";
 import { CrewModal } from "@/components/crew-modal";
-import { compressCoverImage } from "@/components/image-uploader";
+import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
+import { MemberAvatar } from "@/components/member-avatar";
 import { MemberCard, type MemberCardVdot } from "@/components/member-card";
 import { normalizeInstagramHandle } from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
@@ -94,23 +95,27 @@ export function MemberSettingsGear({
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
 
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<"cover" | "delete" | "style" | "instagram" | "visibility" | null>(null);
+  const [busy, setBusy] = useState<"cover" | "delete" | "style" | "instagram" | "visibility" | "avatar" | "avatarDelete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [styleErr, setStyleErr] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
 
   // 서버 props 를 기본값으로 쓰고, 저장 직후에는 로컬 오버라이드로 카드·모달에 즉시 반영한다
   const [coverOverride, setCoverOverride] = useState<string | null>(null);
+  // 원형 프로필 사진 — undefined = 서버 props 사용, null = 삭제됨, string = data URL 즉시 반영
+  const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
   const [igInput, setIgInput] = useState(instagramHandle);
   const [igSaved, setIgSaved] = useState(instagramHandle);
   const [recordsPublicState, setRecordsPublicState] = useState(recordsPublic);
   const [cardStyle, setCardStyle] = useState<MemberCardCustomization>(cardCustomization);
 
   const cover = coverOverride ?? coverUrl;
+  const avatar = avatarOverride !== undefined ? avatarOverride : previewData.avatarUrl;
 
   useEffect(
     () => () => {
@@ -124,6 +129,58 @@ export function MemberSettingsGear({
     setToast({ text, seq: toastSeqRef.current });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2200);
+  }
+
+  /** 원형 프로필 사진(심볼) — 정사각 256px JPEG data URL 로 압축 후 /api/me/profile(avatarUrl) 저장 */
+  async function uploadAvatar(file: File) {
+    setError(null);
+    if (!file.type.startsWith("image/")) {
+      setError("이미지 파일(jpg·png·webp)만 올릴 수 있어요.");
+      return;
+    }
+    setBusy("avatar");
+    try {
+      const { dataUrl } = await compressSquareImage(file, 256);
+      const res = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "프로필 사진을 저장하지 못했습니다.");
+      }
+      setAvatarOverride(dataUrl);
+      showToast("프로필 사진을 저장했습니다.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "프로필 사진을 저장하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeAvatar() {
+    setError(null);
+    setBusy("avatarDelete");
+    try {
+      const res = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: "" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "프로필 사진을 삭제하지 못했습니다.");
+      }
+      setAvatarOverride(null);
+      showToast("프로필 사진을 삭제했습니다.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "프로필 사진을 삭제하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function uploadCover(file: File) {
@@ -267,13 +324,62 @@ export function MemberSettingsGear({
           setOpen(next);
         }}
         title="⚙ 내 카드 설정"
-        description="커버 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동을 여기서 한번에 관리합니다."
+        description="원형 프로필 사진 · 커버 배경 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3.5" data-testid={`${testIdPrefix}-modal`}>
-          {/* 1) 커버 사진 */}
+          {/* 0) 원형 프로필 사진(심볼) */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-avatar-section`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MemberAvatar name={previewData.name} avatarUrl={avatar ?? null} size={44} testId={`${testIdPrefix}-avatar-preview`} />
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-extrabold text-slate-700">🖼️ 원형 프로필 사진</div>
+                  <div className="mt-0.5 text-[10px] leading-snug font-semibold text-slate-400">
+                    카드 · 홈 · 프로필 · 크루원 목록에 보이는 원형 아바타
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-avatar-upload`}
+                  disabled={busy != null}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="btn-ghost !px-3 !py-1.5 !text-[11.5px] disabled:opacity-50"
+                >
+                  {busy === "avatar" ? "저장 중…" : avatar ? "🖼️ 교체" : "🖼️ 업로드"}
+                </button>
+                {avatar ? (
+                  <button
+                    type="button"
+                    data-testid={`${testIdPrefix}-avatar-delete`}
+                    disabled={busy != null}
+                    onClick={() => void removeAvatar()}
+                    className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    {busy === "avatarDelete" ? "삭제 중…" : "🗑️ 삭제"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              data-testid={`${testIdPrefix}-avatar-file`}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadAvatar(file);
+              }}
+            />
+          </section>
+
+          {/* 1) 커버 배경 사진 */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-cover-section`}>
-            <div className="text-[11.5px] font-extrabold text-slate-700">📷 커버 사진</div>
+            <div className="text-[11.5px] font-extrabold text-slate-700">📷 커버 배경 사진 <span className="font-semibold text-slate-400">(카드 배경 · 뒤집기)</span></div>
             <div className="mt-2 overflow-hidden rounded-xl border border-sky-100 bg-sky-50/60">
               {cover ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -349,7 +455,7 @@ export function MemberSettingsGear({
                   previewMode
                   memberId={previewData.memberId}
                   name={previewData.name}
-                  avatarUrl={previewData.avatarUrl}
+                  avatarUrl={avatar ?? null}
                   coverPhotoUrl={cover ? cover : null}
                   bio={previewData.bio}
                   instagramHandle={igSaved || previewData.instagramHandle}
@@ -604,12 +710,13 @@ export function MemberSettingsGear({
       <button
         type="button"
         data-testid={`${testIdPrefix}-button`}
-        aria-label="내 카드 설정 — 커버 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동"
+        aria-label="내 카드 설정 — 프로필 사진 · 커버 배경 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동"
         aria-haspopup="dialog"
-        title="내 카드 설정 — 커버 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동"
+        title="내 카드 설정 — 프로필 사진 · 커버 배경 사진 · 카드 꾸미기 · 인스타그램 · 공개 설정 · 시계 연동"
         onClick={() => {
           setError(null);
           setStyleErr(null);
+          setAvatarOverride(undefined);
           setOpen(true);
         }}
         className="inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"

@@ -144,6 +144,8 @@ export function MemberCard({
   const topColor = getTopColor(cardCustomization.topColor);
   const frameClass = cardFrameClass(cardCustomization.frame);
   const myBadgeEarned = badges.filter((b) => b.earned).length;
+  // ⚙ 내 카드 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 숨김 · 기본 전부 표시)
+  const hideItem = (id: string) => cardCustomization.hidden.includes(id);
 
   return (
     <article
@@ -271,11 +273,13 @@ export function MemberCard({
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-[12.5px] text-slate-500">
-                      {bio ? `“${bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
-                    </p>
+                    {!hideItem("bio") ? (
+                      <p className="mt-1 text-[12.5px] text-slate-500">
+                        {bio ? `“${bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
+                      </p>
+                    ) : null}
                     {/* 팔로워 — MY CREW 카드의 `N명 크루원` 줄과 같은 위치(아바타 우측 · 이름/소개 아래) */}
-                    {showSocial && social ? (
+                    {showSocial && social && !hideItem("social") ? (
                       <MyCardSocial
                         memberId={memberId}
                         initialLikeCount={social.likeCount}
@@ -288,20 +292,23 @@ export function MemberCard({
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <PbFlipCard
-                    testId={tid.featuredPb}
-                    label={featuredPb.label}
-                    value={featuredPb.value}
-                    detail={featuredPb.detail}
-                    tone={cardCustomization.pbTone}
-                  />
-                </div>
+                {!hideItem("pb") ? (
+                  <div className="mt-4">
+                    <PbFlipCard
+                      testId={tid.featuredPb}
+                      label={featuredPb.label}
+                      value={featuredPb.value}
+                      detail={featuredPb.detail}
+                      tone={cardCustomization.pbTone}
+                    />
+                  </div>
+                ) : null}
 
                 {/* 하단 3박스(마일리지 · VDOT · 뱃지) — 카드 맨 바닥에 바짝 붙힘(mt-auto) */}
                 <div className="mt-auto pt-3" data-testid={`${testIdPrefix}-bottom`}>
                 {/* 마일리지 — 클릭하면 /me 러닝 기록 탭으로 직행 (본인 카드일 때만 링크, mileageHref=null 이면 비활성) */}
                 {(() => {
+                  if (hideItem("mileage")) return null;
                   const mileageBody = (
                     <>
                       <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-500">
@@ -348,7 +355,7 @@ export function MemberCard({
                 })()}
 
                 {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 */}
-                {vdot ? (
+                {hideItem("vdot") ? null : vdot ? (
                   <Link
                     href="/me?tab=vdot&focus=1"
                     data-testid={tid.vdotCard}
@@ -385,7 +392,7 @@ export function MemberCard({
                 )}
 
                 {/* MY CREW 카드와 동일 — 박스 없이 메탈릭 뱃지 아이콘 + `+N` 원형 카운터만 (0개면 `+0`) · +N 클릭 시 전체 뱃지 보기 */}
-                {!previewMode ? (
+                {hideItem("badges") ? null : !previewMode ? (
                   <Link
                     href="/me?tab=badges&focus=1"
                     data-testid={tid.badges}

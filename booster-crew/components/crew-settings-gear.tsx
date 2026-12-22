@@ -8,9 +8,10 @@ import { createPortal } from "react-dom";
 import { BadgeEmblem } from "@/components/badge-emblem";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewModal } from "@/components/crew-modal";
-import { compressCoverImage } from "@/components/image-uploader";
+import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
 import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
 import {
+  CREW_CARD_DISPLAY_ITEMS,
   CREW_CARD_GLOWS,
   CREW_CARD_MAX_PICKED_BADGES,
   CREW_CARD_TOP_COLORS,
@@ -130,6 +131,7 @@ export function CrewSettingsGear({
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const symbolInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
 
@@ -137,9 +139,11 @@ export function CrewSettingsGear({
   // 서버 props 를 기본값으로 쓰고, 저장 직후에는 로컬 오버라이드로 히어로·모달에 즉시 반영한다
   const [codeOverride, setCodeOverride] = useState<string | null>(null);
   const [coverOverride, setCoverOverride] = useState<string | null>(null);
+  // 원형 크루 심볼(로고) — undefined = 서버 props 사용, null = 삭제됨, string = data URL 즉시 반영
+  const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
   const [codeInput, setCodeInput] = useState("");
   const [editingCode, setEditingCode] = useState(false);
-  const [busy, setBusy] = useState<"code" | "cover" | "delete" | "style" | null>(null);
+  const [busy, setBusy] = useState<"code" | "cover" | "delete" | "style" | "symbol" | "symbolDelete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [styleError, setStyleError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
@@ -148,6 +152,7 @@ export function CrewSettingsGear({
   );
   const code = codeOverride ?? inviteCode;
   const cover = coverOverride ?? coverUrl;
+  const avatar = avatarOverride !== undefined ? avatarOverride : crewAvatarUrl;
 
   const earnedCount = countEarnedCrewBadges(crewBadges);
   const unlockStats = { earnedBadges: earnedCount };
@@ -195,6 +200,65 @@ export function CrewSettingsGear({
     });
   }
 
+  function toggleHiddenItem(id: string) {
+    setStyle((cur) => {
+      const hidden = cur.hidden ?? [];
+      return { ...cur, hidden: hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id] };
+    });
+  }
+
+  /** 원형 크루 심볼 — 정사각 320px JPEG data URL 로 압축 후 /api/crew/settings(avatarUrl) 저장 */
+  async function uploadSymbol(file: File) {
+    setError(null);
+    if (!file.type.startsWith("image/")) {
+      setError("이미지 파일(jpg·png·webp)만 올릴 수 있어요.");
+      return;
+    }
+    setBusy("symbol");
+    try {
+      const { dataUrl } = await compressSquareImage(file, 320);
+      const res = await fetch("/api/crew/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crewId, avatarUrl: dataUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "크루 심볼을 저장하지 못했습니다.");
+      }
+      setAvatarOverride(dataUrl);
+      showToast("크루 심볼을 저장했습니다.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "크루 심볼을 저장하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeSymbol() {
+    setError(null);
+    setBusy("symbolDelete");
+    try {
+      const res = await fetch("/api/crew/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crewId, avatarUrl: "" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "크루 심볼을 삭제하지 못했습니다.");
+      }
+      setAvatarOverride(null);
+      showToast("크루 심볼을 삭제했습니다.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "크루 심볼을 삭제하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveCardStyle() {
     setStyleError(null);
     setError(null);
@@ -203,7 +267,13 @@ export function CrewSettingsGear({
       const res = await fetch("/api/crew/card-style", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ crewId, topColor: style.topColor, glow: style.glow, badgeIds: style.badgeIds }),
+        body: JSON.stringify({
+          crewId,
+          topColor: style.topColor,
+          glow: style.glow,
+          badgeIds: style.badgeIds,
+          hidden: style.hidden ?? [],
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
@@ -320,7 +390,7 @@ export function CrewSettingsGear({
           setOpen(next);
         }}
         title="⚙ 크루 설정"
-        description="MY CREW 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
+        description="MY CREW 카드 꾸미기 · 크루 심볼 · 크루 코드 · 초대링크 · 커버 사진"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3" data-testid={`${testIdPrefix}-modal`}>
@@ -353,7 +423,7 @@ export function CrewSettingsGear({
                   />
                   <div className="p-4 pt-4">
                     <div className="flex items-center gap-2.5">
-                      <CrewAvatar name={crewName || "크루"} color={crewColor} avatarUrl={crewAvatarUrl} size={44} />
+                      <CrewAvatar name={crewName || "크루"} color={crewColor} avatarUrl={avatar} size={44} />
                       <div className="min-w-0 flex-1">
                         <div className={`truncate text-[19px] font-extrabold tracking-tight text-slate-900 ${crewFontClass}`}>
                           {crewName || "크루 이름"}
@@ -363,27 +433,59 @@ export function CrewSettingsGear({
                         </div>
                       </div>
                     </div>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {previewBadges.length > 0 ? (
-                        previewBadges.map((b) => (
-                          <span
-                            key={b.id}
-                            title={b.name}
-                            data-testid={`${testIdPrefix}-style-preview-badge-${b.id}`}
-                            className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full"
-                          >
-                            <BadgeEmblem badge={b} earned size={24} />
+                    {!resolved.hidden.includes("members") ? (
+                      <div className="mt-1.5 text-[10.5px] font-bold text-slate-400" data-testid={`${testIdPrefix}-style-preview-members`}>
+                        크루원 수 · 아바타 {!resolved.hidden.includes("sub3") ? "· Sub-3 배지" : ""}
+                      </div>
+                    ) : null}
+                    {!resolved.hidden.includes("badges") ? (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid={`${testIdPrefix}-style-preview-badges`}>
+                        {previewBadges.length > 0 ? (
+                          previewBadges.map((b) => (
+                            <span
+                              key={b.id}
+                              title={b.name}
+                              data-testid={`${testIdPrefix}-style-preview-badge-${b.id}`}
+                              className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full"
+                            >
+                              <BadgeEmblem badge={b} earned size={24} />
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10.5px] font-bold text-slate-400">아직 획득한 크루 뱃지가 없어요</span>
+                        )}
+                        {previewRest > 0 ? (
+                          <span className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[10px] font-extrabold text-slate-500">
+                            +{previewRest}
                           </span>
-                        ))
-                      ) : (
-                        <span className="text-[10.5px] font-bold text-slate-400">아직 획득한 크루 뱃지가 없어요</span>
-                      )}
-                      {previewRest > 0 ? (
-                        <span className="inline-flex h-7 w-7 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[10px] font-extrabold text-slate-500">
-                          +{previewRest}
-                        </span>
-                      ) : null}
-                    </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {(() => {
+                      const statLabels = CREW_CARD_DISPLAY_ITEMS.filter(
+                        (it) => (it.id === "regionRank" || it.id === "attendance" || it.id === "badgeCount") && !resolved.hidden.includes(it.id),
+                      ).map((it) => it.label);
+                      if (statLabels.length === 0 && resolved.hidden.includes("gauge")) return null;
+                      return (
+                        <div className="mt-2" data-testid={`${testIdPrefix}-style-preview-bottom`}>
+                          {statLabels.length > 0 ? (
+                            <div className="flex gap-1">
+                              {statLabels.map((label) => (
+                                <span key={label} className="flex-1 rounded-lg border border-sky-100 bg-white/80 px-1 py-1 text-center text-[9.5px] font-bold whitespace-nowrap text-slate-500">
+                                  {label}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {!resolved.hidden.includes("gauge") ? (
+                            <div className="mt-1.5 flex items-center gap-2 text-[9.5px] font-bold text-slate-400">
+                              마일리지
+                              <span className="ml-auto text-emerald-600">게이지</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </article>
               </div>
@@ -552,6 +654,39 @@ export function CrewSettingsGear({
               )}
             </div>
 
+            {/* 카드에 표시할 항목 — 켜고 끄기 (끄면 미리보기·실제 카드에서 숨김) */}
+            <div className="mt-2">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span className="text-[11.5px] font-extrabold text-slate-700">👁️ 카드에 표시할 항목</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_CARD_DISPLAY_ITEMS.length - resolved.hidden.length}/{CREW_CARD_DISPLAY_ITEMS.length} 표시 · 끄면 카드에서 숨김
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="카드 표시 항목" data-testid={`${testIdPrefix}-display-row`}>
+                {CREW_CARD_DISPLAY_ITEMS.map((it) => {
+                  const on = !resolved.hidden.includes(it.id);
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      data-testid={`${testIdPrefix}-display-${it.id}`}
+                      data-on={on ? "true" : "false"}
+                      aria-pressed={on}
+                      onClick={() => toggleHiddenItem(it.id)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold transition-colors ${
+                        on
+                          ? "border-blue-500 bg-blue-50 text-blue-700"
+                          : "border-slate-200 bg-slate-50 text-slate-400 line-through"
+                      }`}
+                    >
+                      <span aria-hidden="true">{on ? "✓" : "✕"}</span>
+                      {it.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {styleError ? (
               <p role="alert" data-testid={`${testIdPrefix}-style-error`} className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600">
                 {styleError}
@@ -663,10 +798,59 @@ export function CrewSettingsGear({
             ) : null}
           </section>
 
-          {/* 3) 커버 사진 */}
+          {/* 3) 원형 크루 심볼(로고) */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-symbol-section`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <CrewAvatar name={crewName || "크루"} color={crewColor} avatarUrl={avatar} size={36} />
+                <span className="min-w-0">
+                  <span className="block text-[11.5px] font-extrabold text-slate-700">🖼️ 원형 크루 심볼</span>
+                  <span className="block truncate text-[10px] font-semibold text-slate-400">
+                    홈 · 크루방 · /crew · 광장 원형 그리드에 표시되는 로고
+                  </span>
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-symbol-upload`}
+                  disabled={busy != null}
+                  onClick={() => symbolInputRef.current?.click()}
+                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                >
+                  {busy === "symbol" ? "저장 중…" : avatar ? "교체" : "업로드"}
+                </button>
+                {avatar ? (
+                  <button
+                    type="button"
+                    data-testid={`${testIdPrefix}-symbol-delete`}
+                    disabled={busy != null}
+                    onClick={() => void removeSymbol()}
+                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    {busy === "symbolDelete" ? "삭제 중…" : "🗑️ 삭제"}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            <input
+              ref={symbolInputRef}
+              type="file"
+              accept="image/*"
+              data-testid={`${testIdPrefix}-symbol-file`}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadSymbol(file);
+              }}
+            />
+          </section>
+
+          {/* 4) 커버 사진 (카드 배경 단체사진) */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-cover-section`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-extrabold text-slate-700">📷 커버 사진</span>
+              <span className="text-[11.5px] font-extrabold text-slate-700">📷 커버 사진 <span className="font-semibold text-slate-400">(카드 배경)</span></span>
               <span className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
@@ -764,14 +948,15 @@ export function CrewSettingsGear({
       <button
         type="button"
         data-testid={`${testIdPrefix}-button`}
-        aria-label="크루 설정 — 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
+        aria-label="크루 설정 — 카드 꾸미기 · 크루 심볼 · 크루 코드 · 초대링크 · 커버 사진"
         aria-haspopup="dialog"
-        title="크루 설정 — 카드 꾸미기 · 크루 코드 · 초대링크 · 커버 사진"
+        title="크루 설정 — 카드 꾸미기 · 크루 심볼 · 크루 코드 · 초대링크 · 커버 사진"
         onClick={() => {
           setError(null);
           setStyleError(null);
           setEditingCode(false);
           setStyle(cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION });
+          setAvatarOverride(undefined);
           setOpen(true);
         }}
         className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"

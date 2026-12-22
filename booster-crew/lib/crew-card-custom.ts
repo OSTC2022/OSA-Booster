@@ -49,11 +49,28 @@ export const CREW_CARD_GLOWS: readonly CrewCardGlowOption[] = [
   { id: "aurora", label: "오로라 글로우", tier: 3, desc: "오로라빛 테두리" },
 ];
 
+/** MY CREW 카드 표시 항목 — 켜고 끄면 카드에서 해당 영역이 숨겨진다(기본 전부 표시) */
+export const CREW_CARD_DISPLAY_ITEMS = [
+  { id: "regionRank", label: "지역 순위" },
+  { id: "attendance", label: "이달 출석" },
+  { id: "badgeCount", label: "크루 뱃지 수" },
+  { id: "badges", label: "메탈릭 뱃지" },
+  { id: "gauge", label: "마일리지 게이지" },
+  { id: "members", label: "크루원 수" },
+  { id: "sub3", label: "Sub-3 배지" },
+  { id: "active", label: "활성 지표" },
+] as const;
+
+export type CrewCardDisplayItemId = (typeof CREW_CARD_DISPLAY_ITEMS)[number]["id"];
+const CREW_CARD_DISPLAY_IDS: readonly string[] = CREW_CARD_DISPLAY_ITEMS.map((i) => i.id);
+
 export type CrewCardCustomization = {
   topColor: string;
   glow: string;
   /** 대표 크루 뱃지 최대 3개 (획득한 크루 뱃지 id) */
   badgeIds: string[];
+  /** 숨긴 표시 항목 id 목록 (CREW_CARD_DISPLAY_ITEMS 중 끈 것) */
+  hidden: string[];
 };
 
 export const CREW_CARD_MAX_PICKED_BADGES = 3;
@@ -62,6 +79,7 @@ export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
   topColor: "crew",
   glow: "none",
   badgeIds: [],
+  hidden: [],
 };
 
 export function isCrewCardTierUnlocked(tier: CrewCardTier, stats: CrewCardUnlockStats): boolean {
@@ -134,7 +152,15 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
     badgeIds.push(id);
     if (badgeIds.length >= CREW_CARD_MAX_PICKED_BADGES) break;
   }
-  return { topColor, glow, badgeIds };
+  const rawHidden = Array.isArray(rec.hidden) ? rec.hidden : [];
+  const hidden: string[] = [];
+  for (const item of rawHidden) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!CREW_CARD_DISPLAY_IDS.includes(id) || hidden.includes(id)) continue;
+    hidden.push(id);
+  }
+  return { topColor, glow, badgeIds, hidden };
 }
 
 /** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
@@ -148,5 +174,6 @@ export function resolveCrewCardCustomization(
     topColor: isCrewCardTierUnlocked(top.tier, stats) ? top.id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor,
     glow: isCrewCardTierUnlocked(glow.tier, stats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
     badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
+    hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CREW_CARD_DISPLAY_IDS.includes(id)) : [],
   };
 }

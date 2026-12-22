@@ -6,6 +6,7 @@ import { BadgeEmblem } from "@/components/badge-emblem";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
   CARD_FRAMES,
+  CARD_DISPLAY_ITEMS,
   CARD_MAX_PICKED_BADGES,
   CARD_PB_TONES,
   CARD_TOP_COLORS,
@@ -62,6 +63,14 @@ export function CardCustomizer({
     }
     if (pickFull) return;
     onChange({ ...value, badgeIds: [...pickedIds, id] });
+  }
+
+  const hiddenItems = value.hidden ?? [];
+  function toggleHidden(id: string) {
+    onChange({
+      ...value,
+      hidden: hiddenItems.includes(id) ? hiddenItems.filter((x) => x !== id) : [...hiddenItems, id],
+    });
   }
 
   const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}`;
@@ -326,6 +335,39 @@ export function CardCustomizer({
             })}
           </div>
         )}
+      </div>
+
+      {/* 5) 카드에 표시할 항목 — 켜고 끄기 (끄면 미리보기·실제 카드에서 숨김) */}
+      <div className="mt-2.5">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+          <span className="text-[11.5px] font-extrabold text-slate-700">👁️ 카드에 표시할 항목</span>
+          <span className="text-[10.5px] font-semibold text-slate-400">
+            {CARD_DISPLAY_ITEMS.length - hiddenItems.length}/{CARD_DISPLAY_ITEMS.length} 표시 · 끄면 카드에서 숨김
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="카드 표시 항목" data-testid="card-display-row">
+          {CARD_DISPLAY_ITEMS.map((it) => {
+            const on = !hiddenItems.includes(it.id);
+            return (
+              <button
+                key={it.id}
+                type="button"
+                data-testid={`card-display-${it.id}`}
+                data-on={on ? "true" : "false"}
+                aria-pressed={on}
+                onClick={() => toggleHidden(it.id)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold transition-colors ${
+                  on
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-slate-50 text-slate-400 line-through"
+                }`}
+              >
+                <span aria-hidden="true">{on ? "✓" : "✕"}</span>
+                {it.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {errorMsg ? (
