@@ -57,7 +57,7 @@ export function RoomUnifiedHeader({
       icon: "✅",
       label: "이달 출석",
       value: `${hero.monthlyAttendanceCount}회`,
-      sub: "이번 달 정기런 출석 인정",
+      sub: "정기런 출석 인정",
       title: "이번 달(KST) 정기런 출석 인정 총 횟수",
       testId: "room-stat-monthly-attendance",
     },

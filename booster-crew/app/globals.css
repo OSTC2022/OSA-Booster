@@ -444,10 +444,10 @@
   .room-hero-cover-scrim {
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.34) 0%,
-      rgba(255, 255, 255, 0.70) 34%,
-      rgba(255, 255, 255, 0.93) 64%,
-      #ffffff 94%
+      rgba(255, 255, 255, 0.68) 0%,
+      rgba(255, 255, 255, 0.84) 30%,
+      rgba(255, 255, 255, 0.95) 58%,
+      #ffffff 90%
     );
   }
 }
