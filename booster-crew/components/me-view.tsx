@@ -687,10 +687,10 @@ export function MeView({
                   <table className="w-full border-separate border-spacing-y-1.5 text-left sm:min-w-[340px]">
                     <thead>
                       <tr className="text-[10.5px] font-bold text-slate-500">
-                        <th className="px-2 py-1 whitespace-nowrap">존</th>
-                        <th className="px-2 py-1 whitespace-nowrap">목적</th>
+                        <th className="px-1.5 py-1 whitespace-nowrap sm:px-2">존</th>
+                        <th className="px-1.5 py-1 whitespace-nowrap sm:px-2">목적</th>
                         <th className="hidden px-2 py-1 whitespace-nowrap sm:table-cell">훈련 강도</th>
-                        <th className="px-2 py-1 text-right whitespace-nowrap">권장 페이스 (/km)</th>
+                        <th className="px-1.5 py-1 text-right whitespace-nowrap sm:px-2">권장 페이스 (/km)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -700,18 +700,18 @@ export function MeView({
                           data-testid={`vdot-zone-${z.key}`}
                           className="rounded-xl bg-sky-50/60 text-[12px]"
                         >
-                          <td className="rounded-l-xl px-2 py-2.5 whitespace-nowrap">
+                          <td className="rounded-l-xl px-1.5 py-2.5 whitespace-nowrap sm:px-2">
                             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[12px] font-extrabold text-white">
                               {z.key}
                             </span>
-                            <span className="ml-1.5 text-[11px] font-bold text-slate-600">{z.name}</span>
+                            <span className="ml-1.5 hidden text-[11px] font-bold text-slate-600 sm:inline">{z.name}</span>
                           </td>
-                          <td className="px-2 py-2.5">
+                          <td className="px-1.5 py-2.5 sm:px-2">
                             <div className="font-bold text-slate-800">{z.purpose}</div>
                             <div className="text-[10.5px] text-slate-500">{z.detail}</div>
                           </td>
                           <td className="hidden px-2 py-2.5 text-slate-700 sm:table-cell">{z.key}</td>
-                          <td className="rounded-r-xl px-2 py-2.5 text-right font-mono text-[11px] font-extrabold whitespace-nowrap text-blue-700 sm:text-[12px]">
+                          <td className="rounded-r-xl px-1.5 py-2.5 text-right font-mono text-[11px] font-extrabold whitespace-nowrap text-blue-700 sm:px-2 sm:text-[12px]">
                             {z.fastPace} ~ {z.slowPace}
                           </td>
                         </tr>
