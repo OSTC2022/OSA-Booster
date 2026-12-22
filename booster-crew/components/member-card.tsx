@@ -71,8 +71,6 @@ export function MemberCard({
   featuredPb,
   monthKm,
   todayKm,
-  todayCount,
-  garminConnected,
   vdot,
   badges,
   cardCustomization,
@@ -277,7 +275,7 @@ export function MemberCard({
                       </div>
                       <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                         <div>
-                          <div className="text-[10.5px] font-bold text-slate-500">이번 달 마일리지</div>
+                          <div className="text-[10.5px] font-bold text-slate-500">이번 달</div>
                           <div data-testid={tid.monthKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-blue-600">
                             {formatKm(monthKm)}
                             <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
@@ -287,19 +285,12 @@ export function MemberCard({
                           ›
                         </span>
                         <div className="text-right">
-                          <div className="text-[10.5px] font-bold text-slate-500">오늘 마일리지</div>
+                          <div className="text-[10.5px] font-bold text-slate-500">오늘</div>
                           <div data-testid={tid.todayKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-emerald-600">
                             {formatKm(todayKm)}
                             <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
                           </div>
                         </div>
-                      </div>
-                      <div className="mt-1.5 text-[11px] text-slate-500">
-                        {todayCount > 0
-                          ? `✓ 오늘 ${todayCount}회 기록 완료`
-                          : garminConnected
-                            ? "가민 연동됨 · 오늘 기록 전"
-                            : "오늘은 아직 기록이 없어요"}
                       </div>
                     </>
                   );
