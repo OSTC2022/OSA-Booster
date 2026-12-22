@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 
-import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { jsonError, jsonOk, readJsonBody, requireSession, scopedApprovedMember, str } from "@/lib/api";
 import { checkCommentRateLimit } from "@/lib/anti-spam";
-import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { isCrewAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostCommentRow, CrewPostRow } from "@/lib/types";
 
@@ -16,14 +16,13 @@ export async function POST(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const db = getDb();
   const { data: postData } = await db.from("crew_posts").select("*").eq("id", id).maybeSingle();
   const post = postData as CrewPostRow | null;
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
-  if (post.crew_id !== member.crew_id) {
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) {
     return jsonError("이 크루의 크루원만 댓글을 쓸 수 있습니다.", 403);
   }
 
@@ -63,8 +62,6 @@ export async function DELETE(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const commentId = (request.nextUrl.searchParams.get("commentId") ?? "").trim();
   if (!commentId) return jsonError("삭제할 댓글을 찾을 수 없습니다.");
@@ -77,7 +74,8 @@ export async function DELETE(
   const comment = commentData as CrewPostCommentRow | null;
   const post = postData as Pick<CrewPostRow, "id" | "crew_id" | "author_id"> | null;
   if (!comment || !post) return jsonError("댓글을 찾을 수 없습니다.", 404);
-  if (post.crew_id !== member.crew_id) return jsonError("권한이 없습니다.", 403);
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) return jsonError("권한이 없습니다.", 403);
   const allowed =
     comment.author_id === member.id || post.author_id === member.id || isCrewAdmin(member);
   if (!allowed) return jsonError("본인 댓글 또는 크루 운영진만 삭제할 수 있습니다.", 403);

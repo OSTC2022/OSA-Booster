@@ -3,18 +3,62 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { cache } from "react";
 
+import { listMembershipsWithCrew, type SessionMembership } from "@/lib/crew-memberships";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
 export const SESSION_COOKIE = "crew_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 60; // 60일 (로그인 상태 유지)
 const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000; // 슬라이딩 갱신 최소 간격(1시간)
+/** 현재 보고 있는(전환한) 크루 id — 소속 크루 2개 사이 전환용 쿠키 */
+export const ACTIVE_CREW_COOKIE = "crew_active_crew";
 
 export type SessionContext = {
+  /** 주 크루(crew_members) 기준 행에 '현재 활성 크루'의 역할·팀·가입상태를 덮어쓴 값 */
   member: CrewMemberRow;
-  /** 소속 크루 — NULL 이면 무소속 회원(크루 없이 가입·광장·홈 이용) */
+  /** 현재 활성 크루 — NULL 이면 무소속 회원(크루 없이 가입·광장·홈 이용) */
   crew: CrewRow | null;
+  /** 내가 가입한 크루 소속 전체 (최대 2개, 주 크루 우선 정렬) */
+  memberships: SessionMembership[];
+  /** 현재 활성 크루 소속 (없으면 null) */
+  activeMembership: SessionMembership | null;
+  /** 주 크루(primary) id — crew_members.crew_id 와 동일 */
+  primaryCrewId: string | null;
 };
+
+/** 승인된 크루 소속만 (홈 카드·크루 전환 등) */
+export function approvedMemberships(session: SessionContext | null | undefined): SessionMembership[] {
+  if (!session) return [];
+  return session.memberships.filter((m) => (m.joinStatus ?? "approved") === "approved");
+}
+
+/** 세션 회원이 해당 크루의 승인 소속인지 — 다중 크루에서 '그 크루 기준' 역할·팀이 담긴 회원 행 */
+export function sessionMembershipForCrew(
+  session: SessionContext | null | undefined,
+  crewId: string,
+): SessionMembership | null {
+  if (!session) return null;
+  return session.memberships.find((m) => m.crewId === crewId) ?? null;
+}
+
+/** 해당 크루 기준으로 역할·팀·가입상태를 덮어쓴 회원 행 (승인 여부와 무관하게 소속이 있으면 반환) */
+export function sessionMemberForCrew(
+  session: SessionContext,
+  crewId: string,
+): { member: CrewMemberRow; membership: SessionMembership } | null {
+  const membership = sessionMembershipForCrew(session, crewId);
+  if (!membership) return null;
+  return {
+    membership,
+    member: {
+      ...session.member,
+      crew_id: crewId,
+      crew_role: membership.role as CrewMemberRow["crew_role"],
+      team_id: membership.teamId,
+      join_status: membership.joinStatus as CrewMemberRow["join_status"],
+    },
+  };
+}
 
 export function createSessionToken(): string {
   return randomBytes(24).toString("hex");
@@ -37,6 +81,27 @@ export function setSessionCookie(response: NextResponse, token: string, remember
 
 export function clearSessionCookie(response: NextResponse): void {
   response.cookies.set(SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+/** 보고 있는(활성) 크루를 바꾸는 쿠키 — 소속 크루 2개 사이 전환 */
+export function setActiveCrewCookie(response: NextResponse, crewId: string): void {
+  response.cookies.set(ACTIVE_CREW_COOKIE, crewId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
+export function clearActiveCrewCookie(response: NextResponse): void {
+  response.cookies.set(ACTIVE_CREW_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -102,9 +167,103 @@ export async function endCurrentSession(): Promise<void> {
   }
 }
 
+async function readActiveCrewCookie(): Promise<string | null> {
+  try {
+    const jar = await cookies();
+    return jar.get(ACTIVE_CREW_COOKIE)?.value?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 회원 행(+ 주 크루)을 받아 다중 크루 세션 컨텍스트를 만든다.
+ *  · crew_memberships 전체를 읽어 '활성 크루'(쿠키 → 주 크루 → 승인 크루 순)를 정하고
+ *    member 의 crew_id/crew_role/team_id/join_status 를 그 크루 소속 기준으로 덮어쓴다.
+ *  · crew_memberships 가 아직 없는(마이그레이션 전) 경우 예전 단일 크루 방식으로 폴백한다.
+ */
+async function buildSessionContext(
+  row: CrewMemberRow,
+  primaryCrew: CrewRow | null,
+): Promise<SessionContext> {
+  let memberships: SessionMembership[] = [];
+  try {
+    memberships = await listMembershipsWithCrew(row.id);
+  } catch {
+    memberships = [];
+  }
+  if (memberships.length === 0 && row.crew_id) {
+    const crew = primaryCrew ?? (await loadCrewById(row.crew_id));
+    if (crew) {
+      memberships = [
+        {
+          id: `primary:${row.crew_id}`,
+          memberId: row.id,
+          crewId: row.crew_id,
+          role: row.crew_role ?? "member",
+          teamId: row.team_id ?? null,
+          joinStatus: row.join_status ?? "approved",
+          isPrimary: true,
+          isCompetitionCrew: (row.join_status ?? "approved") === "approved",
+          joinedAt: row.created_at ?? new Date().toISOString(),
+          crew,
+        },
+      ];
+    }
+  }
+  const cookieCrewId = await readActiveCrewCookie();
+  const approved = memberships.filter((m) => (m.joinStatus ?? "approved") === "approved");
+  const active =
+    (cookieCrewId ? approved.find((m) => m.crewId === cookieCrewId) : undefined) ??
+    approved.find((m) => m.isPrimary) ??
+    approved[0] ??
+    memberships.find((m) => m.isPrimary) ??
+    memberships[0] ??
+    null;
+
+  if (!active) {
+    // 소속 크루 없음(무소속) 또는 승인 대기 중인 미승인 소속만 있는 경우
+    if (memberships.length === 0 && row.crew_id && primaryCrew) {
+      return {
+        member: row,
+        crew: primaryCrew,
+        memberships: [],
+        activeMembership: null,
+        primaryCrewId: row.crew_id,
+      };
+    }
+    return { member: row, crew: null, memberships, activeMembership: null, primaryCrewId: row.crew_id ?? null };
+  }
+
+  const memberView: CrewMemberRow = {
+    ...row,
+    crew_id: active.crewId,
+    crew_role: active.role as CrewMemberRow["crew_role"],
+    team_id: active.teamId,
+    join_status: active.joinStatus as CrewMemberRow["join_status"],
+  };
+  return {
+    member: memberView,
+    crew: active.crew,
+    memberships,
+    activeMembership: active,
+    primaryCrewId: memberships.find((m) => m.isPrimary)?.crewId ?? row.crew_id ?? null,
+  };
+}
+
+async function loadCrewById(crewId: string): Promise<CrewRow | null> {
+  try {
+    const db = getDb();
+    const { data } = await db.from("crews").select("*").eq("id", crewId).maybeSingle();
+    return (data as CrewRow | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadMemberAndCrew(memberId: string): Promise<SessionContext | null> {
   const db = getDb();
-  // 한 번의 쿼리로 회원 + 소속 크루를 함께 읽는다 (FK crew_members.crew_id → crews.id)
+  // 한 번의 쿼리로 회원 + 주 크루를 함께 읽는다 (FK crew_members.crew_id → crews.id)
   const { data } = await db
     .from("crew_members")
     .select("*, crews!crew_members_crew_id_fkey(*)")
@@ -113,9 +272,8 @@ async function loadMemberAndCrew(memberId: string): Promise<SessionContext | nul
   if (!data) return null;
   const { crews, ...memberFields } = data as CrewMemberRow & { crews?: CrewRow | CrewRow[] | null };
   const row = memberFields as CrewMemberRow;
-  if (!row.crew_id) return { member: row, crew: null };
   const crewRow = Array.isArray(crews) ? (crews[0] ?? null) : (crews ?? null);
-  return { member: row, crew: (crewRow as CrewRow | null) ?? null };
+  return buildSessionContext(row, (crewRow as CrewRow | null) ?? null);
 }
 
 /**
@@ -166,9 +324,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       if (!joined) return loadMemberAndCrew(session.member_id);
       const { crews: embeddedCrews, ...memberFields } = joined;
       const row = memberFields as CrewMemberRow;
-      if (!row.crew_id) return { member: row, crew: null };
       const crewRow = Array.isArray(embeddedCrews) ? (embeddedCrews[0] ?? null) : (embeddedCrews ?? null);
-      return { member: row, crew: (crewRow as CrewRow | null) ?? null };
+      return buildSessionContext(row, (crewRow as CrewRow | null) ?? null);
     }
 
     if (sessionError) {
@@ -176,9 +333,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       const { data: legacy } = await db.from("crew_members").select("*").eq("session_token", token).maybeSingle();
       if (!legacy) return null;
       const row = legacy as CrewMemberRow;
-      if (!row.crew_id) return { member: row, crew: null };
-      const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
-      return { member: row, crew: (crew as CrewRow | null) ?? null };
+      const crew = row.crew_id ? await loadCrewById(row.crew_id) : null;
+      return buildSessionContext(row, crew);
     }
 
     // 2) 레거시 쿠키(crew_members.session_token) → 세션 테이블로 승격
@@ -198,9 +354,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
         },
         { onConflict: "token", ignoreDuplicates: true },
       );
-    if (!row.crew_id) return { member: row, crew: null };
-    const { data: crew } = await db.from("crews").select("*").eq("id", row.crew_id).maybeSingle();
-    return { member: row, crew: (crew as CrewRow | null) ?? null };
+    const crew = row.crew_id ? await loadCrewById(row.crew_id) : null;
+    return buildSessionContext(row, crew);
   } catch {
     return null;
   }

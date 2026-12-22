@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { PostForm } from "@/components/post-form";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
+import { getSession, isCrewAdmin, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
 import { isoToKstLocalInput } from "@/lib/room";
 import { getCrewPostDetail } from "@/lib/room-data";
 import { getDb } from "@/lib/supabase";
@@ -28,8 +28,9 @@ export default async function RoomPostEditPage({
 
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room/${postId}/edit`)}`);
-  if (isPendingCrewMember(session)) redirect("/home");
-  if (session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
+  if (isPendingCrewMember(session) && session.crew?.id === crew.id) redirect("/home");
+  const scoped = sessionMemberForCrew(session, crew.id);
+  if (!scoped || (scoped.membership.joinStatus ?? "approved") !== "approved") {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">이 크루의 크루원만 글을 수정할 수 있습니다</h1>
@@ -39,7 +40,7 @@ export default async function RoomPostEditPage({
       </div>
     );
   }
-  const admin = isCrewAdmin(session.member);
+  const admin = isCrewAdmin(scoped.member);
   if (detail.post.author_id !== session.member.id && !admin) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">

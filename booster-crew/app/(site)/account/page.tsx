@@ -5,6 +5,7 @@ import { AccountView } from "@/components/account-view";
 import { BlockedMembersPanel } from "@/components/blocked-members-panel";
 import { MyJoinApplications } from "@/components/my-join-applications";
 import { getSession, isApprovedMember } from "@/lib/auth";
+import { countMemberCrews, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
 import { loadMemberBadges } from "@/lib/badges-server";
 import { getBlockedMembers } from "@/lib/blocks";
 import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
@@ -46,6 +47,7 @@ export default async function AccountPage() {
     vdotSource,
     socialRes,
     teamRes,
+    crewCountTask,
   ] = await Promise.all([
     getMyJoinApplications(member, crew),
     approvedCrew && crew ? getMembersByCrew(crew.id) : Promise.resolve([]),
@@ -85,7 +87,21 @@ export default async function AccountPage() {
     member.team_id
       ? db.from("crew_teams").select("name, color").eq("id", member.team_id).maybeSingle()
       : Promise.resolve({ data: null }),
+    // 가입 크루 수 (승인+대기 합계) — 2개 꽉 차면 추가 신청 폼 대신 안내
+    countMemberCrews(member.id).catch(() => 0),
   ]);
+
+  const crewsForPanel = session.memberships
+    .filter((m) => (m.joinStatus ?? "approved") === "approved")
+    .map((m) => ({
+      id: m.crewId,
+      name: m.crew.name,
+      color: m.crew.color,
+      role: m.role,
+      isPrimary: m.isPrimary,
+      isCompetitionCrew: m.isCompetitionCrew,
+    }));
+  const crewCount = Number(crewCountTask ?? crewsForPanel.length);
 
   const otherMemberCount = Math.max(0, members.length - 1);
   const badges = badgeTask.badges;
@@ -131,6 +147,7 @@ export default async function AccountPage() {
       <AccountView
         crewless={!approvedCrew}
         otherMemberCount={otherMemberCount}
+        crews={crewsForPanel}
         member={{
           id: member.id,
           name: member.name,
@@ -198,7 +215,8 @@ export default async function AccountPage() {
       <MyJoinApplications
         items={myJoin.applications}
         canApply={isApprovedMember(member)}
-        showApplyForm={!crew}
+        showApplyForm
+        applyLimitReached={crewCount >= MAX_CREWS_PER_MEMBER}
       />
       <BlockedMembersPanel items={blockedMembers} />
     </div>

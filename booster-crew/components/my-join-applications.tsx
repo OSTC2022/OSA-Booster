@@ -23,10 +23,13 @@ export function MyJoinApplications({
   items,
   canApply = true,
   showApplyForm = true,
+  applyLimitReached = false,
 }: {
   items: MyJoinApplicationItem[];
   canApply?: boolean;
   showApplyForm?: boolean;
+  /** 승인+대기 합계 2개 크루로 꽉 참 — 추가 신청 폼 대신 안내 */
+  applyLimitReached?: boolean;
 }) {
   const router = useRouter();
   const [code, setCode] = useState("");
@@ -137,7 +140,14 @@ export function MyJoinApplications({
       )}
 
       {showApplyForm ? (
-        canApply ? (
+        applyLimitReached ? (
+          <p
+            data-testid="apply-limit-reached"
+            className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] font-bold text-amber-800"
+          >
+            크루는 최대 2개까지 가입할 수 있어요. 다른 크루에 가입하려면 먼저 한 크루를 나가 주세요.
+          </p>
+        ) : canApply ? (
           <form onSubmit={applyByCode} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
               data-testid="apply-code-input"

@@ -1,5 +1,4 @@
-import { jsonError, jsonOk, requireSession } from "@/lib/api";
-import { isApprovedMember } from "@/lib/auth";
+import { jsonError, jsonOk, requireSession, scopedApprovedMember } from "@/lib/api";
 import { getDb } from "@/lib/supabase";
 import { isMeetupCategory } from "@/lib/room";
 import type { CrewPostRow } from "@/lib/types";
@@ -14,8 +13,6 @@ export async function POST(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const db = getDb();
   const { data: postData } = await db
@@ -26,7 +23,8 @@ export async function POST(
   const post = postData as Pick<CrewPostRow, "id" | "crew_id" | "category" | "meetup_capacity"> | null;
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
   if (!isMeetupCategory(post.category)) return jsonError("정기런·번개 모임 글에서만 참석할 수 있습니다.");
-  if (post.crew_id !== member.crew_id) {
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) {
     return jsonError("이 크루의 크루원만 참석할 수 있습니다.", 403);
   }
 

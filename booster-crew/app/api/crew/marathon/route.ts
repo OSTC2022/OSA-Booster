@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
-import { getSession, isApprovedMember } from "@/lib/auth";
+import { getSession, sessionMemberForCrew } from "@/lib/auth";
 import { isCrewManager } from "@/lib/crew-training-data";
 import {
   deleteMarathonEvent,
@@ -20,10 +20,12 @@ export const dynamic = "force-dynamic";
 async function requireCrewSession(crewId: string) {
   const session = await getSession();
   if (!session) return { error: jsonError("로그인이 필요합니다.", 401) } as const;
-  if (!crewId || session.member.crew_id !== crewId || session.crew?.id !== crewId || !isApprovedMember(session.member)) {
+  // 다중 크루 — 이 크루의 승인 소속이면 활성 크루와 무관하게 이용 가능
+  const scoped = crewId ? sessionMemberForCrew(session, crewId) : null;
+  if (!crewId || !scoped || (scoped.membership.joinStatus ?? "approved") !== "approved") {
     return { error: jsonError("이 크루의 크루원만 이용할 수 있습니다.", 403) } as const;
   }
-  return { session, crew: session.crew, member: session.member } as const;
+  return { session, crew: scoped.membership.crew, member: scoped.member } as const;
 }
 
 async function resolveCrew(crewId: string): Promise<CrewRow | null> {

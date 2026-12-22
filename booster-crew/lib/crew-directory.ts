@@ -8,6 +8,7 @@ import {
   normalizeRegion,
 } from "@/lib/card-styles";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
+import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { todayKstDateKey } from "@/lib/kst";
 import { normalizeExtraRegions, type CrewRegionEntry } from "@/lib/regions";
 import { withTtlCache } from "@/lib/server-cache";
@@ -165,9 +166,11 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
     const cutoff = new Date(Date.now() - SCORE_WINDOW_DAYS * 86_400_000).toISOString();
     const cutoffDay = cutoff.slice(0, 10);
 
-    const [crewsRes, membersRes, logsRes, postsRes, rsvpsRes, loungeRes, current] = await Promise.all([
+    const [crewsRes, membersRes, membershipRows, logsRes, postsRes, rsvpsRes, loungeRes, current] = await Promise.all([
       db.from("crews").select("*").order("created_at", { ascending: true }),
       db.from("crew_members").select("id, crew_id, pb_full").eq("join_status", "approved"),
+      // 다중 크루(crew_memberships) 기준 소속 쌍 — 2번째 크루도 인원·Sub-3·대항전 평균에 포함
+      getAllApprovedMemberships().catch(() => []),
       db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date").eq("mileage_counted", true),
       db.from("crew_posts").select("id, crew_id, created_at"),
       db.from("crew_meetup_rsvps").select("post_id, created_at").gte("created_at", cutoff),
@@ -179,6 +182,11 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       (c) => (c.approval_status ?? "approved") === "approved",
     );
     const members = (membersRes.data as { id: string; crew_id: string; pb_full: string | null }[]) ?? [];
+    const membershipMembers = (membershipRows ?? []).map((m) => ({
+      id: m.id,
+      crew_id: m.crew_id,
+      pb_full: m.pb_full ?? null,
+    }));
     const allLogs =
       (logsRes.data as { crew_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
     const posts =
@@ -193,7 +201,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
 
     const memberCountByCrew = new Map<string, number>();
     const sub3ByCrew = new Map<string, number>();
-    for (const m of members) {
+    for (const m of membershipMembers.length > 0 ? membershipMembers : members) {
       memberCountByCrew.set(m.crew_id, (memberCountByCrew.get(m.crew_id) ?? 0) + 1);
       const pbMin = parseFullPbMinutes(m.pb_full);
       if (pbMin !== null && pbMin > 0 && pbMin < 180) {
@@ -240,7 +248,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         const stats = buildCrewStats({
           crews,
           entries: current.entries as CrewSeasonEntryRow[],
-          members,
+          members: membershipMembers.length > 0 ? membershipMembers : members,
           logs: seasonLogs,
         })
           .filter((s) => s.entry !== null)

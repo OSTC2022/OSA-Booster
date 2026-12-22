@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { CardCustomizer } from "@/components/card-customizer";
+import { CrewCompetitionPanel, type CompetitionCrewItem } from "@/components/crew-competition-panel";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage } from "@/components/image-uploader";
 import { MemberCard, type MemberCardVdot } from "@/components/member-card";
@@ -65,6 +66,8 @@ type Props = {
   recordsPublic?: boolean;
   crewless?: boolean;
   otherMemberCount?: number;
+  /** 내 소속 크루(최대 2개) — 대항전 대표 크루 선택 패널 */
+  crews?: CompetitionCrewItem[];
   /** 상단 MY CARD 실시간 미리보기용 서버 데이터 (홈 MY CARD 와 동일) */
   card: {
     monthKm: number;
@@ -166,6 +169,7 @@ export function AccountView({
   recordsPublic: initialRecordsPublic = true,
   crewless = false,
   otherMemberCount = 0,
+  crews = [],
   card,
   garmin,
 }: Props) {
@@ -643,6 +647,9 @@ export function AccountView({
         stats={card.cardStats}
         badges={card.badges}
       />
+
+      {/* 3-2) 🏃 내 크루 · 대항전 대표 크루 설정 (최대 2개 크루) */}
+      <CrewCompetitionPanel crews={crews ?? []} max={2} />
 
       {/* 4-1) 하단 — 내 기본 정보 (기본 접힘) + 내 러닝 기록 공개 설정 */}
       <AccountAccordion

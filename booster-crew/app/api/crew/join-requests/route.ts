@@ -1,5 +1,13 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { clearSessionCookie, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import {
+  addCrewMembership,
+  countApprovedCrewMembers,
+  countMemberCrews,
+  getCrewMembership,
+  MAX_CREWS_ERROR,
+  MAX_CREWS_PER_MEMBER,
+} from "@/lib/crew-memberships";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { getDb } from "@/lib/supabase";
 
@@ -12,12 +20,8 @@ async function maybeAutoApproveCrew(crewId: string, plan: string): Promise<boole
   if (!crewData || ((crewData as { approval_status?: string | null }).approval_status ?? "approved") !== "pending") {
     return false;
   }
-  const { count } = await db
-    .from("crew_members")
-    .select("id", { count: "exact", head: true })
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved");
-  if ((count ?? 0) < CREW_APPROVAL_THRESHOLD) return false;
+  const count = await countApprovedCrewMembers(crewId);
+  if (count < CREW_APPROVAL_THRESHOLD) return false;
   const { error } = await db
     .from("crews")
     .update({ approval_status: "approved", updated_at: new Date().toISOString() })
@@ -127,21 +131,29 @@ export async function POST(request: Request) {
     return jsonOk({ status: "rejected", autoApprovedCrew: false });
   }
 
-  // 승인 → 신청자를 이 크루로 이동
+  // 승인 → 신청자에게 이 크루 소속(crew_memberships)을 추가한다 (최대 2개 크루)
+  //  · 기존처럼 주 크루(crew_members.crew_id)를 옧기지 않는다 — 2번째 크루로 가입된다.
   const { data: applicant } = await db
     .from("crew_members")
-    .select("id, crew_role, join_status")
+    .select("id")
     .eq("id", appRow.member_id)
     .maybeSingle();
   if (!applicant) return jsonError("신청자 계정을 찾을 수 없습니다.", 404);
-  if ((applicant as { crew_role?: string }).crew_role === "owner") {
-    return jsonError("다른 크루의 크루장은 크루장 위임 후에 옮길 수 있습니다.", 409);
+
+  const already = await getCrewMembership(appRow.member_id, crew.id);
+  if (!already) {
+    const crewCount = await countMemberCrews(appRow.member_id);
+    if (crewCount >= MAX_CREWS_PER_MEMBER) {
+      return jsonError(MAX_CREWS_ERROR, 409);
+    }
+    const added = await addCrewMembership({
+      memberId: appRow.member_id,
+      crewId: crew.id,
+      role: "member",
+      joinStatus: "approved",
+    });
+    if (!added.ok) return jsonError(added.error, added.limitReached ? 409 : 500);
   }
-  const { error: moveError } = await db
-    .from("crew_members")
-    .update({ crew_id: crew.id, crew_role: "member", join_status: "approved", team_id: null, updated_at: nowIso })
-    .eq("id", appRow.member_id);
-  if (moveError) return jsonError(moveError.message, 500);
   const { error: appError } = await db
     .from("crew_join_applications")
     .update({ status: "approved", decided_at: nowIso, decided_by: member.id })

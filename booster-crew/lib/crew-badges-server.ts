@@ -7,6 +7,7 @@ import {
   type CrewBadgeStats,
 } from "@/lib/crew-badges";
 import { parseFullPbMinutes } from "@/lib/crew-directory";
+import { getAllApprovedMemberships, getCrewApprovedMembers } from "@/lib/crew-memberships";
 import { getEndedSeasons, getSeasonLogs } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { rankCrewStats } from "@/lib/season-ranking";
@@ -48,14 +49,10 @@ export async function loadCrewBadges(
   const monthKey = today.slice(0, 7);
 
   try {
-    const membersRes = await db
-      .from("crew_members")
-      .select("id, pb_full")
-      .eq("crew_id", crew.id)
-      .eq("join_status", "approved");
-    const members = ((membersRes.data as Pick<CrewMemberRow, "id" | "pb_full">[] | null) ?? []).filter(
+    // 다중 크루(crew_memberships) 기준 승인 크루원
+    const members = (await getCrewApprovedMembers(crew.id)).filter(
       (m) => typeof m.id === "string",
-    );
+    ) as Pick<CrewMemberRow, "id" | "pb_full">[];
     const memberIds = members.map((m) => m.id);
 
     const [
@@ -105,7 +102,7 @@ export async function loadCrewBadges(
       db.from("crew_posts").select("id", { count: "exact", head: true }).eq("crew_id", crew.id),
       db.from("crew_season_entries").select("season_id").eq("crew_id", crew.id),
       db.from("crews").select("id, name, approval_status"),
-      db.from("crew_members").select("id, crew_id").eq("join_status", "approved"),
+      getAllApprovedMemberships().catch(() => []),
       getEndedSeasons().catch(() => []),
     ]);
 
@@ -184,7 +181,10 @@ export async function loadCrewBadges(
     const endedCrews = ((allCrewsRes.data as Pick<CrewRow, "id" | "name" | "approval_status">[] | null) ?? []).filter(
       (c) => (c.approval_status ?? "approved") === "approved",
     ) as CrewRow[];
-    const endedMembers = (allMembersRes.data as Pick<CrewMemberRow, "id" | "crew_id">[] | null) ?? [];
+    const endedMembers = (allMembersRes ?? []).map((m) => ({
+      id: m.id,
+      crew_id: m.crew_id,
+    })) as Pick<CrewMemberRow, "id" | "crew_id">[];
 
     let bestSeasonRank: number | null = null;
     let top3Count = 0;

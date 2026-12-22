@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
-import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { jsonError, jsonOk, readJsonBody, requireSession, scopedApprovedMember } from "@/lib/api";
+import { isCrewAdmin } from "@/lib/auth";
 import { deleteMediaUrls } from "@/lib/media-server";
 import { parseImageUrls } from "@/lib/media-shared";
 import { nextPinOrder } from "@/lib/pin-order";
@@ -25,12 +25,11 @@ export async function PATCH(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
 
   const post = await loadPost(id);
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
-  if (post.crew_id !== member.crew_id) return jsonError("이 크루의 크루원만 글을 수정할 수 있습니다.", 403);
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) return jsonError("이 크루의 크루원만 글을 수정할 수 있습니다.", 403);
   const admin = isCrewAdmin(member);
   if (post.author_id !== member.id && !admin) {
     return jsonError("작성자 또는 크루 운영진만 수정할 수 있습니다.", 403);
@@ -105,12 +104,11 @@ export async function DELETE(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
 
   const post = await loadPost(id);
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
-  if (post.crew_id !== member.crew_id) return jsonError("이 크루의 크루원만 글을 삭제할 수 있습니다.", 403);
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) return jsonError("이 크루의 크루원만 글을 삭제할 수 있습니다.", 403);
   if (post.author_id !== member.id && !isCrewAdmin(member)) {
     return jsonError("작성자 또는 크루장·운영진만 삭제할 수 있습니다.", 403);
   }

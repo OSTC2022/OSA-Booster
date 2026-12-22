@@ -2,7 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
+import {
+  approvedMemberships,
+  getSession,
+  isCrewAdmin,
+  isPendingCrewMember,
+  sessionMemberForCrew,
+} from "@/lib/auth";
+import { attendanceDateLabel, isDateKeyInRange, resolveAttendancePeriod } from "@/lib/attendance";
+import { CrewAttendancePanel, type AttendanceMemberItem, type AttendanceRunItem } from "@/components/crew-attendance-panel";
+import { CrewAttendanceStats, type AttendanceStatsRow } from "@/components/crew-attendance-stats";
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
@@ -56,7 +65,7 @@ export default async function CrewRoomPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ category?: string; q?: string; welcome?: string; tab?: string; month?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; welcome?: string; tab?: string; month?: string; mode?: string; att?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -72,12 +81,24 @@ export default async function CrewRoomPage({
   const category = isRoomCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/room`)}`);
-  if (isPendingCrewMember(session)) redirect("/home");
-  const isMember = Boolean(session && session.member.crew_id === crew.id && isApprovedMember(session.member));
-  const isPendingApplicant = Boolean(session && session.member.crew_id === crew.id && !isApprovedMember(session.member));
+  if (isPendingCrewMember(session) && session.crew?.id === crew.id) redirect("/home");
+  // 다중 크루 — 이 크루에서의 소속(crew_memberships) 기준으로 판정·역할을 적용한다
+  const viewerScoped = sessionMemberForCrew(session, crew.id);
+  const crewMembership = viewerScoped?.membership ?? null;
+  const viewerMember = viewerScoped?.member ?? session.member;
+  const isMember = Boolean(crewMembership && (crewMembership.joinStatus ?? "approved") === "approved");
+  const isPendingApplicant = Boolean(crewMembership && (crewMembership.joinStatus ?? "approved") !== "approved");
+  const switchCrews = approvedMemberships(session).map((m) => ({
+    id: m.crewId,
+    name: m.crew.name,
+    color: m.crew.color,
+    role: m.role,
+    isPrimary: m.isPrimary,
+    isCompetitionCrew: m.isCompetitionCrew,
+  }));
 
   if (isPendingApplicant && session) {
-    const pendingStatus = session.member.join_status === "rejected" ? "거절" : "승인 대기";
+    const pendingStatus = crewMembership?.joinStatus === "rejected" ? "거절" : "승인 대기";
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center" data-testid="crew-pending-notice">
         <h1 className="text-lg font-extrabold text-slate-900">⏳ {crew.name} 가입 {pendingStatus} 중입니다</h1>
@@ -126,8 +147,7 @@ export default async function CrewRoomPage({
     );
   }
 
-  const canManage =
-    session?.member.crew_id === crew.id && isApprovedMember(session?.member) && isCrewAdmin(session?.member);
+  const canManage = isMember && isCrewAdmin(viewerMember);
   const tabOrder = normalizeRoomTabOrder(crew.room_tab_order);
   // 쿼리스트링 tab 이 없으면 운영진이 저장한 순서의 맨 앞 탭이 기본 진입 화면
   const activeTab: RoomTabKey = isRoomTabKey(sp.tab) ? sp.tab : tabOrder[0];
@@ -136,8 +156,10 @@ export default async function CrewRoomPage({
   if (activeTab === "challenge") redirect(`/crews/${crew.id}/challenge`);
 
   const base = `/crews/${crew.id}/room`;
-  const viewerId = session.member.id;
+  const viewerId = viewerMember.id;
   const currentMonthKey = todayKstDateKey().slice(0, 7);
+  const viewerRole = viewerMember.crew_role ?? "member";
+  const canAssignRoles = viewerRole === "owner" || viewerMember.platform_role === "admin";
 
   /* ─────────────────────────── 월간 마일리지 랭킹 탭 ─────────────────────────── */
   if (activeTab === "ranking") {
@@ -222,6 +244,8 @@ export default async function CrewRoomPage({
           canManage={canManage}
           tabOrder={tabOrder}
           memberCount={crewEntry?.memberCount ?? membersList.length}
+          switchCrews={switchCrews}
+          activeCrewId={crew.id}
         />
         {crewEntry ? (
           <RoomUnifiedHeader
@@ -512,6 +536,209 @@ export default async function CrewRoomPage({
     );
   }
 
+  /* ─────────────────────────────── 출석체크 탭 ─────────────────────────────── */
+  if (activeTab === "attendance") {
+    const today = todayKstDateKey();
+    const mode = sp.mode === "quarter" ? "quarter" : "month";
+    const period = resolveAttendancePeriod(mode, sp.att, today);
+
+    const [directory, membersList, recentRunsRes, periodRunsRes, attendanceRes, hero, crewBadgeTask] = await Promise.all([
+      getCrewDirectory(),
+      getMembersByCrew(crew.id),
+      db
+        .from("crew_training_days")
+        .select("id, schedule_date, weekday, training_summary, training_time, location_label, target_distance, target_pace")
+        .eq("crew_id", crew.id)
+        .eq("is_regular_run", true)
+        .lte("schedule_date", today)
+        .order("schedule_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(8),
+      db
+        .from("crew_training_days")
+        .select("id, schedule_date")
+        .eq("crew_id", crew.id)
+        .eq("is_regular_run", true)
+        .eq("is_hidden", false)
+        .gte("schedule_date", period.start)
+        .lte("schedule_date", period.end),
+      db
+        .from("crew_attendance_records")
+        .select("schedule_id, member_id, attended_date, status")
+        .eq("crew_id", crew.id)
+        .eq("status", "attended")
+        .limit(5000),
+      loadRoomHeroExtras(crew),
+      loadCrewBadges(db, crew),
+    ]);
+    if (recentRunsRes.error) console.error("[room-attendance] recent runs", recentRunsRes.error.message);
+    if (periodRunsRes.error) console.error("[room-attendance] period runs", periodRunsRes.error.message);
+    if (attendanceRes.error) console.error("[room-attendance] attendance", attendanceRes.error.message);
+
+    type RegularDayRow = {
+      id: string;
+      schedule_date: string;
+      training_summary?: string | null;
+      training_time?: string | null;
+      location_label?: string | null;
+      target_distance?: string | null;
+    };
+    const recentRuns = (recentRunsRes.data as RegularDayRow[] | null) ?? [];
+    const runIds = recentRuns.map((r) => r.id);
+    let signups: { day_id: string; member_id: string }[] = [];
+    if (runIds.length > 0) {
+      const { data: signupData, error: signupError } = await db
+        .from("crew_training_signups")
+        .select("day_id, member_id")
+        .eq("crew_id", crew.id)
+        .in("day_id", runIds);
+      if (signupError) console.error("[room-attendance] signups", signupError.message);
+      signups = (signupData as { day_id: string; member_id: string }[] | null) ?? [];
+    }
+    const attendanceRows =
+      (attendanceRes.data as { schedule_id: string; member_id: string; attended_date: string }[] | null) ?? [];
+    const runIdSet = new Set(runIds);
+    const attendedByRun = new Map<string, string[]>();
+    for (const row of attendanceRows) {
+      if (!runIdSet.has(row.schedule_id)) continue;
+      const list = attendedByRun.get(row.schedule_id) ?? [];
+      if (!list.includes(row.member_id)) list.push(row.member_id);
+      attendedByRun.set(row.schedule_id, list);
+    }
+    const signedUpByRun = new Map<string, string[]>();
+    for (const s of signups) {
+      const list = signedUpByRun.get(s.day_id) ?? [];
+      if (!list.includes(s.member_id)) list.push(s.member_id);
+      signedUpByRun.set(s.day_id, list);
+    }
+    const runItems: AttendanceRunItem[] = recentRuns.map((r) => {
+      const dateKey = String(r.schedule_date).slice(0, 10);
+      return {
+        id: r.id,
+        dateKey,
+        dateLabel: attendanceDateLabel(dateKey),
+        weekdayLabel: "",
+        summary: (r.training_summary ?? "").trim(),
+        time: r.training_time ?? null,
+        location: (r.location_label ?? "").trim() || null,
+        targetDistance: (r.target_distance ?? "").trim() || null,
+        attendedMemberIds: attendedByRun.get(r.id) ?? [],
+        signedUpMemberIds: signedUpByRun.get(r.id) ?? [],
+      };
+    });
+    const attendanceMembers: AttendanceMemberItem[] = membersList.map((m) => ({
+      id: m.id,
+      name: m.name,
+      role: m.crew_role ?? "member",
+      avatarUrl: m.avatar_url ?? null,
+    }));
+
+    // 기간(월/분기) 출석 통계 계산 — 크루장·운영진 대시보드
+    const periodRuns = (periodRunsRes.data as { id: string; schedule_date: string }[] | null) ?? [];
+    const periodRunIds = new Set(periodRuns.map((r) => r.id));
+    const periodRunCount = periodRunIds.size;
+    const memberIdSet = new Set(membersList.map((m) => m.id));
+    const attendedCountByMember = new Map<string, number>();
+    const lastAttendedByMember = new Map<string, string>();
+    for (const row of attendanceRows) {
+      if (!periodRunIds.has(row.schedule_id)) continue;
+      if (!memberIdSet.has(row.member_id)) continue;
+      attendedCountByMember.set(row.member_id, (attendedCountByMember.get(row.member_id) ?? 0) + 1);
+      const d = String(row.attended_date ?? "").slice(0, 10);
+      if (d && isDateKeyInRange(d, period.start, period.end)) {
+        const prev = lastAttendedByMember.get(row.member_id);
+        if (!prev || d > prev) lastAttendedByMember.set(row.member_id, d);
+      }
+    }
+    const statRows: AttendanceStatsRow[] = membersList.map((m) => {
+      const attended = attendedCountByMember.get(m.id) ?? 0;
+      return {
+        id: m.id,
+        name: m.name,
+        role: m.crew_role ?? "member",
+        avatarUrl: m.avatar_url ?? null,
+        attended,
+        total: periodRunCount,
+        rate: periodRunCount > 0 ? Math.round((attended / periodRunCount) * 100) : 0,
+        lastAttended: lastAttendedByMember.get(m.id) ?? null,
+      };
+    });
+    const totalAttendance = statRows.reduce((sum, r) => sum + r.attended, 0);
+    const avgRate =
+      periodRunCount > 0 && membersList.length > 0
+        ? Math.round((totalAttendance / (periodRunCount * membersList.length)) * 100)
+        : 0;
+    const topRow =
+      [...statRows].sort((a, b) => b.attended - a.attended || a.name.localeCompare(b.name, "ko"))[0] ?? null;
+    const topAttender = topRow && topRow.attended > 0 ? { name: topRow.name, count: topRow.attended } : null;
+    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+
+    return (
+      <div className="space-y-5">
+        <CrewRoomTabs
+          crewId={crew.id}
+          active="attendance"
+          canManage={canManage}
+          tabOrder={tabOrder}
+          switchCrews={switchCrews}
+          activeCrewId={crew.id}
+          memberCount={crewEntry?.memberCount ?? membersList.length}
+        />
+        {crewEntry ? (
+          <RoomUnifiedHeader
+            entry={crewEntry}
+            crew={{
+              id: crew.id,
+              name: crew.name,
+              invite_code: crew.invite_code,
+              approval_status: crew.approval_status,
+            }}
+            windowDays={directory.windowDays}
+            pending={(crew.approval_status ?? "approved") !== "approved"}
+            hero={hero}
+            crewBadges={crewBadgeTask.badges}
+            canManage={canManage}
+          />
+        ) : null}
+        <CrewAttendancePanel
+          crewId={crew.id}
+          canManage={canManage}
+          viewerId={viewerId}
+          viewerName={viewerMember.name}
+          todayKey={today}
+          runs={runItems}
+          members={attendanceMembers}
+        />
+        {canManage ? (
+          <CrewAttendanceStats
+            baseUrl={base}
+            mode={period.mode}
+            periodKey={period.key}
+            periodLabel={period.label}
+            otherMode={period.mode === "month" ? "quarter" : "month"}
+            otherModeKey={period.otherModeKey}
+            prevKey={period.prevKey}
+            nextKey={period.nextKey}
+            canNext={period.canNext}
+            regularRunCount={periodRunCount}
+            memberCount={membersList.length}
+            avgRate={avgRate}
+            totalAttendance={totalAttendance}
+            topAttender={topAttender}
+            rows={statRows}
+          />
+        ) : (
+          <div
+            data-testid="attendance-stats-locked"
+            className="rounded-2xl border border-sky-100 bg-white px-4 py-5 text-center text-[12px] font-semibold text-slate-500"
+          >
+            📊 월별·분기별 출석 통계 대시보드는 <b className="text-slate-700">크루장·운영진</b>만 볼 수 있어요.
+          </div>
+        )}
+      </div>
+    );
+  }
+
   /* ─────────────────────────────── 멤버 탭 ─────────────────────────────── */
   if (activeTab === "members") {
     const { start: monthStart, end: monthEnd } = monthRange(currentMonthKey);
@@ -582,6 +809,8 @@ export default async function CrewRoomPage({
           active="members"
           canManage={canManage}
           tabOrder={tabOrder}
+          switchCrews={switchCrews}
+          activeCrewId={crew.id}
           memberCount={crewEntry?.memberCount ?? membersList.length}
         />
         {crewEntry ? (
@@ -601,13 +830,14 @@ export default async function CrewRoomPage({
           />
         ) : null}
         <CrewMembersPanel
+          crewId={crew.id}
           members={roomMembers}
           pendingRequests={pendingRequests}
           viewerId={viewerId}
-          viewerRole={session.member.crew_role ?? "member"}
+          viewerRole={viewerRole}
           canManage={canManage}
-          canAssignRoles={(session.member.crew_role ?? "member") === "owner" || session.member.platform_role === "admin"}
-          viewerIsAdmin={session.member.platform_role === "admin"}
+          canAssignRoles={canAssignRoles}
+          viewerIsAdmin={viewerMember.platform_role === "admin"}
         />
       </div>
     );
@@ -636,6 +866,8 @@ export default async function CrewRoomPage({
         active="board"
         canManage={canManage}
         tabOrder={tabOrder}
+        switchCrews={switchCrews}
+        activeCrewId={crew.id}
         memberCount={crewEntry?.memberCount}
       />
       {crewEntry ? (

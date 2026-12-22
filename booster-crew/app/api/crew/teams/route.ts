@@ -78,14 +78,19 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (!teamData) return jsonError("팀을 찾을 수 없습니다.", 404);
 
-    // 소속 크루원은 팀 미배정으로 안전 전환
+    // 소속 크루원은 팀 미배정으로 안전 전환 (다중 크루: 크루_memberships + 주 크루 crew_members)
     const { data: unassignedData, error: unassignError } = await db
-      .from("crew_members")
+      .from("crew_memberships")
       .update({ team_id: null, updated_at: nowIso })
       .eq("crew_id", crew.id)
       .eq("team_id", teamId)
       .select("id");
     if (unassignError) return jsonError(unassignError.message, 500);
+    await db
+      .from("crew_members")
+      .update({ team_id: null, updated_at: nowIso })
+      .eq("crew_id", crew.id)
+      .eq("team_id", teamId);
     const unassigned = ((unassignedData as { id: string }[]) ?? []).length;
 
     const { error } = await db.from("crew_teams").delete().eq("id", teamId).eq("crew_id", crew.id);

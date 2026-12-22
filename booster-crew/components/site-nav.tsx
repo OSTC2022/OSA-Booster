@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { CrewOneLogo } from "@/components/crewone-logo";
+import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import { LogoutButton } from "@/components/logout-button";
 import { NotificationBell } from "@/components/notification-bell";
 
@@ -20,6 +21,9 @@ export type SiteNavProps = {
   memberName: string;
   crewName: string;
   unreadCount?: number;
+  /** 내 소속 크루(최대 2개) — 헤더 드롭다운에서 전환 */
+  crews?: SwitchCrewItem[];
+  activeCrewId?: string | null;
 };
 
 function isActivePath(pathname: string, href: string): boolean {
@@ -39,6 +43,8 @@ export function SiteNav({
   memberName,
   crewName,
   unreadCount = 0,
+  crews = [],
+  activeCrewId = null,
 }: SiteNavProps) {
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -219,6 +225,14 @@ export function SiteNav({
                       <div className="truncate text-[12.5px] font-extrabold text-slate-900">{memberName}</div>
                       {crewName ? <div className="truncate text-[10.5px] font-bold text-blue-600">{crewName}</div> : null}
                     </div>
+                    {crews.length > 0 ? (
+                      <CrewSwitcher
+                        crews={crews}
+                        activeCrewId={activeCrewId}
+                        variant="menu"
+                        onSwitched={() => window.setTimeout(() => setProfileOpen(false), 0)}
+                      />
+                    ) : null}
                     <Link
                       role="menuitem"
                       href="/account"
@@ -336,6 +350,16 @@ export function SiteNav({
               </Link>
               <LogoutButton />
             </div>
+            {crews.length > 1 ? (
+              <div className="mb-2 rounded-xl border border-sky-100 bg-white px-1.5 py-1" data-testid="mobile-crew-switcher">
+                <CrewSwitcher
+                  crews={crews}
+                  activeCrewId={activeCrewId}
+                  variant="menu"
+                  onSwitched={() => closeMobileSoon()}
+                />
+              </div>
+            ) : null}
             <nav className="grid grid-cols-2 gap-1.5" aria-label="모바일 메뉴">
               {links.map((l) => (
                 <Link

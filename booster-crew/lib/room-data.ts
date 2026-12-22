@@ -1,5 +1,6 @@
 import type { RoomPostSummary } from "@/lib/room";
 import { getBlockedMemberIds } from "@/lib/blocks";
+import { getCrewApprovedMembers } from "@/lib/crew-memberships";
 import { parseImageUrls } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
 import type {
@@ -10,14 +11,8 @@ import type {
 } from "@/lib/types";
 
 export async function getCrewMemberMap(crewId: string): Promise<Map<string, CrewMemberRow>> {
-  const db = getDb();
-  // 작성자 표시에 필요한 최소 컬럼만 조회
-  const { data } = await db
-    .from("crew_members")
-    .select("id, crew_id, name, crew_role, avatar_url")
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved");
-  const rows = (data as CrewMemberRow[]) ?? [];
+  // 다중 크루(crew_memberships) 기준 승인 크루원 — 작성자 이름·역할·아바타 표시용
+  const rows = (await getCrewApprovedMembers(crewId)) as CrewMemberRow[];
   return new Map(rows.map((m) => [m.id, m]));
 }
 

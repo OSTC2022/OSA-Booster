@@ -2,6 +2,7 @@
  * 크루방 상단 탭 순서 — 서버 사이드바/크루방/크루 관리 공용
  *  · crews.room_tab_order (jsonb) 에 저장
  *  · 기본값은 월간 랭킹(ranking)이 첫 화면
+ *  · 출석체크(attendance)는 기본적으로 멤버(members) 바로 오른쪽
  *  · 크루 관리(/crew) 탭은 운영진·크루장에게 항상 우측 끝 고정이므로 순서 배열에 넣지 않는다.
  */
 export const ROOM_TAB_KEYS = [
@@ -11,6 +12,7 @@ export const ROOM_TAB_KEYS = [
   "marathon",
   "challenge",
   "members",
+  "attendance",
 ] as const;
 
 export type RoomTabKey = (typeof ROOM_TAB_KEYS)[number];
@@ -22,13 +24,18 @@ export const DEFAULT_ROOM_TAB_ORDER: RoomTabKey[] = [
   "marathon",
   "challenge",
   "members",
+  "attendance",
 ];
 
 export function isRoomTabKey(value: unknown): value is RoomTabKey {
   return typeof value === "string" && (ROOM_TAB_KEYS as readonly string[]).includes(value);
 }
 
-/** DB·요청의 탭 순서를 항상 6개 탭(중복·누락 정리)의 완전한 배열로 정규화 */
+/**
+ * DB·요청의 탭 순서를 항상 7개 탭(중복·누락 정리)의 완전한 배열로 정규화.
+ *  · 기존 저장 순서에 attendance 가 없으면(마이그레이션 전 크루 포함) '멤버' 바로 오른쪽에 끼워 넣는다.
+ *    — 멤버가 없는 비정상 배열이면 기본 순서 끝에 추가.
+ */
 export function normalizeRoomTabOrder(raw: unknown): RoomTabKey[] {
   let source: unknown = raw;
   if (typeof raw === "string") {
@@ -45,6 +52,14 @@ export function normalizeRoomTabOrder(raw: unknown): RoomTabKey[] {
       if (!isRoomTabKey(item) || seen.has(item)) continue;
       seen.add(item);
       out.push(item);
+    }
+  }
+  // 누락된 탭 보충: attendance 는 멤버 바로 오른쪽에 우선 삽입
+  if (!seen.has("attendance")) {
+    const membersIdx = out.indexOf("members");
+    if (membersIdx >= 0) {
+      out.splice(membersIdx + 1, 0, "attendance");
+      seen.add("attendance");
     }
   }
   for (const key of DEFAULT_ROOM_TAB_ORDER) {
@@ -67,6 +82,8 @@ export function roomTabLabel(key: RoomTabKey, memberCount?: number): string {
       return "🔥 챌린지";
     case "members":
       return memberCount !== undefined ? `👥 멤버 (${memberCount}명)` : "👥 멤버";
+    case "attendance":
+      return "✅ 출석체크";
   }
 }
 
@@ -85,6 +102,8 @@ export function roomTabHref(crewId: string, key: RoomTabKey): string {
       return `/crews/${crewId}/challenge`;
     case "members":
       return `/crews/${crewId}/room?tab=members`;
+    case "attendance":
+      return `/crews/${crewId}/room?tab=attendance`;
   }
 }
 
@@ -95,4 +114,5 @@ export const ROOM_TAB_SHORT_LABEL: Record<RoomTabKey, string> = {
   marathon: "대회 일정",
   challenge: "챌린지",
   members: "멤버",
+  attendance: "출석체크",
 };

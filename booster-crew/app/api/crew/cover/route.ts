@@ -1,9 +1,9 @@
 import { randomBytes } from "crypto";
 
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
-import { getSession, isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { getSession, sessionMemberForCrew } from "@/lib/auth";
 import { CREW_MEDIA_BUCKET, deleteMediaUrls } from "@/lib/media-server";
 import { MAX_IMAGE_BYTES_SERVER } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
@@ -51,16 +51,23 @@ function revalidateCrewPages(crewId: string) {
   revalidatePath(`/crews/${crewId}/room`);
 }
 
-async function requireCrewAdmin() {
+async function requireCrewAdmin(request?: Request) {
   const session = await getSession();
   if (!session) {
     return { error: NextResponse.json({ ok: false, error: "로그인이 필요합니다." }, { status: 401 }) } as const;
   }
-  const { member, crew } = session;
+  // crewId 쿼리(홈의 2번째 크루 카드 등)가 있으면 그 크루 소속 기준으로 권한 판정 — 없으면 현재 활성 크루
+  const url = request ? new URL(request.url) : null;
+  const requestedCrewId = url?.searchParams.get("crewId")?.trim() || null;
+  const crew = requestedCrewId
+    ? sessionMemberForCrew(session, requestedCrewId)?.membership.crew ?? null
+    : session.crew;
   if (!crew) {
     return { error: NextResponse.json({ ok: false, error: "소속 크루가 없습니다." }, { status: 403 }) } as const;
   }
-  if (!isApprovedMember(member) || !isCrewAdmin(member)) {
+  const scoped = sessionMemberForCrew(session, crew.id);
+  const member = scoped?.member ?? null;
+  if (!member || (scoped?.membership.joinStatus ?? "approved") !== "approved" || !(member.crew_role === "owner" || member.crew_role === "manager")) {
     return {
       error: NextResponse.json(
         { ok: false, error: "크루장·운영진만 커버 사진을 바꿀 수 있습니다." },
@@ -73,7 +80,7 @@ async function requireCrewAdmin() {
 
 /** 크루방 히어로 카드 커버(단체사진) 업로드·교체 — 크루장·운영진만 */
 export async function POST(request: Request) {
-  const auth = await requireCrewAdmin();
+  const auth = await requireCrewAdmin(request);
   if ("error" in auth) return auth.error;
 
   let form: FormData;
@@ -138,8 +145,8 @@ export async function POST(request: Request) {
 }
 
 /** 크루방 커버 사진 삭제 — 크루장·운영진만 */
-export async function DELETE() {
-  const auth = await requireCrewAdmin();
+export async function DELETE(request: NextRequest) {
+  const auth = await requireCrewAdmin(request);
   if ("error" in auth) return auth.error;
 
   const db = getDb();

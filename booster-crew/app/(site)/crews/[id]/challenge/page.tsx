@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { CrewChallengeBoard } from "@/components/crew-challenge-board";
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { approvedMemberships, getSession, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
 import {
   buildChallengeBoard,
   getChallengeAdjustmentsByCrew,
@@ -32,8 +32,9 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
   if (!crewData) notFound();
   const crew = crewData as CrewRow;
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/challenge`)}`);
-  if (isPendingCrewMember(session)) redirect("/home");
-  if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
+  if (isPendingCrewMember(session) && session.crew?.id === crew.id) redirect("/home");
+  const scoped = sessionMemberForCrew(session, crew.id);
+  if (!scoped || (scoped.membership.joinStatus ?? "approved") !== "approved") {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">🔒 크루원 전용 공간입니다</h1>
@@ -73,14 +74,31 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
   const boards = challenges.map((challenge) =>
     buildChallengeBoard({ challenge, members, teams, logs, adjustments, events, today }),
   );
-  const canManage = isCrewAdmin(session.member) || isPlatformAdmin(session.member);
+  const viewer = scoped.member;
+  const canManage = isCrewAdmin(viewer) || isPlatformAdmin(viewer);
+  const switchCrews = approvedMemberships(session).map((m) => ({
+    id: m.crewId,
+    name: m.crew.name,
+    color: m.crew.color,
+    role: m.role,
+    isPrimary: m.isPrimary,
+    isCompetitionCrew: m.isCompetitionCrew,
+  }));
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="challenge" canManage={canManage} memberCount={members.length} tabOrder={crew.room_tab_order} />
+      <CrewRoomTabs
+        crewId={crew.id}
+        active="challenge"
+        canManage={canManage}
+        memberCount={members.length}
+        tabOrder={crew.room_tab_order}
+        switchCrews={switchCrews}
+        activeCrewId={crew.id}
+      />
       <CrewChallengeBoard
         crewId={crew.id}
-        viewerId={session.member.id}
+        viewerId={viewer.id}
         canManage={canManage}
         today={today}
         boards={boards}

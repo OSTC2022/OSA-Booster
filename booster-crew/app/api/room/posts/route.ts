@@ -1,8 +1,8 @@
 import { after } from "next/server";
 
-import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { jsonError, jsonOk, readJsonBody, requireSession, scopedApprovedMember, str } from "@/lib/api";
 import { checkPostRateLimit } from "@/lib/anti-spam";
-import { isApprovedMember, isCrewAdmin } from "@/lib/auth";
+import { isCrewAdmin } from "@/lib/auth";
 import { nextPinOrder } from "@/lib/pin-order";
 import { parseRoomPostBody } from "@/lib/room-validate";
 import { notifySubscribers } from "@/lib/social";
@@ -15,12 +15,11 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const body = await readJsonBody(request);
   const crewId = str(body.crewId);
-  if (!crewId || crewId !== member.crew_id) {
+  const member = scopedApprovedMember(auth.session, crewId);
+  if (!member) {
     return jsonError("이 크루의 크루원만 글을 쓸 수 있습니다.", 403);
   }
   const parsed = parseRoomPostBody(body);

@@ -58,6 +58,7 @@ function fmtDate(iso: string): string {
 }
 
 export function CrewMembersPanel({
+  crewId,
   members,
   pendingRequests,
   viewerId,
@@ -66,6 +67,8 @@ export function CrewMembersPanel({
   canAssignRoles,
   viewerIsAdmin = false,
 }: {
+  /** 보고 있는 크루 id — 크루 나가기 시 해당 크루 소속만 나가도록 */
+  crewId?: string;
   members: RoomMemberItem[];
   pendingRequests: PendingJoinItem[];
   viewerId: string;
@@ -125,7 +128,7 @@ export function CrewMembersPanel({
     setRoleOverrides((o) => ({ ...o, [m.id]: role }));
     setMsg(null);
     try {
-      await postApi("/api/crew/roles", { action: "set-role", memberId: m.id, role }, `role-${m.id}`);
+      await postApi("/api/crew/roles", { action: "set-role", memberId: m.id, role, ...(crewId ? { crewId } : {}) }, `role-${m.id}`);
       setMsg({ type: "ok", text: role === "manager" ? `${m.name} 님을 운영진으로 임명했습니다.` : `${m.name} 님의 운영진을 해제했습니다.` });
     } catch (err) {
       setRoleOverrides((o) => ({ ...o, [m.id]: prev }));
@@ -162,7 +165,7 @@ export function CrewMembersPanel({
     try {
       await postApi(
         "/api/crew/roles",
-        { action: "transfer", memberId: target.id, demoteTo: transferDemote },
+        { action: "transfer", memberId: target.id, demoteTo: transferDemote, ...(crewId ? { crewId } : {}) },
         "transfer",
       );
       const demoteLabel = transferDemote === "member" ? "일반 크루원" : "운영진";
@@ -194,7 +197,7 @@ export function CrewMembersPanel({
     setRemovedIds((o) => ({ ...o, [target.id]: true }));
     setMsg(null);
     try {
-      await postApi("/api/crew/members/remove", { memberId: target.id }, "remove");
+      await postApi("/api/crew/members/remove", { memberId: target.id, ...(crewId ? { crewId } : {}) }, "remove");
       setMsg({ type: "ok", text: `${target.name} 님을 크루에서 내보냈습니다.` });
     } catch (err) {
       setRemovedIds((o) => {
@@ -212,7 +215,11 @@ export function CrewMembersPanel({
     setBusy("leave");
     setMsg(null);
     try {
-      const res = await fetch("/api/crew/leave", { method: "POST" });
+      const res = await fetch("/api/crew/leave", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(crewId ? { crewId } : {}),
+      });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "크루를 나가지 못했습니다.");

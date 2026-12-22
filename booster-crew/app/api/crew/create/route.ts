@@ -1,5 +1,11 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { validateCustomCrewCode } from "@/lib/crew-code";
+import {
+  addCrewMembership,
+  countMemberCrews,
+  MAX_CREWS_ERROR,
+  MAX_CREWS_PER_MEMBER,
+} from "@/lib/crew-memberships";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -21,11 +27,13 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
   const { member } = auth.session;
 
-  if (member.crew_id && (member.join_status ?? "approved") === "approved") {
-    return jsonError("이미 크루에 소속되어 있어요. 새 크루를 만들려면 먼저 현재 크루를 나가 주세요.");
-  }
-  if (member.crew_id && member.join_status === "pending") {
+  if (auth.session.memberships.some((m) => (m.joinStatus ?? "approved") === "pending")) {
     return jsonError("승인 대기 중에는 새 크루를 만들 수 없어요. 먼저 가입 신청을 취소해 주세요.");
+  }
+  // 가입 제한 — 한 회원당 승인+대기 합계 최대 2개 크루 (새 크루 개설도 1개 크루 소속으로 포함)
+  const crewCount = await countMemberCrews(member.id);
+  if (crewCount >= MAX_CREWS_PER_MEMBER) {
+    return jsonError(MAX_CREWS_ERROR, 409);
   }
 
   const body = await readJsonBody(request);
@@ -85,13 +93,16 @@ export async function POST(request: Request) {
   }
   const crew = crewData as CrewRow;
 
-  const { error: memberError } = await db
-    .from("crew_members")
-    .update({ crew_id: crew.id, crew_role: "owner", join_status: "approved", team_id: null, updated_at: new Date().toISOString() })
-    .eq("id", member.id);
-  if (memberError) {
+  // 개설자는 새 크루의 크루장(owner) — crew_memberships 에 소속 추가 (이미 다른 크루가 있으면 2번째 소속으로)
+  const added = await addCrewMembership({
+    memberId: member.id,
+    crewId: crew.id,
+    role: "owner",
+    joinStatus: "approved",
+  });
+  if (!added.ok) {
     await db.from("crews").delete().eq("id", crew.id);
-    return jsonError(memberError.message, 500);
+    return jsonError(added.error, added.limitReached ? 409 : 500);
   }
   await db.from("crews").update({ owner_member_id: member.id }).eq("id", crew.id);
   await db.from("crew_subscription_events").insert({

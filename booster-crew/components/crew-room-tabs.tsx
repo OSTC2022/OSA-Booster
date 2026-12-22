@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { H_CHIP_CLASS, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
+import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import {
   normalizeRoomTabOrder,
   roomTabHref,
@@ -27,12 +28,17 @@ export function CrewRoomTabs({
   canManage = false,
   memberCount,
   tabOrder,
+  switchCrews,
+  activeCrewId,
 }: {
   crewId: string;
   active: CrewRoomTab;
   canManage?: boolean;
   memberCount?: number;
   tabOrder?: unknown;
+  /** 소속 크루가 2개일 때 크루방에서 바로 다른 크루방으로 전환하는 칩 */
+  switchCrews?: SwitchCrewItem[];
+  activeCrewId?: string | null;
 }) {
   const router = useRouter();
   const serverOrder = useMemo(() => normalizeRoomTabOrder(tabOrder), [tabOrder]);
@@ -357,8 +363,13 @@ export function CrewRoomTabs({
       ariaLabel="크루방 메뉴"
       testId="crew-room-tabs"
       trailing={
-        canManage ? (
+        (switchCrews && switchCrews.length > 1) || canManage ? (
           <>
+            {switchCrews && switchCrews.length > 1 ? (
+              <CrewSwitcher crews={switchCrews} activeCrewId={activeCrewId ?? crewId} variant="chips" />
+            ) : null}
+            {canManage ? (
+              <>
             {savedFlash ? (
               <span
                 role="status"
@@ -377,13 +388,15 @@ export function CrewRoomTabs({
               ⇄ 순서 편집
             </button>
             <Link
-              href="/crew"
-              prefetch
+              href={`/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`}
+              prefetch={false}
               data-testid="crew-tab-manage"
               className={`${H_CHIP_CLASS} border-sky-100 bg-white !px-3 !text-[12px] text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
             >
               ⚙️ 크루 관리
             </Link>
+          </>
+            ) : null}
           </>
         ) : null
       }

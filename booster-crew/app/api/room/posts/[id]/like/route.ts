@@ -1,5 +1,4 @@
-import { jsonError, jsonOk, requireSession } from "@/lib/api";
-import { isApprovedMember } from "@/lib/auth";
+import { jsonError, jsonOk, requireSession, scopedApprovedMember } from "@/lib/api";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostRow } from "@/lib/types";
 
@@ -13,14 +12,13 @@ export async function POST(
   const { id } = await params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member } = auth.session;
-  if (!isApprovedMember(member)) return jsonError("가입 승인 후 크루방을 이용할 수 있습니다.", 403);
 
   const db = getDb();
   const { data: postData } = await db.from("crew_posts").select("id, crew_id").eq("id", id).maybeSingle();
   const post = postData as Pick<CrewPostRow, "id" | "crew_id"> | null;
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
-  if (post.crew_id !== member.crew_id) {
+  const member = scopedApprovedMember(auth.session, post.crew_id);
+  if (!member) {
     return jsonError("이 크루의 크루원만 응원할 수 있습니다.", 403);
   }
 

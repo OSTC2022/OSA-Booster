@@ -1,4 +1,5 @@
 import { todayKstDateKey } from "@/lib/kst";
+import { getCrewApprovedMembers, isApprovedMemberOfCrew } from "@/lib/crew-memberships";
 import { isCrewManager } from "@/lib/crew-training-data";
 import { getDb } from "@/lib/supabase";
 import {
@@ -82,12 +83,7 @@ export async function loadMarathonBundle(crew: CrewRow, viewer: CrewMemberRow): 
       .select("id, crew_id, event_id, member_id, distances, created_at, updated_at, member:crew_members(name)")
       .eq("crew_id", crew.id)
       .order("created_at", { ascending: true }),
-    db
-      .from("crew_members")
-      .select("id, name, crew_role")
-      .eq("crew_id", crew.id)
-      .eq("join_status", "approved")
-      .order("created_at", { ascending: true }),
+    getCrewApprovedMembers(crew.id).then((rows) => ({ data: rows, error: null })),
   ]);
   if (eventsRes.error) console.error("[crew-marathon] load events", eventsRes.error.message);
   if (signupsRes.error) console.error("[crew-marathon] load signups", signupsRes.error.message);
@@ -386,14 +382,9 @@ export async function staffAddMarathonSignup(
   const distances = validDistancesForEvent(event, distancesInput);
   if (distances.length === 0) return { ok: false, error: "참가 종목을 하나 이상 선택해주세요." };
 
-  const { data: target } = await db
-    .from("crew_members")
-    .select("id")
-    .eq("id", memberId)
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved")
-    .maybeSingle();
-  if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  if (!(await isApprovedMemberOfCrew(memberId, crewId))) {
+    return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  }
 
   const { data: existing } = await db
     .from("crew_marathon_signups")

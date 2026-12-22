@@ -41,7 +41,7 @@ export function RoomCoverEditor({
       const ext = blob.type === "image/webp" ? "webp" : blob.type === "image/png" ? "png" : "jpg";
       const form = new FormData();
       form.append("file", new File([blob], `cover.${ext}`, { type: blob.type }));
-      const res = await fetch("/api/crew/cover", { method: "POST", body: form });
+      const res = await fetch(`/api/crew/cover?crewId=${encodeURIComponent(crewId)}`, { method: "POST", body: form });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 저장하지 못했습니다.");
@@ -59,7 +59,7 @@ export function RoomCoverEditor({
     setError(null);
     setBusy("delete");
     try {
-      const res = await fetch("/api/crew/cover", { method: "DELETE" });
+      const res = await fetch(`/api/crew/cover?crewId=${encodeURIComponent(crewId)}`, { method: "DELETE" });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 삭제하지 못했습니다.");

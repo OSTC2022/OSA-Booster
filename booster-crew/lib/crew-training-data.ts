@@ -1,4 +1,5 @@
 import { todayKstDateKey } from "@/lib/kst";
+import { getCrewApprovedMembers, isApprovedMemberOfCrew } from "@/lib/crew-memberships";
 import { getDb } from "@/lib/supabase";
 import {
   TRAINING_WEEKDAY_LABELS,
@@ -130,12 +131,8 @@ export async function loadTrainingWeekBundle(
       .eq("crew_id", crew.id)
       .order("saved_at", { ascending: false })
       .limit(40),
-    db
-      .from("crew_members")
-      .select("id, name, crew_role")
-      .eq("crew_id", crew.id)
-      .eq("join_status", "approved")
-      .order("created_at", { ascending: true }),
+    // 다중 크루(crew_memberships) 기준 승인 크루원
+    getCrewApprovedMembers(crew.id).then((rows) => ({ data: rows, error: null })),
     // 직전 작성 주 — 이번 주 시작일 이전의 가장 최근 훈련일
     db
       .from("crew_training_days")
@@ -522,14 +519,9 @@ export async function staffAddTrainingSignup(
     .maybeSingle();
   if (!dayData) return { ok: false, error: "훈련 일정을 찾을 수 없습니다." };
   const day = dayData as CrewTrainingDayRow;
-  const { data: target } = await db
-    .from("crew_members")
-    .select("id")
-    .eq("id", memberId)
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved")
-    .maybeSingle();
-  if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  if (!(await isApprovedMemberOfCrew(memberId, crewId))) {
+    return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  }
 
   const { data: existing } = await db
     .from("crew_training_signups")
@@ -702,14 +694,9 @@ export async function toggleTrainingAttendance(
   const day = dayData as CrewTrainingDayRow;
   if (!day.is_regular_run) return { ok: false, error: "정기런으로 설정된 일정에서만 출석을 인정할 수 있습니다." };
 
-  const { data: target } = await db
-    .from("crew_members")
-    .select("id")
-    .eq("id", memberId)
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved")
-    .maybeSingle();
-  if (!target) return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  if (!(await isApprovedMemberOfCrew(memberId, crewId))) {
+    return { ok: false, error: "크루원을 찾을 수 없습니다." };
+  }
 
   const { data: existing } = await db
     .from("crew_attendance_records")

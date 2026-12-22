@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { getSession, type SessionContext } from "@/lib/auth";
+import { getSession, sessionMemberForCrew, type SessionContext } from "@/lib/auth";
+import type { CrewMemberRow } from "@/lib/types";
 
 export function jsonOk(data: Record<string, unknown> = {}, status = 200) {
   return NextResponse.json({ ok: true, ...data }, { status });
@@ -32,6 +33,17 @@ export async function requireSession(): Promise<
 
 export function str(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * 다중 크루 공통 헬퍼 — 세션 회원이 해당 크루의 승인 크루원이면
+ * 그 크루 기준(crew_id/crew_role/team_id/join_status)으로 덮어쓴 회원 행을 돌려준다. 아니면 null.
+ */
+export function scopedApprovedMember(session: SessionContext, crewId: string): CrewMemberRow | null {
+  if (!crewId) return null;
+  const scoped = sessionMemberForCrew(session, crewId);
+  if (!scoped || (scoped.membership.joinStatus ?? "approved") !== "approved") return null;
+  return scoped.member;
 }
 
 export function num(value: unknown): number | null {

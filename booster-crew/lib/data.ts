@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import { formatKstDateTime, todayKstDateKey } from "@/lib/kst";
+import { getCrewApprovedMembers } from "@/lib/crew-memberships";
 import { seasonDateKeys, seasonPhase, seasonWindow, type SeasonPhase } from "@/lib/season";
 import { withTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
@@ -209,14 +210,8 @@ export async function getTeamsByCrew(crewId: string): Promise<CrewTeamRow[]> {
 }
 
 export async function getMembersByCrew(crewId: string): Promise<CrewMemberRow[]> {
-  const db = getDb();
-  const { data } = await db
-    .from("crew_members")
-    .select("*")
-    .eq("crew_id", crewId)
-    .eq("join_status", "approved")
-    .order("created_at", { ascending: true });
-  return (data as CrewMemberRow[]) ?? [];
+  // 다중 크루(crew_memberships) 기준 — 2번째 크루 크루원도 이 크루의 멤버로 포함된다
+  return getCrewApprovedMembers(crewId);
 }
 
 export async function getSubscriptionEvents(crewId: string): Promise<CrewSubscriptionEventRow[]> {

@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
+import { approvedMemberships, getSession, isCrewAdmin, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
 import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -24,8 +24,9 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
   const crew = crewData as CrewRow;
 
   if (!session) redirect(`/login?next=${encodeURIComponent(`/crews/${crew.id}/marathon`)}`);
-  if (isPendingCrewMember(session)) redirect("/home");
-  if (!session || session.member.crew_id !== crew.id || !isApprovedMember(session.member)) {
+  if (isPendingCrewMember(session) && session.crew?.id === crew.id) redirect("/home");
+  const scoped = sessionMemberForCrew(session, crew.id);
+  if (!scoped || (scoped.membership.joinStatus ?? "approved") !== "approved") {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">🔒 크루원 전용 공간입니다</h1>
@@ -56,11 +57,27 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
     );
   }
 
-  const bundle = await loadSharedMarathonBundle(session.member, crew);
+  const viewer = scoped.member;
+  const bundle = await loadSharedMarathonBundle(viewer, crew);
+  const switchCrews = approvedMemberships(session).map((m) => ({
+    id: m.crewId,
+    name: m.crew.name,
+    color: m.crew.color,
+    role: m.role,
+    isPrimary: m.isPrimary,
+    isCompetitionCrew: m.isCompetitionCrew,
+  }));
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs crewId={crew.id} active="marathon" canManage={isCrewAdmin(session.member)} tabOrder={crew.room_tab_order} />
+      <CrewRoomTabs
+        crewId={crew.id}
+        active="marathon"
+        canManage={isCrewAdmin(viewer)}
+        tabOrder={crew.room_tab_order}
+        switchCrews={switchCrews}
+        activeCrewId={crew.id}
+      />
       <SharedMarathonBoard initialBundle={bundle} />
     </div>
   );

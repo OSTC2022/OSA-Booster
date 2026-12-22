@@ -1,4 +1,5 @@
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
+import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import type { SeasonPhase } from "@/lib/season";
 import { buildCrewStats, type CrewSeasonStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
@@ -22,17 +23,19 @@ export async function loadSeasonBattleSnapshot(): Promise<SeasonBattleSnapshot> 
   if (!season) return { season: null, phase: null, participating: [], allStats: [] };
 
   const db = getDb();
-  const [{ data: crewsData }, { data: membersData }, logs] = await Promise.all([
+  const [{ data: crewsData }, membershipsData, logs] = await Promise.all([
     db.from("crews").select("*").order("created_at", { ascending: true }),
-    db
-      .from("crew_members")
-      .select("id, crew_id, name, team_id")
-      .eq("join_status", "approved")
-      .order("created_at", { ascending: true }),
+    // 다중 크루(crew_memberships) 기준 — 회원이 2개 크루에 있으면 두 크루 인원/평균에 포함
+    getAllApprovedMemberships().catch(() => []),
     getSeasonLogs(season),
   ]);
   const crews = ((crewsData as CrewRow[]) ?? []).filter((c) => (c.approval_status ?? "approved") === "approved");
-  const members = (membersData as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[]) ?? [];
+  const members = (membershipsData ?? []).map((m) => ({
+    id: m.id,
+    crew_id: m.crew_id,
+    name: m.name,
+    team_id: m.team_id,
+  })) as Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id">[];
   const allStats = buildCrewStats({ crews, entries, members, logs });
   const participating = allStats
     .filter((s) => s.entry !== null)

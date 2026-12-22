@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, num, readJsonBody, requireSession, str } from "@/lib/api";
+import { getCompetitionMembership } from "@/lib/crew-memberships";
 import { resolveManualRecordSeason, getSeasonEntry } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { evaluateRules, isActivityCategory, resolveRules } from "@/lib/rules";
@@ -36,8 +37,13 @@ export async function POST(request: Request) {
   // 시작 전(scheduled)·종료 후(ended) 시즌에는 수동 기록을 집계하지 않는다 (서버단 차단)
   const { season, reason: seasonReason } = await resolveManualRecordSeason(dateKey);
   if (!season) return jsonError(seasonReason ?? "해당 날짜에 진행 중인 시즌이 없습니다.", 409);
-  const entry = await getSeasonEntry(season.id, member.crew_id);
-  if (!entry) return jsonError("소속 크루가 이번 시즌에 참전하지 않았습니다.");
+  // 대항전·챌린지 실적은 회원당 '대항전 대표 크루' 1곳에만 집계된다 (이중 집계 방지)
+  const competition = await getCompetitionMembership(member.id);
+  if (!competition) return jsonError("대항전·챌린지 기록을 받을 대표 크루가 없습니다. 먼저 크루에 가입해 주세요.");
+  const compCrewId = competition.crew_id;
+  const compTeamId = competition.team_id ?? null;
+  const entry = await getSeasonEntry(season.id, compCrewId);
+  if (!entry) return jsonError("대항전 대표 크루가 이번 시즌에 참전하지 않았습니다.");
 
   const rules = resolveRules(season, entry);
   const db = getDb();
@@ -66,10 +72,10 @@ export async function POST(request: Request) {
   const { data: inserted, error } = await db
     .from("crew_mileage_logs")
     .insert({
-      crew_id: member.crew_id,
+      crew_id: compCrewId,
       member_id: member.id,
       season_id: season.id,
-      team_id: member.team_id,
+      team_id: compTeamId,
       activity_date: dateKey,
       distance_km: Math.round(distanceKm * 100) / 100,
       credited_km: evaluation.creditedKm,
