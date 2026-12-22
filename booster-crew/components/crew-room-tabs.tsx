@@ -55,6 +55,8 @@ export function CrewRoomTabs({
     moved: boolean;
   } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef(false);
   const flashTimerRef = useRef<number | null>(null);
 
   // 서버에서 새 순서가 내려오면(저장 후 router.refresh 등) 편집 중이 아닐 때만 맞춘다
@@ -66,6 +68,7 @@ export function CrewRoomTabs({
   useEffect(() => {
     return () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      dragCleanupRef.current?.();
     };
   }, []);
 
@@ -121,57 +124,65 @@ export function CrewRoomTabs({
     return null;
   }
 
+  /**
+   * 칩 포인터 드래그 시작 (터치·마우스 공통)
+   *  · pointerdown 은 칩 어디서나 허용(‹ › 버튼 위에서도 끌면 드래그)
+   *  · 버튼은 튜명 안 움직인 일반 클릭이면 그대로 동작(그냥 칩에 포인터 캡처를 걸지 않아 click 대상이 유지된다)
+   *  · 이동은 window 리스너로 추적(마우스가 칩 밖으로 나가도 계속 따라감 — 터치는 브라우저 임시 캡처 + window 버블링)
+   */
   function onChipPointerDown(e: ReactPointerEvent<HTMLDivElement>, key: RoomTabKey) {
     if (saving) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    // ‹ › 이동 버튼 위에서 누르면 드래그를 시작하지 않는다(클릭으로 이동)
-    if ((e.target as HTMLElement).closest("button")) return;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* 포인터 캡처를 지원하지 않는 환경이면 무시 */
-    }
-    pointerDragRef.current = {
-      key,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      moved: false,
+    dragCleanupRef.current?.();
+    const drag = { key, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+    pointerDragRef.current = drag;
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== drag.pointerId) return;
+      if (!drag.moved) {
+        if (Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < 6) return;
+        drag.moved = true;
+        setPointerDragKey(drag.key);
+      }
+      if (ev.cancelable) ev.preventDefault();
+      const overIndex = findPointerDropIndex(ev.clientX, ev.clientY, drag.key);
+      if (overIndex === null) return;
+      setDraft((cur) => {
+        const fromIndex = cur.indexOf(drag.key);
+        if (fromIndex < 0 || fromIndex === overIndex) return cur;
+        const next = [...cur];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(Math.min(overIndex, next.length), 0, moved);
+        return next;
+      });
+      setError(null);
     };
-  }
 
-  function onChipPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    const drag = pointerDragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    if (!drag.moved) {
-      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6) return;
-      drag.moved = true;
-      setPointerDragKey(drag.key);
-    }
-    e.preventDefault();
-    const overIndex = findPointerDropIndex(e.clientX, e.clientY, drag.key);
-    if (overIndex === null) return;
-    setDraft((cur) => {
-      const fromIndex = cur.indexOf(drag.key);
-      if (fromIndex < 0 || fromIndex === overIndex) return cur;
-      const next = [...cur];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(Math.min(overIndex, next.length), 0, moved);
-      return next;
-    });
-    setError(null);
-  }
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId !== drag.pointerId) return;
+      cleanup();
+      if (pointerDragRef.current === drag) pointerDragRef.current = null;
+      setPointerDragKey((k) => (k === drag.key ? null : k));
+      // 드래그 중이었다면 손을 땔 때 따라오는 click 은 무시(버튼 오작동 방지)
+      if (drag.moved) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 120);
+      }
+    };
 
-  function endChipPointerDrag(e: ReactPointerEvent<HTMLDivElement>) {
-    const drag = pointerDragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    pointerDragRef.current = null;
-    setPointerDragKey(null);
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      /* 이미 해제됐으면 무시 */
-    }
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+    };
+    dragCleanupRef.current = cleanup;
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
   }
 
   function moveDraft(from: number, to: number) {
@@ -233,6 +244,12 @@ export function CrewRoomTabs({
           role="list"
           aria-label="크루방 탭 순서 편집"
           className="flex flex-wrap items-center gap-1.5"
+          onClickCapture={(e) => {
+            if (suppressClickRef.current) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
         >
           {draft.map((key, index) => {
             const short = ROOM_TAB_SHORT_LABEL[key];
@@ -246,9 +263,6 @@ export function CrewRoomTabs({
                 data-index={index}
                 data-dragging={isDragging ? "true" : "false"}
                 onPointerDown={(e) => onChipPointerDown(e, key)}
-                onPointerMove={onChipPointerMove}
-                onPointerUp={endChipPointerDrag}
-                onPointerCancel={endChipPointerDrag}
                 style={{ touchAction: "none" }}
                 className={`inline-flex select-none items-center gap-1 rounded-xl border bg-white py-1 pl-2 pr-1 transition-all ${
                   isDragging
