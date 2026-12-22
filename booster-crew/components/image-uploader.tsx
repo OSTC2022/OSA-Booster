@@ -66,6 +66,53 @@ export async function compressPostImage(file: File): Promise<{ blob: Blob; size:
   }
 }
 
+/** 크루방 히어로 카드 커버(단체사진) — 최대 변 1600px, WebP/JPEG 품질 조정으로 경량 압축 */
+export async function compressCoverImage(file: File): Promise<{ blob: Blob; size: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(objectUrl);
+    const wid = img.naturalWidth || img.width;
+    const hei = img.naturalHeight || img.height;
+    if (!wid || !hei) throw new Error("이미지 크기를 확인하지 못했습니다.");
+    const COVER_MAX_EDGE = 1600;
+    const scale = Math.min(1, COVER_MAX_EDGE / Math.max(wid, hei));
+    const outW = Math.max(1, Math.round(wid * scale));
+    const outH = Math.max(1, Math.round(hei * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("이미지를 처리하지 못했습니다.");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, outW, outH);
+
+    const targetBytes = 480 * 1024;
+    let best: Blob | null = null;
+    const qualities = [0.8, 0.7, 0.6, 0.5, 0.4];
+    for (const q of qualities) {
+      const webp = await canvasToBlob(canvas, "image/webp", q);
+      if (webp && webp.type === "image/webp" && webp.size > 0) {
+        if (!best || webp.size < best.size) best = webp;
+        if (webp.size <= targetBytes) break;
+      } else {
+        const jpeg = await canvasToBlob(canvas, "image/jpeg", q);
+        if (jpeg && jpeg.size > 0) {
+          if (!best || jpeg.size < best.size) best = jpeg;
+          if (jpeg.size <= targetBytes) break;
+        }
+      }
+    }
+    if (!best) throw new Error("사진을 압축하지 못했습니다.");
+    return { blob: best, size: best.size };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function ImageUploader({
   value,
   onChange,

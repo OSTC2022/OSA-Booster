@@ -81,6 +81,7 @@ export default async function CrewConsolePage({
         tagline: crew.tagline ?? "",
         color: crew.color,
         avatarUrl: crew.avatar_url ?? "",
+        coverImageUrl: crew.cover_image_url ?? "",
         inviteCode: crew.invite_code,
         region: crew.region,
         regionCity: crew.region_city ?? "",

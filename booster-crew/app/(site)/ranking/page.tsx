@@ -191,24 +191,26 @@ export default async function RankingPage({
 
   return (
     <div className="space-y-5" data-testid="ranking-page">
-      {/* Hero — 제목 옆 [+ 기록 등록] 버튼 (누르면 하단 등록 창이 열림) */}
+      {/* Hero — 광장 히어로와 동일하게 우측 상단에 [+ 기록 등록] 정렬 (누르면 하단 등록 창이 열림) */}
       <section className="panel relative overflow-hidden p-5 sm:p-7">
         <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
-        <div className="relative">
-          <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
-            OFFICIAL RECORD RANKING
-          </span>
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
+              OFFICIAL RECORD RANKING
+            </span>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
               🎽 공식기록 랭킹
             </h1>
+            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
+              전국 크루원 모두의 공식 마라톤 대회 기록을 종목·나이대·성별·활동 지역별로 겨루는 크루허브 개인전
+              랭킹입니다. 1~3위는 포디움으로, 4위부터는 100명 단위 랭킹 리스트로 보여 줍니다.
+              {activeEvent ? ` 지금은 ${activeEvent.label}(${activeEvent.name}) 순위를 보고 있습니다.` : ""}
+            </p>
+          </div>
+          <div className="shrink-0">
             <OpenOfficialRecordButton />
           </div>
-          <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
-            전국 크루원 모두의 공식 마라톤 대회 기록을 종목·나이대·성별·활동 지역별로 겨루는 크루허브 개인전
-            랭킹입니다. 1~3위는 포디움으로, 4위부터는 100명 단위 랭킹 리스트로 보여 줍니다.
-            {activeEvent ? ` 지금은 ${activeEvent.label}(${activeEvent.name}) 순위를 보고 있습니다.` : ""}
-          </p>
         </div>
       </section>
 

@@ -2,10 +2,13 @@ import type { CrewPostRow } from "@/lib/types";
 
 export const ROOM_CATEGORIES = [
   { id: "notice", label: "공지", icon: "📢", desc: "크루 공지 · 필독" },
-  { id: "meetup", label: "정기런·번개", icon: "🏃", desc: "모임 일시 · 장소 · 참석" },
-  { id: "training", label: "훈련인증·자유", icon: "🔥", desc: "러닝 후기 · 인증 · 소통" },
-  { id: "course", label: "코스·대회", icon: "🗺️", desc: "추천 코스 · 대회 동행" },
-  { id: "gear", label: "장비·질문", icon: "🎽", desc: "러닝화 · 장비 · 부상/훈련 Q&A" },
+  { id: "regular", label: "정기런", icon: "🏃", desc: "정기 모임 일시 · 장소 · 참석" },
+  { id: "flash", label: "번개", icon: "⚡", desc: "즉석 번개 러닝 · 모임" },
+  { id: "training", label: "훈련인증", icon: "🔥", desc: "오늘 러닝 인증 · 후기" },
+  { id: "free", label: "자유", icon: "💬", desc: "러닝 수다 · 팁 · 일상" },
+  { id: "course", label: "코스", icon: "🗺️", desc: "추천 코스 · 경로 공유" },
+  { id: "race", label: "대회", icon: "🏅", desc: "대회 정보 · 동행 모집" },
+  { id: "qna", label: "Q&A", icon: "❓", desc: "러닝화 · 장비 · 훈련 Q&A" },
 ] as const;
 
 export type RoomCategory = (typeof ROOM_CATEGORIES)[number]["id"];
@@ -14,19 +17,36 @@ export function isRoomCategory(value: unknown): value is RoomCategory {
   return ROOM_CATEGORIES.some((c) => c.id === value);
 }
 
+/** 정기런 · 번개 — 모임 일시·장소·참석(RSVP) 정보를 함께 쓰는 모임 카테고리 */
+export function isMeetupCategory(value: unknown): boolean {
+  return value === "regular" || value === "flash";
+}
+
 export function roomCategoryMeta(id: string | null | undefined) {
-  return ROOM_CATEGORIES.find((c) => c.id === id) ?? ROOM_CATEGORIES[2];
+  return (
+    ROOM_CATEGORIES.find((c) => c.id === id) ??
+    ROOM_CATEGORIES.find((c) => c.id === "free") ??
+    ROOM_CATEGORIES[0]
+  );
 }
 
 export function categoryBadgeClass(id: string): string {
   switch (id) {
     case "notice":
       return "bg-red-50 text-red-600 border-red-200";
-    case "meetup":
+    case "regular":
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "flash":
+      return "bg-amber-50 text-amber-700 border-amber-200";
+    case "training":
+      return "bg-orange-50 text-orange-700 border-orange-200";
+    case "free":
+      return "bg-slate-100 text-slate-600 border-slate-200";
     case "course":
       return "bg-sky-50 text-sky-700 border-sky-200";
-    case "gear":
+    case "race":
+      return "bg-indigo-50 text-indigo-700 border-indigo-200";
+    case "qna":
       return "bg-violet-50 text-violet-700 border-violet-200";
     default:
       return "bg-amber-50 text-amber-700 border-amber-200";

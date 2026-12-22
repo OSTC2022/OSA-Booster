@@ -1,6 +1,6 @@
 import { num, str } from "@/lib/api";
 import { MAX_POST_IMAGES, parseImageUrls } from "@/lib/media-shared";
-import { isRoomCategory, kstLocalInputToIso } from "@/lib/room";
+import { isMeetupCategory, isRoomCategory, kstLocalInputToIso } from "@/lib/room";
 import type { CrewPostRow } from "@/lib/types";
 
 export type ParsedRoomPost = {
@@ -31,7 +31,7 @@ export function parseRoomPostBody(
     return { ok: false, error: `사진은 최대 ${MAX_POST_IMAGES}장까지 첨부할 수 있습니다.` };
   }
 
-  const isMeetup = categoryRaw === "meetup";
+  const isMeetup = isMeetupCategory(categoryRaw);
   const meetupAt = isMeetup ? kstLocalInputToIso(str(body.meetupAt)) : null;
   if (isMeetup && !meetupAt) return { ok: false, error: "모임 일시를 입력해 주세요." };
   const meetupPlace = isMeetup ? str(body.meetupPlace).slice(0, 80) || null : null;

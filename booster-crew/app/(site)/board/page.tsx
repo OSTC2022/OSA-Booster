@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AutoRefresh } from "@/components/auto-refresh";
+import { BoardSeasonHero } from "@/components/board-season-hero";
 import { EndedSeasonBars, type EndedSeasonSummary } from "@/components/ended-season-bars";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
@@ -267,6 +267,35 @@ export default async function BoardPage() {
   const seasonPct =
     phase === "scheduled" ? 0 : Math.min(100, Math.max(0, (elapsed / Math.max(1, seasonLen)) * 100));
 
+  // 시즌 히어로 카드(앞면 ↔ 참전 크루 전체 목록 3D 플립)용 데이터
+  const heroRuleChips = rules
+    ? [
+        `인정 종목 ${
+          rules.allowedTypes.length === 0
+            ? "없음"
+            : rules.allowedTypes
+                .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
+                .join(" · ")
+        }`,
+        `최소 거리 ${rules.minDistanceKm}km`,
+        `일일 최대 인정 ${rules.dailyMaxKm}km`,
+        `주말 ${rules.weekendBonusMultiplier}배 보너스`,
+      ]
+    : [];
+  const heroParticipants = participating.map((stat) => {
+    const dir = entryMap[stat.crew.id];
+    return {
+      id: stat.crew.id,
+      name: stat.crew.name,
+      color: stat.crew.color,
+      avatarUrl: dir?.avatarUrl ?? stat.crew.avatar_url ?? null,
+      region: dir?.region ?? stat.crew.region,
+      regionCity: dir?.regionCity ?? stat.crew.region_city ?? null,
+      memberCount: stat.memberCount,
+      totalKmLabel: `${formatKm(stat.totalKm)} km`,
+    };
+  });
+
   // 지난 시즌 — 하단 슬림 바로 보여 줄 요약 + (진행 중/예정 시즌이 있을 때) 디펜딩 챔피언 배너
   // · 가장 최근에 끝난 시즌부터 거슬러 올라가며, 실제 기록(1위 총 거리 > 0)이 있는 시즌을 찾는다.
   const endedSummaries: EndedSeasonSummary[] = [];
@@ -353,107 +382,19 @@ export default async function BoardPage() {
 
       {/* Hero — 진행 중/예정 시즌만 크게 노출. 종료된 시즌은 하단 슬림 블루 바로 간소화한다. */}
       {season && phase && phase !== "ended" ? (
-      <section className="panel relative overflow-hidden p-5 sm:p-7" data-testid="board-season-hero">
-        <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-wide">
-              {season && phase ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
-                    phase === "active"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : phase === "scheduled"
-                        ? "bg-amber-50 text-amber-600"
-                        : "bg-sky-50 text-slate-700"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      phase === "active"
-                        ? "animate-live-pulse bg-emerald-500"
-                        : phase === "scheduled"
-                          ? "bg-amber-500"
-                          : "bg-slate-400"
-                    }`}
-                  />
-                  {phase === "active" ? "진행 중" : phase === "scheduled" ? "시작 전" : "종료"}
-                </span>
-              ) : null}
-              {season ? (
-                <span className="rounded-full bg-sky-50 px-2.5 py-1 text-slate-700">
-                  {formatKstDateTime(startsAt.toISOString())} ~ {formatKstDateTime(new Date(endsAt.getTime() - 1).toISOString())}
-                </span>
-              ) : null}
-              <AutoRefresh />
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              {season ? season.name : "크루허브 · 크루대항전"}
-            </h1>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
-              한 시즌 동안 달린 거리로 겨루는 크루대항전. 총 누적 거리와 1인 평균 거리, 두 랭킹으로 비교합니다.
-            </p>
-          </div>
-          {season && phase === "scheduled" && (
-            <div className="panel-soft shrink-0 px-4 py-3 text-center">
-              <div className="text-[11px] font-semibold text-amber-600">⏳ 시즌 시작까지</div>
-              <SeasonCountdown
-                targetIso={startsAt.toISOString()}
-                className="mt-1 block text-[20px] font-extrabold text-slate-900 sm:text-[24px]"
-                doneLabel="시작!"
-              />
-            </div>
-          )}
-          {season && phase !== "scheduled" && (
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="panel-soft px-4 py-3 text-center">
-                <div className="text-[11px] font-semibold text-slate-500">시즌 종료까지</div>
-                <div className="mt-0.5 text-2xl font-extrabold text-blue-600">
-                  {daysLeft !== null && daysLeft >= 0
-                    ? `D-${daysLeft}`
-                    : daysLeft === -1
-                      ? "종료"
-                      : `+${Math.abs(daysLeft ?? 0)}일`}
-                </div>
-              </div>
-              <div className="panel-soft px-4 py-3 text-center">
-                <div className="text-[11px] font-semibold text-slate-500">참전 크루</div>
-                <div className="mt-0.5 text-2xl font-extrabold text-slate-900">{participating.length}개</div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {season && rules && (
-          <div className="relative mt-5 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sky-50">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400"
-                  style={{ width: `${seasonPct}%` }}
-                />
-              </div>
-              <span className="shrink-0 text-[11px] font-semibold text-slate-500">
-                {phase === "scheduled" ? "시작 전" : `시즌 ${Math.round(seasonPct)}% 진행`}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <span className="chip">
-                인정 종목{" "}
-                {rules.allowedTypes.length === 0
-                  ? "없음"
-                  : rules.allowedTypes
-                      .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
-                      .join(" · ")}
-              </span>
-              <span className="chip">최소 거리 {rules.minDistanceKm}km</span>
-              <span className="chip">일일 최대 인정 {rules.dailyMaxKm}km</span>
-              <span className="chip">주말 {rules.weekendBonusMultiplier}배 보너스</span>
-            </div>
-          </div>
-        )}
-
-      </section>
+        <BoardSeasonHero
+          phase={phase}
+          seasonName={season.name}
+          periodLabel={`${formatKstDateTime(startsAt.toISOString())} ~ ${formatKstDateTime(new Date(endsAt.getTime() - 1).toISOString())}`}
+          startsAtIso={startsAt.toISOString()}
+          daysLeft={daysLeft}
+          seasonPct={seasonPct}
+          ruleChips={heroRuleChips}
+          participants={heroParticipants}
+          entryMap={entryMap}
+          viewer={modalViewer}
+          windowDays={directory.windowDays}
+        />
       ) : phase === "ended" ? (
         <section
           className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3"

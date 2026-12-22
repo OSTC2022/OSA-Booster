@@ -12,6 +12,8 @@ export type CrewRow = {
   color: string;
   /** 크루 대표 사진 (https URL 또는 data:image URL) — null 이면 색상+이니셜 아바타 */
   avatar_url?: string | null;
+  /** 크루방 히어로 카드 배경 커버(단체사진) 이미지 URL — null 이면 대표 컬러+블루 그라데이션 */
+  cover_image_url?: string | null;
   /** 크루 공개 인스타그램 아이디(@ 제외 순수 handle, 선택/공개) */
   instagram_handle?: string | null;
   invite_code: string;
@@ -172,7 +174,7 @@ export type CrewPostRow = {
   id: string;
   crew_id: string;
   author_id: string | null;
-  category: "notice" | "meetup" | "training" | "course" | "gear";
+  category: "notice" | "regular" | "flash" | "training" | "free" | "course" | "race" | "qna";
   title: string;
   content: string;
   pinned: boolean;

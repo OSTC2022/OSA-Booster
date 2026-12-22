@@ -163,21 +163,23 @@ export default async function ShopPage() {
 
   return (
     <div className="space-y-5" data-testid="shop-page">
-      {/* Hero */}
+      {/* Hero — 광장·공식기록 랭킹과 동일하게 우측 상단에 [🤝 입점·제휴 문의] 정렬 */}
       <section className="panel relative overflow-hidden p-5 sm:p-7">
         <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
-        <div className="relative">
-          <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
-            CREWHUB SHOP
-          </span>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            상점
-          </h1>
-          <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
-            러닝에 꾸준히 필요한 것만 골라 담았습니다. 대항전에서 활약한 상위 크루와 활동 우수 크루원에게는 전용
-            할인 쿠폰이 함께 열립니다.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
+              CREWHUB SHOP
+            </span>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              상점
+            </h1>
+            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
+              러닝에 꾸준히 필요한 것만 골라 담았습니다. 대항전에서 활약한 상위 크루와 활동 우수 크루원에게는 전용
+              할인 쿠폰이 함께 열립니다.
+            </p>
+          </div>
+          <div className="shrink-0">
             <PartnerInquiryModal />
           </div>
         </div>

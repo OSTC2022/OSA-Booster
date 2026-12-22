@@ -47,7 +47,7 @@ export default async function LoungePage({
     <div className="space-y-5">
       <section className="panel relative overflow-hidden p-5 sm:p-6">
         <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
-        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="relative">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               🏟️ 크루허브 광장
@@ -56,17 +56,6 @@ export default async function LoungePage({
               지역별 인기 크루를 둘러보고, 전국 공용 마라톤 대회 일정에서 종목을 골라 참여 신청하며, 네이버
               카페형 소통 피드에서 러닝 소식을 나누는 커뮤니티 광장입니다.
             </p>
-          </div>
-          <div className="shrink-0">
-            {session ? (
-              <Link href={`/lounge/new${category ? `?category=${category}` : ""}`} className="btn-primary">
-                ✏️ 광장에 글쓰기
-              </Link>
-            ) : (
-              <Link href={`/login?next=${encodeURIComponent("/lounge/new")}`} className="btn-primary">
-                로그인하고 글쓰기
-              </Link>
-            )}
           </div>
         </div>
 
@@ -144,20 +133,33 @@ export default async function LoungePage({
               })}
             </div>
 
-            <form action="/lounge" method="get" className="flex gap-2">
+            <form action="/lounge" method="get" className="flex items-center gap-1.5">
               <input type="hidden" name="tab" value="feed" />
               {category && <input type="hidden" name="category" value={category} />}
               <input
                 name="q"
                 defaultValue={q}
                 data-testid="lounge-search-input"
-                className="field"
+                className="field min-w-0 flex-1"
                 placeholder="제목·내용·작성자·크루명으로 검색"
                 aria-label="광장 검색"
               />
-              <button type="submit" data-testid="lounge-search-btn" className="btn-ghost shrink-0">
+              <button
+                type="submit"
+                data-testid="lounge-search-btn"
+                className="btn-ghost shrink-0 !px-3 whitespace-nowrap"
+              >
                 검색
               </button>
+              {session ? (
+                <Link
+                  href={`/lounge/new${category ? `?category=${category}` : ""}`}
+                  data-testid="lounge-write-button"
+                  className="btn-primary shrink-0 !px-3 !py-2 !text-[12.5px] whitespace-nowrap"
+                >
+                  ✏️ 글쓰기
+                </Link>
+              ) : null}
             </form>
           </section>
 

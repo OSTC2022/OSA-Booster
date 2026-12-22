@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, requireSession } from "@/lib/api";
 import { isApprovedMember } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
+import { isMeetupCategory } from "@/lib/room";
 import type { CrewPostRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function POST(
     .maybeSingle();
   const post = postData as Pick<CrewPostRow, "id" | "crew_id" | "category" | "meetup_capacity"> | null;
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
-  if (post.category !== "meetup") return jsonError("정기런·번개 모임 글에서만 참석할 수 있습니다.");
+  if (!isMeetupCategory(post.category)) return jsonError("정기런·번개 모임 글에서만 참석할 수 있습니다.");
   if (post.crew_id !== member.crew_id) {
     return jsonError("이 크루의 크루원만 참석할 수 있습니다.", 403);
   }

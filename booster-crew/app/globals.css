@@ -418,3 +418,87 @@
     transform: translateX(240%) skewX(-18deg);
   }
 }
+
+/* ── 크루방 히어로 카드 — 크루 단체사진 커버 배경 위 가독성 스크림 ─────────
+   · 왼쪽(크루명)·아래쪽(게이지·지표)은 흰색으로 충분히 덮어 텍스트 대비 100% 유지
+   · 오른쪽 위는 사진이 은은하게 비쳐 클럽하우스 감성을 냄 */
+.room-hero-cover-scrim {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.42) 30%,
+      rgba(255, 255, 255, 0.86) 58%,
+      rgba(255, 255, 255, 0.97) 78%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.94) 0%,
+      rgba(255, 255, 255, 0.84) 32%,
+      rgba(255, 255, 255, 0.36) 66%,
+      rgba(255, 255, 255, 0.14) 100%
+    );
+}
+@media (max-width: 1023px) {
+  .room-hero-cover-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.70) 34%,
+      rgba(255, 255, 255, 0.93) 64%,
+      #ffffff 94%
+    );
+  }
+}
+
+/* ── /board 시즌 히어로 카드 3D 플립 (앞면 ↔ 참전 크루 전체 목록) ─────────
+   · 높이가 다른 앞/뒤 면을 자연스럽게 전환: 현재 면이 rotateY 로 빠지고 반대 면이 반대 각도에서 들어온다 */
+.board-flip-scene {
+  perspective: 1400px;
+}
+.board-flip-card {
+  transform-origin: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.board-flip-out-front {
+  transform: rotateY(-84deg);
+  opacity: 0.15;
+  transition:
+    transform 0.2s ease-in,
+    opacity 0.2s ease-in;
+}
+.board-flip-out-back {
+  transform: rotateY(84deg);
+  opacity: 0.15;
+  transition:
+    transform 0.2s ease-in,
+    opacity 0.2s ease-in;
+}
+.board-flip-in-back {
+  animation: board-flip-in-back 0.34s ease-out both;
+}
+.board-flip-in-front {
+  animation: board-flip-in-front 0.34s ease-out both;
+}
+@keyframes board-flip-in-back {
+  from {
+    transform: rotateY(84deg);
+    opacity: 0.15;
+  }
+  to {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+@keyframes board-flip-in-front {
+  from {
+    transform: rotateY(-84deg);
+    opacity: 0.15;
+  }
+  to {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}

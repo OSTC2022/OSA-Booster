@@ -8,6 +8,7 @@ import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberAvatar } from "@/components/member-avatar";
+import { compressCoverImage } from "@/components/image-uploader";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewModal } from "@/components/crew-modal";
 import {
@@ -36,6 +37,8 @@ type Props = {
     tagline: string;
     color: string;
     avatarUrl: string;
+    /** 크루방 히어로 카드 커버(단체사진) 이미지 URL — 없으면 빈 문자열 */
+    coverImageUrl?: string;
     inviteCode: string;
     region: string;
     regionCity: string;
@@ -122,6 +125,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
   const [tagline, setTagline] = useState(crew.tagline);
   const [color, setColor] = useState(crew.color);
   const [avatarUrl, setAvatarUrl] = useState(crew.avatarUrl ?? "");
+  const [coverUrl, setCoverUrl] = useState(crew.coverImageUrl ?? "");
   const [region, setRegion] = useState(normalizeProvince(crew.region));
   const [regionCity, setRegionCity] = useState(crew.regionCity);
   const [mainSpot, setMainSpot] = useState(crew.mainSpot);
@@ -211,6 +215,53 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "사진을 저장하지 못했습니다." });
+    }
+  }
+
+  /** 크루방 히어로 커버(단체사진) — 브라우저 압축 후 업로드/교체 */
+  async function handleCoverFile(file: File) {
+    setMessage(null);
+    if (!file.type.startsWith("image/")) {
+      setMessage({ type: "err", text: "이미지 파일(jpg·png·webp)만 올릴 수 있습니다." });
+      return;
+    }
+    setBusyKey("cover");
+    try {
+      const { blob } = await compressCoverImage(file);
+      const ext = blob.type === "image/webp" ? "webp" : blob.type === "image/png" ? "png" : "jpg";
+      const form = new FormData();
+      form.append("file", new File([blob], `cover.${ext}`, { type: blob.type }));
+      const res = await fetch("/api/crew/cover", { method: "POST", body: form });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true || typeof data.url !== "string") {
+        throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 저장하지 못했습니다.");
+      }
+      setCoverUrl(data.url);
+      setMessage({ type: "ok", text: "크루방 커버 사진을 저장했습니다." });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "커버 사진을 저장하지 못했습니다." });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function removeCover() {
+    setMessage(null);
+    setBusyKey("cover");
+    try {
+      const res = await fetch("/api/crew/cover", { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 삭제하지 못했습니다.");
+      }
+      setCoverUrl("");
+      setMessage({ type: "ok", text: "크루방 커버 사진을 삭제했습니다." });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "커버 사진을 삭제하지 못했습니다." });
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -506,6 +557,65 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
             <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
             <div className="mt-1.5">
               <CopyButton value={inviteLink} label="링크 복사" />
+            </div>
+          </div>
+        </div>
+
+        {/* 크루방 히어로 카드 커버(단체사진) — 크루장·운영진이 업로드/교체/삭제 */}
+        <div
+          className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3"
+          data-testid="console-crew-cover"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg border border-sky-100 bg-gradient-to-br from-sky-100 to-blue-50">
+              {coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={coverUrl}
+                  alt="크루방 커버 사진 미리보기"
+                  className="h-full w-full object-cover object-center"
+                />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-slate-400">
+                  커버 없음
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px] font-extrabold text-slate-800">
+                크루방 커버 사진 <span className="font-bold text-slate-400">(단체사진)</span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                크루방 상단 히어로 카드 배경에 은은하게 깔려요 · 없으면 대표 색상 + 블루 그라데이션
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
+                  📷 {coverUrl ? "커버 교체" : "커버 업로드"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    data-testid="crew-cover-file"
+                    disabled={busyKey === "cover"}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void handleCoverFile(file);
+                    }}
+                  />
+                </label>
+                {coverUrl ? (
+                  <button
+                    type="button"
+                    data-testid="crew-cover-clear"
+                    disabled={busyKey === "cover"}
+                    onClick={() => void removeCover()}
+                    className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+                  >
+                    {busyKey === "cover" ? "저장 중…" : "삭제"}
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>

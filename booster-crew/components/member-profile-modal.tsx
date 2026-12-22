@@ -423,16 +423,28 @@ export function MemberNameButton({
                         type="button"
                         data-testid="member-profile-block"
                         aria-pressed={blocked}
+                        aria-label={blocked ? "차단 해제" : "차단하기"}
+                        title={blocked ? "차단 해제" : "차단하기"}
                         disabled={blockBusy}
                         onClick={() => void toggleBlock()}
-                        className={`ml-auto inline-flex h-9 items-center gap-1 rounded-xl border px-3 text-[12px] font-extrabold transition-all active:scale-95 disabled:opacity-60 ${
+                        className={`ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-60 ${
                           blocked
-                            ? "border-rose-300 bg-rose-50 text-rose-600"
-                            : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+                            ? "border-rose-200 bg-rose-50 text-rose-500 hover:border-rose-300 hover:bg-rose-100 hover:text-rose-600"
+                            : "border-slate-200 bg-white text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500"
                         }`}
                       >
-                        <span aria-hidden="true">🚫</span>
-                        {blocked ? "차단 해제" : "차단하기"}
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          className="h-4 w-4"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M5.64 5.64l12.72 12.72" />
+                        </svg>
                       </button>
                     ) : null}
                   </div>

@@ -12,6 +12,7 @@ import {
   categoryBadgeClass,
   formatKstDateTime,
   formatKstShort,
+  isMeetupCategory,
   roomCategoryMeta,
 } from "@/lib/room";
 import type { CrewPostRow } from "@/lib/types";
@@ -56,6 +57,7 @@ export function PostDetail({
   const [noticeOverride, setNoticeOverride] = useState<boolean | null>(null);
   const category = noticeOverride === null ? post.category : noticeOverride ? "notice" : "training";
   const meta = roomCategoryMeta(category);
+  const isMeetup = isMeetupCategory(category);
 
   const [liked, setLiked] = useState(initialLiked);
   const [likeCount, setLikeCount] = useState(initialLikeCount);
@@ -251,7 +253,7 @@ export function PostDetail({
 
       <article className="panel overflow-hidden p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          <span className={`rounded-full border px-2.5 py-1 ${categoryBadgeClass(category)}`}>
+          <span className={`rounded-full border px-2.5 py-1 whitespace-nowrap ${categoryBadgeClass(category)}`}>
             {meta.icon} {meta.label}
           </span>
           {pinned && (
@@ -283,7 +285,7 @@ export function PostDetail({
           {post.updated_at !== post.created_at && <span>· 수정됨</span>}
         </div>
 
-        {category === "meetup" && (
+        {isMeetup && (
           <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <div className="grid gap-2 text-[13px] sm:grid-cols-2">
               <div>

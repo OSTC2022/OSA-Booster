@@ -11,6 +11,7 @@ import {
   categoryBadgeClass,
   formatKstDateTime,
   formatKstShort,
+  isMeetupCategory,
   roomCategoryMeta,
   type RoomPostSummary,
 } from "@/lib/room";
@@ -176,7 +177,7 @@ export function RoomBoardList({
                         </div>
                       </td>
                       <td className="px-2 py-2.5 text-center align-middle">
-                        <span className={`inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${categoryBadgeClass(post.category)}`}>
+                        <span className={`inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${categoryBadgeClass(post.category)}`}>
                           {meta.icon} {meta.label}
                         </span>
                       </td>
@@ -226,7 +227,7 @@ export function RoomBoardList({
                         <PostNumber pinned={false} number={numberOf(post)} />
                       </td>
                       <td className="px-2 py-2.5 text-center">
-                        <span className={`inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${categoryBadgeClass(post.category)}`}>
+                        <span className={`inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${categoryBadgeClass(post.category)}`}>
                           {meta.icon} {meta.label}
                         </span>
                       </td>
@@ -306,7 +307,7 @@ export function RoomBoardList({
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                         <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
+                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${categoryBadgeClass(post.category)}`}>
                             {meta.icon} {meta.label}
                           </span>
                           <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
@@ -361,7 +362,7 @@ export function RoomBoardList({
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                         <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${categoryBadgeClass(post.category)}`}>
+                          <span className={`inline-block shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${categoryBadgeClass(post.category)}`}>
                             {meta.icon} {meta.label}
                           </span>
                           <span className="tabular-nums">{formatKstShort(post.created_at)}</span>
@@ -381,7 +382,7 @@ export function RoomBoardList({
         <section className="space-y-2.5" data-testid="room-card-view">
           {visiblePosts.map((post) => {
             const meta = roomCategoryMeta(post.category);
-            const isMeetup = post.category === "meetup";
+            const isMeetup = isMeetupCategory(post.category);
             const pinIndex = post.pinned ? pinnedIds.indexOf(post.id) : -1;
             const canReorder = canManage && post.pinned && pinnedPosts.length >= 2;
             return (
@@ -398,7 +399,7 @@ export function RoomBoardList({
                   <div className="min-w-0 flex-1">
                     <Link href={`${base}/${post.id}`} className="block">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                        <span className={`rounded-full border px-2 py-0.5 ${categoryBadgeClass(post.category)}`}>
+                        <span className={`rounded-full border px-2 py-0.5 whitespace-nowrap ${categoryBadgeClass(post.category)}`}>
                           {meta.icon} {meta.label}
                         </span>
                         {post.category === "notice" && (

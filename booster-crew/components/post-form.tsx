@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ImageUploader } from "@/components/image-uploader";
-import { ROOM_CATEGORIES, categoryBadgeClass, isRoomCategory } from "@/lib/room";
+import { ROOM_CATEGORIES, categoryBadgeClass, isMeetupCategory, isRoomCategory } from "@/lib/room";
 
 type Initial = {
   category?: string;
@@ -46,6 +46,7 @@ export function PostForm({
   const [category, setCategory] = useState<string>(
     initial?.category ?? (initialCategory && isRoomCategory(initialCategory) ? initialCategory : "training"),
   );
+  const isMeetup = isMeetupCategory(category);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState(initial?.content ?? "");
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
@@ -70,10 +71,10 @@ export function PostForm({
         content,
         images,
         pinned: category === "notice" ? pinned || true : pinned,
-        meetupAt: category === "meetup" ? meetupAt : undefined,
-        meetupPlace: category === "meetup" ? meetupPlace : undefined,
-        meetupPace: category === "meetup" ? meetupPace : undefined,
-        meetupCapacity: category === "meetup" ? meetupCapacity : undefined,
+        meetupAt: isMeetup ? meetupAt : undefined,
+        meetupPlace: isMeetup ? meetupPlace : undefined,
+        meetupPace: isMeetup ? meetupPace : undefined,
+        meetupCapacity: isMeetup ? meetupCapacity : undefined,
         courseKm: category === "course" ? courseKm : undefined,
       };
       const res = await fetch(mode === "edit" ? `/api/room/posts/${postId}` : "/api/room/posts", {
@@ -117,7 +118,7 @@ export function PostForm({
                   setCategory(c.id);
                   if (c.id === "notice") setPinned(true);
                 }}
-                className={`rounded-xl border px-3 py-2 text-[12px] font-bold transition-colors ${
+                className={`rounded-xl border px-3 py-2 text-[12px] font-bold whitespace-nowrap transition-colors ${
                   category === c.id
                     ? `border-blue-500 bg-blue-50 text-blue-700`
                     : `border-sky-100 bg-sky-50 text-slate-700 hover:border-sky-300 ${categoryBadgeClass(c.id)}`
@@ -142,13 +143,19 @@ export function PostForm({
             placeholder={
               category === "notice"
                 ? "예) 이번 주 크루 공지"
-                : category === "meetup"
+                : category === "regular"
                   ? "예) 토요일 정기런 — 세교호수공원 8K"
-                  : category === "course"
-                    ? "예) 세교·오산천 왕복 10K 코스 추천"
-                    : category === "gear"
-                      ? "예) 초보 러닝화 추천 부탁드립니다"
-                      : "제목을 입력하세요"
+                  : category === "flash"
+                    ? "예) 오늘 저녁 번개 5K"
+                    : category === "course"
+                      ? "예) 세교·오산천 왕복 10K 코스 추천"
+                      : category === "race"
+                        ? "예) 3월 마라톤 대회 같이 나가실 분"
+                        : category === "qna"
+                          ? "예) 초보 러닝화 추천 부탁드립니다"
+                          : category === "training"
+                            ? "예) 오늘 아침 10K 훈련 인증"
+                            : "제목을 입력하세요"
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -157,9 +164,11 @@ export function PostForm({
           />
         </div>
 
-        {category === "meetup" && (
+        {isMeetup && (
           <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-            <div className="text-[12px] font-extrabold text-emerald-700">🏃 모임 정보</div>
+            <div className="text-[12px] font-extrabold text-emerald-700">
+              {category === "flash" ? "⚡ 번개 모임 정보" : "🏃 정기런 모임 정보"}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[11px] font-bold text-slate-700" htmlFor="meetup-at">

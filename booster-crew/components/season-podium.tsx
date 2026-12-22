@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { CrewIntroModal, type CrewDirectoryViewer } from "@/components/crew-directory";
+import { ParticipatingCrewList } from "@/components/participating-crews";
+import { useFlipFace } from "@/components/use-flip-face";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 import { seasonWindow } from "@/lib/season";
@@ -171,6 +173,22 @@ export function SeasonPodium({
   const third = ranked.find((e) => e.rank === 3) ?? null;
   const champion = first?.stat.crew ?? null;
   const [selected, setSelected] = useState<CrewDirectoryEntry | null>(null);
+  const { side, flip, flipClass } = useFlipFace("front");
+
+  const participants = ranked.map((e) => {
+    const dir = entryMap?.[e.stat.crew.id];
+    return {
+      id: e.stat.crew.id,
+      name: e.stat.crew.name,
+      color: e.stat.crew.color,
+      avatarUrl: dir?.avatarUrl ?? e.stat.crew.avatar_url ?? null,
+      region: dir?.region ?? e.stat.crew.region,
+      regionCity: dir?.regionCity ?? e.stat.crew.region_city ?? null,
+      memberCount: e.stat.memberCount,
+      rank: e.rank,
+      totalKmLabel: `${formatKm(e.stat.totalKm)} km`,
+    };
+  });
 
   function canOpenModal(crewId: string): boolean {
     return Boolean(entryMap?.[crewId]);
@@ -182,10 +200,17 @@ export function SeasonPodium({
 
   return (
     <>
-      <section className="panel relative overflow-hidden p-5 sm:p-8">
+      <div className="board-flip-scene">
+      <section
+        className={`panel board-flip-card relative overflow-hidden p-5 sm:p-8 ${flipClass}`}
+        data-testid="season-podium-card"
+        data-flipped={side === "back" ? "true" : "false"}
+      >
         <div className="pointer-events-none absolute -top-24 left-1/2 h-64 w-[520px] -translate-x-1/2 rounded-full bg-amber-50 blur-3xl" />
         <div className="pointer-events-none absolute -right-16 top-10 h-44 w-44 rounded-full bg-blue-50 blur-3xl" />
 
+        {side === "front" ? (
+        <>
         <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold tracking-wide text-amber-700">
@@ -204,7 +229,19 @@ export function SeasonPodium({
               ) : null}
             </p>
           </div>
-          <span className="chip shrink-0 text-slate-700">참전 크루 {ranked.length}개</span>
+          <button
+            type="button"
+            data-testid="podium-crews-toggle"
+            onClick={() => flip("back")}
+            aria-expanded={false}
+            aria-label={`참전 크루 ${ranked.length}개 — 누르면 전체 목록 보기`}
+            className="chip group shrink-0 cursor-pointer gap-1 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+          >
+            참전 크루 {ranked.length}개
+            <span className="text-[10px] font-bold text-blue-500 transition-colors group-hover:text-blue-700">
+              ↻ 누르면 목록
+            </span>
+          </button>
         </div>
 
         {ranked.length === 0 ? (
@@ -266,7 +303,45 @@ export function SeasonPodium({
             )}
           </>
         )}
+        </>
+        ) : (
+          <div className="relative" data-testid="podium-crews-back">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold tracking-wide text-amber-700">
+                  🏆 참전 크루 전체 목록
+                </span>
+                <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                  {season.name}
+                </h2>
+                <p className="mt-1 text-[12px] font-semibold text-slate-500">
+                  {periodLabel(season)} · 참전 크루 {ranked.length}개 · 크루를 누르면 소개 카드가 열려요
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="podium-crews-back-button"
+                onClick={() => flip("front")}
+                className="btn-ghost shrink-0 !px-3 !py-1.5 !text-[11.5px]"
+              >
+                ↩ 앞면으로
+              </button>
+            </div>
+            <div className="mt-4">
+              <ParticipatingCrewList
+                items={participants}
+                entryMap={entryMap}
+                viewer={viewer}
+                seasonName={seasonName ?? null}
+                seasonCrewCount={seasonCrewCount ?? ranked.length}
+                windowDays={windowDays}
+                testId="podium-crews-list"
+              />
+            </div>
+          </div>
+        )}
       </section>
+      </div>
 
       {selected ? (
         <CrewIntroModal
