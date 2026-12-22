@@ -54,7 +54,7 @@ export function HomeRaceList({ items }: { items: HomeRaceItem[] }) {
   return (
     <section className="space-y-2" data-testid="home-races" aria-label="최근 참가 대회 및 시즌">
       <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="text-[12px] font-extrabold tracking-tight text-slate-500">🏁 최근 참가 대회 · 시즌</h2>
+        <h2 className="text-[12px] font-extrabold tracking-tight text-slate-500">최근 참가 대회 · 시즌</h2>
         <Link href="/me" className="whitespace-nowrap text-[11px] font-bold text-blue-600 hover:underline">
           내 참가 대회 전체 →
         </Link>
@@ -67,7 +67,7 @@ export function HomeRaceList({ items }: { items: HomeRaceItem[] }) {
           className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-sky-200 bg-white/80 px-4 py-3.5 text-[12.5px] font-bold text-slate-600 transition hover:border-sky-300 hover:bg-white"
         >
           <span className="min-w-0">
-            🏁 아직 참가 신청한 대회가 없어요
+            아직 참가 신청한 대회가 없어요
             <span className="ml-1 font-semibold text-slate-400">· 광장 대회 일정에서 골라 보세요</span>
           </span>
           <span className="shrink-0 text-blue-600">대회 일정 →</span>

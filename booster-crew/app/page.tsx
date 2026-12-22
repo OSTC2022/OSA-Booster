@@ -1147,7 +1147,7 @@ function LandingFooter() {
             전국 러닝 크루가 모이는 크루원 — 가민 자동 연동·크루방·광장·훈련표·대회 일정
           </p>
           <a href="mailto:allakj@naver.com" className="mt-2 inline-flex text-[12px] font-bold text-slate-500 hover:text-blue-700">
-            ✉️ 운영 문의 · allakj@naver.com
+            운영 문의 · allakj@naver.com
           </a>
         </div>
         <nav

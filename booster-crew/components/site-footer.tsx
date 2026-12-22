@@ -18,7 +18,7 @@ export function SiteFooter() {
             data-testid="footer-contact"
             className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
           >
-            ✉️ 운영 문의 · allakj@naver.com
+            운영 문의 · allakj@naver.com
           </a>
         </div>
 
@@ -27,16 +27,16 @@ export function SiteFooter() {
             <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">COMMUNITY</div>
             <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
               <Link href="/lounge" className="transition hover:text-blue-700">
-                🏟️ 광장
+                광장
               </Link>
               <Link href="/lounge?tab=marathon" className="transition hover:text-blue-700">
-                🏆 대회 일정
+                대회 일정
               </Link>
               <Link href="/hall" className="transition hover:text-blue-700">
-                🏅 명예의 전당
+                명예의 전당
               </Link>
               <Link href="/board" className="transition hover:text-blue-700">
-                📊 대항전 보드
+                대항전 보드
               </Link>
             </div>
           </div>
@@ -45,10 +45,10 @@ export function SiteFooter() {
             <div className="text-[10.5px] font-extrabold tracking-[0.18em] text-slate-400">INFORMATION</div>
             <div className="mt-2.5 grid gap-2 text-[12.5px] font-bold text-slate-600">
               <Link href="/terms" data-testid="footer-terms" className="transition hover:text-blue-700">
-                📄 이용약관
+                이용약관
               </Link>
               <Link href="/privacy" data-testid="footer-privacy" className="transition hover:text-blue-700">
-                🔒 개인정보처리방침
+                개인정보처리방침
               </Link>
               <Link href="/login?tab=signup" className="transition hover:text-blue-700">
                 회원가입
