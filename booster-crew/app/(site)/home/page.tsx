@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
@@ -14,12 +13,12 @@ import { HomeDualCarousel } from "@/components/home-dual-carousel";
 import { HomeRaceList } from "@/components/home-race-list";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
-import { MyCardSocial } from "@/components/my-card-social";
+import { MemberCard } from "@/components/member-card";
 import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-card";
-import { PbFlipCard } from "@/components/pb-flip-card";
 import { RoomCoverEditor } from "@/components/room-cover-editor";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
+import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
 import { loadMemberBadges } from "@/lib/badges-server";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getSession, isApprovedMember } from "@/lib/auth";
@@ -199,8 +198,10 @@ export default async function HomePage({
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
   // 크루원 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
-  const { badges: myBadges } = badgeTask;
-  const myBadgeEarned = myBadges.filter((b) => b.earned).length;
+  const { badges: myBadges, summary: myBadgeSummary } = badgeTask;
+  // MY CARD 꾸미기 — 저장된 설정을 해금 조건에 맞게 해석(잠긴 선택은 기본값으로 되돌림)
+  const myCardStats = cardUnlockStats({ badges: myBadges, monthKm: myBadgeSummary.monthKm, pbFull: member.pb_full });
+  const myCardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), myCardStats);
 
   const season = current?.season ?? null;
   const phase = current?.phase ?? null;
@@ -647,263 +648,44 @@ export default async function HomePage({
         </article>
         }
         myCard={
-        <article
-          data-testid="home-my-card"
-          data-has-cover={myCardCoverUrl ? "true" : "false"}
-          data-has-avatar={myAvatarUrl ? "true" : "false"}
-          className="panel relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]"
-        >
-          <span
-            className="absolute inset-x-0 top-0 z-10 h-1.5"
-            style={{ background: "linear-gradient(90deg, #2563eb, #38bdf8)" }}
-            aria-hidden="true"
-          />
-          <RoomHeroFlip
-            testIdPrefix="home-my-card"
-            className="flex flex-1 flex-col"
-            innerClassName="flex flex-1 flex-col"
-            frontClassName="flex flex-1 flex-col"
-            flipAriaLabel="카드 뒤집기"
-            flipTitle="뒤집어서 카드 배경 사진 보기"
-            backAriaLabel="앞면으로 돌아가기"
-            front={
-              <>
-                {/* 카드 배경 사진이 있을 때만 은은하게 블러 배경으로 깔아 감성 업 — 흰색 소프트 스크림으로 가독성 유지 */}
-                {myCardCoverUrl ? (
-                  <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" data-testid="home-my-card-cover">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={myCardCoverUrl}
-                      alt=""
-                      className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
-                    />
-                    <div className="my-card-cover-scrim absolute inset-0" />
-                  </div>
-                ) : (
-                  /* 카드 배경 사진이 없을 때 — 깔끔한 블루톤 라이트 기본 카드 배경 (프로필 원 사진은 쓰지 않는다) */
-                  <div
-                    className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-br from-sky-50 via-white to-blue-50"
-                    aria-hidden="true"
-                    data-testid="home-my-card-default-bg"
-                  >
-                    <div className="absolute inset-x-0 top-1.5 h-28 bg-gradient-to-br from-blue-100/70 via-sky-50/40 to-transparent" />
-                    <div className="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-100/70 blur-3xl" />
-                    <div className="absolute -left-14 bottom-0 h-40 w-40 rounded-full bg-sky-100/70 blur-3xl" />
-                  </div>
-                )}
-                <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-                  <div className="relative flex flex-1 flex-col">
-            {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)·같은 여백(pr-[44px])으로 아바타·라인을 맞춘다 */}
-            <div className="flex min-h-[30px] items-center justify-end pr-[44px]" data-testid="home-my-card-action-row">
-              <MyCardSocial
-                memberId={member.id}
-                initialLikeCount={mySocial.likeCount}
-                initialLikedByMe={mySocial.likedByMe}
-                subscriberCount={mySocial.subscriberCount}
-              />
-            </div>
-            <div className="mt-3 flex items-start gap-3">
-              <MemberAvatar
-                name={member.name}
-                avatarUrl={member.avatar_url ?? null}
-                size={56}
-                testId="home-my-avatar"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid="home-my-label">MY CARD</div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <Link
-                    href="/ranking"
-                    data-testid="home-my-name-link"
-                    title="개인전 공식기록 랭킹으로 이동"
-                    className="text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[24px]"
-                  >
-                    {member.name}
-                  </Link>
-                  {roleLabel && (
-                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-bold text-blue-700">
-                      {roleLabel}
-                    </span>
-                  )}
-                  {team && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10.5px] font-bold"
-                      style={{ background: `${team.color}1f`, color: team.color }}
-                    >
-                      {team.name}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-[12px] text-slate-500">
-                  {member.bio ? `“${member.bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
-                </p>
-                {member.instagram_handle ? (
-                  <a
-                    href={`https://www.instagram.com/${member.instagram_handle}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="home-my-instagram"
-                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-pink-50 px-2.5 py-1 text-[11.5px] font-extrabold text-pink-600 transition-colors hover:bg-pink-100"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden="true">
-                      <rect x="3" y="3" width="18" height="18" rx="5" />
-                      <circle cx="12" cy="12" r="4" />
-                      <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
-                    </svg>
-                    @{member.instagram_handle}
-                  </a>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <PbFlipCard
-                testId="home-featured-pb"
-                label={featuredPbLabel(featuredPb)}
-                value={myFeaturedPbValue}
-                detail={featuredPbDetail}
-              />
-            </div>
-
-            <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
-              <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
-                <span>마일리지</span>
-                <span className="text-slate-400">이번 달 › 오늘</span>
-              </div>
-              <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                <div>
-                  <div className="text-[10.5px] font-bold text-slate-500">이번 달 마일리지</div>
-                  <div data-testid="home-month-km" className="mt-0.5 text-[22px] leading-none font-extrabold text-blue-600">
-                    {formatKm(monthKm)}
-                    <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
-                  </div>
-                </div>
-                <span className="text-[18px] font-extrabold text-sky-300" aria-hidden="true">
-                  ›
-                </span>
-                <div className="text-right">
-                  <div className="text-[10.5px] font-bold text-slate-500">오늘 마일리지</div>
-                  <div data-testid="home-today-km" className="mt-0.5 text-[22px] leading-none font-extrabold text-emerald-600">
-                    {formatKm(todayKm)}
-                    <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-1.5 text-[11px] text-slate-500">
-                {todayCount > 0
-                  ? `✓ 오늘 ${todayCount}회 기록 완료`
-                  : garminConnected
-                    ? "가민 연동됨 · 오늘 기록 전"
-                    : "오늘은 아직 기록이 없어요"}
-              </div>
-            </div>
-
-            {/* 가민 실제 러닝 데이터 기준 내 VDOT — MY CARD 하단 컴팩트 박스 */}
-            {vdot ? (
-              <Link
-                href="/me"
-                data-testid="home-vdot-card"
-                className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:bg-blue-50"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-blue-700">
-                    📐 내 VDOT{" "}
-                    <span className="font-semibold text-blue-500">
-                      · {vdot.isFallback ? "보유 가민 기록 기반 참고치" : "가민 최근 90일 실제 러닝 기준"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-[10.5px] font-bold text-blue-600">훈련 페이스 →</span>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1.5">
-                  <div className="flex items-baseline gap-1.5">
-                    <span
-                      data-testid="home-vdot-value"
-                      className="font-mono text-[26px] leading-none font-extrabold tracking-tight text-blue-700"
-                    >
-                      {vdot.vdotLabel}
-                    </span>
-                    <span className="text-[11.5px] font-extrabold text-blue-600">VDOT · {vdot.level}</span>
-                  </div>
-                  {vdotEzones.map((z) => (
-                    <span
-                      key={z.key}
-                      data-testid={`home-vdot-zone-${z.key}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-white px-2 py-0.5 text-[10.5px] font-bold text-slate-700"
-                    >
-                      <span className="font-extrabold text-blue-600">{z.key}</span>
-                      <span className="font-mono">
-                        {z.fastPace} ~ {z.slowPace}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </Link>
-            ) : (
-              <Link
-                href="/me"
-                data-testid="home-vdot-empty"
-                className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 transition-colors hover:bg-sky-50"
-              >
-                <span className="text-[11.5px] font-bold text-slate-600">
-                  ⌚ 가민 연동 시 최근 러닝 기준 VDOT 자동 계산
-                </span>
-                <span className="shrink-0 text-[10.5px] font-bold text-blue-600">/me →</span>
-              </Link>
-            )}
-
-            {/* 크루원 50종 뱃지 — 획득 N / 50 + 상위 등급 대표 획득 뱃지 최대 3개 미니 칩 */}
-            {myBadgeEarned > 0 && (
-              <Link
-                href="/me#badges"
-                data-testid="home-my-badges"
-                className="mt-3 block rounded-2xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5 transition-colors hover:bg-sky-50"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-slate-600">
-                    🏅 내 뱃지 · 획득 <b className="text-blue-700">{myBadgeEarned}</b> / {myBadges.length}
-                  </span>
-                  <span className="shrink-0 text-[10.5px] font-bold text-blue-600">전체 보기 ›</span>
-                </div>
-                <div className="mt-1.5">
-                  <MemberBadgeMiniRow badges={myBadges} max={3} testId="home-badges-mini" />
-                </div>
-              </Link>
-            )}
-                  </div>
-                </div>
-              </>
-            }
-            back={
-              myCardCoverUrl ? (
-                <FlipPhotoBack
-                  src={myCardCoverUrl}
-                  alt={`${member.name} 카드 배경 사진`}
-                  testId="home-my-card-photo-back"
-                />
-              ) : (
-                <div
-                  data-testid="home-my-card-photo-back-empty"
-                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
-                >
-                  <span className="text-[28px] leading-none" aria-hidden="true">
-                    🖼️
-                  </span>
-                  <p className="text-[13px] font-extrabold text-slate-700">카드 배경 사진이 없어요</p>
-                  <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                    카드 배경 사진을 올리면 MY CARD 앞면에 은은하게 깔리고, 뒤집었을 때 사진이 크게 보입니다.
-                  </p>
-                  <Link
-                    href="/account#cover-photo"
-                    data-testid="home-my-card-cover-upload-link"
-                    className="mt-1 inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-blue-700"
-                  >
-                    + 카드 배경 사진 올리기
-                  </Link>
-                </div>
-              )
-            }
-          />
-        </article>
+        <MemberCard
+          testIdPrefix="home-my-card"
+          memberId={member.id}
+          name={member.name}
+          avatarUrl={member.avatar_url ?? null}
+          coverPhotoUrl={myCardCoverUrl}
+          bio={member.bio ?? null}
+          instagramHandle={member.instagram_handle ?? null}
+          roleLabel={roleLabel}
+          team={team ? { name: team.name, color: team.color } : null}
+          featuredPb={{
+            label: featuredPbLabel(featuredPb),
+            value: myFeaturedPbValue,
+            detail: featuredPbDetail,
+          }}
+          monthKm={monthKm}
+          todayKm={todayKm}
+          todayCount={todayCount}
+          garminConnected={garminConnected}
+          vdot={
+            vdot
+              ? {
+                  vdotLabel: vdot.vdotLabel,
+                  level: vdot.level,
+                  isFallback: vdot.isFallback,
+                  zones: vdotEzones.map((z) => ({ key: z.key, fastPace: z.fastPace, slowPace: z.slowPace })),
+                }
+              : null
+          }
+          badges={myBadges}
+          cardCustomization={myCardCustomization}
+          social={{
+            likeCount: mySocial.likeCount,
+            likedByMe: mySocial.likedByMe,
+            subscriberCount: mySocial.subscriberCount,
+          }}
+          coverUploadHref="/account#cover-photo"
+        />
         }
       />
 

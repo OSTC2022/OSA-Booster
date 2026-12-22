@@ -11,11 +11,14 @@ export function MyCardSocial({
   initialLikeCount,
   initialLikedByMe,
   subscriberCount,
+  testIdPrefix = "home-my-card",
 }: {
   memberId: string;
   initialLikeCount: number;
   initialLikedByMe: boolean;
   subscriberCount: number;
+  /** testid 접두사 — `${prefix}-social`, `${prefix}-like`, `${prefix}-like-count`, `${prefix}-subscribers` */
+  testIdPrefix?: string;
 }) {
   const [liked, setLiked] = useState(initialLikedByMe);
   const [likeCount, setLikeCount] = useState(initialLikeCount);
@@ -48,10 +51,10 @@ export function MyCardSocial({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="home-my-card-social">
+    <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid={`${testIdPrefix}-social`}>
       <button
         type="button"
-        data-testid="home-my-card-like"
+        data-testid={`${testIdPrefix}-like`}
         aria-pressed={liked}
         disabled={busy}
         onClick={() => void toggleLike()}
@@ -63,12 +66,12 @@ export function MyCardSocial({
       >
         <span aria-hidden="true">{liked ? "❤️" : "🤍"}</span>
         좋아요
-        <span data-testid="home-my-card-like-count" className="tabular-nums">
+        <span data-testid={`${testIdPrefix}-like-count`} className="tabular-nums">
           {likeCount}
         </span>
       </button>
       <span
-        data-testid="home-my-card-subscribers"
+        data-testid={`${testIdPrefix}-subscribers`}
         className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/70 px-2.5 text-[11px] font-bold leading-none text-slate-600"
       >
         🔔 팔로워 <span className="tabular-nums text-blue-700">{subscriberCount}</span>명

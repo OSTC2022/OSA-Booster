@@ -11,6 +11,7 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import type { MemberBadgeResult } from "@/lib/badges";
+import { cardFrameClass, getTopColor, parseCardCustomization } from "@/lib/card-custom";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import {
   FEATURED_PB_OPTIONS,
@@ -61,6 +62,13 @@ type Profile = {
   };
   /** 크루원 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
   badges?: MemberBadgeResult[];
+  /** MY CARD 꾸미기 설정 — 상단 바 색상·테두리·대표 PB 배너 톤·대표 뱃지 선택 */
+  cardCustomization?: {
+    topColor?: string;
+    frame?: string;
+    pbTone?: string;
+    badgeIds?: string[];
+  } | null;
   stats: {
     seasonName: string | null;
     seasonKm: number;
@@ -262,6 +270,9 @@ export function MemberNameButton({
   const featuredVal = profile ? featuredPbValue(featuredKey, profile.pbs) : null;
   const pbDetails = profile ? normalizePbDetails(profile.pbDetails) : {};
   const featuredDetail = pbDetailFor(pbDetails, featuredKey);
+  const cardCustom = parseCardCustomization(profile?.cardCustomization ?? null);
+  const cardTopColor = getTopColor(cardCustom.topColor);
+  const cardFrame = cardFrameClass(cardCustom.frame);
   const otherPbs = profile
     ? FEATURED_PB_OPTIONS.filter((o) => o.id !== featuredKey).map((o) => ({
         key: o.id,
@@ -361,7 +372,19 @@ export function MemberNameButton({
                     flipTitle="뒤집어서 카드 배경 사진 보기"
                     backAriaLabel="앞면으로 돌아가기"
                     front={
-                      <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-white">
+                      <div
+                        data-testid="member-profile-card"
+                        data-card-top-color={cardTopColor.id}
+                        data-card-frame={cardCustom.frame}
+                        data-card-pb-tone={cardCustom.pbTone}
+                        className={`relative overflow-hidden rounded-2xl border border-sky-100 bg-white ${cardFrame}`}
+                      >
+                        <span
+                          data-testid="member-profile-card-top-bar"
+                          className="absolute inset-x-0 top-0 z-10 h-1.5"
+                          style={{ background: cardTopColor.gradient }}
+                          aria-hidden="true"
+                        />
                         {profile.coverPhotoUrl ? (
                           <div
                             className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -604,6 +627,7 @@ export function MemberNameButton({
                   value={featuredVal}
                   detail={featuredDetail}
                   heightClass="h-[100px]"
+                  tone={cardCustom.pbTone}
                 />
 
                 {/* 나머지 PB */}
@@ -669,7 +693,12 @@ export function MemberNameButton({
                       </span>
                     </div>
                     <div className="mt-2">
-                      <MemberBadgeMiniRow badges={profile.badges} max={3} testId="member-profile-badges-mini" />
+                      <MemberBadgeMiniRow
+                        badges={profile.badges}
+                        max={3}
+                        testId="member-profile-badges-mini"
+                        pickedIds={cardCustom.badgeIds}
+                      />
                     </div>
                   </div>
                 )}

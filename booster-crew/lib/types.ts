@@ -123,6 +123,8 @@ export type CrewMemberRow = {
   avatar_url?: string | null;
   /** MY CARD 배경·뒷면 카드 배경 사진 URL — /account 에서 업로드 (avatar_url 과 별개) */
   cover_photo_url?: string | null;
+  /** MY CARD 꾸미기 설정 JSON — { topColor, frame, pbTone, badgeIds[] } (lib/card-custom.ts) */
+  card_customization?: unknown;
   pb_5k?: string | null;
   pb_10k?: string | null;
   pb_half?: string | null;

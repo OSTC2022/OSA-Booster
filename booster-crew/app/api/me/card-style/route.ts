@@ -1,0 +1,82 @@
+import { revalidatePath } from "next/cache";
+
+import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
+import { loadMemberBadges } from "@/lib/badges-server";
+import {
+  CARD_MAX_PICKED_BADGES,
+  cardTierLockLabel,
+  cardUnlockStats,
+  getFrame,
+  getPbTone,
+  getTopColor,
+  isCardTierUnlocked,
+  parseCardCustomization,
+} from "@/lib/card-custom";
+import { getDb } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * MY CARD 꾸미기 저장 (본인만)
+ *  · 요청: { topColor, frame, pbTone, badgeIds[] }
+ *  · 해금 조건(뱃지 5개 / 뱃지 15개 또는 월 100km / Sub-3 또는 뱃지 25개)을 서버에서 재검증한다.
+ *  · 대표 뱃지는 획득한 개인 뱃지 중 최대 3개만 저장한다.
+ */
+export async function POST(request: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const body = await readJsonBody(request);
+  const parsed = parseCardCustomization(body);
+
+  const db = getDb();
+  const { badges, summary } = await loadMemberBadges(db, {
+    id: member.id,
+    crew_id: member.crew_id,
+    team_id: member.team_id,
+  });
+  const stats = cardUnlockStats({ badges, monthKm: summary.monthKm, pbFull: member.pb_full });
+
+  const top = getTopColor(parsed.topColor);
+  if (!isCardTierUnlocked(top.tier, stats)) {
+    return jsonError(`아직 잠긴 색상입니다. ${cardTierLockLabel(top.tier)}`, 403);
+  }
+  const frame = getFrame(parsed.frame);
+  if (!isCardTierUnlocked(frame.tier, stats)) {
+    return jsonError(`아직 잠긴 테두리입니다. ${cardTierLockLabel(frame.tier)}`, 403);
+  }
+  const tone = getPbTone(parsed.pbTone);
+  if (!isCardTierUnlocked(tone.tier, stats)) {
+    return jsonError(`아직 잠긴 PB 배너입니다. ${cardTierLockLabel(tone.tier)}`, 403);
+  }
+
+  const earnedIds = new Set(badges.filter((b) => b.earned).map((b) => b.id));
+  const badgeIds: string[] = [];
+  for (const id of parsed.badgeIds) {
+    if (!earnedIds.has(id) || badgeIds.includes(id)) continue;
+    badgeIds.push(id);
+    if (badgeIds.length >= CARD_MAX_PICKED_BADGES) break;
+  }
+
+  const next = { topColor: top.id, frame: frame.id, pbTone: tone.id, badgeIds };
+
+  const { error } = await db
+    .from("crew_members")
+    .update({ card_customization: next, updated_at: new Date().toISOString() })
+    .eq("id", member.id);
+  if (error) {
+    console.error("[me/card-style] update", error.message);
+    return jsonError("카드 꾸미기를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
+  }
+
+  // 홈 MY CARD · 프로필 모달 · 멤버 탭 등에서 즉시 최신 꾸미기로 보이도록 캐시 무효화
+  revalidatePath("/", "layout");
+  revalidatePath("/home");
+  revalidatePath("/account");
+  revalidatePath("/me");
+  revalidatePath("/lounge");
+  revalidatePath("/board");
+  revalidatePath("/crews", "layout");
+  return jsonOk({ cardCustomization: next, stats });
+}

@@ -25,6 +25,7 @@ import {
   normalizeFontStyle,
 } from "@/lib/card-styles";
 import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
+import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { CREW_APPROVAL_THRESHOLD, CREW_PLANS, getPlan } from "@/lib/plans";
@@ -103,6 +104,8 @@ type Props = {
   /** 로그인한 본인(크루원 id·역할) — 역할 관리 버튼 표시용 */
   viewerId: string;
   viewerRole: string;
+  /** 플랫폼 총괄 관리자 — 크루장이 아니어도 멤버 탭에서 직급 변경·크루장 지정 가능 */
+  viewerIsAdmin?: boolean;
   /** 멤버·승인 탭의 가입 신청 관리 */
   pendingJoinRequests: PendingJoinItem[];
   /** 크루 전용 단체 뱃지(31종) 판정 결과 */
@@ -148,6 +151,7 @@ export function CrewConsole({
   justCreated = false,
   viewerId,
   viewerRole,
+  viewerIsAdmin = false,
   pendingJoinRequests,
   crewBadges,
   crewBadgeStats,
@@ -155,8 +159,16 @@ export function CrewConsole({
 }: Props) {
   const router = useRouter();
   const isOwner = viewerRole === "owner";
+  /** 직급 변경(운영진 선임/해임·크루장 양도) 가능 여부 — 크루장 또는 플랫폼 총괄 관리자 */
+  const canAssignRole = isOwner || viewerIsAdmin;
   const plan = getPlan(crew.plan);
-  const inviteLink = `${siteUrl}/login?code=${crew.inviteCode}`;
+  // 크루 코드 — 입력 즉시 라이브 미리보기(입장 링크) 및 코드 공개 버튼에 반영, 저장 시 DB 반영
+  const [inviteCodeInput, setInviteCodeInput] = useState(crew.inviteCode);
+  useEffect(() => {
+    setInviteCodeInput(crew.inviteCode);
+  }, [crew.inviteCode]);
+  const liveInviteCode = normalizeCrewCodeInput(inviteCodeInput) || crew.inviteCode;
+  const inviteLink = `${siteUrl}/login?code=${liveInviteCode}`;
   const pending = crew.approvalStatus !== "approved";
   const approvalCount = members.length;
   const approvalPct = Math.min(100, Math.round((approvalCount / CREW_APPROVAL_THRESHOLD) * 100));
@@ -348,6 +360,33 @@ export function CrewConsole({
     }
   }
 
+  async function saveInviteCode() {
+    const result = validateCustomCrewCode(inviteCodeInput);
+    if (!result.ok) {
+      setMessage({ type: "err", text: result.error });
+      return;
+    }
+    if (!result.code) {
+      setMessage({ type: "err", text: "크루 코드는 영문·숫자 6~8자로 입력해 주세요." });
+      return;
+    }
+    if (result.code === crew.inviteCode) {
+      setMessage({ type: "ok", text: "현재 크루 코드와 같습니다. 바꾸려면 새 코드를 입력해 주세요." });
+      return;
+    }
+    try {
+      await post("/api/crew/settings", { inviteCode: result.code }, "invite-code");
+      setInviteCodeInput(result.code);
+      setMessage({
+        type: "ok",
+        text: `크루 코드를 ${result.code}(으)로 변경했습니다. 새 입장 링크 ${siteUrl}/login?code=${result.code} 가 바로 적용됩니다.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "크루 코드를 저장하지 못했습니다." });
+    }
+  }
+
   async function setMemberRole(m: { id: string; name: string }, role: "manager" | "member") {
     try {
       await post("/api/crew/roles", { action: "set-role", memberId: m.id, role }, `role-${m.id}`);
@@ -477,7 +516,7 @@ export function CrewConsole({
               <div className="text-[10px] font-bold text-blue-600">내 크루 초대 (크루 코드·링크는 버튼을 눌러 복사)</div>
               <div className="mt-1.5">
                 <CrewCodeReveal
-                  code={crew.inviteCode}
+                  code={liveInviteCode}
                   inviteLink={inviteLink}
                   testIdPrefix="console-created-code"
                   buttonClassName="btn-primary !px-3.5 !py-2 !text-[12.5px]"
@@ -510,7 +549,7 @@ export function CrewConsole({
           color={color}
           avatarUrl={avatarUrl}
           coverUrl={coverUrl}
-          inviteCode={crew.inviteCode}
+          inviteCode={liveInviteCode}
           inviteLink={inviteLink}
           region={region}
           regionCity={regionCity}
@@ -610,7 +649,7 @@ export function CrewConsole({
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
             <CrewCodeReveal
-              code={crew.inviteCode}
+              code={liveInviteCode}
               testIdPrefix="console-crew-code"
               label="🔑 크루 코드"
               buttonClassName="btn-ghost !px-3 !py-1.5 !text-[12px]"
@@ -680,6 +719,48 @@ export function CrewConsole({
             <div className="mt-1.5">
               <CopyButton value={inviteLink} label="링크 복사" />
             </div>
+          </div>
+        </div>
+
+        {/* 크루 코드 변경 — 크루장·운영진이 언제든 6~8자 영문·숫자로 바꿀 수 있다 (대문자 자동 변환 · 중복 차단) */}
+        <div
+          data-testid="crew-invite-code-editor"
+          className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <label htmlFor="crew-edit-invite-code" className="text-[12px] font-extrabold text-slate-800">
+              🔑 크루 코드 변경
+            </label>
+            <span className="text-[10.5px] text-slate-500">
+              영문·숫자 6~8자 · 대문자 자동 변환 · 입장 링크가 바로 바뀝니다
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <input
+              id="crew-edit-invite-code"
+              data-testid="crew-invite-code-input"
+              className="field !w-[170px] !py-1.5 font-mono tracking-[0.16em] uppercase"
+              value={inviteCodeInput}
+              onChange={(e) => setInviteCodeInput(normalizeCrewCodeInput(e.target.value))}
+              maxLength={8}
+              placeholder="예) ONESTEP"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="크루 코드 (영문·숫자 6~8자)"
+            />
+            <button
+              type="button"
+              data-testid="crew-invite-code-save"
+              className="btn-primary !px-3 !py-1.5 !text-[11.5px]"
+              disabled={busyKey === "invite-code"}
+              onClick={() => void saveInviteCode()}
+            >
+              {busyKey === "invite-code" ? "저장 중…" : "코드 저장"}
+            </button>
+            <span className="text-[11px] text-slate-500">
+              입장 링크 <b className="font-mono text-slate-700">/login?code={liveInviteCode}</b>
+            </span>
           </div>
         </div>
 
@@ -1047,7 +1128,7 @@ export function CrewConsole({
               <div className="text-[10px] font-bold text-blue-600">크루 초대 (크루 코드·링크는 버튼을 눌러 복사)</div>
               <div className="mt-1.5">
                 <CrewCodeReveal
-                  code={crew.inviteCode}
+                  code={liveInviteCode}
                   inviteLink={inviteLink}
                   testIdPrefix="console-pending-code"
                   buttonClassName="btn-primary !px-3.5 !py-2 !text-[12.5px]"
@@ -1089,7 +1170,7 @@ export function CrewConsole({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 text-[12px]">
           <span className="font-bold text-slate-700">👑 역할 관리</span>
           <span className="text-[11.5px] text-slate-500">
-            {isOwner
+            {canAssignRole
               ? "크루원을 운영진으로 선임·해임하고, 다른 크루원에게 크루장을 양도할 수 있어요."
               : "운영진은 일반 크루원 내보내기가 가능하며, 선임·해임·크루장 양도는 크루장만 할 수 있어요."}
           </span>
@@ -1186,7 +1267,7 @@ export function CrewConsole({
                           <span className="text-[11px] font-semibold text-slate-400">현재 크루장</span>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {isOwner && m.crewRole === "manager" ? (
+                            {canAssignRole && m.crewRole === "manager" ? (
                               <button
                                 type="button"
                                 data-testid={`demote-manager-${m.id}`}
@@ -1197,7 +1278,7 @@ export function CrewConsole({
                                 {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 해임"}
                               </button>
                             ) : null}
-                            {isOwner && m.crewRole !== "manager" ? (
+                            {canAssignRole && m.crewRole !== "manager" ? (
                               <button
                                 type="button"
                                 data-testid={`promote-manager-${m.id}`}
@@ -1208,7 +1289,7 @@ export function CrewConsole({
                                 {busyKey === `role-${m.id}` ? "처리 중…" : "운영진 선임"}
                               </button>
                             ) : null}
-                            {isOwner ? (
+                            {canAssignRole ? (
                               <button
                                 type="button"
                                 data-testid={`transfer-owner-${m.id}`}
@@ -1222,7 +1303,7 @@ export function CrewConsole({
                                 👑 크루장 양도
                               </button>
                             ) : null}
-                            {m.id !== viewerId && (m.crewRole !== "manager" || isOwner) ? (
+                            {m.id !== viewerId && (m.crewRole !== "manager" || canAssignRole) ? (
                               <button
                                 type="button"
                                 data-testid={`console-remove-member-${m.id}`}
@@ -1286,7 +1367,7 @@ export function CrewConsole({
               이동합니다. 되돌리려면 새 크루장이 다시 넘겨주어야 해요.
             </div>
             <div>
-              <p className="mb-1.5 text-[12px] font-bold text-slate-700">위임 후 내 역할</p>
+              <p className="mb-1.5 text-[12px] font-bold text-slate-700">{isOwner ? "위임 후 내 역할" : "현재 크루장 전환 역할"}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
@@ -1299,7 +1380,7 @@ export function CrewConsole({
                   }`}
                   onClick={() => setTransferDemote("manager")}
                 >
-                  운영진으로 전환
+                  {isOwner ? "운영진으로 전환" : "현재 크루장 → 운영진"}
                   <span className="mt-0.5 block text-[10.5px] font-normal text-slate-500">
                     크루 운영을 계속 도울 수 있어요
                   </span>
@@ -1315,7 +1396,7 @@ export function CrewConsole({
                   }`}
                   onClick={() => setTransferDemote("member")}
                 >
-                  일반 크루원으로 전환
+                  {isOwner ? "일반 크루원으로 전환" : "현재 크루장 → 일반 크루원"}
                   <span className="mt-0.5 block text-[10.5px] font-normal text-slate-500">
                     일반 크루원으로 남아요
                   </span>

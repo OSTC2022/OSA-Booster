@@ -13,6 +13,7 @@ import {
   isValidBirthDate6,
   isValidGenderDigit,
 } from "@/lib/account";
+import { CREW_CODE_RULE_TEXT, normalizeCrewCodeInput } from "@/lib/crew-code";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { PROVINCES, citiesOfProvince } from "@/lib/regions";
 
@@ -90,6 +91,7 @@ export function LoginView({
   const [teamId, setTeamId] = useState("");
 
   const [crewName, setCrewName] = useState("");
+  const [crewCode, setCrewCode] = useState("");
   const [region, setRegion] = useState("경기도");
   const [regionCity, setRegionCity] = useState("");
   const [mainSpot, setMainSpot] = useState("");
@@ -332,6 +334,11 @@ export function LoginView({
         setError(`크루 소개는 ${CREW_DESCRIPTION_MAX}자 이내로 입력해 주세요.`);
         return;
       }
+      const normalizedCode = normalizeCrewCodeInput(crewCode);
+      if (normalizedCode && (normalizedCode.length < 6 || normalizedCode.length > 8)) {
+        setError(CREW_CODE_RULE_TEXT);
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -356,6 +363,7 @@ export function LoginView({
         payload.teamId = teamId || null;
       } else if (mode === "create") {
         payload.crewName = crewName;
+        payload.crewCode = normalizeCrewCodeInput(crewCode);
         payload.region = region;
         payload.regionCity = regionCity;
         payload.mainSpot = mainSpot;
@@ -891,6 +899,27 @@ export function LoginView({
                 </div>
 
                 <div>
+                  <label className="mb-1.5 block text-[12px] font-bold text-slate-700" htmlFor="signup-crew-code">
+                    크루 코드 <span className="font-normal text-slate-400">(선택 · 영문·숫자 6~8자, 비우면 자동 발급)</span>
+                  </label>
+                  <input
+                    id="signup-crew-code"
+                    data-testid="signup-crew-code"
+                    className="field font-mono tracking-[0.16em] uppercase"
+                    placeholder="예) ONESTEP"
+                    value={crewCode}
+                    onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
+                    maxLength={8}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                    대문자로 자동 변환되고 특수문자·한글은 입력되지 않아요. 비워 두면 무작위 6자리가 자동 발급됩니다.
+                  </p>
+                </div>
+
+                <div>
                   <span className="mb-1.5 block text-[12px] font-bold text-slate-700">
                     활동 지역 <span className="font-normal text-slate-400">(시/도 → 시/군/구 → 메인 활동 장소)</span>
                   </span>
@@ -990,8 +1019,8 @@ export function LoginView({
                 <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-700">
                   <b className="text-blue-700">크루 개설 안내</b> — 베타 테스트 기간에는 새 크루가{" "}
                   <b className="text-slate-900">개설 즉시 정식 승인</b>됩니다. 크루 코드로 가입 신청한 크루원만 크루장·운영진의
-                  승인 후 입장해요. 크루 코드는 개설 후 <b className="text-slate-900">자동으로 무작위 발급</b>되며 크루 안에서만 확인할
-                  수 있어요.
+                  승인 후 입장해요. 크루 코드는 <b className="text-slate-900">영문·숫자 6~8자로 직접 정하거나</b>, 비워 두면{" "}
+                  <b className="text-slate-900">자동으로 무작위 발급</b>됩니다. 크루 코드는 크루 안에서만 확인할 수 있어요.
                 </div>
               </div>
             ) : null}

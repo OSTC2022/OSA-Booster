@@ -8,6 +8,7 @@ import {
   CARD_FONT_STYLES,
   canUseCardStyles,
 } from "@/lib/card-styles";
+import { validateCustomCrewCode } from "@/lib/crew-code";
 import { isValidProvince, isValidProvinceCity, MAX_EXTRA_REGIONS } from "@/lib/regions";
 import { normalizeRoomTabOrder } from "@/lib/room-tabs";
 import { getDb } from "@/lib/supabase";
@@ -30,6 +31,19 @@ export async function POST(request: Request) {
   const body = (await readJsonBody(request)) as Record<string, unknown>;
   const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const db = getDb();
+
+  // 크루 코드 변경 — 크루장·운영진 언제든 6~8자 영문·숫자 (대문자 자동 변환 · 중복 차단)
+  if (has("inviteCode")) {
+    const result = validateCustomCrewCode(body.inviteCode);
+    if (!result.ok) return jsonError(result.error);
+    if (!result.code) return jsonError("크루 코드는 영문·숫자 6~8자로 입력해 주세요.");
+    if (result.code !== crew.invite_code) {
+      const { data: clash } = await db.from("crews").select("id").eq("invite_code", result.code).maybeSingle();
+      if (clash) return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+      update.invite_code = result.code;
+    }
+  }
 
   if (has("name")) {
     const name = str(body.name);
@@ -161,9 +175,13 @@ export async function POST(request: Request) {
 
   if (Object.keys(update).length <= 1) return jsonError("변경할 내용이 없습니다.");
 
-  const db = getDb();
   const { error } = await db.from("crews").update(update).eq("id", crew.id);
-  if (error) return jsonError(error.message, 500);
+  if (error) {
+    if (error.code === "23505" && update.invite_code) {
+      return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+    }
+    return jsonError(error.message, 500);
+  }
   // 홈·광장 크루 탐색·크루 소개 모달·크루방 헤더·크루 관리가 같은 최신 crews 값을 즉시 다시 읽도록 캐시 무효화
   revalidatePath("/", "layout");
   revalidatePath("/home");
@@ -171,5 +189,5 @@ export async function POST(request: Request) {
   revalidatePath("/crew");
   revalidatePath(`/crews/${crew.id}`);
   revalidatePath(`/crews/${crew.id}/room`);
-  return jsonOk();
+  return jsonOk({ inviteCode: (update.invite_code as string | undefined) ?? crew.invite_code });
 }

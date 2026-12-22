@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CrewModal } from "@/components/crew-modal";
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
@@ -63,12 +63,18 @@ export function CrewMembersPanel({
   viewerId,
   viewerRole,
   canManage,
+  canAssignRoles,
+  viewerIsAdmin = false,
 }: {
   members: RoomMemberItem[];
   pendingRequests: PendingJoinItem[];
   viewerId: string;
   viewerRole: string;
   canManage: boolean;
+  /** 직급 변경(운영진 임명/해제·크루장 위임) 가능 여부 — 크루장 또는 플랫폼 총괄 관리자 */
+  canAssignRoles?: boolean;
+  /** 플랫폼 총괄 관리자 — 크루장이 아니어도 크루장 위임(지정) 가능 */
+  viewerIsAdmin?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -83,6 +89,15 @@ export function CrewMembersPanel({
   const [removedIds, setRemovedIds] = useState<Record<string, boolean>>({});
 
   const isOwner = viewerRole === "owner";
+  const canRoleManage = canAssignRoles ?? isOwner;
+  const canTransferOwner = isOwner || viewerIsAdmin;
+
+  // 성공 토스트는 3.5초 뒤 자동으로 사라진다 (실패 메시지는 유지)
+  useEffect(() => {
+    if (!msg || msg.type !== "ok") return;
+    const timer = window.setTimeout(() => setMsg(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
   const q = query.trim().toLowerCase();
   const effectiveMembers = members
     .filter((m) => !removedIds[m.id])
@@ -120,11 +135,29 @@ export function CrewMembersPanel({
     }
   }
 
+  /** 직급 변경 드롭다운 — 크루원/운영진은 즉시 반영(낙관적), 크루장 위임은 확인 모달 */
+  function onRoleSelect(m: RoomMemberItem, value: string) {
+    if (value === "transfer") {
+      if (!canTransferOwner) return;
+      setTransferDemote("manager");
+      setTransferTarget({ id: m.id, name: m.name });
+      return;
+    }
+    if ((value === "manager" || value === "member") && value !== m.crewRole) {
+      void setRole(m, value);
+    }
+  }
+
   async function confirmTransfer() {
     if (!transferTarget) return;
     const target = transferTarget;
     setTransferTarget(null);
-    setRoleOverrides((o) => ({ ...o, [target.id]: "owner", [viewerId]: transferDemote }));
+    // 낙관적 오버라이드 — 크루장 본인이 위임할 때만 본인 역할도 바뀐다 (플랫폼 총관리자는 본인 역할 유지)
+    setRoleOverrides((o) => {
+      const next: Record<string, string> = { ...o, [target.id]: "owner" };
+      if (isOwner) next[viewerId] = transferDemote;
+      return next;
+    });
     setMsg(null);
     try {
       await postApi(
@@ -132,16 +165,19 @@ export function CrewMembersPanel({
         { action: "transfer", memberId: target.id, demoteTo: transferDemote },
         "transfer",
       );
+      const demoteLabel = transferDemote === "member" ? "일반 크루원" : "운영진";
       setMsg({
         type: "ok",
-        text: `${target.name} 님에게 크루장을 넘겼습니다.${transferDemote === "member" ? " 이제 일반 크루원입니다." : " 이제 운영진입니다."}`,
+        text: isOwner
+          ? `${target.name} 님에게 크루장을 넘겼습니다.${transferDemote === "member" ? " 이제 일반 크루원입니다." : " 이제 운영진입니다."}`
+          : `${target.name} 님을 새 크루장으로 지정했습니다. 기존 크루장은 ${demoteLabel}(으)로 전환됐습니다.`,
       });
       router.refresh();
     } catch (err) {
       setRoleOverrides((o) => {
         const next = { ...o };
         delete next[target.id];
-        delete next[viewerId];
+        if (isOwner) delete next[viewerId];
         return next;
       });
       setMsg({ type: "err", text: err instanceof Error ? err.message : "처리하지 못했습니다." });
@@ -218,9 +254,9 @@ export function CrewMembersPanel({
         {msg ? (
           <p
             data-testid="members-panel-message"
-            className={`mt-3 rounded-xl px-3 py-2 text-[12.5px] font-semibold ${
-              msg.type === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"
-            }`}
+            role="status"
+            aria-live="polite"
+            className={`mt-3 rounded-xl px-3 py-2 text-[12.5px] font-semibold ${msg.type === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}
           >
             {msg.text}
           </p>
@@ -242,7 +278,8 @@ export function CrewMembersPanel({
                 .filter(Boolean)
                 .join(" · ");
               const isSelf = m.id === viewerId;
-              const canActOn = isOwner && m.crewRole !== "owner";
+              // 직급 변경 — 크루장 또는 플랫폼 총괄 관리자, 대상이 크루장이 아니고 본인이 아닐 때
+              const canChangeRole = canRoleManage && m.crewRole !== "owner" && !isSelf;
               const canRemove = canManage && m.crewRole !== "owner" && !isSelf && (m.crewRole !== "manager" || isOwner);
               return (
                 <li
@@ -287,44 +324,28 @@ export function CrewMembersPanel({
                     </div>
                   </div>
 
-                  {canActOn || canRemove ? (
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      {canActOn ? (
-                        m.crewRole === "manager" ? (
-                          <button
-                            type="button"
-                            data-testid={`room-demote-manager-${m.id}`}
+                  {canChangeRole || canRemove ? (
+                    <div
+                      className="flex shrink-0 flex-wrap items-center gap-1.5"
+                      data-testid={`member-role-actions-${m.id}`}
+                    >
+                      {canChangeRole ? (
+                        <label className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-extrabold text-blue-700">
+                          <span aria-hidden="true">🎖️</span>
+                          <span className="sr-only">{m.name} 직급 변경</span>
+                          <select
+                            data-testid={`member-role-select-${m.id}`}
+                            aria-label={`${m.name} 직급 변경`}
                             disabled={busy !== null}
-                            onClick={() => void setRole(m, "member")}
-                            className="rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-600 hover:border-sky-300 hover:text-blue-700"
+                            value={m.crewRole === "manager" ? "manager" : "member"}
+                            onChange={(e) => onRoleSelect(m, e.target.value)}
+                            className="bg-transparent text-[11.5px] font-extrabold text-blue-700 outline-none disabled:opacity-50"
                           >
-                            운영진 해제
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`room-promote-manager-${m.id}`}
-                            disabled={busy !== null}
-                            onClick={() => void setRole(m, "manager")}
-                            className="rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-600 hover:border-sky-300 hover:text-blue-700"
-                          >
-                            운영진 임명
-                          </button>
-                        )
-                      ) : null}
-                      {canActOn ? (
-                        <button
-                          type="button"
-                          data-testid={`room-transfer-owner-${m.id}`}
-                          disabled={busy !== null}
-                          onClick={() => {
-                            setTransferDemote("manager");
-                            setTransferTarget({ id: m.id, name: m.name });
-                          }}
-                          className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11.5px] font-extrabold text-blue-700 hover:bg-blue-100"
-                        >
-                          👑 크루장 넘기기
-                        </button>
+                            <option value="member">크루원</option>
+                            <option value="manager">운영진</option>
+                            {canTransferOwner ? <option value="transfer">👑 크루장 위임…</option> : null}
+                          </select>
+                        </label>
                       ) : null}
                       {canRemove ? (
                         <button
@@ -347,7 +368,13 @@ export function CrewMembersPanel({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-3">
           <span className="text-[11.5px] text-slate-400">
-            {isOwner ? "크루장: 운영진 임명·크루장 넘기기·내보내기 가능" : canManage ? "운영진: 일반 크루원 내보내기 가능" : "멤버 목록은 크루원 누구나 볼 수 있어요"}
+            {isOwner
+              ? "크루장: 직급 변경·크루장 위임·내보내기 가능"
+              : canRoleManage
+                ? "플랫폼 총관리자: 직급 변경·크루장 위임·내보내기 가능"
+                : canManage
+                  ? "운영진: 일반 크루원 내보내기 가능"
+                  : "멤버 목록은 크루원 누구나 볼 수 있어요"}
           </span>
           <button
             type="button"
@@ -360,17 +387,19 @@ export function CrewMembersPanel({
         </div>
       </section>
 
-      {/* 크루장 넘기기 확인 모달 */}
+      {/* 크루장 위임 확인 모달 */}
       <CrewModal
         open={Boolean(transferTarget)}
         onOpenChange={(open) => {
           if (!open) setTransferTarget(null);
         }}
         maxWidthClass="max-w-md"
-        title="👑 크루장 넘기기"
+        title="👑 크루장 위임"
         description={
           transferTarget
-            ? `${transferTarget.name} 님에게 크루장을 넘기면 크루 정보·시즌·크루원·운영진 관리 권한이 ${transferTarget.name} 님에게 넘어갑니다.`
+            ? isOwner
+              ? `${transferTarget.name} 님에게 크루장을 넘기면 크루 정보·시즌·크루원·운영진 관리 권한이 ${transferTarget.name} 님에게 넘어갑니다.`
+              : `${transferTarget.name} 님을 새 크루장으로 지정합니다. 현재 크루장은 아래에서 고른 역할로 전환됩니다.`
             : undefined
         }
       >
@@ -384,7 +413,7 @@ export function CrewMembersPanel({
                 checked={transferDemote === "manager"}
                 onChange={() => setTransferDemote("manager")}
               />
-              넘긴 뒤 나는 운영진으로
+              {isOwner ? "넘긴 뒤 나는 운영진으로" : "현재 크루장 → 운영진"}
             </label>
             <label className="flex items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2 text-[12.5px] font-bold text-slate-700">
               <input
@@ -394,7 +423,7 @@ export function CrewMembersPanel({
                 checked={transferDemote === "member"}
                 onChange={() => setTransferDemote("member")}
               />
-              넘긴 뒤 나는 일반 크루원으로
+              {isOwner ? "넘긴 뒤 나는 일반 크루원으로" : "현재 크루장 → 일반 크루원"}
             </label>
           </div>
           <div className="flex justify-end gap-2">

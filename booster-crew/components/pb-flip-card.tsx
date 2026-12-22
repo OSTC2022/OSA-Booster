@@ -4,10 +4,42 @@ import { useState } from "react";
 
 import { formatPbDate, type PbDetail } from "@/lib/pb";
 
+/** MY CARD 꾸미기 — 대표 PB 배너 톤별 그라데이션 클래스 (lib/card-custom.ts 의 pbTone id 와 대응) */
+const PB_TONE_CLASSES: Record<
+  string,
+  { front: string; back: string; label: string; backLabel: string }
+> = {
+  classic: {
+    front: "bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 shadow-[0_12px_26px_-16px_rgba(37,99,235,0.75)]",
+    back: "border-blue-400/60 bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 shadow-[0_12px_26px_-16px_rgba(37,99,235,0.85)]",
+    label: "text-blue-50",
+    backLabel: "text-sky-200",
+  },
+  navy: {
+    front: "bg-gradient-to-r from-slate-800 via-blue-900 to-slate-950 shadow-[0_12px_26px_-16px_rgba(15,23,42,0.8)]",
+    back: "border-slate-500/60 bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 shadow-[0_12px_26px_-16px_rgba(15,23,42,0.9)]",
+    label: "text-slate-100",
+    backLabel: "text-sky-200",
+  },
+  gold: {
+    front: "bg-gradient-to-r from-amber-700 via-amber-500 to-yellow-400 shadow-[0_12px_26px_-16px_rgba(217,119,6,0.75)]",
+    back: "border-amber-500/60 bg-gradient-to-r from-amber-950 via-amber-900 to-yellow-900 shadow-[0_12px_26px_-16px_rgba(180,83,9,0.85)]",
+    label: "text-amber-50",
+    backLabel: "text-amber-100",
+  },
+  midnight: {
+    front: "bg-gradient-to-r from-indigo-950 via-violet-900 to-fuchsia-900 shadow-[0_12px_26px_-16px_rgba(109,40,217,0.8)]",
+    back: "border-violet-500/60 bg-gradient-to-r from-slate-950 via-indigo-950 to-fuchsia-950 shadow-[0_12px_26px_-16px_rgba(109,40,217,0.85)]",
+    label: "text-violet-50",
+    backLabel: "text-fuchsia-200",
+  },
+};
+
 /**
  * 대표 PB 카드 — 누르면 3D 플립(rotateY(180deg))으로 뒤집혀 달성 대회명·달성 일시가 보이고,
  * 다시 누르면 앞면으로 돌아온다.
  *  · 달성 대회 정보가 없으면 "달성 대회 정보 미입력 · 프로필에서 추가" 안내를 보여 준다.
+ *  · tone: MY CARD 꾸미기의 대표 PB 배너 톤(classic | navy | gold | midnight)
  */
 export function PbFlipCard({
   label,
@@ -15,6 +47,7 @@ export function PbFlipCard({
   detail,
   testId = "pb-flip-card",
   heightClass = "h-[96px]",
+  tone = "classic",
 }: {
   /** 종목 라벨 (5K · 10K · Half · Full) */
   label: string;
@@ -24,10 +57,13 @@ export function PbFlipCard({
   detail: PbDetail | null;
   testId?: string;
   heightClass?: string;
+  /** MY CARD 꾸미기 — 대표 PB 배너 톤 */
+  tone?: string;
 }) {
   const [flipped, setFlipped] = useState(false);
   const hasDetail = Boolean(detail && (detail.race || detail.date));
   const dateLabel = formatPbDate(detail?.date ?? null);
+  const toneClass = PB_TONE_CLASSES[tone] ?? PB_TONE_CLASSES.classic;
 
   return (
     <button
@@ -37,14 +73,17 @@ export function PbFlipCard({
       aria-label={`대표 PB ${label} ${value ?? "-"} — 눌러서 달성 대회 ${flipped ? "앞면으로" : "보기"}`}
       title={flipped ? "눌러서 앞면으로" : "눌러서 달성 대회 보기"}
       data-testid={testId}
+      data-tone={tone}
       data-flipped={flipped ? "true" : "false"}
       className={`pb-flip group block w-full shrink-0 cursor-pointer text-left ${heightClass}`}
     >
       <span className={`pb-flip-inner ${flipped ? "is-flipped" : ""}`}>
         {/* 앞면 — 대표 PB */}
-        <span className="pb-flip-face pb-flip-front flex flex-col justify-center rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.75)]">
+        <span
+          className={`pb-flip-face pb-flip-front flex flex-col justify-center rounded-2xl px-4 py-3 text-white ${toneClass.front}`}
+        >
           <span className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold tracking-wide text-blue-50">
+            <span className={`text-[11px] font-extrabold tracking-wide ${toneClass.label}`}>
               🏅 대표 PB · {label.toUpperCase()}
             </span>
             <span
@@ -70,16 +109,16 @@ export function PbFlipCard({
             <span className="font-mono text-[26px] leading-none font-extrabold tracking-tight sm:text-[30px]">
               {value ?? "-"}
             </span>
-            <span className="text-[11.5px] font-bold text-blue-50">{label}</span>
+            <span className={`text-[11.5px] font-bold ${toneClass.label}`}>{label}</span>
           </span>
         </span>
 
         {/* 뒷면 — 달성 대회명 · 달성 일시 */}
         <span
           data-testid={`${testId}-back`}
-          className="pb-flip-face pb-flip-back flex flex-col justify-center rounded-2xl border border-blue-400/60 bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-4 py-3 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.85)]"
+          className={`pb-flip-face pb-flip-back flex flex-col justify-center rounded-2xl border px-4 py-3 text-white ${toneClass.back}`}
         >
-          <span className="flex items-center justify-between gap-2 text-[10.5px] font-extrabold tracking-wide text-sky-200">
+          <span className={`flex items-center justify-between gap-2 text-[10.5px] font-extrabold tracking-wide ${toneClass.backLabel}`}>
             <span>
               🏁 달성 대회 · {label.toUpperCase()}
             </span>

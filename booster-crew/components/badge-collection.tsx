@@ -317,19 +317,34 @@ export function BadgeCollection({ badges }: { badges: MemberBadgeResult[] }) {
   );
 }
 
-/** MY CARD · 프로필 모달용 — 상위 등급 순 대표 획득 뱃지 최대 N개 미니 칩 */
+/** MY CARD · 프로필 모달용 — 상위 등급 순 대표 획득 뱃지 최대 N개 미니 칩 (pickedIds: MY CARD 꾸미기에서 직접 고른 대표 뱃지) */
 export function MemberBadgeMiniRow({
   badges,
   max = 3,
   testId = "member-badges-mini",
+  pickedIds,
 }: {
   badges: MemberBadgeResult[];
   max?: number;
   testId?: string;
+  /** MY CARD 꾸미기에서 고른 대표 뱃지 id 목록 — 획득한 뱃지만 순서대로 최대 max개 표시 */
+  pickedIds?: string[];
 }) {
   const total = countEarnedBadges(badges);
   if (total === 0) return null;
-  const top = pickTopEarnedBadges(badges, max);
+  let top: MemberBadgeResult[];
+  if (pickedIds && pickedIds.length > 0) {
+    const earned = badges.filter((b) => b.earned);
+    const picked: MemberBadgeResult[] = [];
+    for (const id of pickedIds) {
+      const hit = earned.find((b) => b.id === id);
+      if (hit && !picked.includes(hit)) picked.push(hit);
+      if (picked.length >= max) break;
+    }
+    top = picked.length > 0 ? picked : pickTopEarnedBadges(badges, max);
+  } else {
+    top = pickTopEarnedBadges(badges, max);
+  }
   const rest = total - top.length;
   return (
     <div data-testid={testId} className="flex flex-wrap items-center gap-1.5">

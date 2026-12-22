@@ -1,0 +1,223 @@
+/**
+ * 크루원(CrewOne) MY CARD 꾸미기 — 뱃지 해금형 옵션 정의 (클라이언트·서버 공용 순수 로직)
+ *
+ *  · 해금 단계(티어)
+ *      tier 0 (무료)      : 기본 블루·슬레이트·민트 / 심플 테두리 / 클래식 블루 PB 배너
+ *      tier 1 (뱃지 5개)  : 에메랄드·코랄 / 실버 헤어라인 / 딥 네이비
+ *      tier 2 (뱃지 15개 또는 월 100km) : 골드·인디고 / 골드 포인트 / 골드 배너
+ *      tier 3 (Sub-3 또는 뱃지 25개)    : 오로라·미드나잇 / 오로라 엣지 / 미드나잇 오로라
+ *  · 잠긴 옵션은 자물쇠 아이콘 + "뱃지 15개 달성 시 해금" 처럼 1줄 조건으로 안내한다.
+ *  · 저장된 선택이 해금 조건에서 벗어나면 resolveCardCustomization 이 기본값으로 되돌린다.
+ */
+
+export type CardTier = 0 | 1 | 2 | 3;
+
+export type CardUnlockStats = {
+  /** 획득한 개인 뱃지 수 */
+  earnedBadges: number;
+  /** 이번 달 러닝 거리(km) — 뱃지 요약의 monthKm */
+  monthKm: number;
+  /** Sub-3 풀코스 기록(공식 Sub-3 뱃지 또는 프로필 풀코스 PB 3:00:00 미만) */
+  hasSub3: boolean;
+};
+
+export type CardTopColorOption = {
+  id: string;
+  label: string;
+  tier: CardTier;
+  /** 카드 상단 포인트 바 그라데이션 (CSS background) */
+  gradient: string;
+  /** 스와치 대표 색 */
+  swatch: string;
+};
+
+/** 포인트 색상 · 카드 상단 바 — 9종 (무료 3 / 뱃지 5개 2 / 뱃지 15개·월 100km 2 / Sub-3·뱃지 25개 2) */
+export const CARD_TOP_COLORS: readonly CardTopColorOption[] = [
+  { id: "blue", label: "기본 블루", tier: 0, gradient: "linear-gradient(90deg, #2563eb, #38bdf8)", swatch: "#2563eb" },
+  { id: "slate", label: "슬레이트", tier: 0, gradient: "linear-gradient(90deg, #475569, #94a3b8)", swatch: "#64748b" },
+  { id: "mint", label: "민트", tier: 0, gradient: "linear-gradient(90deg, #0d9488, #5eead4)", swatch: "#14b8a6" },
+  { id: "emerald", label: "에메랄드", tier: 1, gradient: "linear-gradient(90deg, #047857, #34d399)", swatch: "#10b981" },
+  { id: "coral", label: "코랄", tier: 1, gradient: "linear-gradient(90deg, #e11d48, #fb923c)", swatch: "#fb7185" },
+  { id: "gold", label: "골드", tier: 2, gradient: "linear-gradient(90deg, #b45309, #fbbf24)", swatch: "#f59e0b" },
+  { id: "indigo", label: "인디고", tier: 2, gradient: "linear-gradient(90deg, #4338ca, #a5b4fc)", swatch: "#6366f1" },
+  { id: "aurora", label: "오로라", tier: 3, gradient: "linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #facc15)", swatch: "#a78bfa" },
+  { id: "midnight", label: "미드나잇", tier: 3, gradient: "linear-gradient(90deg, #0f172a, #334155, #0ea5e9)", swatch: "#1e293b" },
+];
+
+export type CardFrameOption = {
+  id: string;
+  label: string;
+  tier: CardTier;
+  desc: string;
+};
+
+/** 카드 테두리 / 글로우 — 4종 */
+export const CARD_FRAMES: readonly CardFrameOption[] = [
+  { id: "simple", label: "심플", tier: 0, desc: "차분한 기본 테두리" },
+  { id: "silver", label: "실버 헤어라인", tier: 1, desc: "은은한 실버 라인" },
+  { id: "gold", label: "골드 포인트", tier: 2, desc: "골드 프레임 포인트" },
+  { id: "aurora", label: "오로라 엣지", tier: 3, desc: "빛나는 오로라 테두리" },
+];
+
+export type CardPbToneOption = {
+  id: string;
+  label: string;
+  tier: CardTier;
+  desc: string;
+  /** 미리보기용 배너 그라데이션 */
+  previewGradient: string;
+};
+
+/** 대표 PB 배너 톤 — 4종 */
+export const CARD_PB_TONES: readonly CardPbToneOption[] = [
+  {
+    id: "classic",
+    label: "클래식 블루",
+    tier: 0,
+    desc: "기본 블루 배너",
+    previewGradient: "linear-gradient(90deg, #2563eb, #0ea5e9, #22d3ee)",
+  },
+  {
+    id: "navy",
+    label: "딥 네이비",
+    tier: 1,
+    desc: "깊은 네이비 배너",
+    previewGradient: "linear-gradient(90deg, #1e293b, #1e3a8a, #0f172a)",
+  },
+  {
+    id: "gold",
+    label: "골드 포인트",
+    tier: 2,
+    desc: "골드 배너",
+    previewGradient: "linear-gradient(90deg, #b45309, #f59e0b, #fde047)",
+  },
+  {
+    id: "midnight",
+    label: "미드나잇 오로라",
+    tier: 3,
+    desc: "오로라 미드나잇 배너",
+    previewGradient: "linear-gradient(90deg, #312e81, #7c3aed, #c026d3)",
+  },
+];
+
+export type MemberCardCustomization = {
+  topColor: string;
+  frame: string;
+  pbTone: string;
+  /** MY CARD 대표 뱃지 최대 3개 (획득한 개인 뱃지 id) */
+  badgeIds: string[];
+};
+
+export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
+  topColor: "blue",
+  frame: "simple",
+  pbTone: "classic",
+  badgeIds: [],
+};
+
+export const CARD_MAX_PICKED_BADGES = 3;
+
+/** 티어 해금 여부 */
+export function isCardTierUnlocked(tier: CardTier, stats: CardUnlockStats): boolean {
+  if (tier <= 0) return true;
+  if (tier === 1) return stats.earnedBadges >= 5;
+  if (tier === 2) return stats.earnedBadges >= 15 || stats.monthKm >= 100;
+  return stats.hasSub3 || stats.earnedBadges >= 25;
+}
+
+/** 잠긴 옵션에 표시할 1줄 조건 */
+export function cardTierLockLabel(tier: CardTier): string {
+  if (tier === 1) return "뱃지 5개 달성 시 해금";
+  if (tier === 2) return "뱃지 15개 또는 월 100km 달성 시 해금";
+  if (tier === 3) return "Sub-3 또는 뱃지 25개 달성 시 해금";
+  return "";
+}
+
+export function getTopColor(id: string | null | undefined): CardTopColorOption {
+  return CARD_TOP_COLORS.find((o) => o.id === id) ?? CARD_TOP_COLORS[0];
+}
+
+export function getFrame(id: string | null | undefined): CardFrameOption {
+  return CARD_FRAMES.find((o) => o.id === id) ?? CARD_FRAMES[0];
+}
+
+export function getPbTone(id: string | null | undefined): CardPbToneOption {
+  return CARD_PB_TONES.find((o) => o.id === id) ?? CARD_PB_TONES[0];
+}
+
+/** 저장된 카드 테두리 CSS 클래스 (globals.css 의 .my-card-frame-* ) */
+export function cardFrameClass(frame: string | null | undefined): string {
+  return `my-card-frame-${getFrame(frame).id}`;
+}
+
+/** DB의 JSONB 값(또는 요청 본문)을 안전하게 정규화 */
+export function parseCardCustomization(raw: unknown): MemberCardCustomization {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  const rec = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const topColor = typeof rec.topColor === "string" ? getTopColor(rec.topColor).id : DEFAULT_CARD_CUSTOMIZATION.topColor;
+  const frame = typeof rec.frame === "string" ? getFrame(rec.frame).id : DEFAULT_CARD_CUSTOMIZATION.frame;
+  const pbTone = typeof rec.pbTone === "string" ? getPbTone(rec.pbTone).id : DEFAULT_CARD_CUSTOMIZATION.pbTone;
+  const rawIds = Array.isArray(rec.badgeIds) ? rec.badgeIds : [];
+  const badgeIds: string[] = [];
+  for (const item of rawIds) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!id || badgeIds.includes(id)) continue;
+    badgeIds.push(id);
+    if (badgeIds.length >= CARD_MAX_PICKED_BADGES) break;
+  }
+  return { topColor, frame, pbTone, badgeIds };
+}
+
+/** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
+export function resolveCardCustomization(
+  custom: MemberCardCustomization,
+  stats: CardUnlockStats,
+): MemberCardCustomization {
+  const top = getTopColor(custom.topColor);
+  const frame = getFrame(custom.frame);
+  const tone = getPbTone(custom.pbTone);
+  return {
+    topColor: isCardTierUnlocked(top.tier, stats) ? top.id : DEFAULT_CARD_CUSTOMIZATION.topColor,
+    frame: isCardTierUnlocked(frame.tier, stats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
+    pbTone: isCardTierUnlocked(tone.tier, stats) ? tone.id : DEFAULT_CARD_CUSTOMIZATION.pbTone,
+    badgeIds: custom.badgeIds.slice(0, CARD_MAX_PICKED_BADGES),
+  };
+}
+
+/** 풀코스 PB 표기("2:18:00" · "2:18")가 3시간 미만(Sub-3)인지 판정 */
+export function hasSub3FromPbFullText(pbFull: string | null | undefined): boolean {
+  const raw = String(pbFull ?? "").trim();
+  if (!raw) return false;
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (!m) return false;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  const s = m[3] ? Number(m[3]) : 0;
+  if (!Number.isFinite(h) || !Number.isFinite(mi) || !Number.isFinite(s) || mi >= 60 || s >= 60) return false;
+  const sec = h * 3600 + mi * 60 + s;
+  return sec > 0 && sec < 10800;
+}
+
+/** 뱃지 판정 결과 + 이번 달 거리 + 프로필 풀코스 PB 로 해금 통계를 만든다 */
+export function cardUnlockStats(input: {
+  badges: readonly { id: string; earned: boolean }[];
+  monthKm: number;
+  pbFull?: string | null;
+}): CardUnlockStats {
+  const earnedBadges = input.badges.reduce((n, b) => n + (b.earned ? 1 : 0), 0);
+  const hasSub3 = input.badges.some((b) => b.id === "pb_full_sub3" && b.earned) || hasSub3FromPbFullText(input.pbFull);
+  const monthKm = Number(input.monthKm);
+  return {
+    earnedBadges,
+    monthKm: Number.isFinite(monthKm) && monthKm > 0 ? Math.round(monthKm * 10) / 10 : 0,
+    hasSub3,
+  };
+}

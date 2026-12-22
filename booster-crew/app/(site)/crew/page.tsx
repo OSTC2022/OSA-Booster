@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -226,6 +226,7 @@ export default async function CrewConsolePage({
       justCreated={sp.created === "1"}
       viewerId={member.id}
       viewerRole={member.crew_role}
+      viewerIsAdmin={isPlatformAdmin(member)}
     />
   );
 }

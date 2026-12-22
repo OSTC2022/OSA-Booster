@@ -1,4 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
+import { validateCustomCrewCode } from "@/lib/crew-code";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -35,17 +36,27 @@ export async function POST(request: Request) {
   const color = /^#[0-9a-fA-F]{6}$/.test(str(body.color)) ? str(body.color) : "#2563eb";
 
   const db = getDb();
-  let inviteCode = makeInviteCode(6);
-  let found = false;
-  for (let i = 0; i < 12; i += 1) {
-    const { data: clash } = await db.from("crews").select("id").eq("invite_code", inviteCode).maybeSingle();
-    if (!clash) {
-      found = true;
-      break;
+  // 크루 코드 — 선택 입력(영문·숫자 6~8자) · 비우면 무작위 6자리 자동 발급
+  const customCodeResult = validateCustomCrewCode(body.crewCode);
+  if (!customCodeResult.ok) return jsonError(customCodeResult.error);
+  let inviteCode: string;
+  if (customCodeResult.code) {
+    const { data: clash } = await db.from("crews").select("id").eq("invite_code", customCodeResult.code).maybeSingle();
+    if (clash) return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+    inviteCode = customCodeResult.code;
+  } else {
+    inviteCode = makeInviteCode(6);
+    let found = false;
+    for (let i = 0; i < 12; i += 1) {
+      const { data: clash } = await db.from("crews").select("id").eq("invite_code", inviteCode).maybeSingle();
+      if (!clash) {
+        found = true;
+        break;
+      }
+      inviteCode = makeInviteCode(i >= 8 ? 8 : 6);
     }
-    inviteCode = makeInviteCode(i >= 8 ? 8 : 6);
+    if (!found) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
   }
-  if (!found) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
   // 베타 모드 ON → 개설 즉시 정식 승인 / OFF → 첫 신청자 포함 10명 도달까지 pending
   const betaInstant = await getBetaInstantCrewApproval();
@@ -69,7 +80,7 @@ export async function POST(request: Request) {
     .select("*")
     .single();
   if (crewError || !crewData) {
-    if (crewError?.code === "23505") return jsonError("크루 코드가 겹쳤습니다. 다시 시도해 주세요.", 409);
+    if (crewError?.code === "23505") return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
     return jsonError(crewError?.message ?? "크루 개설에 실패했습니다.", 500);
   }
   const crew = crewData as CrewRow;

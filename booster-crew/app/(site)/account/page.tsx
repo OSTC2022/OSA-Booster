@@ -5,13 +5,23 @@ import { AccountView } from "@/components/account-view";
 import { BlockedMembersPanel } from "@/components/blocked-members-panel";
 import { MyJoinApplications } from "@/components/my-join-applications";
 import { getSession, isApprovedMember } from "@/lib/auth";
+import { loadMemberBadges } from "@/lib/badges-server";
 import { getBlockedMembers } from "@/lib/blocks";
+import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
 import { getMembersByCrew } from "@/lib/data";
+import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getMyJoinApplications } from "@/lib/join-requests";
+import { todayKstDateKey } from "@/lib/kst";
 import { normalizePbDetails } from "@/lib/pb";
+import { getMemberSocialState } from "@/lib/social";
+import { getDb } from "@/lib/supabase";
+import { computeVdotTrainingSummary } from "@/lib/training-vdot";
+import type { CrewGarminConnectionRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "프로필 · 기본정보 수정" };
+
+type TeamLite = { name: string; color: string };
 
 export default async function AccountPage() {
   const session = await getSession();
@@ -19,13 +29,90 @@ export default async function AccountPage() {
   const { member } = session;
   const crew = session.crew;
   const approvedCrew = Boolean(crew && isApprovedMember(member));
-  // 가입 신청 현황·크루원 수·차단한 회원 목록을 병렬 조회
-  const [myJoin, members, blockedMembers] = await Promise.all([
+
+  const db = getDb();
+  const today = todayKstDateKey();
+  const monthStart = `${today.slice(0, 7)}-01`;
+
+  // 가입 신청 현황·크루원 수·차단한 회원 목록 + MY CARD 미리보기용 실데이터를 병렬 조회
+  const [
+    myJoin,
+    members,
+    blockedMembers,
+    badgeTask,
+    garminRes,
+    todayLogsRes,
+    monthLogsRes,
+    vdotSource,
+    socialRes,
+    teamRes,
+  ] = await Promise.all([
     getMyJoinApplications(member, crew),
     approvedCrew && crew ? getMembersByCrew(crew.id) : Promise.resolve([]),
     getBlockedMembers(member.id),
+    // MY CARD 실시간 미리보기용 개인 뱃지 50종 판정
+    loadMemberBadges(db, {
+      id: member.id,
+      crew_id: member.crew_id,
+      team_id: member.team_id,
+    }, today),
+    // 가민 연동 상태 (⌚ 가민 연동 바)
+    db
+      .from("crew_garmin_connections")
+      .select("garmin_user_id, connected_at")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    // 오늘 마일리지
+    db
+      .from("crew_mileage_logs")
+      .select("credited_km")
+      .eq("member_id", member.id)
+      .eq("activity_date", today)
+      .eq("mileage_counted", true),
+    // 이번 달 마일리지
+    db
+      .from("crew_mileage_logs")
+      .select("credited_km")
+      .eq("member_id", member.id)
+      .gte("activity_date", monthStart)
+      .lte("activity_date", today)
+      .eq("mileage_counted", true),
+    // 가민 실제 러닝 데이터 기준 VDOT — 홈 MY CARD 와 동일
+    loadVdotGarminLogs(db, member),
+    // MY CARD ❤️ 좋아요 · 🔔 구독자 수
+    getMemberSocialState(member.id, member.id).catch(() => null),
+    // 내 팀 (MY CARD 팀 칩)
+    member.team_id
+      ? db.from("crew_teams").select("name, color").eq("id", member.team_id).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+
   const otherMemberCount = Math.max(0, members.length - 1);
+  const badges = badgeTask.badges;
+  const badgeSummary = badgeTask.summary;
+  const cardStats = cardUnlockStats({
+    badges,
+    monthKm: badgeSummary.monthKm,
+    pbFull: member.pb_full,
+  });
+  const cardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
+
+  const todayLogs = (todayLogsRes.data as { credited_km: number | string }[] | null) ?? [];
+  const todayCount = todayLogs.length;
+  const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
+  const monthLogs = (monthLogsRes.data as { credited_km: number | string }[] | null) ?? [];
+  const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
+
+  const garminConn =
+    (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
+  const garminConnected = Boolean(garminConn);
+
+  const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
+  const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
+
+  const social =
+    socialRes ?? { likeCount: 0, likedByMe: false, subscriberCount: 0, subscribedByMe: false, isSelf: true };
+  const team = (teamRes.data as TeamLite | null) ?? null;
 
   const placeholderCrew = {
     id: "",
@@ -41,15 +128,11 @@ export default async function AccountPage() {
 
   return (
     <div className="space-y-5">
-      <MyJoinApplications
-        items={myJoin.applications}
-        canApply={isApprovedMember(member)}
-        showApplyForm={!crew}
-      />
       <AccountView
         crewless={!approvedCrew}
         otherMemberCount={otherMemberCount}
         member={{
+          id: member.id,
           name: member.name,
           phone: member.phone,
           crewRole: member.crew_role,
@@ -83,6 +166,39 @@ export default async function AccountPage() {
           hasPassword: Boolean(member.password_hash),
         }}
         recordsPublic={member.records_public !== false}
+        card={{
+          monthKm,
+          todayKm,
+          todayCount,
+          garminConnected,
+          vdot: vdot
+            ? {
+                vdotLabel: vdot.vdotLabel,
+                level: vdot.level,
+                isFallback: vdot.isFallback,
+                zones: vdotEzones.map((z) => ({ key: z.key, fastPace: z.fastPace, slowPace: z.slowPace })),
+              }
+            : null,
+          badges,
+          cardCustomization,
+          cardStats,
+          social: {
+            likeCount: social.likeCount,
+            likedByMe: social.likedByMe,
+            subscriberCount: social.subscriberCount,
+          },
+          team,
+        }}
+        garmin={{
+          connected: garminConnected,
+          connectedAt: garminConn?.connected_at ?? null,
+          garminUserId: garminConn?.garmin_user_id ?? null,
+        }}
+      />
+      <MyJoinApplications
+        items={myJoin.applications}
+        canApply={isApprovedMember(member)}
+        showApplyForm={!crew}
       />
       <BlockedMembersPanel items={blockedMembers} />
     </div>

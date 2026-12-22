@@ -12,6 +12,7 @@ import {
 } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
+import { validateCustomCrewCode } from "@/lib/crew-code";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
@@ -299,7 +300,7 @@ export async function POST(request: Request) {
     return response;
   }
 
-  // ── 새 크루 개설 — 3단계 활동 지역 + 50자 이내 소개 + 크루 코드 무조건 자동 발급 ──
+  // ── 새 크루 개설 — 3단계 활동 지역 + 50자 이내 소개 + 크루 코드(직접 입력 6~8자 또는 자동 발급) ──
   const crewName = str(body.crewName);
   const color = /^#[0-9a-fA-F]{6}$/.test(str(body.color)) ? str(body.color) : "#2563eb";
   const region = str(body.region);
@@ -312,18 +313,27 @@ export async function POST(request: Request) {
   if (!isValidProvince(region)) return jsonError("활동 지역 시/도를 선택해 주세요.");
   if (!isValidProvinceCity(region, regionCity)) return jsonError("활동 지역 시/군/구를 선택해 주세요.");
 
-  // 크루 코드는 사용자가 정할 수 없고 서버가 무작위(영문 대문자+숫자 6자리)로만 발급한다 (중복 시 재발급)
-  let inviteCode = makeInviteCode(6);
-  let codeFound = false;
-  for (let i = 0; i < 12; i += 1) {
-    const { data: clash } = await db.from("crews").select("id").eq("invite_code", inviteCode).maybeSingle();
-    if (!clash) {
-      codeFound = true;
-      break;
+  // 크루 코드 — 선택 입력(영문·숫자 6~8자, 대문자 자동 변환) · 비우면 서버가 무작위 6자리 자동 발급(중복 시 재발급)
+  const customCodeResult = validateCustomCrewCode(body.crewCode);
+  if (!customCodeResult.ok) return jsonError(customCodeResult.error);
+  let inviteCode: string;
+  if (customCodeResult.code) {
+    const { data: clash } = await db.from("crews").select("id").eq("invite_code", customCodeResult.code).maybeSingle();
+    if (clash) return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 입력해 주세요.", 409);
+    inviteCode = customCodeResult.code;
+  } else {
+    inviteCode = makeInviteCode(6);
+    let codeFound = false;
+    for (let i = 0; i < 12; i += 1) {
+      const { data: clash } = await db.from("crews").select("id").eq("invite_code", inviteCode).maybeSingle();
+      if (!clash) {
+        codeFound = true;
+        break;
+      }
+      inviteCode = makeInviteCode(i >= 8 ? 8 : 6);
     }
-    inviteCode = makeInviteCode(i >= 8 ? 8 : 6);
+    if (!codeFound) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
   }
-  if (!codeFound) return jsonError("크루 코드를 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
 
   // 베타 모드(플랫폼 설정) ON → 새 크루 개설 즉시 정식 승인 / OFF → 첫 신청자 포함 10명 도달까지 pending
   const betaInstant = await getBetaInstantCrewApproval();
@@ -349,7 +359,7 @@ export async function POST(request: Request) {
     .single();
   if (crewError || !crewData) {
     if (crewError?.code === "23505") {
-      return jsonError("크루 코드가 겹쳤습니다. 다시 시도해 주세요.", 409);
+      return jsonError("이미 사용 중인 크루 코드입니다. 다른 코드를 사용해 주세요.", 409);
     }
     return jsonError(crewError?.message ?? "크루 개설에 실패했습니다.", 500);
   }

@@ -606,6 +606,8 @@ export default async function CrewRoomPage({
           viewerId={viewerId}
           viewerRole={session.member.crew_role ?? "member"}
           canManage={canManage}
+          canAssignRoles={(session.member.crew_role ?? "member") === "owner" || session.member.platform_role === "admin"}
+          viewerIsAdmin={session.member.platform_role === "admin"}
         />
       </div>
     );

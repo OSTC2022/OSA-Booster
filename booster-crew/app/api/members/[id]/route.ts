@@ -1,6 +1,7 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { loadMemberBadges } from "@/lib/badges-server";
+import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
 import { getCurrentSeason } from "@/lib/data";
 import { getMemberSocialState } from "@/lib/social";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -31,6 +32,7 @@ type ProfileMember = Pick<
   | "featured_pb"
   | "pb_details"
   | "records_public"
+  | "card_customization"
   | "created_at"
 >;
 
@@ -56,7 +58,7 @@ export async function GET(
   const [{ data: memberData }, session] = await Promise.all([
     db
       .from("crew_members")
-      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, cover_photo_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, created_at")
+      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, cover_photo_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, card_customization, created_at")
       .eq("id", id)
       .maybeSingle(),
     getSession(),
@@ -178,8 +180,10 @@ export async function GET(
       }))
     : [];
 
-  // 크루원 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
-  const { badges } = badgeTask;
+  // 크루원 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개) + MY CARD 꾸미기 반영
+  const { badges, summary: badgeSummary } = badgeTask;
+  const cardStats = cardUnlockStats({ badges, monthKm: badgeSummary.monthKm, pbFull: member.pb_full });
+  const cardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
 
   // PB 달성 대회 정보 (pb_details) + 공식기록 폴백
   const pbDetails = normalizePbDetails(member.pb_details);
@@ -226,6 +230,7 @@ export async function GET(
       pbDetails,
       social,
       badges,
+      cardCustomization,
       /** true 공개 / false 비공개 — false 면 recentLogs 가 빈 배열로 내려온다 */
       recordsPublic,
       stats: {
