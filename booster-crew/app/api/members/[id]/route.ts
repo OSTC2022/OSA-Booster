@@ -29,6 +29,7 @@ type ProfileMember = Pick<
   | "pb_full"
   | "featured_pb"
   | "pb_details"
+  | "records_public"
   | "created_at"
 >;
 
@@ -54,7 +55,7 @@ export async function GET(
   const [{ data: memberData }, session] = await Promise.all([
     db
       .from("crew_members")
-      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, created_at")
+      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, created_at")
       .eq("id", id)
       .maybeSingle(),
     getSession(),
@@ -145,7 +146,7 @@ export async function GET(
   let paceKm = 0;
 
   for (const log of logs) {
-    // 연동 전 가민 활동은 훈련 분석용으로만 보관 → 마일리지 통계에는 연동 이후 집계분만 합산
+    // 마일리지 통계(이번 달·시즌·누적)는 집계 대상(mileage_counted=true) 기록의 인정 거리(credited_km)만 합산
     if (log.mileage_counted === false) continue;
     const credited = Number(log.credited_km ?? 0);
     const distance = Number(log.distance_km ?? 0);
@@ -158,18 +159,23 @@ export async function GET(
     }
   }
 
-  const recentLogs = logs.slice(0, 10).map((l) => ({
-    id: l.id,
-    activityDate: l.activity_date,
-    distanceKm: Number(l.distance_km ?? 0),
-    creditedKm: Number(l.credited_km ?? 0),
-    durationSeconds: l.duration_seconds,
-    activityType: l.activity_type,
-    activityLabel: categoryLabel(l.activity_type),
-    source: l.source,
-    ruleNote: l.rule_note,
-    memo: l.memo,
-  }));
+  // 내 러닝 기록 공개 여부 — false(비공개)면 다른 회원에게 보이는 프로필 카드의 최근 러닝 기록을 서버에서 비워 내려준다.
+  // (마일리지 합계·PB·뱃지는 그대로 유지)
+  const recordsPublic = member.records_public !== false;
+  const recentLogs = recordsPublic
+    ? logs.slice(0, 10).map((l) => ({
+        id: l.id,
+        activityDate: l.activity_date,
+        distanceKm: Number(l.distance_km ?? 0),
+        creditedKm: Number(l.credited_km ?? 0),
+        durationSeconds: l.duration_seconds,
+        activityType: l.activity_type,
+        activityLabel: categoryLabel(l.activity_type),
+        source: l.source,
+        ruleNote: l.rule_note,
+        memo: l.memo,
+      }))
+    : [];
 
   // 크루허브 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
   const { badges } = badgeTask;
@@ -217,6 +223,8 @@ export async function GET(
       pbDetails,
       social,
       badges,
+      /** true 공개 / false 비공개 — false 면 recentLogs 가 빈 배열로 내려온다 */
+      recordsPublic,
       stats: {
         seasonName: season?.season.name ?? null,
         seasonKm: round2(seasonKm),

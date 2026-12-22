@@ -79,6 +79,8 @@ type Props = {
   } | null;
   summary: { totalKm: number; runCount: number; rank: number | null; memberCount: number };
   records: MyRecord[];
+  /** 내 러닝 기록 공개 여부 — true 공개(기본) / false 비공개(다른 크루원 프로필 카드에서 최근 러닝 기록 숨김) */
+  recordsPublic?: boolean;
   /** 크루허브 전용 뱃지 컬렉션(서버 실데이터 자동 판정) */
   badges?: MemberBadgeResult[];
   /** 이번 달 마일리지(집계 규칙 그대로) — 공유 카드 해금 진행률용 */
@@ -126,6 +128,7 @@ export function MeView({
   season,
   summary,
   records: allRecords,
+  recordsPublic: initialRecordsPublic = true,
   badges = [],
   monthKm = 0,
   isAdmin = false,
@@ -138,6 +141,34 @@ export function MeView({
 }: Props) {
   const router = useRouter();
   const [visibleCount, setVisibleCount] = useState(RECORDS_PAGE_SIZE);
+  // 내 러닝 기록 공개 / 비공개 — 낙관적 즉시 반영(실패 시 롤백)
+  const [recordsPublic, setRecordsPublic] = useState(initialRecordsPublic);
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
+  const [visibilityError, setVisibilityError] = useState<string | null>(null);
+  async function onSetRecordsPublic(next: boolean) {
+    if (visibilityBusy || next === recordsPublic) return;
+    const prev = recordsPublic;
+    setRecordsPublic(next);
+    setVisibilityError(null);
+    setVisibilityBusy(true);
+    try {
+      const res = await fetch("/api/me/records-visibility", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recordsPublic: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true || typeof data.recordsPublic !== "boolean") {
+        throw new Error(typeof data.error === "string" ? data.error : "공개 설정을 저장하지 못했습니다.");
+      }
+      setRecordsPublic(data.recordsPublic);
+    } catch (err) {
+      setRecordsPublic(prev);
+      setVisibilityError(err instanceof Error ? err.message : "공개 설정을 저장하지 못했습니다.");
+    } finally {
+      setVisibilityBusy(false);
+    }
+  }
   // 직접 입력 기록 삭제 — 서버 새로고침을 기다리지 않고 목록에서 즉시 제거(실패 시 롤백)
   const [deletedIds, setDeletedIds] = useState<Record<string, boolean>>({});
   const records = allRecords.filter((r) => !deletedIds[r.id]);
@@ -281,18 +312,66 @@ export function MeView({
   const recordsCard = (
   <section className="panel p-5" data-testid="training-records-section">
     <div className="mb-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-extrabold text-slate-900">🏃 내 훈련 러닝 기록</h2>
-        <span
-          data-testid="records-count"
-          className="shrink-0 whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600"
-        >
-          {records.length}개
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="내 러닝 기록 공개 설정"
+            data-testid="records-visibility-toggle"
+            className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50/70 p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="records-visibility-public"
+              aria-pressed={recordsPublic}
+              disabled={visibilityBusy}
+              onClick={() => void onSetRecordsPublic(true)}
+              className={`rounded-full px-2 py-1 text-[10.5px] font-extrabold transition-colors ${
+                recordsPublic ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+              }`}
+            >
+              🌐 공개
+            </button>
+            <button
+              type="button"
+              data-testid="records-visibility-private"
+              aria-pressed={!recordsPublic}
+              disabled={visibilityBusy}
+              onClick={() => void onSetRecordsPublic(false)}
+              className={`rounded-full px-2 py-1 text-[10.5px] font-extrabold transition-colors ${
+                !recordsPublic ? "bg-slate-700 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+              }`}
+            >
+              🔒 비공개
+            </button>
+          </div>
+          <span
+            data-testid="records-count"
+            className="shrink-0 whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600"
+          >
+            {records.length}개
+          </span>
+        </div>
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-        가민 연동 이후 기록은 마일리지에 반영되고, 연동 전 과거 가민 기록은 훈련 분석용으로 함께 표시됩니다.
+        가민 러닝(야외·트레드밀·트레일·트랙)은 모두 마일리지에 반영되고, 최소 거리·일일 상한 등 룰에서 빠진 기록만 훈련 분석용으로 표시됩니다.
       </p>
+      <p
+        data-testid="records-visibility-hint"
+        className={`mt-1 text-[11px] leading-relaxed font-semibold ${
+          recordsPublic ? "text-slate-400" : "text-slate-600"
+        }`}
+      >
+        {recordsPublic
+          ? "🌐 공개 중 — 다른 크루원이 내 프로필 카드에서 최근 러닝 기록을 볼 수 있어요."
+          : "🔒 비공개 — 다른 크루원의 프로필 카드에서는 최근 러닝 기록이 보이지 않아요. 내 화면에서는 그대로 보입니다."}
+      </p>
+      {visibilityError && (
+        <p data-testid="records-visibility-error" className="mt-1 text-[11px] font-bold text-rose-600">
+          {visibilityError}
+        </p>
+      )}
     </div>
     {records.length === 0 ? (
       <p className="py-8 text-center text-[13px] text-slate-500">아직 기록이 없습니다.</p>
@@ -609,7 +688,7 @@ export function MeView({
                 </button>
               </div>
               <p className="mt-1 whitespace-nowrap text-[11px] leading-snug text-slate-500">
-                연결 {garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : "-"} · 이후 러닝 자동 반영
+                연결 {garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : "-"} · 러닝 자동 반영 중
               </p>
             </section>
           ) : (
@@ -617,9 +696,8 @@ export function MeView({
             <h2 className="text-[15px] font-extrabold text-slate-900">⌚ 가민 자동 연동</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
               가민 커넥트 시계에 저장한 러닝이 <b className="text-slate-800">크루허브 룰</b>에 맞춰 자동으로
-              인증됩니다. <b className="text-slate-800">크루 마일리지는 가민 연동 설정 시점 이후 활동부터</b>{" "}
-              반영되고, <b className="text-slate-800">훈련 추천(VDOT)은 연동 시점과 관계없이 최근 90일 가민 러닝 기록</b>을
-              분석합니다.
+              인증됩니다. <b className="text-slate-800">가민 러닝(야외·트레드밀·트레일·트랙)은 모두 월간 마일리지에</b>{" "}
+              반영되고, <b className="text-slate-800">훈련 추천(VDOT)은 최근 90일 가민 러닝 기록</b>을 분석합니다.
             </p>
 
             <div
@@ -638,7 +716,7 @@ export function MeView({
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-slate-500">
                   {garmin.connected
-                    ? `연결 ${garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : ""} · 이후 기록부터 마일리지 반영 · ID ${garmin.garminUserId?.slice(0, 8)}…`
+                    ? `연결 ${garmin.connectedAt ? formatKoreanDate(isoToKstDateKey(garmin.connectedAt)) : ""} · 러닝 자동 반영 중 · ID ${garmin.garminUserId?.slice(0, 8)}…`
                     : "가민 커넥트 OAuth 승인만 하면 자동으로 연결됩니다."}
                 </div>
               </div>
@@ -664,8 +742,8 @@ export function MeView({
                   <div className="min-w-0">
                     <div className="text-[12.5px] font-extrabold text-slate-800">⌚ 과거 가민 기록 불러오기</div>
                     <div className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      최근 90일 가민 활동을 가민 서버에 요청해 VDOT·훈련 러닝 기록에 반영합니다. 마일리지·대항전·챌린지
-                      집계는 가민 연동 시점 이후 기록만 반영됩니다.
+                      최근 90일 가민 활동을 가민 서버에 요청해 VDOT·훈련 러닝 기록에 반영합니다. 불러온 기록도 종목·최소 거리
+                      룰을 통과하면 월간 마일리지에 반영됩니다.
                     </div>
                   </div>
                   <button

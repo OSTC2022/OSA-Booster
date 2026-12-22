@@ -129,6 +129,8 @@ export type CrewMemberRow = {
   featured_pb?: string | null;
   /** PB 달성 대회 정보 {5k|10k|half|full: {race, date}} — 대표 PB 카드 3D 플립 뒷면 */
   pb_details?: unknown;
+  /** 내 러닝 기록 공개 여부 — true 공개(기본) / false 비공개(다른 크루원 프로필 카드에서 최근 러닝 기록 숨김) */
+  records_public?: boolean | null;
   created_at: string;
   updated_at: string;
 };

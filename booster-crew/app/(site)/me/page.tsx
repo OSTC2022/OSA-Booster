@@ -87,6 +87,7 @@ export default async function MePage({
         season={null}
         summary={{ totalKm: 0, runCount: 0, rank: null, memberCount: 0 }}
         records={[]}
+        recordsPublic={member.records_public !== false}
         badges={[]}
         monthKm={0}
         banner={null}
@@ -308,6 +309,7 @@ export default async function MePage({
         memberCount: memberStats.length,
       }}
       records={myRecords}
+      recordsPublic={member.records_public !== false}
       badges={badges}
       monthKm={badgeSummary.countedMonthKm}
       isAdmin={isPlatformAdmin(member) || member.crew_role === "owner"}

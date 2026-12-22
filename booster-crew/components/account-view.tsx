@@ -38,6 +38,8 @@ type Props = {
     pbDetails?: PbDetails;
   };
   account: { username: string; hasPassword: boolean };
+  /** 내 러닝 기록 공개 여부 — true 공개(기본) / false 비공개(다른 크루원 프로필 카드에서 최근 러닝 기록 숨김) */
+  recordsPublic?: boolean;
   crewless?: boolean;
   otherMemberCount?: number;
 };
@@ -52,6 +54,7 @@ export function AccountView({
   crew,
   profile,
   account,
+  recordsPublic: initialRecordsPublic = true,
   crewless = false,
   otherMemberCount = 0,
 }: Props) {
@@ -93,6 +96,44 @@ export function AccountView({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [infoErr, setInfoErr] = useState<string | null>(null);
   const genderRef = useRef<HTMLInputElement>(null);
+
+  // 내 러닝 기록 공개 / 비공개 (원클릭 · 낙관적 즉시 반영, 실패 시 롤백)
+  const [recordsPublic, setRecordsPublic] = useState(initialRecordsPublic);
+  const [recordsVisBusy, setRecordsVisBusy] = useState(false);
+  const [recordsVisMsg, setRecordsVisMsg] = useState<string | null>(null);
+  const [recordsVisErr, setRecordsVisErr] = useState<string | null>(null);
+
+  async function onSetRecordsPublic(next: boolean) {
+    if (recordsVisBusy || next === recordsPublic) return;
+    const prev = recordsPublic;
+    setRecordsPublic(next);
+    setRecordsVisErr(null);
+    setRecordsVisMsg(null);
+    setRecordsVisBusy(true);
+    try {
+      const res = await fetch("/api/me/records-visibility", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recordsPublic: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true || typeof data.recordsPublic !== "boolean") {
+        throw new Error(typeof data.error === "string" ? data.error : "공개 설정을 저장하지 못했습니다.");
+      }
+      setRecordsPublic(data.recordsPublic);
+      setRecordsVisMsg(
+        data.recordsPublic
+          ? "러닝 기록을 공개로 설정했습니다. 다른 크루원의 프로필 카드에 최근 러닝 기록이 표시됩니다."
+          : "러닝 기록을 비공개로 설정했습니다. 다른 크루원의 프로필 카드에서 최근 러닝 기록이 숨겨집니다.",
+      );
+      router.refresh();
+    } catch (err) {
+      setRecordsPublic(prev);
+      setRecordsVisErr(err instanceof Error ? err.message : "공개 설정을 저장하지 못했습니다.");
+    } finally {
+      setRecordsVisBusy(false);
+    }
+  }
 
   // 크루 나가기
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -380,6 +421,69 @@ export function AccountView({
             </button>
           </div>
         </form>
+      </section>
+
+      {/* 내 러닝 기록 공개 설정 — 원클릭 토글 */}
+      <section id="records-visibility" className="panel p-5 scroll-mt-20" data-testid="account-records-visibility">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[15px] font-extrabold text-slate-900">🔒 내 러닝 기록 공개 설정</h2>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+              비공개로 바꾸면 다른 크루원이 내 프로필 카드를 열었을 때{" "}
+              <b className="text-slate-700">최근 러닝 기록</b>이 보이지 않아요. 내 <b className="text-slate-700">/me</b>{" "}
+              화면·마일리지 합계·PB는 그대로 보입니다.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="내 러닝 기록 공개 설정"
+            data-testid="account-records-visibility-toggle"
+            className="inline-flex shrink-0 items-center rounded-full border border-sky-200 bg-sky-50/70 p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="account-records-visibility-public"
+              aria-pressed={recordsPublic}
+              disabled={recordsVisBusy}
+              onClick={() => void onSetRecordsPublic(true)}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
+                recordsPublic ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+              }`}
+            >
+              🌐 공개
+            </button>
+            <button
+              type="button"
+              data-testid="account-records-visibility-private"
+              aria-pressed={!recordsPublic}
+              disabled={recordsVisBusy}
+              onClick={() => void onSetRecordsPublic(false)}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
+                !recordsPublic ? "bg-slate-700 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+              }`}
+            >
+              🔒 비공개
+            </button>
+          </div>
+        </div>
+        <p
+          data-testid="account-records-visibility-status"
+          className={`mt-2 text-[11.5px] font-semibold ${recordsPublic ? "text-slate-400" : "text-slate-600"}`}
+        >
+          {recordsPublic
+            ? "🌐 공개 중 — 다른 크루원의 프로필 카드에 최근 러닝 기록이 보입니다."
+            : "🔒 비공개 — 다른 크루원의 프로필 카드에서 최근 러닝 기록이 숨겨집니다."}
+        </p>
+        {recordsVisErr && (
+          <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
+            {recordsVisErr}
+          </div>
+        )}
+        {recordsVisMsg && (
+          <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
+            {recordsVisMsg}
+          </div>
+        )}
       </section>
 
       {/* 내 프로필 (다른 크루원에게 보이는 카드) + 대표 PB */}

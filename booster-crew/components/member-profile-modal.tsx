@@ -64,6 +64,8 @@ type Profile = {
     totalRuns: number;
     avgPace: string | null;
   };
+  /** 내 러닝 기록 공개 여부 — false 면 recentLogs 가 비어 있고 비공개 안내를 표시한다 */
+  recordsPublic?: boolean;
   recentLogs: {
     id: string;
     activityDate: string;
@@ -614,7 +616,14 @@ export function MemberNameButton({
 
                 <div>
                   <div className="mb-1.5 text-[12px] font-extrabold text-slate-900">최근 러닝 기록</div>
-                  {profile.recentLogs.length === 0 ? (
+                  {profile.recordsPublic === false ? (
+                    <p
+                      data-testid="member-profile-records-private"
+                      className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-4 text-center text-[12px] font-semibold text-slate-500"
+                    >
+                      🔒 비공개로 설정된 기록입니다.
+                    </p>
+                  ) : profile.recentLogs.length === 0 ? (
                     <p className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-4 text-center text-[12px] text-slate-500">
                       아직 올라온 기록이 없습니다.
                     </p>

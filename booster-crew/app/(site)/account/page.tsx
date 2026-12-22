@@ -81,6 +81,7 @@ export default async function AccountPage() {
           username: member.username ?? "",
           hasPassword: Boolean(member.password_hash),
         }}
+        recordsPublic={member.records_public !== false}
       />
       <BlockedMembersPanel items={blockedMembers} />
     </div>
