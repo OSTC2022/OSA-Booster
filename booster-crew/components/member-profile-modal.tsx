@@ -7,6 +7,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { MemberAvatar } from "@/components/member-avatar";
 import { PbFlipCard } from "@/components/pb-flip-card";
+import { RoomHeroFlip } from "@/components/room-hero-flip";
 import type { MemberBadgeResult } from "@/lib/badges";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import {
@@ -332,40 +333,8 @@ export function MemberNameButton({
               <p className="py-10 text-center text-[13px] text-slate-500">프로필 불러오는 중…</p>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <MemberAvatar
-                      name={profile.name}
-                      avatarUrl={profile.avatarUrl ?? null}
-                      size={52}
-                      testId="member-profile-avatar"
-                    />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>
-                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
-                          {ROLE_LABEL[profile.crewRole] ?? "크루원"}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                        {profile.team && (
-                          <span
-                            className="rounded-full px-2 py-0.5"
-                            style={{ background: `${profile.team.color}22`, color: profile.team.color }}
-                          >
-                            {profile.team.name}
-                          </span>
-                        )}
-                        {profile.garminConnected ? (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
-                            ⌚ 가민 연동 인증
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">직접 입력</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CARD</span>
                   <button
                     type="button"
                     data-testid="member-profile-close"
@@ -375,6 +344,92 @@ export function MemberNameButton({
                   >
                     ×
                   </button>
+                </div>
+
+                {/* 회원 프로필 카드 — 사진을 흐릿하게 깐 배경 + 우측 상단 `↻ 사진` 으로 원본 사진 풀블리드 3D 플립
+                    (다른 회원도 프로필 모달에서 눌러볼 수 있음) */}
+                <div className="[perspective:1400px]" data-testid="member-profile-card-flip-wrap">
+                  <RoomHeroFlip
+                    testIdPrefix="member-profile"
+                    backClassName="rounded-2xl"
+                    flipAriaLabel={`${profile.name} 님의 프로필 사진 크게 보기`}
+                    flipTitle="뒤집어서 프로필 사진(원본) 풀블리드로 보기"
+                    backAriaLabel="카드 앞면으로 돌아가기"
+                    front={
+                      <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-white">
+                        {profile.avatarUrl ? (
+                          <div
+                            className="pointer-events-none absolute inset-0 overflow-hidden"
+                            aria-hidden="true"
+                            data-testid="member-profile-card-cover"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={profile.avatarUrl}
+                              alt=""
+                              className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
+                            />
+                            <div className="my-card-cover-scrim absolute inset-0" />
+                          </div>
+                        ) : null}
+                        <div className="relative flex min-h-[112px] items-center gap-3 p-3.5 pr-[62px]">
+                          <MemberAvatar
+                            name={profile.name}
+                            avatarUrl={profile.avatarUrl ?? null}
+                            size={52}
+                            testId="member-profile-avatar"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>
+                              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
+                                {ROLE_LABEL[profile.crewRole] ?? "크루원"}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                              {profile.team && (
+                                <span
+                                  className="rounded-full px-2 py-0.5"
+                                  style={{ background: `${profile.team.color}22`, color: profile.team.color }}
+                                >
+                                  {profile.team.name}
+                                </span>
+                              )}
+                              {profile.garminConnected ? (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                                  ⌚ 가민 연동 인증
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">직접 입력</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    }
+                    back={
+                      profile.avatarUrl ? (
+                        <div className="absolute inset-0 overflow-hidden rounded-2xl" data-testid="member-profile-photo-back">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={profile.avatarUrl}
+                            alt={`${profile.name} 프로필 사진`}
+                            className="absolute inset-0 h-full w-full object-cover object-center"
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          data-testid="member-profile-photo-back-empty"
+                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
+                        >
+                          <span className="text-[24px] leading-none" aria-hidden="true">
+                            🖼️
+                          </span>
+                          <p className="text-[12px] font-extrabold text-slate-700">등록된 프로필 사진이 없어요</p>
+                        </div>
+                      )
+                    }
+                  />
                 </div>
 
                 {/* ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 (낙관적 UI) */}

@@ -12,7 +12,11 @@ import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow, CrewSeasonRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "명예의 전당" };
+export const metadata: Metadata = {
+  title: "명예의 전당",
+  description: "역대 러닝 크루 대항전 우승 크루와 포디움 — 명예의 전당에서 지난 시즌 챔피언을 확인해 보세요.",
+  alternates: { canonical: "/hall" },
+};
 
 export default async function HallPage() {
   const session = await getSession();

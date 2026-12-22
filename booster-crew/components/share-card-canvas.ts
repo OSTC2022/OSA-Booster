@@ -20,6 +20,10 @@ import {
   type ShareTemplateId,
 } from "@/lib/share-card";
 import { BADGE_TIERS, type BadgeTier } from "@/lib/badges";
+import { SITE_NAME_EN } from "@/lib/site-brand";
+
+/** 카드에 찍는 브랜드 마크 (도메인 문구 crewhub.co.kr 는 중복이라 넣지 않는다) */
+const BRAND_MARK = SITE_NAME_EN.toUpperCase();
 
 export type ShareDefaultBackground = "navy" | "sunset" | "track";
 
@@ -37,6 +41,8 @@ export type ShareDisplayOptions = {
   duration: boolean;
   pace: boolean;
   heartRate: boolean;
+  /** 종목명(트레드밀·야외 러닝 등) 표시 — 기본 OFF */
+  activity: boolean;
   date: boolean;
   crew: boolean;
   name: boolean;
@@ -701,13 +707,21 @@ function drawClean(d: DrawCtx): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, H * 0.54, W, H * 0.46);
 
-  // 상단 행: 활동 칩 · 날짜
+  // 상단 행: (종목명 ON) 활동 칩 · (종목명 OFF + 워터마크 ON) 브랜드 마크 · 날짜
   const topY = 84;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `800 27px ${body}`;
-  ctx.fillStyle = "rgba(255,255,255,0.95)";
-  ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE, topY);
+  if (o.show.activity) {
+    ctx.font = `800 27px ${body}`;
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE, topY);
+  } else if (o.show.watermark) {
+    drawWatermark(ctx, BRAND_MARK, SIDE, topY, {
+      size: 25,
+      color: "rgba(255,255,255,0.9)",
+      spacing: 4,
+    });
+  }
   if (o.show.date) {
     ctx.textAlign = "right";
     ctx.font = `700 25px ${body}`;
@@ -768,13 +782,6 @@ function drawClean(d: DrawCtx): void {
     crewColor: "rgba(255,255,255,0.82)",
     maxWidth: badge ? W - SIDE * 2 - 190 : W - SIDE * 2 - 190,
   });
-  if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", W - SIDE, footY, {
-      size: 24,
-      color: "rgba(255,255,255,0.82)",
-      align: "right",
-    });
-  }
   if (badge) {
     drawBadgeSeal(ctx, W - SIDE - 62, H - 248, 58, badge, "light");
   }
@@ -829,18 +836,20 @@ function drawClassic(d: DrawCtx): void {
   ctx.fill();
   ctx.restore();
 
-  // 상단(사진 위) 행: 활동 칩 · 크루허브 워터마크
+  // 상단(사진 위) 행: (종목명 ON) 활동 칩 · 브랜드 마크
   const topY = 84;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `800 27px ${body}`;
-  ctx.fillStyle = "rgba(255,255,255,0.95)";
-  ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE, topY);
+  if (o.show.activity) {
+    ctx.font = `800 27px ${body}`;
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE, topY);
+  }
   if (o.show.watermark) {
     ctx.textAlign = "right";
     ctx.font = `900 28px ${body}`;
     ctx.fillStyle = "rgba(255,255,255,0.92)";
-    tracked(ctx, 4, () => ctx.fillText("CREWHUB", W - SIDE, topY));
+    tracked(ctx, 4, () => ctx.fillText(BRAND_MARK, W - SIDE, topY));
     ctx.textAlign = "left";
   }
 
@@ -903,14 +912,7 @@ function drawClassic(d: DrawCtx): void {
     }
   }
 
-  // 바 하단: 워터마크 · 뱃지 도장
-  const footY = H - 46;
-  if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", SIDE, footY, {
-      size: 22,
-      color: "rgba(191,219,254,0.78)",
-    });
-  }
+  // 바 하단: 뱃지 도장 (중복 도메인 문구 제거 — 브랜드 마크는 상단에 이미 표시)
   if (badge) {
     drawBadgeSeal(ctx, W - SIDE - 48, H - 108, 46, badge, "light");
   }
@@ -943,7 +945,8 @@ function drawCinematic(d: DrawCtx): void {
   ctx.textBaseline = "alphabetic";
   ctx.font = `800 22px ${body}`;
   ctx.fillStyle = "rgba(255,255,255,0.7)";
-  tracked(ctx, 7, () => ctx.fillText(o.show.watermark ? "CREWHUB · RUN LOG" : rec.activityLabel, SIDE, topY));
+  const topCaption = o.show.watermark ? `${BRAND_MARK} · RUN LOG` : o.show.activity ? rec.activityLabel : "";
+  if (topCaption) tracked(ctx, 7, () => ctx.fillText(topCaption, SIDE, topY));
   if (o.show.date) {
     ctx.textAlign = "right";
     ctx.font = `600 23px ${body}`;
@@ -957,17 +960,19 @@ function drawCinematic(d: DrawCtx): void {
   const heroSize = hero ? fitFontSize(ctx, hero.value, 300, 196, mono, W - SIDE * 2 - 130, 72) : 0;
   const heroTop = heroBase - heroSize * 0.78;
 
-  // eyebrow — 골드 라인 + 활동명
+  // eyebrow — 골드 라인 + 활동명 (종목명 토글 ON 일 때만)
   const eyebrowY = heroTop - (metrics.length > 0 ? 176 : 54);
-  ctx.strokeStyle = "rgba(245,166,35,0.95)";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(SIDE, eyebrowY - 9);
-  ctx.lineTo(SIDE + 52, eyebrowY - 9);
-  ctx.stroke();
-  ctx.font = `800 24px ${body}`;
-  ctx.fillStyle = "rgba(253,224,171,0.95)";
-  tracked(ctx, 5, () => ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE + 70, eyebrowY));
+  if (o.show.activity) {
+    ctx.strokeStyle = "rgba(245,166,35,0.95)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(SIDE, eyebrowY - 9);
+    ctx.lineTo(SIDE + 52, eyebrowY - 9);
+    ctx.stroke();
+    ctx.font = `800 24px ${body}`;
+    ctx.fillStyle = "rgba(253,224,171,0.95)";
+    tracked(ctx, 5, () => ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, SIDE + 70, eyebrowY));
+  }
 
   if (hero) {
     ctx.font = `300 ${heroSize}px ${mono}`;
@@ -1017,14 +1022,6 @@ function drawCinematic(d: DrawCtx): void {
   if (badge) {
     drawBadgeSeal(ctx, W - SIDE - 54, H - 186, 52, badge, "light");
   }
-  if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", W / 2, H - 44, {
-      size: 20,
-      color: "rgba(255,255,255,0.52)",
-      align: "center",
-      spacing: 5,
-    });
-  }
 }
 
 /* ── 템플릿 4: 에디토리얼 화이트 ──────────────────────────────── */
@@ -1042,7 +1039,8 @@ function drawEditorial(d: DrawCtx): void {
   ctx.textBaseline = "alphabetic";
   ctx.font = `900 22px ${body}`;
   ctx.fillStyle = "#0f172a";
-  tracked(ctx, 5, () => ctx.fillText(o.show.watermark ? "CREWHUB · RUN" : rec.activityLabel, P, topY));
+  const edTopCaption = o.show.watermark ? `${BRAND_MARK} · RUN` : o.show.activity ? rec.activityLabel : "";
+  if (edTopCaption) tracked(ctx, 5, () => ctx.fillText(edTopCaption, P, topY));
   if (o.show.date) {
     ctx.textAlign = "right";
     ctx.font = `600 22px ${body}`;
@@ -1134,19 +1132,14 @@ function drawEditorial(d: DrawCtx): void {
   if (badge) {
     drawBadgeSeal(ctx, W - P - 46, H - 156, 44, badge, "ink");
   }
-  if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", P, H - 46, {
-      size: 20,
-      color: "#94a3b8",
-      spacing: 3,
-    });
+  // 하단 우측 활동 라벨 (작게) — 종목명 토글 ON 일 때만 (중복 도메인 문구 제거)
+  if (o.show.activity) {
+    ctx.textAlign = "right";
+    ctx.font = `700 20px ${body}`;
+    ctx.fillStyle = "#64748b";
+    ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, W - P, H - 46);
+    ctx.textAlign = "left";
   }
-  // 하단 우측 활동 라벨 (작게)
-  ctx.textAlign = "right";
-  ctx.font = `700 20px ${body}`;
-  ctx.fillStyle = "#64748b";
-  ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, W - P, H - 46);
-  ctx.textAlign = "left";
 }
 
 /* ── 템플릿 5: 트랙 스플릿 (랩타임 전용) ────────────────────────── */
@@ -1190,7 +1183,7 @@ function drawLaps(d: DrawCtx): void {
   ctx.textBaseline = "alphabetic";
   ctx.font = `800 24px ${body}`;
   ctx.fillStyle = "#67e8f9";
-  tracked(ctx, 4, () => ctx.fillText("⏱ 트랙 스플릿 · LAP SPLITS", SIDE, topY));
+  tracked(ctx, 4, () => ctx.fillText("⏱ 트랙 스플릿 · 구간 페이스", SIDE, topY));
   if (o.show.date) {
     ctx.textAlign = "right";
     ctx.font = `700 24px ${body}`;
@@ -1205,13 +1198,13 @@ function drawLaps(d: DrawCtx): void {
     ctx.textAlign = "center";
     ctx.font = `900 46px ${body}`;
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("랩타임 데이터가 필요한 템플릿", W / 2, H * 0.44);
+    ctx.fillText("구간 스플릿 데이터가 필요한 템플릿", W / 2, H * 0.44);
     ctx.font = `700 30px ${body}`;
     ctx.fillStyle = "rgba(207,250,254,0.85)";
-    ctx.fillText("랩타임 데이터가 있는 기록에서 활성화됩니다", W / 2, H * 0.44 + 62);
+    ctx.fillText("스플릿 데이터가 있는 기록에서 활성화됩니다", W / 2, H * 0.44 + 62);
     ctx.font = `600 24px ${body}`;
     ctx.fillStyle = "rgba(207,250,254,0.6)";
-    const lines = wrapText(ctx, "가민 랩·스플릿 데이터가 함께 저장된 러닝 기록을 선택하면 구간별 페이스 그래프와 랩타임 표가 자동으로 그려집니다.", W - 200);
+    const lines = wrapText(ctx, "가민 활동의 구간 스플릿 데이터가 함께 저장된 러닝 기록을 선택하면 구간별 페이스 그래프와 스플릿 표가 자동으로 그려집니다.", W - 200);
     let ly = H * 0.44 + 132;
     for (const line of lines) {
       ctx.fillText(line, W / 2, ly);
@@ -1277,9 +1270,9 @@ function drawLaps(d: DrawCtx): void {
   const chipH = 52;
   let cx = SIDE;
   const chips: { text: string; accent: boolean }[] = [
-    { text: `⚡ 최고 페이스 ${formatSharePace(fastest.paceSecPerKm)}/km · ${fastest.index}랩`, accent: true },
+    { text: `⚡ 최고 페이스 ${formatSharePace(fastest.paceSecPerKm)}/km · ${fastest.index}구간`, accent: true },
     { text: `평균 ${formatSharePace(avgPace)}/km`, accent: false },
-    { text: `랩 ${laps.length}개`, accent: false },
+    { text: `구간 ${laps.length}개`, accent: false },
   ];
   for (const c of chips) {
     ctx.font = `800 23px ${body}`;
@@ -1297,9 +1290,9 @@ function drawLaps(d: DrawCtx): void {
     cx += cw + 14;
   }
 
-  // 구간별 페이스 바 그래프
-  const chartTop = chipY + chipH + 46;
-  const chartH = isTall ? 400 : isSquare ? 220 : 320;
+  // 구간별 페이스 그래프 — 막대(구간 페이스) + 꺾은선(구간별 흐름) + 구간별 페이스 라벨
+  const chartTop = chipY + chipH + 54;
+  const chartH = isTall ? 380 : isSquare ? 215 : 300;
   const chartLeft = SIDE;
   const chartRight = W - SIDE;
   const chartW = chartRight - chartLeft;
@@ -1308,11 +1301,14 @@ function drawLaps(d: DrawCtx): void {
   const barW = clamp(slot * 0.58, 4, 66);
   const fastestPace = fastest.paceSecPerKm;
   const slowestPace = slowest.paceSecPerKm || fastestPace + 1;
+  const barAreaH = chartH - 34; // 막대 위 페이스 라벨 자리 확보
+  const points: { x: number; y: number; isBest: boolean }[] = [];
+  const labelStep = n <= 18 ? 1 : Math.ceil(n / 14);
   for (let i = 0; i < n; i += 1) {
     const lap = laps[i];
     const rel = (slowestPace - lap.paceSecPerKm) / Math.max(1, slowestPace - fastestPace);
     const hRatio = 0.32 + 0.68 * clamp(rel, 0, 1);
-    const bh = Math.max(18, chartH * hRatio);
+    const bh = Math.max(18, barAreaH * hRatio);
     const bx = chartLeft + i * slot + (slot - barW) / 2;
     const by = chartTop + chartH - bh;
     const isBest = lap.index === fastest.index;
@@ -1331,10 +1327,14 @@ function drawLaps(d: DrawCtx): void {
       ctx.strokeStyle = "rgba(253,230,138,0.9)";
       ctx.lineWidth = 3;
       ctx.stroke();
+    }
+    points.push({ x: bx + barW / 2, y: by, isBest });
+    // 구간별 페이스 라벨 (막대 위)
+    if (i % labelStep === 0 || isBest || i === n - 1) {
       ctx.textAlign = "center";
-      ctx.font = `900 22px ${mono}`;
-      ctx.fillStyle = "#fde68a";
-      ctx.fillText(formatSharePace(lap.paceSecPerKm), bx + barW / 2, by - 12);
+      ctx.font = `${isBest ? 900 : 800} ${isBest ? 19 : 15}px ${mono}`;
+      ctx.fillStyle = isBest ? "#fde68a" : "rgba(207,250,254,0.88)";
+      ctx.fillText(formatSharePace(lap.paceSecPerKm), bx + barW / 2, by - (isBest ? 12 : 10));
     }
     if (n <= 16 || i % Math.ceil(n / 12) === 0 || i === n - 1) {
       ctx.textAlign = "center";
@@ -1343,12 +1343,31 @@ function drawLaps(d: DrawCtx): void {
       ctx.fillText(String(lap.index), bx + barW / 2, chartTop + chartH + 28);
     }
   }
+  // 꺾은선 — 구간별 페이스 흐름 (막대 꼭대기를 잇는 라인 + 점)
+  if (points.length > 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+    for (const pt of points) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.isBest ? 6 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = pt.isBest ? "#fde68a" : "#ffffff";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   // 기준선
   ctx.fillStyle = "rgba(207,250,254,0.18)";
   ctx.fillRect(chartLeft, chartTop + chartH, chartW, 2);
   ctx.textAlign = "left";
 
-  // 랩타임 표
+  // 구간 스플릿 표
   const footerH = 116;
   const tableTop = chartTop + chartH + 70;
   const tableBottom = H - footerH;
@@ -1389,7 +1408,7 @@ function drawLaps(d: DrawCtx): void {
     ctx.textAlign = "left";
     const hx = [0, 0.16, 0.4, 0.65, 0.87];
     const paceX = hasHr ? hx[3] : 0.69;
-    ctx.fillText("랩", colX + colW * hx[0] + 8, tableTop + 20);
+    ctx.fillText("구간", colX + colW * hx[0] + 8, tableTop + 20);
     ctx.fillText("거리(km)", colX + colW * hx[1], tableTop + 20);
     ctx.fillText("시간", colX + colW * hx[2], tableTop + 20);
     ctx.fillText("페이스", colX + colW * paceX, tableTop + 20);
@@ -1406,7 +1425,7 @@ function drawLaps(d: DrawCtx): void {
       if (isOverflowRow) {
         ctx.font = `700 ${fontSize - 2}px ${body}`;
         ctx.fillStyle = "rgba(207,250,254,0.62)";
-        ctx.fillText(`… 외 ${overflow}랩 · 마지막 ${lap.index}랩`, colX + 8, rowY + rowH * 0.68);
+        ctx.fillText(`… 외 ${overflow}구간 · 마지막 ${lap.index}구간`, colX + 8, rowY + rowH * 0.68);
         return;
       }
       if (r % 2 === 0) {
@@ -1439,7 +1458,7 @@ function drawLaps(d: DrawCtx): void {
     });
   }
 
-  // 하단: 이름 · 크루 · 워터마크
+  // 하단: 이름 · 크루 · 브랜드 마크 (중복 도메인 문구는 넣지 않는다)
   const footY = H - 62;
   drawNameCrewInline(ctx, o, SIDE, footY, {
     nameSize: 40,
@@ -1449,10 +1468,11 @@ function drawLaps(d: DrawCtx): void {
     maxWidth: W - SIDE * 2 - 190,
   });
   if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", W - SIDE, footY, {
-      size: 22,
+    drawWatermark(ctx, BRAND_MARK, W - SIDE, footY, {
+      size: 21,
       color: "rgba(207,250,254,0.75)",
       align: "right",
+      spacing: 3,
     });
   }
 }
@@ -1644,7 +1664,8 @@ function drawSpecial(d: DrawCtx, variant: SpecialVariant): void {
   ctx.textBaseline = "alphabetic";
   ctx.font = `800 22px ${body}`;
   ctx.fillStyle = pal.sub;
-  tracked(ctx, 5, () => ctx.fillText(o.show.watermark ? "CREWHUB" : rec.activityLabel, SIDE, topY));
+  const spTopCaption = o.show.watermark ? BRAND_MARK : o.show.activity ? rec.activityLabel : "";
+  if (spTopCaption) tracked(ctx, 5, () => ctx.fillText(spTopCaption, SIDE, topY));
   if (o.show.date) {
     ctx.textAlign = "right";
     ctx.font = `700 23px ${body}`;
@@ -1701,7 +1722,9 @@ function drawSpecial(d: DrawCtx, variant: SpecialVariant): void {
     const labelY = heroBase - Math.round((square ? 150 : 190) * 0.86) - 26;
     ctx.font = `800 22px ${body}`;
     ctx.fillStyle = pal.sub;
-    tracked(ctx, 4, () => ctx.fillText(`${rec.activityEmoji} ${rec.activityLabel}`, W / 2, labelY));
+    tracked(ctx, 4, () =>
+      ctx.fillText(o.show.activity ? `${rec.activityEmoji} ${rec.activityLabel}` : hero.label, W / 2, labelY),
+    );
     const unitW = hero.unit ? 120 : 0;
     const hs = fitFontSize(ctx, hero.value, 900, square ? 168 : 214, mono, W - SIDE * 2 - unitW, 70);
     ctx.font = `900 ${hs}px ${mono}`;
@@ -1775,15 +1798,6 @@ function drawSpecial(d: DrawCtx, variant: SpecialVariant): void {
     );
   }
 
-  // 워터마크
-  if (o.show.watermark) {
-    drawWatermark(ctx, "crewhub.co.kr", W / 2, H - 54, {
-      size: 23,
-      color: pal.sub,
-      align: "center",
-      spacing: 4,
-    });
-  }
 }
 
 /* ── 메인 렌더 ───────────────────────────────────────────────── */

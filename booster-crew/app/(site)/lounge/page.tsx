@@ -6,13 +6,18 @@ import { CrewDirectory } from "@/components/crew-directory";
 import { LoungeBoard } from "@/components/lounge-board";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
 import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { SITE_NAME } from "@/lib/site-brand";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
 import { getLoungeBoardPosts } from "@/lib/lounge-data";
 import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "크루허브 광장" };
+export const metadata: Metadata = {
+  title: `${SITE_NAME} 광장`,
+  description: `${SITE_NAME} 광장 — 전국 러닝 크루 탐색, 대회 일정, 크루원들의 러닝 소식을 한곳에서 만나 보세요.`,
+  alternates: { canonical: "/lounge" },
+};
 
 type LoungeTab = "crews" | "marathon" | "feed";
 

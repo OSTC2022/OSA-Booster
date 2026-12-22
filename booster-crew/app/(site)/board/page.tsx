@@ -31,7 +31,11 @@ import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewMileageLogRow, CrewRow, CrewSeasonRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "크루대항전 보드" };
+export const metadata: Metadata = {
+  title: "크루대항전 보드",
+  description: "전국 러닝 크루 월간 마일리지 대항전 — 시즌 순위, 크루별 기록, 이번 달 참전 현황을 보드에서 확인하세요.",
+  alternates: { canonical: "/board" },
+};
 
 function seasonPeriodLabel(season: CrewSeasonRow): string {
   const { startsAt, endsAt } = seasonWindow(season);

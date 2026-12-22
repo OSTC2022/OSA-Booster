@@ -22,7 +22,11 @@ import {
 import type { CrewShopProductRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "상점" };
+export const metadata: Metadata = {
+  title: "상점",
+  description: "러닝 크루를 위한 제휴 러닝 용품과 크루 활동 할인 쿠폰 — 크루원 혜택을 확인해 보세요.",
+  alternates: { canonical: "/shop" },
+};
 
 function ProductCard({
   p,

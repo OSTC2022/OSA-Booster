@@ -1,11 +1,13 @@
 import type { MetadataRoute } from "next";
 
+import { SITE_DESCRIPTION, SITE_LANG, SITE_NAME, SITE_NAME_EN } from "@/lib/site-brand";
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "크루허브 CrewHub",
-    short_name: "CrewHub",
-    description: "가민 자동 연동부터 크루방·주간 훈련표·대회 일정까지, 전국 러닝 크루가 모이는 크루허브",
-    lang: "ko",
+    name: `${SITE_NAME} ${SITE_NAME_EN}`,
+    short_name: SITE_NAME_EN,
+    description: SITE_DESCRIPTION,
+    lang: SITE_LANG,
     dir: "ltr",
     start_url: "/",
     scope: "/",

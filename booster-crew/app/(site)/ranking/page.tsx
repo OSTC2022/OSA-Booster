@@ -29,7 +29,11 @@ import {
 } from "@/lib/official-records-data";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "공식기록 랭킹" };
+export const metadata: Metadata = {
+  title: "공식기록 랭킹",
+  description: "전국 러닝 크루 회원들의 공식 마라톤 대회 기록(Full · Half · 10K · 5K) 랭킹 — 나이대·성별·지역별 순위를 확인해 보세요.",
+  alternates: { canonical: "/ranking" },
+};
 
 const PAGE_SIZE = 100;
 

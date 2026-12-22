@@ -50,7 +50,7 @@ export type ShareTemplateDef = {
   accent: string;
 };
 
-/** 스트라바 감성 공유 카드 템플릿 8종 (무료 4 + 랩타임 전용 1 + 월간 마일리지 해금 3) */
+/** 스트라바 감성 공유 카드 템플릿 8종 (무료 4 + 구간 페이스 스플릿 1 + 월간 마일리지 해금 3) */
 export const SHARE_TEMPLATES: readonly ShareTemplateDef[] = [
   {
     id: "clean",
@@ -86,8 +86,8 @@ export const SHARE_TEMPLATES: readonly ShareTemplateDef[] = [
   },
   {
     id: "laps",
-    name: "트랙 스플릿 · 랩타임",
-    sub: "구간별 페이스 바 + 1km~Nkm 랩타임 표",
+    name: "트랙 스플릿 · 구간 페이스",
+    sub: "구간별 페이스 그래프 + km 스플릿 표",
     kind: "laps",
     swatch: "linear-gradient(135deg,#082f49 0%,#0e7490 58%,#22d3ee 100%)",
     accent: "#22d3ee",
@@ -367,7 +367,7 @@ export function isTemplateAvailable(input: {
   if (template.kind === "laps") {
     return hasLaps
       ? { usable: true, unlocked: true, reason: null }
-      : { usable: false, unlocked: false, reason: "랩타임 데이터가 있는 기록에서 활성화됩니다" };
+      : { usable: false, unlocked: false, reason: "스플릿 데이터가 있는 기록에서 활성화됩니다" };
   }
   if (template.kind === "unlock") {
     const target = template.unlockKm ?? 100;
