@@ -86,6 +86,31 @@
   }
 }
 
+/* 레전드 메탈릭 뱃지 — 미묘한 빛 반사(글로우는 SVG 필터, 반사는 이 스윕) */
+@keyframes badge-sheen {
+  0%,
+  58% {
+    transform: translateX(-6px);
+    opacity: 0;
+  }
+  68% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(118px);
+    opacity: 0;
+  }
+}
+.badge-sheen {
+  animation: badge-sheen 3.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-sheen {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;

@@ -591,7 +591,7 @@ export function MemberNameButton({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-extrabold text-slate-800">🏅 획득 뱃지</span>
                       <span className="text-[10.5px] font-bold text-slate-500">
-                        {profile.badges.filter((b) => b.earned).length} / {profile.badges.length}
+                        획득 {profile.badges.filter((b) => b.earned).length} / {profile.badges.length}
                       </span>
                     </div>
                     <div className="mt-2">

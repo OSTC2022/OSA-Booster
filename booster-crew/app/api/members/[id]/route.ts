@@ -1,6 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getSession } from "@/lib/auth";
-import { evaluateBadges, summarizeBadgeLogs } from "@/lib/badges";
+import { loadMemberBadges } from "@/lib/badges-server";
 import { getCurrentSeason } from "@/lib/data";
 import { getMemberSocialState } from "@/lib/social";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -62,7 +62,7 @@ export async function GET(
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
   const member = memberData as ProfileMember;
 
-  const [crewRes, garminRes, logsRes, season, officialRes, teamRes, social] = await Promise.all([
+  const [crewRes, garminRes, logsRes, season, officialRes, teamRes, social, badgeTask] = await Promise.all([
     member.crew_id
       ? db
           .from("crews")
@@ -98,6 +98,8 @@ export async function GET(
       isSelf: Boolean(session?.member.id && session.member.id === member.id),
       blockedByMe: false,
     })),
+    // 크루허브 50종 뱃지 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
+    loadMemberBadges(db, { id: member.id, crew_id: member.crew_id, team_id: member.team_id }),
   ]);
 
   const crewRow = (crewRes.data as
@@ -169,14 +171,8 @@ export async function GET(
     memo: l.memo,
   }));
 
-  // 크루허브 전용 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
-  const today = todayKstDateKey();
-  const badges = evaluateBadges({
-    today,
-    summary: summarizeBadgeLogs(logs, today),
-    garminConnected: Boolean(garminRes.data),
-    officialRecords: (officialRes.data as { distance: string; record_seconds: number }[] | null) ?? [],
-  });
+  // 크루허브 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개)
+  const { badges } = badgeTask;
 
   // PB 달성 대회 정보 (pb_details) + 공식기록 폴백
   const pbDetails = normalizePbDetails(member.pb_details);

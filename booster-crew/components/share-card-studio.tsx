@@ -11,6 +11,7 @@ import {
   type ShareDisplayOptions,
 } from "@/components/share-card-canvas";
 import type { MemberBadgeResult } from "@/lib/badges";
+import { BADGE_TIERS } from "@/lib/badges";
 import {
   SHARE_RATIOS,
   SHARE_TEMPLATES,
@@ -177,7 +178,15 @@ export function ShareCardStudio({
       : null;
 
   const badgeStamp: ShareBadgeStamp | null =
-    show.badgeStamp && stampBadge ? { emoji: stampBadge.emoji, name: stampBadge.name } : null;
+    show.badgeStamp && stampBadge
+      ? {
+          emoji: stampBadge.emoji,
+          name: stampBadge.name,
+          tier: stampBadge.tier,
+          mark: stampBadge.mark ?? null,
+          markSub: stampBadge.markSub ?? null,
+        }
+      : null;
 
   // Canvas 렌더 (상태가 바뀔 때마다 1080px 캔버스를 다시 그린다)
   useEffect(() => {
@@ -748,7 +757,7 @@ export function ShareCardStudio({
                     >
                       {earnedBadges.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.emoji} {b.name}
+                          {b.emoji} {b.name} · {BADGE_TIERS[b.tier].label}
                         </option>
                       ))}
                     </select>

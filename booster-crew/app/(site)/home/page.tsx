@@ -16,7 +16,7 @@ import { MyCardSocial } from "@/components/my-card-social";
 import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-card";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
-import { evaluateBadges, summarizeBadgeLogs, type BadgeLogLike } from "@/lib/badges";
+import { loadMemberBadges } from "@/lib/badges-server";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
@@ -94,7 +94,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeLogsRes] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -138,11 +138,8 @@ export default async function HomePage({
       .limit(30),
     // MY CARD ❤️ 좋아요 · 🔔 구독자 수
     getMemberSocialState(member.id, member.id).catch(() => null),
-    // 크루허브 전용 뱃지 판정용 — 마일리지·연속 러닝 요약(날짜·인정거리·집계여부 최소 컬럼)
-    db
-      .from("crew_mileage_logs")
-      .select("activity_date, credited_km, mileage_counted")
-      .eq("member_id", member.id),
+    // 크루허브 50종 뱃지 판정 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
+    loadMemberBadges(db, { id: member.id, crew_id: crew.id, team_id: member.team_id }, today),
   ]);
   const members = ((membersRes.data as { id: string; name: string; crew_role: string }[] | null) ?? []) as Pick<
     CrewMemberRow,
@@ -187,14 +184,9 @@ export default async function HomePage({
   const garminConnected = Boolean(garminConn);
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
-  // 크루허브 전용 뱃지 — MY CARD 에 대표 획득 뱃지(최대 3개) 표시
-  const badgeSummary = summarizeBadgeLogs((badgeLogsRes.data as BadgeLogLike[] | null) ?? [], today);
-  const myBadges = evaluateBadges({
-    today,
-    summary: badgeSummary,
-    garminConnected,
-    officialRecords: myOfficialRows,
-  });
+  // 크루허브 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
+  const { badges: myBadges } = badgeTask;
+  const myBadgeEarned = myBadges.filter((b) => b.earned).length;
 
   const season = current?.season ?? null;
   const phase = current?.phase ?? null;
@@ -624,8 +616,8 @@ export default async function HomePage({
               </Link>
             )}
 
-            {/* 크루허브 전용 뱃지 — 대표 획득 뱃지 최대 3개 미니 칩 */}
-            {myBadges.some((b) => b.earned) && (
+            {/* 크루허브 50종 뱃지 — 획득 N / 50 + 상위 등급 대표 획득 뱃지 최대 3개 미니 칩 */}
+            {myBadgeEarned > 0 && (
               <Link
                 href="/me#badges"
                 data-testid="home-my-badges"
@@ -633,8 +625,7 @@ export default async function HomePage({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-slate-600">
-                    🏅 내 뱃지
-                    <span className="ml-1 text-blue-700">{myBadges.filter((b) => b.earned).length}</span>
+                    🏅 내 뱃지 · 획득 <b className="text-blue-700">{myBadgeEarned}</b> / {myBadges.length}
                   </span>
                   <span className="shrink-0 text-[10.5px] font-bold text-blue-600">전체 보기 ›</span>
                 </div>

@@ -19,12 +19,17 @@ import {
   type ShareRecord,
   type ShareTemplateId,
 } from "@/lib/share-card";
+import { BADGE_TIERS, type BadgeTier } from "@/lib/badges";
 
 export type ShareDefaultBackground = "navy" | "sunset" | "track";
 
 export type ShareBadgeStamp = {
   emoji: string;
   name: string;
+  /** 50종 메탈릭 엠블럼 — 등급·마크가 있으면 금속 링 엠블럼으로 그린다 (없으면 기존 이모지 도장 호환) */
+  tier?: BadgeTier;
+  mark?: string | null;
+  markSub?: string | null;
 };
 
 export type ShareDisplayOptions = {
@@ -392,14 +397,87 @@ function drawBadgeSeal(
   badge: ShareBadgeStamp,
   style: "light" | "ink" | "gold",
 ): void {
-  const ring = style === "ink" ? "rgba(15,23,42,0.82)" : style === "gold" ? "#f5c04d" : "rgba(255,255,255,0.92)";
+  const textColor = style === "ink" ? "#0f172a" : style === "gold" ? "#fde68a" : "#ffffff";
+
+  if (badge.tier) {
+    // 50종 메탈릭 엠블럼 스타일 — 금속 링 + 안쪽 원판 + 마크/심볼
+    const meta = BADGE_TIERS[badge.tier];
+    ctx.save();
+    if (badge.tier === "legend" || badge.tier === "platinum") {
+      ctx.shadowColor = meta.glow;
+      ctx.shadowBlur = r * 0.55;
+    }
+    // 금속 링
+    const ring = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    meta.stops.forEach((c, i) => {
+      ring.addColorStop(i / Math.max(1, meta.stops.length - 1), c);
+    });
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = ring;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "transparent";
+    // 안쪽 원판
+    const inner = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.05, cx, cy, r * 0.86);
+    inner.addColorStop(0, meta.innerFrom);
+    inner.addColorStop(1, meta.innerTo);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+    ctx.fillStyle = inner;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.32)";
+    ctx.lineWidth = Math.max(1.2, r * 0.03);
+    ctx.stroke();
+    // 상단 광택
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+    ctx.clip();
+    const gloss = ctx.createLinearGradient(cx - r * 0.6, cy - r, cx + r * 0.2, cy + r * 0.1);
+    gloss.addColorStop(0, "rgba(255,255,255,0.38)");
+    gloss.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gloss;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 1.2);
+    ctx.restore();
+
+    // 가운데 마크 or 이모지
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const mark = badge.mark ?? null;
+    if (mark) {
+      const size = mark.length >= 4 ? r * 0.42 : mark.length === 3 ? r * 0.5 : r * 0.62;
+      ctx.font = `900 ${Math.round(size)}px ${getBodyFont(ctx)}`;
+      ctx.fillStyle = meta.ink;
+      ctx.fillText(mark, cx, cy + (badge.markSub ? -r * 0.12 : r * 0.02));
+      if (badge.markSub) {
+        ctx.font = `800 ${Math.max(8, Math.round(r * 0.21))}px ${getBodyFont(ctx)}`;
+        ctx.fillStyle = meta.ink;
+        ctx.globalAlpha = 0.82;
+        ctx.fillText(badge.markSub, cx, cy + r * 0.34);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      ctx.font = `${Math.round(r * 0.92)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.fillText(badge.emoji, cx, cy - r * 0.02);
+    }
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `900 ${Math.max(14, Math.round(r * 0.27))}px ${getBodyFont(ctx)}`;
+    ctx.fillStyle = textColor;
+    ctx.fillText(badge.name, cx, cy + r + Math.max(20, r * 0.46), r * 3.2);
+    ctx.restore();
+    return;
+  }
+
+  // 기존 호환 — 등급 정보가 없는 예전 도장
+  const ring =
+    style === "ink" ? "rgba(15,23,42,0.82)" : style === "gold" ? "#f5c04d" : "rgba(255,255,255,0.92)";
   const fill =
     style === "ink"
       ? "rgba(255,255,255,0.9)"
       : style === "gold"
         ? "rgba(28,25,23,0.72)"
         : "rgba(15,23,42,0.28)";
-  const textColor = style === "ink" ? "#0f172a" : style === "gold" ? "#fde68a" : "#ffffff";
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
