@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type BadgeTip = {
   id: string;
   name: string;
-  /** 뷰포트 기준 고정 위치 (left, top) */
-  left: number;
-  top: number;
+  /** 아이콘 가로 정중앙 (뷰포트 기준 px) — 꼬리는 항상 이 x를 가리킨다 */
+  anchorX: number;
+  /** 말풍선 세로 기준선 (위: 아이콘 top - 8, 아래: 아이콘 bottom + 8) */
+  anchorY: number;
   placeBelow: boolean;
   /** 클릭/탭으로 고정된 툴팁 — 마우스 이탈로 닫히지 않는다 */
   pinned: boolean;
 };
 
-/** 아이콘 위(공간이 부족하면 아래)에 뜨는 말풍선 툴팁 위치 — 뷰포트 안으로 좌우 보정 */
-function tipSpot(el: HTMLElement): { left: number; top: number; placeBelow: boolean } {
+/** 화면 좌우 끝에서 말풍선 박스가 유지하는 최소 여백(px) */
+const VIEWPORT_EDGE = 6;
+/** 꼬리(6px 회전 사각형) 중심이 둥근 모서리 안쪽에 머무는 최소 거리(px) */
+const ARROW_PAD = 10;
+
+/** 아이콘 위(공간이 부족하면 아래)에 뜨는 말풍선 툴팁 기준점 — 좌우 보정은 렌더 시 실제 폭으로 계산 */
+function tipSpot(el: HTMLElement): { anchorX: number; anchorY: number; placeBelow: boolean } {
   const r = el.getBoundingClientRect();
   const placeBelow = r.top < 64;
-  const half = 72;
-  const left = Math.min(Math.max(r.left + r.width / 2, half), Math.max(half, window.innerWidth - half));
-  return { left, top: placeBelow ? r.bottom + 8 : r.top - 8, placeBelow };
+  return {
+    anchorX: r.left + r.width / 2,
+    anchorY: placeBelow ? r.bottom + 8 : r.top - 8,
+    placeBelow,
+  };
 }
 
 /**
@@ -76,28 +84,59 @@ export function useBadgeTooltip() {
   };
 }
 
-/** 뱃지 이름 말풍선 툴팁 (body 포털 · z-40 · whitespace-nowrap) */
-export function BadgeNameTooltip({ tip, testId }: { tip: BadgeTip | null; testId?: string }) {
-  if (!tip || typeof document === "undefined") return null;
-  return createPortal(
+/**
+ * 말풍선 본체 — 실제 렌더 폭을 측정해
+ *  · 박스는 화면 좌우 여백 안으로 밀어 넣어 잘리지 않게 하고(VIEWPORT_EDGE)
+ *  · 꼬리(삼각형)는 아이콘 가로 정중앙(anchorX)을 정확히 가리키게 따로 배치한다
+ *    (박스가 화면 끝에서 밀려도 꼬리만 박스 안쪽에서 이동 → 아이콘-꼬리 중심 오차 0px)
+ */
+function BadgeTooltipBubble({ tip, testId }: { tip: BadgeTip; testId?: string }) {
+  const boxRef = useRef<HTMLSpanElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; arrowLeft: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const vw = window.innerWidth;
+    const left = Math.max(VIEWPORT_EDGE, Math.min(tip.anchorX - w / 2, vw - VIEWPORT_EDGE - w));
+    const arrowLeft = Math.min(
+      Math.max(tip.anchorX - left, ARROW_PAD),
+      Math.max(ARROW_PAD, w - ARROW_PAD),
+    );
+    setPos({ left, arrowLeft });
+  }, [tip]);
+
+  return (
     <span
+      ref={boxRef}
       role="tooltip"
       data-testid={testId}
       className="pointer-events-none fixed z-40 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10.5px] leading-none font-extrabold text-white shadow-[0_10px_24px_-10px_rgba(15,23,42,0.75)]"
       style={{
-        left: tip.left,
-        top: tip.top,
-        transform: tip.placeBelow ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+        left: pos ? pos.left : Math.max(VIEWPORT_EDGE, tip.anchorX),
+        top: tip.anchorY,
+        transform: tip.placeBelow ? "translateY(0)" : "translateY(-100%)",
+        visibility: pos ? "visible" : "hidden",
       }}
     >
       {tip.name}
       <span
         aria-hidden="true"
-        className={`absolute left-1/2 h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-slate-900 ${
+        className={`absolute h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-slate-900 ${
           tip.placeBelow ? "-top-[3px]" : "-bottom-[3px]"
         }`}
+        style={{ left: pos ? pos.arrowLeft : "50%" }}
       />
-    </span>,
+    </span>
+  );
+}
+
+/** 뱃지 이름 말풍선 툴팁 (body 포털 · z-40 · whitespace-nowrap) */
+export function BadgeNameTooltip({ tip, testId }: { tip: BadgeTip | null; testId?: string }) {
+  if (!tip || typeof document === "undefined") return null;
+  return createPortal(
+    <BadgeTooltipBubble key={tip.id} tip={tip} testId={testId} />,
     document.body,
   );
 }

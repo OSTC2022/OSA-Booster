@@ -336,33 +336,23 @@ export function MemberBadgeMiniRow({
 }) {
   const { tip, showTip, hideHover, closeTip } = useBadgeTooltip();
   const total = countEarnedBadges(badges);
-  if (total === 0) {
-    if (!showZero) return null;
-    return (
-      <div data-testid={testId} className="flex flex-wrap items-center gap-1">
-        <span
-          data-testid={`${testId}-more`}
-          aria-label="뱃지 0개"
-          className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-white/80 p-0 text-[10.5px] leading-none font-extrabold text-slate-400"
-        >
-          +0
-        </span>
-      </div>
-    );
-  }
-  let top: MemberBadgeResult[];
-  if (pickedIds && pickedIds.length > 0) {
-    const earned = badges.filter((b) => b.earned);
-    const picked: MemberBadgeResult[] = [];
-    for (const id of pickedIds) {
-      const hit = earned.find((b) => b.id === id);
-      if (hit && !picked.includes(hit)) picked.push(hit);
-      if (picked.length >= max) break;
+  if (total === 0 && !showZero) return null;
+  let top: MemberBadgeResult[] = [];
+  if (total > 0) {
+    if (pickedIds && pickedIds.length > 0) {
+      const earned = badges.filter((b) => b.earned);
+      const picked: MemberBadgeResult[] = [];
+      for (const id of pickedIds) {
+        const hit = earned.find((b) => b.id === id);
+        if (hit && !picked.includes(hit)) picked.push(hit);
+        if (picked.length >= max) break;
+      }
+      top = picked.length > 0 ? picked : pickTopEarnedBadges(badges, max);
+    } else {
+      top = pickTopEarnedBadges(badges, max);
     }
-    top = picked.length > 0 ? picked : pickTopEarnedBadges(badges, max);
-  } else {
-    top = pickTopEarnedBadges(badges, max);
   }
+  // 표시한 뱃지 외 남는 획득 뱃지 수 — 0이어도 `+0` 원형 카운터를 항상 보여준다(MY CARD · 프로필 모달 공용)
   const rest = total - top.length;
   return (
     <div data-testid={testId} className="flex flex-wrap items-center gap-1">
@@ -410,15 +400,16 @@ export function MemberBadgeMiniRow({
           <BadgeEmblem badge={b} earned size={26} />
         </span>
       ))}
-      {rest > 0 && (
-        <span
-          data-testid={`${testId}-more`}
-          aria-label={`뱃지 ${rest}개 더`}
-          className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-white/80 p-0 text-[10.5px] leading-none font-extrabold text-slate-500"
-        >
-          +{rest}
-        </span>
-      )}
+      <span
+        data-testid={`${testId}-more`}
+        data-remaining={rest}
+        aria-label={rest > 0 ? `뱃지 ${rest}개 더` : "전체 뱃지 보기"}
+        className={`flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-white/80 p-0 text-[10.5px] leading-none font-extrabold ${
+          rest > 0 ? "text-slate-500" : "text-slate-400"
+        }`}
+      >
+        +{rest}
+      </span>
       <BadgeNameTooltip tip={tip} testId={`${testId}-badge-tip`} />
     </div>
   );

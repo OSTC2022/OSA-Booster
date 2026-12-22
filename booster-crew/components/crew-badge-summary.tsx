@@ -89,17 +89,19 @@ export function CrewBadgeSummary({
         ) : (
           <span className="text-[10.5px] font-bold text-slate-400">아직 획득한 크루 뱃지가 없어요</span>
         )}
-        {rest > 0 ? (
-          <button
-            type="button"
-            data-testid={`${testId}-more`}
-            aria-label={`크루 뱃지 ${rest}개 더 보기`}
-            onClick={() => setOpen(true)}
-            className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 p-0 text-[10.5px] leading-none font-extrabold text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-          >
-            +{rest}
-          </button>
-        ) : null}
+        {/* MY CARD 와 같은 기준 — 남는 크루 뱃지가 0개여도 `+0` 원형 버튼을 항상 보여주고 누르면 31종 전체 보드가 열린다 */}
+        <button
+          type="button"
+          data-testid={`${testId}-more`}
+          data-remaining={rest}
+          aria-label={rest > 0 ? `크루 뱃지 ${rest}개 더 보기` : "크루 뱃지 전체 보기"}
+          onClick={() => setOpen(true)}
+          className={`flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-slate-50 p-0 text-[10.5px] leading-none font-extrabold transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
+            rest > 0 ? "text-slate-500" : "text-slate-400"
+          }`}
+        >
+          +{rest}
+        </button>
       </div>
 
       <BadgeNameTooltip tip={tip} testId={`${testId}-badge-tip`} />
