@@ -48,9 +48,11 @@ function distanceLabel(d: string): string {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string }>;
+  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string }>;
 }) {
   const sp = await searchParams;
+  // MY CARD 마일리지 클릭 → /me?tab=logs#my-run-logs : 러닝 기록 탭으로 바로 열기
+  const initialTab: "vdot" | "records" = sp.tab === "logs" || sp.tab === "records" ? "records" : "vdot";
   const suuntoConfigured = getSuuntoConfig().configured;
   const corosConfigured = getCorosConfig().configured;
   const session = await getSession();
@@ -101,6 +103,7 @@ export default async function MePage({
         banner={null}
         vdot={vdot}
         marathons={[]}
+        initialTab={initialTab}
         pb={{
           featuredPb: member.featured_pb ?? "full",
           pb5k: pbInput.pb5k,
@@ -356,6 +359,7 @@ export default async function MePage({
       garminBackfillEnabled={garminBackfillEnabled}
       vdot={vdot}
       marathons={marathons}
+      initialTab={initialTab}
       pb={{
         featuredPb: member.featured_pb ?? "full",
         pb5k: pbInput.pb5k,

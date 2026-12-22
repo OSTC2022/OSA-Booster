@@ -50,6 +50,7 @@ export function MemberCard({
   coverUploadHref = "/account#cover-photo",
   nameHref = "/ranking",
   showSocial = true,
+  mileageHref = "/me?tab=logs#my-run-logs",
 }: {
   testIdPrefix?: string;
   memberId: string;
@@ -72,6 +73,8 @@ export function MemberCard({
   coverUploadHref?: string;
   nameHref?: string;
   showSocial?: boolean;
+  /** 마일리지 박스 클릭 시 이동할 경로(기본: /me 러닝 기록 탭). null 이면 클릭 비활성(타인 카드·미리보기용) */
+  mileageHref?: string | null;
 }) {
   const isHome = testIdPrefix === "home-my-card";
   const short = testIdPrefix.replace(/-my-card$/, "-my");
@@ -89,6 +92,7 @@ export function MemberCard({
     nameLink: `${short}-name-link`,
     instagram: `${short}-instagram`,
     featuredPb: isHome ? "home-featured-pb" : `${testIdPrefix}-featured-pb`,
+    mileageLink: isHome ? "home-mileage-link" : `${testIdPrefix}-mileage-link`,
     monthKm: isHome ? "home-month-km" : `${testIdPrefix}-month-km`,
     todayKm: isHome ? "home-today-km" : `${testIdPrefix}-today-km`,
     vdotCard: isHome ? "home-vdot-card" : `${testIdPrefix}-vdot-card`,
@@ -229,38 +233,61 @@ export function MemberCard({
                   />
                 </div>
 
-                <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
-                  <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
-                    <span>마일리지</span>
-                    <span className="text-slate-400">이번 달 › 오늘</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                    <div>
-                      <div className="text-[10.5px] font-bold text-slate-500">이번 달 마일리지</div>
-                      <div data-testid={tid.monthKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-blue-600">
-                        {formatKm(monthKm)}
-                        <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
+                {/* 마일리지 — 클릭하면 /me 러닝 기록 탭으로 직행 (본인 카드일 때만 링크, mileageHref=null 이면 비활성) */}
+                {(() => {
+                  const mileageBody = (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-500">
+                        <span>마일리지</span>
+                        {mileageHref ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-bold text-blue-600">
+                            러닝 기록 <span aria-hidden="true">→</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">이번 달 › 오늘</span>
+                        )}
                       </div>
-                    </div>
-                    <span className="text-[18px] font-extrabold text-sky-300" aria-hidden="true">
-                      ›
-                    </span>
-                    <div className="text-right">
-                      <div className="text-[10.5px] font-bold text-slate-500">오늘 마일리지</div>
-                      <div data-testid={tid.todayKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-emerald-600">
-                        {formatKm(todayKm)}
-                        <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
+                      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <div>
+                          <div className="text-[10.5px] font-bold text-slate-500">이번 달 마일리지</div>
+                          <div data-testid={tid.monthKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-blue-600">
+                            {formatKm(monthKm)}
+                            <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
+                          </div>
+                        </div>
+                        <span className="text-[18px] font-extrabold text-sky-300" aria-hidden="true">
+                          ›
+                        </span>
+                        <div className="text-right">
+                          <div className="text-[10.5px] font-bold text-slate-500">오늘 마일리지</div>
+                          <div data-testid={tid.todayKm} className="mt-0.5 text-[22px] leading-none font-extrabold text-emerald-600">
+                            {formatKm(todayKm)}
+                            <span className="ml-0.5 text-[11.5px] font-bold text-slate-500">km</span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                  <div className="mt-1.5 text-[11px] text-slate-500">
-                    {todayCount > 0
-                      ? `✓ 오늘 ${todayCount}회 기록 완료`
-                      : garminConnected
-                        ? "가민 연동됨 · 오늘 기록 전"
-                        : "오늘은 아직 기록이 없어요"}
-                  </div>
-                </div>
+                      <div className="mt-1.5 text-[11px] text-slate-500">
+                        {todayCount > 0
+                          ? `✓ 오늘 ${todayCount}회 기록 완료`
+                          : garminConnected
+                            ? "가민 연동됨 · 오늘 기록 전"
+                            : "오늘은 아직 기록이 없어요"}
+                      </div>
+                    </>
+                  );
+                  return mileageHref ? (
+                    <Link
+                      href={mileageHref}
+                      data-testid={tid.mileageLink}
+                      title="내 러닝 기록으로 이동"
+                      className="mt-3 block rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.99]"
+                    >
+                      {mileageBody}
+                    </Link>
+                  ) : (
+                    <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">{mileageBody}</div>
+                  );
+                })()}
 
                 {/* 가민 실제 러닝 데이터 기준 내 VDOT — MY CARD 하단 컴팩트 박스 */}
                 {vdot ? (

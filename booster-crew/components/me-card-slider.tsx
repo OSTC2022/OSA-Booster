@@ -11,12 +11,16 @@ export function MeCardSlider({
   vdotCard,
   recordsCard,
   recordCount,
+  active,
+  onActiveChange,
 }: {
   vdotCard: ReactNode;
   recordsCard: ReactNode;
   recordCount: number;
+  /** 활성 카드 (0 = 페이스표·VDOT, 1 = 러닝 기록) — 부모가 소유해 ?tab=logs 진입 시 바로 러닝 기록으로 열 수 있게 한다 */
+  active: 0 | 1;
+  onActiveChange: (next: 0 | 1) => void;
 }) {
-  const [active, setActive] = useState<0 | 1>(0);
   const [dir, setDir] = useState<1 | -1>(1);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -26,11 +30,9 @@ export function MeCardSlider({
   const suppressClick = useRef(false);
 
   function go(next: 0 | 1) {
-    setActive((prev) => {
-      if (prev === next) return prev;
-      setDir(next > prev ? 1 : -1);
-      return next;
-    });
+    if (active === next) return;
+    setDir(next > active ? 1 : -1);
+    onActiveChange(next);
   }
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BadgeCollection } from "@/components/badge-collection";
 import { MeCardSlider } from "@/components/me-card-slider";
@@ -125,6 +125,8 @@ type Props = {
    *  · 가민 Enterprise Access 전환 후 환경변수 CREWHUB_GARMIN_BACKFILL_UI=1 로 다시 켤 수 있다.
    */
   garminBackfillEnabled?: boolean;
+  /** 첫 화면에 열 탭 — "records" 는 /me?tab=logs 로 들어올 때 러닝 기록 카드를 바로 보여 준다(기본 "vdot") */
+  initialTab?: "vdot" | "records";
 };
 
 /** 내 훈련 러닝 기록 — 한 번에 펼쳐 보여 주는 개수 (이후 10개씩 '더 보기') */
@@ -159,8 +161,36 @@ export function MeView({
   pb,
   crewless = false,
   garminBackfillEnabled = false,
+  initialTab = "vdot",
 }: Props) {
   const router = useRouter();
+  // 2장 전환 카드(페이스표·VDOT 0 ↔ 러닝 기록 1) — /me?tab=logs#my-run-logs 로 들어오면 러닝 기록으로 바로 연다
+  const [activeTab, setActiveTab] = useState<0 | 1>(initialTab === "records" ? 1 : 0);
+  function onTabChange(next: 0 | 1) {
+    setActiveTab(next);
+    // 탭 전환을 URL 에도 반영(?tab=logs)해 새로고침해도 같은 탭이 열리게 한다
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (next === 1) url.searchParams.set("tab", "logs");
+    else url.searchParams.delete("tab");
+    url.hash = "";
+    window.history.replaceState(null, "", url.toString());
+  }
+  // MY CARD 마일리지 클릭 → /me?tab=logs#my-run-logs : 러닝 기록 탭을 연 뒤 기록 섹션으로 부드럽게 스크롤
+  useEffect(() => {
+    function applyHash() {
+      const h = window.location.hash.replace(/^#/, "");
+      const wantsLogs = h === "my-run-logs" || new URLSearchParams(window.location.search).get("tab") === "logs";
+      if (h === "my-run-logs") setActiveTab(1);
+      if (!wantsLogs) return;
+      window.setTimeout(() => {
+        document.getElementById("my-run-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+    }
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, []);
   const [visibleCount, setVisibleCount] = useState(RECORDS_PAGE_SIZE);
   // 내 러닝 기록 공개 / 비공개 — 낙관적 즉시 반영(실패 시 롤백)
   const [recordsPublic, setRecordsPublic] = useState(initialRecordsPublic);
@@ -359,7 +389,7 @@ export function MeView({
   const showRecordsPaging = records.length > RECORDS_PAGE_SIZE;
 
   const recordsCard = (
-  <section className="panel p-5" data-testid="training-records-section">
+  <section id="my-run-logs" className="panel scroll-mt-32 p-5" data-testid="training-records-section">
     <div className="mb-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-extrabold text-slate-900">🏃 내 훈련 러닝 기록</h2>
@@ -446,9 +476,11 @@ export function MeView({
                 {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                  <span className="font-bold text-slate-900">{formatKoreanDate(log.activity_date)}</span>
-                  <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+                <div className="flex items-center gap-1.5 text-[13px]">
+                  <span className="shrink-0 font-bold whitespace-nowrap text-slate-900">{formatKoreanDate(log.activity_date)}</span>
+                  <span className="min-w-0 truncate text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1">
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                       garminLog
@@ -1023,6 +1055,8 @@ export function MeView({
           {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}
           <MeCardSlider
             recordCount={records.length}
+            active={activeTab}
+            onActiveChange={onTabChange}
             recordsCard={recordsCard}
             vdotCard={
           <section className="panel p-5" data-testid="vdot-card">
