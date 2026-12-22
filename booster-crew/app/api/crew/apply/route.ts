@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isApprovedMember } from "@/lib/auth";
 import { countMemberCrews, getCrewMembership, MAX_CREWS_ERROR, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
+import { notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -56,5 +57,12 @@ export async function POST(request: Request) {
     if (error.code === "23505") return jsonError("이미 승인 대기 중인 신청이 있어요.", 409);
     return jsonError(error.message, 500);
   }
+  // 크루장·운영진 우측 상단 🔔 알림 — "OO님이 '크루명' 가입을 신청했습니다."
+  await notifyCrewJoinRequest({
+    crewId: target.id,
+    crewName: target.name,
+    actorMemberId: member.id,
+    actorName: member.name,
+  });
   return jsonOk({ applied: true, crew: { id: target.id, name: target.name } });
 }

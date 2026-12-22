@@ -18,6 +18,7 @@ import { hashPassword } from "@/lib/password";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
+import { notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow, CrewTeamRow } from "@/lib/types";
 
@@ -251,6 +252,15 @@ export async function POST(request: Request) {
     }
 
     // 가입 승인제 — 승인된 크루는 크루장·운영진 승인 전까지 '승인 대기(pending)'
+    // 승인 대기 신청이면 크루장·운영진 우측 상단 🔔 알림
+    if (joinStatus === "pending" && created) {
+      await notifyCrewJoinRequest({
+        crewId: crew.id,
+        crewName: crew.name,
+        actorMemberId: (created as { id: string }).id,
+        actorName: name,
+      });
+    }
     let approvalStatus = crew.approval_status ?? "approved";
     let approvedNow = false;
     if (crewIsPending) {

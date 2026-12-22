@@ -311,3 +311,53 @@ export async function notifySubscribers(input: {
     return 0;
   }
 }
+
+/**
+ * 크루 가입 신청 알림 — 해당 크루의 크루장·운영진 전원에게 crew_notifications INSERT
+ *  · type='join_request' · 클릭 시 /crew?crewId=...&tab=members (멤버·가입 승인 탭)
+ *  · 실패해도 가입 신청 자체에는 영향 없음(non-blocking)
+ */
+export async function notifyCrewJoinRequest(input: {
+  crewId: string;
+  crewName: string;
+  actorMemberId: string;
+  actorName: string;
+}): Promise<number> {
+  try {
+    const db = getDb();
+    const ids = new Set<string>();
+    const { data: legacyAdmins } = await db
+      .from("crew_members")
+      .select("id")
+      .eq("crew_id", input.crewId)
+      .eq("join_status", "approved")
+      .in("crew_role", ["owner", "manager"]);
+    for (const r of (legacyAdmins as { id: string }[] | null) ?? []) if (r.id) ids.add(r.id);
+    const { data: membershipAdmins } = await db
+      .from("crew_memberships")
+      .select("member_id")
+      .eq("crew_id", input.crewId)
+      .eq("join_status", "approved")
+      .in("role", ["owner", "manager"]);
+    for (const r of (membershipAdmins as { member_id: string }[] | null) ?? []) if (r.member_id) ids.add(r.member_id);
+    ids.delete(input.actorMemberId);
+    if (ids.size === 0) return 0;
+    const rows = Array.from(ids).map((memberId) => ({
+      member_id: memberId,
+      actor_member_id: input.actorMemberId,
+      type: "join_request",
+      title: `${input.actorName}님이 '${input.crewName}' 가입을 신청했습니다.`.slice(0, 120),
+      body: "가입 승인 탭에서 승인·거절할 수 있어요.",
+      link_url: `/crew?crewId=${encodeURIComponent(input.crewId)}&tab=members`,
+    }));
+    const { error } = await db.from("crew_notifications").insert(rows);
+    if (error) {
+      console.warn("[social] notifyCrewJoinRequest insert", error.message);
+      return 0;
+    }
+    return rows.length;
+  } catch (error) {
+    console.warn("[social] notifyCrewJoinRequest", error instanceof Error ? error.message : error);
+    return 0;
+  }
+}
