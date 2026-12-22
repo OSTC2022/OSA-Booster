@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { CardCustomizer } from "@/components/card-customizer";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage } from "@/components/image-uploader";
+import { MemberCard, type MemberCardVdot } from "@/components/member-card";
 import { normalizeInstagramHandle } from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
@@ -16,6 +17,26 @@ import {
   type MemberCardCustomization,
 } from "@/lib/card-custom";
 import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
+import type { PbDetail } from "@/lib/pb";
+
+/** 카드 꾸미기 라이브 미리보기용 MY CARD 데이터 (서버 MemberCard props 중 직렬화 가능한 값) */
+export type MemberCardPreviewData = {
+  memberId: string;
+  name: string;
+  avatarUrl: string | null;
+  coverPhotoUrl: string | null;
+  bio: string | null;
+  instagramHandle: string | null;
+  roleLabel: string | null;
+  team: { name: string; color: string } | null;
+  featuredPb: { label: string; value: string | null; detail: PbDetail | null };
+  monthKm: number;
+  todayKm: number;
+  todayCount: number;
+  garminConnected: boolean;
+  vdot: MemberCardVdot | null;
+  social?: { likeCount: number; likedByMe: boolean; subscriberCount: number };
+};
 
 /** 본인 /home MY CARD ⚙ 내 카드 설정 모달 초기값 */
 export type MemberCardSettings = {
@@ -55,6 +76,7 @@ export function MemberSettingsGear({
   cardCustomization,
   cardStats,
   badges,
+  previewData,
   testIdPrefix = "my-card-gear",
 }: {
   instagramHandle: string;
@@ -66,6 +88,8 @@ export function MemberSettingsGear({
   cardCustomization: MemberCardCustomization;
   cardStats: CardUnlockStats;
   badges: MemberBadgeResult[];
+  /** 카드 꾸미기 상단 라이브 미리보기용 MY CARD 값 */
+  previewData: MemberCardPreviewData;
   testIdPrefix?: string;
 }) {
   const router = useRouter();
@@ -307,7 +331,7 @@ export function MemberSettingsGear({
             </p>
           </section>
 
-          {/* 2) 카드 꾸미기 (심플) — /account 카드 꾸미기 컴포넌트 재사용 */}
+          {/* 2) 카드 꾸미기 (심플) — 상단 실시간 MY CARD 미리보기 + 4줄 가로 슬라이드 (/account 컴포넌트 재사용) */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-style-section`}>
             <CardCustomizer
               embedded
@@ -319,6 +343,30 @@ export function MemberSettingsGear({
               errorMsg={styleErr}
               stats={cardStats}
               badges={badges}
+              preview={
+                <MemberCard
+                  testIdPrefix="my-card-gear-preview"
+                  previewMode
+                  memberId={previewData.memberId}
+                  name={previewData.name}
+                  avatarUrl={previewData.avatarUrl}
+                  coverPhotoUrl={cover ? cover : null}
+                  bio={previewData.bio}
+                  instagramHandle={igSaved || previewData.instagramHandle}
+                  roleLabel={previewData.roleLabel}
+                  team={previewData.team}
+                  featuredPb={previewData.featuredPb}
+                  monthKm={previewData.monthKm}
+                  todayKm={previewData.todayKm}
+                  todayCount={previewData.todayCount}
+                  garminConnected={previewData.garminConnected}
+                  vdot={previewData.vdot}
+                  badges={badges}
+                  cardCustomization={cardStyle}
+                  social={previewData.social}
+                  mileageHref={null}
+                />
+              }
             />
           </section>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { BadgeEmblem } from "@/components/badge-emblem";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
@@ -14,11 +16,15 @@ import {
   type MemberCardCustomization,
 } from "@/lib/card-custom";
 
+/** 4개 옵션 그룹 공통 — 1줄 가로 슬라이드 (세로로 늘어지지 않게 snap-x 가로 스크롤) */
+const H_SLIDE_CLASS =
+  "flex flex-nowrap items-stretch gap-2 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
 /**
- * /account — ✨ 카드 꾸미기 (심플·차분·포인트 요소만)
- *  · 뱃지 획득 수 / 이번 달 거리 / Sub-3 에 따라 해금되는 옵션만 선택 가능
- *  · 잠긴 옵션은 🔒 + 1줄 조건("뱃지 15개 또는 월 100km 달성 시 해금") 표시
- *  · 선택 즉시 onChange → 상단 MY CARD 실시간 미리보기 반영, [꾸미기 저장]으로 DB 저장
+ * MY CARD 꾸미기 (공용 — /account 카드 꾸미기 · /home MY CARD ⚙ 내 카드 설정 모달)
+ *  · 상단에 실시간 MY CARD 미리보기(preview) — 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 반영
+ *  · 4개 옵션(포인트 색상 / 카드 테두리 / 대표 PB 배너 톤 / 대표 뱃지)은 세로 그리드 대신 1줄 가로 슬라이드
+ *  · 뱃지 획득 수 / 이번 달 거리 / Sub-3 에 따라 해금되는 옵션만 선택 가능 (잠긴 옵션은 🔒 + 조건 표시)
  */
 export function CardCustomizer({
   value,
@@ -30,6 +36,7 @@ export function CardCustomizer({
   stats,
   badges,
   embedded = false,
+  preview,
 }: {
   value: MemberCardCustomization;
   onChange: (next: MemberCardCustomization) => void;
@@ -41,6 +48,8 @@ export function CardCustomizer({
   badges: MemberBadgeResult[];
   /** true 면 MY CARD ⚙ 설정 모달 안에 카드 패널 테두리·제목 없이 삽입 */
   embedded?: boolean;
+  /** 상단에 놓을 실시간 MY CARD 미리보기 (부모가 현재 선택값으로 렌더링해 전달) */
+  preview?: ReactNode;
 }) {
   const earnedBadges = badges.filter((b) => b.earned);
   const pickedIds = value.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
@@ -56,11 +65,18 @@ export function CardCustomizer({
   }
 
   const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}`;
-
   const Wrapper = embedded ? "div" : "section";
+
   return (
     <Wrapper className={embedded ? "" : "panel p-4 sm:p-5"} data-testid="card-customizer">
-      {embedded ? null : (
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2" data-testid="card-style-stats">
+          <span className="text-[11.5px] font-extrabold text-slate-700">✨ 카드 꾸미기</span>
+          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
+            {statsLabel}
+          </span>
+        </div>
+      ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15px] font-extrabold text-slate-900">✨ 카드 꾸미기</h2>
@@ -72,31 +88,36 @@ export function CardCustomizer({
             </span>
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
-            뱃지를 모을수록 색상·테두리·배너 옵션이 열려요. 고르는 즉시 위 <b className="text-slate-700">MY CARD</b>에 미리
-            보이고, [꾸미기 저장]을 누르면 홈·프로필 카드에 반영됩니다.
+            뱃지를 모을수록 색상·테두리·배너 옵션이 열려요. 고르는 즉시 아래 미리보기와 <b className="text-slate-700">MY CARD</b>
+            에 반영되고, [꾸미기 저장]을 누르면 홈·프로필 카드에 저장됩니다.
           </p>
         </>
       )}
 
-      {embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-2" data-testid="card-style-stats">
-          <span className="text-[11.5px] font-extrabold text-slate-700">✨ 카드 꾸미기</span>
-          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
-            {statsLabel}
-          </span>
+      {/* 0) 상단 — 실시간 MY CARD 미리보기 (선택 즉시 반영) */}
+      {preview ? (
+        <div
+          className="mt-2.5 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
+          data-testid="card-style-preview"
+        >
+          <div
+            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
+            data-testid="card-style-preview-inner"
+          >
+            {preview}
+          </div>
         </div>
       ) : null}
 
-
-      {/* 1) 포인트 색상 · 상단 바 */}
-      <div className="mt-3.5">
+      {/* 1) 포인트 색상 · 상단 바 — 1줄 가로 슬라이드 (9종) */}
+      <div className="mt-3">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
           <span className="text-[10.5px] font-semibold text-slate-400">
             {CARD_TOP_COLORS.find((o) => o.id === value.topColor)?.label ?? "기본 블루"}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="포인트 색상">
+        <div className={H_SLIDE_CLASS} role="group" aria-label="포인트 색상" data-testid="card-topcolor-row">
           {CARD_TOP_COLORS.map((o) => {
             const unlocked = isCardTierUnlocked(o.tier, stats);
             const active = value.topColor === o.id;
@@ -111,7 +132,7 @@ export function CardCustomizer({
                 disabled={!unlocked}
                 title={unlocked ? o.label : cardTierLockLabel(o.tier)}
                 onClick={() => onChange({ ...value, topColor: o.id })}
-                className={`rounded-xl border px-2 py-2 text-left transition-colors ${
+                className={`w-[92px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
@@ -120,7 +141,7 @@ export function CardCustomizer({
                 }`}
               >
                 <span
-                  className={`block h-5 w-full rounded-md ${unlocked ? "" : "opacity-35 grayscale"}`}
+                  className={`block h-4 w-full rounded-md ${unlocked ? "" : "opacity-35 grayscale"}`}
                   style={{ background: o.gradient }}
                   aria-hidden="true"
                 />
@@ -136,7 +157,7 @@ export function CardCustomizer({
                   {active ? <span aria-hidden="true">✓</span> : null}
                 </span>
                 {!unlocked ? (
-                  <span className="mt-0.5 block text-[9px] leading-tight font-semibold text-slate-400">
+                  <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
                     {cardTierLockLabel(o.tier)}
                   </span>
                 ) : null}
@@ -146,15 +167,15 @@ export function CardCustomizer({
         </div>
       </div>
 
-      {/* 2) 카드 테두리 / 글로우 */}
-      <div className="mt-3.5">
+      {/* 2) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종) */}
+      <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 카드 테두리 · 글로우</span>
           <span className="text-[10.5px] font-semibold text-slate-400">
             {CARD_FRAMES.find((o) => o.id === value.frame)?.label ?? "심플"}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="카드 테두리">
+        <div className={H_SLIDE_CLASS} role="group" aria-label="카드 테두리" data-testid="card-frame-row">
           {CARD_FRAMES.map((o) => {
             const unlocked = isCardTierUnlocked(o.tier, stats);
             const active = value.frame === o.id;
@@ -169,7 +190,7 @@ export function CardCustomizer({
                 disabled={!unlocked}
                 title={unlocked ? o.desc : cardTierLockLabel(o.tier)}
                 onClick={() => onChange({ ...value, frame: o.id })}
-                className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                className={`flex w-[152px] shrink-0 snap-start items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
@@ -179,7 +200,7 @@ export function CardCustomizer({
               >
                 <span
                   aria-hidden="true"
-                  className={`block h-9 w-12 shrink-0 rounded-lg border bg-white ${cardFrameClass(o.id)} ${
+                  className={`block h-8 w-10 shrink-0 rounded-lg border bg-white ${cardFrameClass(o.id)} ${
                     unlocked ? "" : "opacity-40 grayscale"
                   }`}
                 />
@@ -195,7 +216,7 @@ export function CardCustomizer({
                     </span>
                     {active ? <span aria-hidden="true">✓</span> : null}
                   </span>
-                  <span className="mt-0.5 block text-[9.5px] leading-tight font-semibold text-slate-400">
+                  <span className="mt-0.5 block truncate text-[9.5px] leading-tight font-semibold text-slate-400">
                     {unlocked ? o.desc : cardTierLockLabel(o.tier)}
                   </span>
                 </span>
@@ -205,15 +226,15 @@ export function CardCustomizer({
         </div>
       </div>
 
-      {/* 3) 대표 PB 배너 톤 */}
-      <div className="mt-3.5">
+      {/* 3) 대표 PB 배너 톤 — 1줄 가로 슬라이드 (4종) */}
+      <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🏅 대표 PB 배너 톤</span>
           <span className="text-[10.5px] font-semibold text-slate-400">
             {CARD_PB_TONES.find((o) => o.id === value.pbTone)?.label ?? "클래식 블루"}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="대표 PB 배너 톤">
+        <div className={H_SLIDE_CLASS} role="group" aria-label="대표 PB 배너 톤" data-testid="card-pb-tone-row">
           {CARD_PB_TONES.map((o) => {
             const unlocked = isCardTierUnlocked(o.tier, stats);
             const active = value.pbTone === o.id;
@@ -228,7 +249,7 @@ export function CardCustomizer({
                 disabled={!unlocked}
                 title={unlocked ? o.desc : cardTierLockLabel(o.tier)}
                 onClick={() => onChange({ ...value, pbTone: o.id })}
-                className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                className={`w-[124px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
@@ -238,7 +259,7 @@ export function CardCustomizer({
               >
                 <span
                   aria-hidden="true"
-                  className={`flex h-6 w-full items-center justify-center rounded-md text-[9.5px] font-extrabold tracking-wide text-white ${
+                  className={`flex h-5 w-full items-center justify-center rounded-md text-[9px] font-extrabold tracking-wide text-white ${
                     unlocked ? "" : "opacity-40 grayscale"
                   }`}
                   style={{ background: o.previewGradient }}
@@ -256,17 +277,14 @@ export function CardCustomizer({
                   </span>
                   {active ? <span aria-hidden="true">✓</span> : null}
                 </span>
-                <span className="mt-0.5 block text-[9.5px] leading-tight font-semibold text-slate-400">
-                  {unlocked ? o.desc : cardTierLockLabel(o.tier)}
-                </span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 4) MY CARD 대표 뱃지 선택 (최대 3개) */}
-      <div className="mt-3.5">
+      {/* 4) MY CARD 대표 뱃지 선택 — 1줄 가로 슬라이드 (최대 3개) */}
+      <div className="mt-2.5">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
           <span className="text-[11.5px] font-extrabold text-slate-700">🏅 MY CARD 대표 뱃지 선택</span>
           <span className="text-[10.5px] font-semibold text-slate-400">
@@ -278,7 +296,7 @@ export function CardCustomizer({
             아직 획득한 뱃지가 없어요. 첫 뱃지를 얻으면 대표 뱃지를 고를 수 있어요.
           </p>
         ) : (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="대표 뱃지 선택">
+          <div className={H_SLIDE_CLASS} role="group" aria-label="대표 뱃지 선택" data-testid="card-badge-row">
             {earnedBadges.map((b) => {
               const active = pickedIds.includes(b.id);
               const disabled = !active && pickFull;
@@ -291,7 +309,7 @@ export function CardCustomizer({
                   aria-pressed={active}
                   disabled={disabled}
                   onClick={() => toggleBadge(b.id)}
-                  className={`inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-[10.5px] font-extrabold transition-colors ${
+                  className={`inline-flex shrink-0 snap-start items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-[10.5px] font-extrabold transition-colors ${
                     active
                       ? "border-blue-500 bg-blue-50 text-blue-700"
                       : disabled
@@ -327,7 +345,7 @@ export function CardCustomizer({
         </p>
       ) : null}
 
-      <div className="mt-3 flex items-center justify-end gap-2">
+      <div className="mt-2.5 flex items-center justify-end gap-2">
         <span className="text-[10.5px] text-slate-400">잠긴 옵션은 조건을 달성하면 자동으로 열려요</span>
         <button
           type="button"

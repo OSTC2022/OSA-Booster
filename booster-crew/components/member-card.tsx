@@ -73,6 +73,8 @@ export function MemberCard({
   featuredPb,
   monthKm,
   todayKm,
+  todayCount,
+  garminConnected,
   vdot,
   badges,
   cardCustomization,
@@ -82,6 +84,7 @@ export function MemberCard({
   showSocial = true,
   mileageHref = "/me?tab=logs#my-run-logs",
   settings,
+  previewMode = false,
 }: {
   testIdPrefix?: string;
   memberId: string;
@@ -108,8 +111,11 @@ export function MemberCard({
   mileageHref?: string | null;
   /** 본인 /home MY CARD 전용 ⚙ 내 카드 설정 모달 초기값 — 전달될 때만 ⚙ 버튼이 보인다 (/account 미리보기에는 미전달) */
   settings?: MemberCardSettings;
+  /** MY CARD 꾸미기 상단 라이브 미리보기용 — 뒤집기 버튼을 숨기고 링크 이동을 끈다(겉모습만) */
+  previewMode?: boolean;
 }) {
   const isHome = testIdPrefix === "home-my-card";
+  const cardMileageHref = previewMode ? null : mileageHref;
   const short = testIdPrefix.replace(/-my-card$/, "-my");
   const tid = {
     flip: testIdPrefix,
@@ -174,6 +180,23 @@ export function MemberCard({
                 cardCustomization={cardCustomization}
                 cardStats={settings.cardStats}
                 badges={badges}
+                previewData={{
+                  memberId,
+                  name,
+                  avatarUrl,
+                  coverPhotoUrl,
+                  bio,
+                  instagramHandle,
+                  roleLabel,
+                  team,
+                  featuredPb,
+                  monthKm,
+                  todayKm,
+                  todayCount,
+                  garminConnected,
+                  vdot,
+                  social,
+                }}
                 testIdPrefix={`${testIdPrefix}-gear`}
               />
             ) : null}
@@ -182,6 +205,7 @@ export function MemberCard({
         flipAriaLabel="카드 뒤집기"
         flipTitle="뒤집어서 카드 배경 사진 보기"
         backAriaLabel="앞면으로 돌아가기"
+        showFlipButton={!previewMode}
         front={
           <>
             {/* 카드 배경 사진이 있을 때만 은은하게 블러 배경으로 깔아 감성 업 — 흰색 소프트 스크림으로 가독성 유지 */}
@@ -280,7 +304,7 @@ export function MemberCard({
                     <>
                       <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-500">
                         <span>마일리지</span>
-                        {mileageHref ? (
+                        {cardMileageHref ? (
                           <MyCardSectionArrow label="러닝 기록 보기" />
                         ) : (
                           <span className="shrink-0 text-[10.5px] font-bold text-slate-400">이번 달 › 오늘</span>
@@ -307,9 +331,9 @@ export function MemberCard({
                       </div>
                     </>
                   );
-                  return mileageHref ? (
+                  return cardMileageHref ? (
                     <Link
-                      href={mileageHref}
+                      href={cardMileageHref}
                       data-testid={tid.mileageLink}
                       title="내 러닝 기록으로 이동"
                       className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]"

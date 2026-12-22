@@ -8,7 +8,7 @@ import { InstagramIconButton } from "@/components/instagram-link";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
-/** 🔥 Sub-3 주자 보유 프리미엄 배지 */
+/** Sub-3 주자 보유 프리미엄 배지 */
 export function Sub3Badge({ count, compact = false }: { count: number; compact?: boolean }) {
   return (
     <span
@@ -18,7 +18,7 @@ export function Sub3Badge({ count, compact = false }: { count: number; compact?:
         compact ? "px-2 py-0.5 text-[10.5px]" : "px-3 py-1 text-[12px]"
       }`}
     >
-      🔥 Sub-3 주자 {count}명 보유
+      Sub-3 주자 {count}명 보유
     </span>
   );
 }

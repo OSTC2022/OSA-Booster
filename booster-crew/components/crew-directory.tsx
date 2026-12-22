@@ -95,7 +95,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
       <div className="relative flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            🏟️ 지역별 인기 크루
+            지역별 인기 크루
           </h2>
           <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-500">
             크루 심볼을 누르면 크루 상세 카드가 열립니다. 이번 달 마일리지와 뱃지, Sub-3 주자까지 한눈에 확인해
@@ -125,9 +125,6 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
       <div className="relative mt-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-400" aria-hidden="true">
-              🔎
-            </span>
             <input
               type="search"
               data-testid="crew-search"
@@ -135,7 +132,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="크루명 · 지역(시/도·시/군/구) · 메인 활동 장소 · 소개로 검색"
-              className="field !pl-9 !py-2 !text-[13px]"
+              className="field !pl-3.5 !py-2 !text-[13px]"
             />
             {query ? (
               <button
@@ -390,7 +387,7 @@ export function CrewIntroModal({
                           data-testid="crew-intro-region"
                           className="rounded-full border border-sky-100 bg-white/85 px-2.5 py-1 text-[10.5px] font-bold text-slate-700 backdrop-blur-sm"
                         >
-                          📍 {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
+                          {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
                         </span>
                         {(entry.extraRegions ?? []).map((r, idx) => (
                           <span
@@ -399,18 +396,18 @@ export function CrewIntroModal({
                             className="rounded-full border border-sky-100 bg-white/85 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 backdrop-blur-sm"
                             title={regionEntryLabel(r)}
                           >
-                            📍 {r.regionCity ? `${r.region} ${r.regionCity}` : r.region}
+                            {r.regionCity ? `${r.region} ${r.regionCity}` : r.region}
                           </span>
                         ))}
                         <span
                           className="rounded-full border border-blue-200 bg-blue-50/90 px-2.5 py-1 text-[10.5px] font-extrabold text-blue-700 backdrop-blur-sm"
                           title={`최근 ${windowDays}일 활동 기준`}
                         >
-                          ⚡ 활성 {entry.score}
+                          활성 {entry.score}
                         </span>
                         {entry.seasonRank !== null ? (
                           <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10.5px] font-extrabold text-amber-700 backdrop-blur-sm">
-                            🏆 이번 시즌 {entry.seasonRank}위
+                            이번 시즌 {entry.seasonRank}위
                           </span>
                         ) : null}
                       </div>
@@ -433,7 +430,7 @@ export function CrewIntroModal({
                   >
                     <div className="flex items-end gap-1.5">
                       <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
-                        {entry.memberCount}명
+                        {entry.memberCount}
                       </span>
                       <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                     </div>
@@ -465,7 +462,7 @@ export function CrewIntroModal({
                           data-testid={`crew-badge-${b.id}`}
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold backdrop-blur-sm ${CREW_BADGE_TONES[b.tone]}`}
                         >
-                          {b.icon} {b.label}
+                          {b.label}
                         </span>
                       ))}
                     </div>
@@ -477,7 +474,7 @@ export function CrewIntroModal({
                     data-testid="crew-detail-recent"
                   >
                     <span>
-                      📅 최근 {windowDays}일 <b className="text-slate-800">{formatKm(entry.recentKm)}km</b> · 러닝{" "}
+                      최근 {windowDays}일 <b className="text-slate-800">{formatKm(entry.recentKm)}km</b> · 러닝{" "}
                       <b className="text-slate-800">{entry.recentRunCount}회</b>
                     </span>
                   </div>
@@ -595,7 +592,7 @@ function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewNa
       <div className="mt-2.5 flex flex-wrap gap-2">
         {msg?.type === "ok" ? (
           <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] font-bold text-emerald-700" data-testid="crew-apply-message">
-            ✅ {msg.text}
+            {msg.text}
           </div>
         ) : (
           <button
@@ -605,7 +602,7 @@ function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewNa
             onClick={() => void apply()}
             className="btn-primary w-full !py-2.5 !text-[13px]"
           >
-            {busy ? "신청 중…" : canApply ? "🙋 이 크루에 가입 신청하기" : "가입 승인 후 신청 가능"}
+            {busy ? "신청 중…" : canApply ? "이 크루에 가입 신청하기" : "가입 승인 후 신청 가능"}
           </button>
         )}
       </div>

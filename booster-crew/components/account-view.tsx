@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
-import { CardCustomizer } from "@/components/card-customizer";
 import { CrewCompetitionPanel, type CompetitionCrewItem } from "@/components/crew-competition-panel";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage } from "@/components/image-uploader";
@@ -14,12 +13,10 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
-  parseCardCustomization,
   type CardUnlockStats,
   type MemberCardCustomization,
 } from "@/lib/card-custom";
 import { formatPhone } from "@/lib/format";
-import { formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { formatBytesLabel } from "@/lib/media-shared";
 import {
   FEATURED_PB_OPTIONS,
@@ -213,14 +210,6 @@ export function AccountView({
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
-  // MY CARD 꾸미기 (실시간 미리보기 — 저장 전에도 위 카드에 즉시 반영)
-  const [cardStyle, setCardStyle] = useState<MemberCardCustomization>(() =>
-    parseCardCustomization(card.cardCustomization),
-  );
-  const [styleBusy, setStyleBusy] = useState(false);
-  const [styleMsg, setStyleMsg] = useState<string | null>(null);
-  const [styleErr, setStyleErr] = useState<string | null>(null);
-
   // 하단 아코디언 — 기본 접힘
   const [openSections, setOpenSections] = useState<Record<AccordionKey, boolean>>({
     info: false,
@@ -278,17 +267,39 @@ export function AccountView({
   const [recordsVisMsg, setRecordsVisMsg] = useState<string | null>(null);
   const [recordsVisErr, setRecordsVisErr] = useState<string | null>(null);
 
+  // ⚙ 내 카드 설정 모달 저장 → router.refresh() 로 서버 props 가 갱신되면 아래 입력·MY CARD 미리보기도 따라간다
+  // (effect 대신 렌더 중 파생 상태 보정)
+  const nextProfileSync = {
+    instagramHandle: profile.instagramHandle ?? "",
+    avatarUrl: profile.avatarUrl || null,
+    coverPhotoUrl: profile.coverPhotoUrl || null,
+    recordsPublic: initialRecordsPublic,
+  };
+  const [profileSync, setProfileSync] = useState(nextProfileSync);
+  if (
+    profileSync.instagramHandle !== nextProfileSync.instagramHandle ||
+    profileSync.avatarUrl !== nextProfileSync.avatarUrl ||
+    profileSync.coverPhotoUrl !== nextProfileSync.coverPhotoUrl ||
+    profileSync.recordsPublic !== nextProfileSync.recordsPublic
+  ) {
+    const prev = profileSync;
+    setProfileSync(nextProfileSync);
+    if (prev.instagramHandle !== nextProfileSync.instagramHandle) setInstagramHandle(nextProfileSync.instagramHandle);
+    if (prev.avatarUrl !== nextProfileSync.avatarUrl) setAvatarUrl(nextProfileSync.avatarUrl);
+    if (prev.coverPhotoUrl !== nextProfileSync.coverPhotoUrl) setCoverPhotoUrl(nextProfileSync.coverPhotoUrl);
+    if (prev.recordsPublic !== nextProfileSync.recordsPublic) setRecordsPublic(nextProfileSync.recordsPublic);
+  }
+
   // 성공 알림은 레이아웃을 밀지 않는 상단 고정 플로팅 토스트로 잠깐(2.2초)만 띄운다
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
   const toastSeqRef = useRef(0);
-  const successMsg = styleMsg ?? infoMsg ?? recordsVisMsg ?? coverMsg ?? profileMsg ?? accMsg ?? null;
+  const successMsg = infoMsg ?? recordsVisMsg ?? coverMsg ?? profileMsg ?? accMsg ?? null;
   useEffect(() => {
     if (!successMsg) return;
     toastSeqRef.current += 1;
     setToast({ text: successMsg, seq: toastSeqRef.current });
     const timer = window.setTimeout(() => {
       setToast(null);
-      setStyleMsg(null);
       setInfoMsg(null);
       setRecordsVisMsg(null);
       setCoverMsg(null);
@@ -334,30 +345,6 @@ export function AccountView({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveErr, setLeaveErr] = useState<string | null>(null);
-
-  async function onSaveCardStyle() {
-    setStyleBusy(true);
-    setStyleErr(null);
-    setStyleMsg(null);
-    try {
-      const res = await fetch("/api/me/card-style", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cardStyle),
-      });
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok || data.ok !== true) {
-        throw new Error(typeof data.error === "string" ? data.error : "카드 꾸미기를 저장하지 못했습니다.");
-      }
-      if (data.cardCustomization) setCardStyle(parseCardCustomization(data.cardCustomization));
-      setStyleMsg("카드 꾸미기를 저장했습니다. 홈 MY CARD와 프로필 카드에 바로 반영됩니다.");
-      router.refresh();
-    } catch (err) {
-      setStyleErr(err instanceof Error ? err.message : "카드 꾸미기를 저장하지 못했습니다.");
-    } finally {
-      setStyleBusy(false);
-    }
-  }
 
   async function onSaveAvatar(nextAvatarUrl: string | null) {
     setAvatarBusy(true);
@@ -580,6 +567,49 @@ export function AccountView({
   const liveFeaturedDetail = pbDetailFor(normalizePbDetails(pbDetails), liveFeaturedKey);
   const liveInstagram = normalizeInstagramHandle(instagramHandle) || null;
 
+  // MY CARD 렌더러 — /account 상단 실시간 미리보기 + ✨ 카드 꾸미기 상단 미리보기(공용)
+  const renderMyCard = (testIdPrefix: string, previewMode = false) => (
+    <MemberCard
+      testIdPrefix={testIdPrefix}
+      previewMode={previewMode}
+      memberId={member.id}
+      name={member.name}
+      avatarUrl={avatarUrl}
+      coverPhotoUrl={coverPhotoUrl}
+      bio={bio}
+      instagramHandle={liveInstagram}
+      roleLabel={roleLabel}
+      team={card.team}
+      featuredPb={{
+        label: featuredPbLabel(liveFeaturedKey),
+        value: liveFeaturedValue,
+        detail: liveFeaturedDetail,
+      }}
+      monthKm={card.monthKm}
+      todayKm={card.todayKm}
+      todayCount={card.todayCount}
+      garminConnected={garmin.connected}
+      vdot={card.vdot}
+      badges={card.badges}
+      cardCustomization={card.cardCustomization}
+      social={card.social}
+      coverUploadHref="#cover-photo"
+      nameHref="/ranking"
+      mileageHref={previewMode ? null : "/me?tab=logs#my-run-logs"}
+      settings={
+        previewMode
+          ? undefined
+          : {
+              recordsPublic,
+              garmin: { connected: garmin.connected, connectedAt: garmin.connectedAt },
+              suunto,
+              coros,
+              cardStats: card.cardStats,
+            }
+      }
+    />
+  );
+
   return (
     <div className="space-y-4" data-testid="account-view">
       {toast && (
@@ -609,205 +639,8 @@ export function AccountView({
             🏃 내 기록 · 훈련 페이스 보기 →
           </Link>
         </div>
-        <MemberCard
-          testIdPrefix="account-my-card"
-          memberId={member.id}
-          name={member.name}
-          avatarUrl={avatarUrl}
-          coverPhotoUrl={coverPhotoUrl}
-          bio={bio}
-          instagramHandle={liveInstagram}
-          roleLabel={roleLabel}
-          team={card.team}
-          featuredPb={{
-            label: featuredPbLabel(liveFeaturedKey),
-            value: liveFeaturedValue,
-            detail: liveFeaturedDetail,
-          }}
-          monthKm={card.monthKm}
-          todayKm={card.todayKm}
-          todayCount={card.todayCount}
-          garminConnected={garmin.connected}
-          vdot={card.vdot}
-          badges={card.badges}
-          cardCustomization={cardStyle}
-          social={card.social}
-          coverUploadHref="#cover-photo"
-          nameHref="/ranking"
-        />
+        {renderMyCard("account-my-card")}
       </section>
-
-      {/* 2) 컴팩트 ⌚ 가민 연동 바 */}
-      <section
-        data-testid="account-garmin-bar"
-        data-garmin-state={garmin.connected ? "connected" : "disconnected"}
-        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
-          garmin.connected ? "border-emerald-200 bg-emerald-50" : "border-sky-100 bg-white"
-        }`}
-      >
-        {garmin.connected ? (
-          <>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-live-pulse rounded-full bg-emerald-500" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              </span>
-              <span className="text-[12.5px] font-extrabold whitespace-nowrap text-emerald-800">가민 연동 중</span>
-              <span className="truncate text-[11px] font-semibold text-slate-500">
-                {garmin.connectedAt
-                  ? `연결 ${formatKoreanDate(isoToKstDateKey(garmin.connectedAt))} · 러닝 자동 반영 중`
-                  : "러닝 자동 반영 중"}
-              </span>
-            </div>
-            <Link
-              href="/me"
-              data-testid="account-garmin-manage-link"
-              className="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-700 transition-colors hover:bg-emerald-50"
-            >
-              내 기록·페이스 →
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-extrabold text-slate-900">⌚ 가민 시계 러닝 자동 반영</div>
-              <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
-                가민 커넥트 승인만 하면 마일리지·VDOT에 자동으로 올라와요.
-              </div>
-            </div>
-            <a
-              href="/api/me/garmin/start"
-              data-testid="account-garmin-connect"
-              className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
-            >
-              ⌚ 가민 연동하기
-            </a>
-          </>
-        )}
-      </section>
-
-      {/* 2-2) 컴팩트 ⌚ 순토 연동 바 — 가민 바 바로 아래 */}
-      <section
-        data-testid="account-suunto-bar"
-        data-suunto-state={suunto.configured ? (suunto.connected ? "connected" : "disconnected") : "pending"}
-        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
-          suunto.configured && suunto.connected
-            ? "border-sky-200 bg-sky-50"
-            : "border-sky-100 bg-white"
-        }`}
-      >
-        {!suunto.configured ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[12.5px] font-extrabold whitespace-nowrap text-slate-900">⌚ 순토 연동</span>
-            <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-sky-700">
-              순토 자동 연동 준비 중 · 파트너 승인 후 활성화
-            </span>
-          </div>
-        ) : suunto.connected ? (
-          <>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
-              <span className="text-[12.5px] font-extrabold whitespace-nowrap text-sky-800">순토 연동 중</span>
-              <span className="truncate text-[11px] font-semibold text-slate-500">
-                {suunto.username ? `@${suunto.username} · ` : ""}
-                {suunto.connectedAt
-                  ? `연결 ${formatKoreanDate(isoToKstDateKey(suunto.connectedAt))} · 러닝 자동 반영 중`
-                  : "러닝 자동 반영 중"}
-              </span>
-            </div>
-            <Link
-              href="/me"
-              data-testid="account-suunto-manage-link"
-              className="shrink-0 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-sky-700 transition-colors hover:bg-sky-50"
-            >
-              내 기록·페이스 →
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-extrabold text-slate-900">⌚ 순토 시계 러닝 자동 반영</div>
-              <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
-                순토 앱 OAuth 승인만 하면 마일리지에 자동으로 올라와요.
-              </div>
-            </div>
-            <a
-              href="/api/me/suunto/start?next=/account"
-              data-testid="account-suunto-connect"
-              className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
-            >
-              ⌚ 순토 연동하기
-            </a>
-          </>
-        )}
-      </section>
-
-      {/* 2-3) 컴팩트 ⌚ 코로스 연동 바 — 순토 바 바로 아래 */}
-      <section
-        data-testid="account-coros-bar"
-        data-coros-state={coros.configured ? (coros.connected ? "connected" : "disconnected") : "pending"}
-        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
-          coros.configured && coros.connected
-            ? "border-orange-200 bg-orange-50"
-            : "border-orange-100 bg-white"
-        }`}
-      >
-        {!coros.configured ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[12.5px] font-extrabold whitespace-nowrap text-slate-900">⌚ 코로스 연동</span>
-            <span className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-orange-700">
-              코로스 자동 연동 준비 중 · 파트너 승인 후 활성화
-            </span>
-          </div>
-        ) : coros.connected ? (
-          <>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-orange-500" aria-hidden="true" />
-              <span className="text-[12.5px] font-extrabold whitespace-nowrap text-orange-800">코로스 연동 중</span>
-              <span className="truncate text-[11px] font-semibold text-slate-500">
-                {coros.connectedAt
-                  ? `연결 ${formatKoreanDate(isoToKstDateKey(coros.connectedAt))} · 러닝 자동 반영 중`
-                  : "러닝 자동 반영 중"}
-              </span>
-            </div>
-            <Link
-              href="/me"
-              data-testid="account-coros-manage-link"
-              className="shrink-0 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-orange-700 transition-colors hover:bg-orange-50"
-            >
-              내 기록·페이스 →
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-extrabold text-slate-900">⌚ 코로스 시계 러닝 자동 반영</div>
-              <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
-                코로스 앱 OAuth 승인만 하면 마일리지에 자동으로 올라와요.
-              </div>
-            </div>
-            <a
-              href="/api/me/coros/start?next=/account"
-              data-testid="account-coros-connect"
-              className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
-            >
-              ⌚ 코로스 연동하기
-            </a>
-          </>
-        )}
-      </section>
-
-      {/* 3) ✨ 카드 꾸미기 (뱃지 해금형 · 심플) */}
-      <CardCustomizer
-        value={cardStyle}
-        onChange={setCardStyle}
-        onSave={() => void onSaveCardStyle()}
-        saving={styleBusy}
-        savedMsg={null}
-        errorMsg={styleErr}
-        stats={card.cardStats}
-        badges={card.badges}
-      />
 
       {/* 3-2) 🏃 내 크루 · 대항전 대표 크루 설정 (최대 2개 크루) */}
       <CrewCompetitionPanel crews={crews ?? []} max={2} />

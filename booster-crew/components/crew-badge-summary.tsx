@@ -38,7 +38,7 @@ export function CrewBadgeSummary({
     <div data-testid={testId} data-earned-count={total} data-total-count={badges.length} className={className}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10.5px] font-extrabold text-slate-500">
-          🎖️ 크루 뱃지 <b className="text-blue-700">{total}</b> / {badges.length}
+          크루 뱃지 <b className="text-blue-700">{total}</b> / {badges.length}
         </span>
         <button
           type="button"
@@ -86,7 +86,7 @@ export function CrewBadgeSummary({
             <CrewModal
               open={open}
               onOpenChange={setOpen}
-              title="🎖️ 크루 뱃지 컬렉션"
+              title="크루 뱃지 컬렉션"
               description="크루 실데이터로 자동 판정되는 단체 뱃지입니다. 뱃지를 누르면 조건과 진행 상황을 볼 수 있어요."
               maxWidthClass="max-w-xl"
               footer={

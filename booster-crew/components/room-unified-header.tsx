@@ -57,7 +57,7 @@ export function RoomUnifiedHeader({
   const stats = [
     {
       key: "region-rank",
-      icon: "🏅",
+      icon: "",
       label: "지역 순위",
       value: regionRankValue,
       sub: regionRankSub,
@@ -66,7 +66,7 @@ export function RoomUnifiedHeader({
     },
     {
       key: "monthly-attendance",
-      icon: "✅",
+      icon: "",
       label: "이달 출석",
       value: `${hero.monthlyAttendanceCount}회`,
       sub: "정기런 출석 인정",
@@ -75,7 +75,7 @@ export function RoomUnifiedHeader({
     },
     {
       key: "member-badges",
-      icon: "🎖️",
+      icon: "",
       label: "크루 뱃지",
       value: `총 ${hero.memberBadgeTotal}개`,
       sub: `크루원 ${e.memberCount}명 합계`,
@@ -170,7 +170,7 @@ export function RoomUnifiedHeader({
               <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <div className="flex items-end gap-1.5" data-testid="room-header-members">
                   <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
-                    {e.memberCount}명
+                    {e.memberCount}
                   </span>
                   <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                 </div>
@@ -231,7 +231,7 @@ export function RoomUnifiedHeader({
                 className="flex min-w-0 flex-col items-center justify-center rounded-2xl border border-sky-100/90 bg-white/80 px-2 py-2.5 text-center shadow-[0_8px_20px_-18px_rgba(37,99,235,0.55)] backdrop-blur-sm"
               >
                 <span className="text-[10.5px] leading-none font-bold whitespace-nowrap text-slate-500">
-                  {s.icon} {s.label}
+                  {s.label}
                 </span>
                 <span className="mt-1.5 text-[17.5px] leading-none font-extrabold tracking-tight whitespace-nowrap text-slate-900 tabular-nums">
                   {s.value}
@@ -247,18 +247,18 @@ export function RoomUnifiedHeader({
         {/* 지역 · 활성 뱃지와 같은 줄, 맨 오른쪽 끝에 [커버 사진]·[크루 코드] */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="room-header-badge-row">
           <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-            📍 {e.regionCity ? `${e.region} ${e.regionCity}` : e.region}
+            {e.regionCity ? `${e.region} ${e.regionCity}` : e.region}
             {(e.extraRegions ?? []).length > 0 ? ` 외 ${e.extraRegions.length}곳` : ""}
           </span>
           <span
             className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-blue-700"
             title={`최근 ${windowDays}일 활동 기준`}
           >
-            ⚡ 활성 {e.score}
+            활성 {e.score}
           </span>
           {pending ? (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-amber-700">
-              ⏳ 승인 대기
+              승인 대기
             </span>
           ) : null}
         </div>
@@ -277,7 +277,7 @@ export function RoomUnifiedHeader({
               className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
             >
               <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">
-                {s.icon} {s.label}
+                {s.label}
               </div>
               <div className="mt-1 truncate text-[13.5px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
                 {s.value}
@@ -296,9 +296,6 @@ export function RoomUnifiedHeader({
             title={runTitle}
             className="mt-3 flex items-center gap-2 rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50 via-sky-50/70 to-white px-3 py-2 text-[11.5px] font-bold text-slate-700 transition-colors hover:border-blue-300 hover:from-blue-100"
           >
-            <span className="shrink-0 text-[13px] leading-none" aria-hidden="true">
-              🏃
-            </span>
             <span className="min-w-0 flex-1 truncate">
               <span className="font-extrabold text-blue-700">다음 정기런</span>
               <span className="mx-1 text-slate-300">·</span>
@@ -322,7 +319,7 @@ export function RoomUnifiedHeader({
             data-testid="room-next-regular-run-empty"
             className="mt-3 inline-flex items-center gap-1 rounded-lg px-1 py-0.5 text-[11.5px] font-bold text-slate-500 transition-colors hover:text-blue-700"
           >
-            🏃 다음 정기런 등록하기 →
+            다음 정기런 등록하기 →
           </Link>
         ) : null}
       </div>
@@ -340,9 +337,6 @@ export function RoomUnifiedHeader({
               data-testid="room-hero-back-empty"
               className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
             >
-              <span className="text-[28px] leading-none" aria-hidden="true">
-                🖼️
-              </span>
               <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
               <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
                 크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.

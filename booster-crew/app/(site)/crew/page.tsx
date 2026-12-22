@@ -134,7 +134,7 @@ export default async function CrewConsolePage({
   const liveHeroStats = [
     {
       key: "region-rank",
-      icon: "🏅",
+      icon: "",
       label: "지역 순위",
       value: crewRegionRankValue,
       sub: crewRegionRankSub,
@@ -143,7 +143,7 @@ export default async function CrewConsolePage({
     },
     {
       key: "monthly-attendance",
-      icon: "✅",
+      icon: "",
       label: "이달 출석",
       value: `${hero.monthlyAttendanceCount}회`,
       sub: "정기런 출석 인정",
@@ -152,7 +152,7 @@ export default async function CrewConsolePage({
     },
     {
       key: "member-badges",
-      icon: "🎖️",
+      icon: "",
       label: "크루 뱃지",
       value: `${crewBadgeTask.badges.filter((b) => b.earned).length} / ${crewBadgeTask.badges.length}`,
       sub: "단체 뱃지 획득",

@@ -169,8 +169,8 @@ export function CrewLiveHeroCard({
                   code={inviteCode}
                   inviteLink={inviteLink}
                   testIdPrefix="crew-live-hero-code"
-                  label="🔑 크루 코드"
-                  linkLabel="🔗 입장 링크"
+                  label="크루 코드"
+                  linkLabel="입장 링크"
                   className="justify-end"
                   buttonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
                   linkButtonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
@@ -191,7 +191,7 @@ export function CrewLiveHeroCard({
                     </span>
                     {pending ? (
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9.5px] font-extrabold text-amber-700">
-                        ⏳ 개설 승인 대기
+                        개설 승인 대기
                       </span>
                     ) : null}
                   </div>
@@ -222,7 +222,7 @@ export function CrewLiveHeroCard({
                   <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="crew-live-hero-members">
                     <div className="flex items-end gap-1.5">
                       <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
-                        {memberCount}명
+                        {memberCount}
                       </span>
                       <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                     </div>
@@ -285,7 +285,7 @@ export function CrewLiveHeroCard({
                     className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
                   >
                     <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">
-                      {s.icon} {s.label}
+                      {s.label}
                     </div>
                     <div className="mt-1 truncate text-[14px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
                       {s.value}
@@ -301,11 +301,11 @@ export function CrewLiveHeroCard({
                   data-testid="crew-live-hero-region"
                   className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600"
                 >
-                  📍 {regionText}
+                  {regionText}
                   {extraRegionCount > 0 ? ` 외 ${extraRegionCount}곳` : ""}
                 </span>
                 <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                  🏁 이번 시즌 {formatKm(seasonKm)}km{seasonRank ? ` · ${seasonRank}위` : ""}
+                  이번 시즌 {formatKm(seasonKm)}km{seasonRank ? ` · ${seasonRank}위` : ""}
                 </span>
               </div>
 
@@ -321,9 +321,6 @@ export function CrewLiveHeroCard({
               data-testid="crew-live-hero-back-empty"
               className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
             >
-              <span className="text-[28px] leading-none" aria-hidden="true">
-                🖼️
-              </span>
               <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
               <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
                 기본정보·사진 탭에서 크루 단체사진을 올리면 카드 배경과 뒷면에 즉시 보입니다.

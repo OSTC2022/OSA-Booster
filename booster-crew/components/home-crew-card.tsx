@@ -60,7 +60,7 @@ export function HomeCrewCard({
   const crewHeroStats = [
     {
       key: "region-rank",
-      icon: "🏅",
+      icon: "",
       label: "지역 순위",
       value: crewRegionRankValue,
       sub: crewRegionRankSub,
@@ -69,7 +69,7 @@ export function HomeCrewCard({
     },
     {
       key: "monthly-attendance",
-      icon: "✅",
+      icon: "",
       label: "이달 출석",
       value: `${hero.monthlyAttendanceCount}회`,
       sub: "정기런 출석 인정",
@@ -78,7 +78,7 @@ export function HomeCrewCard({
     },
     {
       key: "member-badges",
-      icon: "🎖️",
+      icon: "",
       label: "크루 뱃지",
       value: `총 ${hero.memberBadgeTotal}개`,
       sub: `크루원 ${memberCountValue}명 합계`,
@@ -196,7 +196,7 @@ export function HomeCrewCard({
                         )}
                         {isPendingCrew ? (
                           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold text-amber-800">
-                            ⏳ 승인 대기
+                            승인 대기
                           </span>
                         ) : null}
                       </div>
@@ -206,7 +206,7 @@ export function HomeCrewCard({
                       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="home-crew-members">
                         <div className="flex items-end gap-1.5">
                           <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
-                            {memberCountValue}명
+                            {memberCountValue}
                           </span>
                           <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                         </div>
@@ -267,7 +267,7 @@ export function HomeCrewCard({
                         className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
                       >
                         <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">
-                          {s.icon} {s.label}
+                          {s.label}
                         </div>
                         <div className="mt-1 truncate text-[14px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
                           {s.value}
@@ -280,11 +280,11 @@ export function HomeCrewCard({
                   {/* 지역 · 시즌 한 줄 + (크루장·운영진만) 커버 사진 편집 */}
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="home-crew-meta-row">
                     <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      📍 {entry?.regionCity ? `${entry.region} ${entry.regionCity}` : (entry?.region ?? c.region)}
+                      {entry?.regionCity ? `${entry.region} ${entry.regionCity}` : (entry?.region ?? c.region)}
                       {(entry?.extraRegions ?? []).length > 0 ? ` 외 ${(entry?.extraRegions ?? []).length}곳` : ""}
                     </span>
                     <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      🏁 이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
+                      이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
                     </span>
                   </div>
 
@@ -304,9 +304,6 @@ export function HomeCrewCard({
                   data-testid="home-my-crew-back-empty"
                   className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
                 >
-                  <span className="text-[28px] leading-none" aria-hidden="true">
-                    🖼️
-                  </span>
                   <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
                   <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
                     크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
