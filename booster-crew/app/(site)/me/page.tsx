@@ -7,7 +7,7 @@ import { evaluateBadges, summarizeBadgeLogs, type BadgeLogLike, type OfficialRec
 import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
-import { extractAvgHrFromRaw, extractLapsFromRaw } from "@/lib/share-card";
+import { extractAvgHrFromRaw, extractLapsFromRaw, type ShareLap } from "@/lib/share-card";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getDb } from "@/lib/supabase";
@@ -124,7 +124,7 @@ export default async function MePage({
       .maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted, raw_payload")
+      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted, garmin_summary_id, raw_payload")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -158,8 +158,8 @@ export default async function MePage({
   const signups = (signupsRes.data as SignupRow[]) ?? [];
   const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
 
-  // 2차 — 시즌 기록 · 가민 백필 상태 · 대회 일정을 한 번에 병렬 조회
-  const [seasonLogs, bfResult, eventResult] = await Promise.all([
+  // 2차 — 시즌 기록 · 가민 백필 상태 · 대회 일정 · 가민 랩타임 소스(garmin_activities.raw_payload)를 한 번에 병렬 조회
+  const [seasonLogs, bfResult, eventResult, garminActivitiesRes] = await Promise.all([
     season ? getSeasonLogs(season, crew.id) : Promise.resolve([] as CrewMileageLogRow[]),
     conn?.garmin_user_id
       ? db
@@ -176,6 +176,16 @@ export default async function MePage({
           .from("crew_shared_marathons")
           .select("id, title, event_date, location_label, region, status, detail_url, homepage_url, registration_url")
           .in("id", eventIds)
+      : Promise.resolve({ data: null, error: null }),
+    // 공유 카드 랩타임 템플릿용 — 가민 활동 raw_payload 에 랩 배열이 저장됐다면 summary_id 로 매칭한다
+    conn?.garmin_user_id
+      ? db
+          .from("garmin_activities")
+          .select("summary_id, activity_id, raw_payload")
+          .eq("garmin_user_id", conn.garmin_user_id)
+          .not("raw_payload", "is", null)
+          .order("start_time_utc", { ascending: false })
+          .limit(300)
       : Promise.resolve({ data: null, error: null }),
   ]);
 
@@ -211,12 +221,31 @@ export default async function MePage({
   });
 
   // 공유 카드 스튜디오용 — 가민 raw_payload 에서 심박·랩타임을 꺼내 records 에 붙인다(없으면 null/[])
+  // 랩타임은 crew_mileage_logs.raw_payload → garmin_activities.raw_payload 순서로 확인
+  const garminLapMap = new Map<string, ShareLap[]>();
+  for (const row of (garminActivitiesRes.data as
+    | { summary_id: string | null; activity_id: string | null; raw_payload: unknown }[]
+    | null) ?? []) {
+    const laps = extractLapsFromRaw(row.raw_payload);
+    if (laps.length === 0) continue;
+    if (row.summary_id) garminLapMap.set(String(row.summary_id), laps);
+    if (row.activity_id) garminLapMap.set(String(row.activity_id), laps);
+  }
   const myRecords: MyRecord[] = ((myLogsRes.data as (CrewMileageLogRow & { raw_payload?: unknown })[] | null) ?? []).map(
-    ({ raw_payload, ...rest }) => ({
-      ...rest,
-      avg_hr: extractAvgHrFromRaw(raw_payload),
-      laps: extractLapsFromRaw(raw_payload),
-    }),
+    ({ raw_payload, ...rest }) => {
+      const payloadLaps = extractLapsFromRaw(raw_payload);
+      const laps =
+        payloadLaps.length > 0
+          ? payloadLaps
+          : rest.garmin_summary_id
+            ? (garminLapMap.get(String(rest.garmin_summary_id)) ?? [])
+            : [];
+      return {
+        ...rest,
+        avg_hr: extractAvgHrFromRaw(raw_payload),
+        laps,
+      };
+    },
   );
 
   const eventRows = (eventResult.data as SharedEventRow[] | null) ?? [];
