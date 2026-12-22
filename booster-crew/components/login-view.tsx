@@ -909,7 +909,6 @@ export function LoginView({
                     placeholder="예) ONESTEP"
                     value={crewCode}
                     onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
-                    maxLength={8}
                     autoCapitalize="characters"
                     autoComplete="off"
                     spellCheck={false}

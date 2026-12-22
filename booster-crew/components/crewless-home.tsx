@@ -131,7 +131,6 @@ export function CrewlessHome({
                 placeholder="크루 코드 (선택 · 영문·숫자 6~8자, 비우면 자동 발급)"
                 value={crewCode}
                 onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
-                maxLength={8}
                 autoCapitalize="characters"
                 autoComplete="off"
                 spellCheck={false}

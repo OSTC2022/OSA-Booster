@@ -742,7 +742,6 @@ export function CrewConsole({
               className="field !w-[170px] !py-1.5 font-mono tracking-[0.16em] uppercase"
               value={inviteCodeInput}
               onChange={(e) => setInviteCodeInput(normalizeCrewCodeInput(e.target.value))}
-              maxLength={8}
               placeholder="예) ONESTEP"
               autoCapitalize="characters"
               autoComplete="off"
