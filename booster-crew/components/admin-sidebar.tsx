@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { ProofImageLink } from "@/components/proof-image-link";
+import { SeasonEditModal, type SeasonEditTarget } from "@/components/season-edit-modal";
 import { officialDistanceLabel } from "@/lib/official-records";
 import {
   COUPON_CONDITIONS,
@@ -82,6 +84,19 @@ type OverviewInquiry = {
   createdAt: string;
 };
 
+type OverviewSeason = {
+  id: string;
+  name: string;
+  phase: string | null;
+  status: string;
+  startDate: string;
+  endDate: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive: boolean;
+  isCurrent: boolean;
+};
+
 type Overview = {
   season: {
     id: string;
@@ -89,6 +104,7 @@ type Overview = {
     phase: string | null;
     prize: { badge: string; title: string; body: string };
   } | null;
+  seasons?: OverviewSeason[];
   crews: OverviewCrew[];
   records: OverviewRecord[];
   products: OverviewProduct[];
@@ -166,6 +182,12 @@ export function AdminSidebar() {
   // 공식기록 삭제 사유 입력
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
+  // 안전 삭제("삭제" 입력 필수) · 시즌 수정 모달
+  const [confirmCrew, setConfirmCrew] = useState<OverviewCrew | null>(null);
+  const [confirmSeason, setConfirmSeason] = useState<OverviewSeason | null>(null);
+  const [editSeason, setEditSeason] = useState<SeasonEditTarget | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const postErrorRef = useRef<string | null>(null);
   // 스토어 상품 폼 + 쿠폰 규칙 폼
   const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT);
   const [couponForm, setCouponForm] = useState({
@@ -181,14 +203,18 @@ export function AdminSidebar() {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        // 삭제 확인·시즌 수정 모달이 열려 있으면 Escape 는 모달만 닫는다(사이드바는 유지)
+        if (confirmCrew || confirmSeason || editSeason) return;
+        setOpen(false);
+      }
     }
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, confirmCrew, confirmSeason, editSeason]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -234,12 +260,50 @@ export function AdminSidebar() {
         throw new Error(json.error ?? "요청을 처리하지 못했습니다.");
       }
       await load();
+      postErrorRef.current = null;
       setMessage({ type: "ok", text: okText });
       router.refresh();
       return true;
     } catch (err) {
-      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+      const msg = err instanceof Error ? err.message : "오류가 발생했습니다.";
+      postErrorRef.current = msg;
+      setMessage({ type: "err", text: msg });
       return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirmDeleteCrew() {
+    if (!confirmCrew) return;
+    setModalError(null);
+    const ok = await post(
+      "/api/admin/crews",
+      { action: "delete", crewId: confirmCrew.id, confirmName: confirmCrew.name },
+      `[${confirmCrew.name}] 크루를 삭제했습니다.`,
+    );
+    if (ok) setConfirmCrew(null);
+    else setModalError(postErrorRef.current ?? "크루를 삭제하지 못했습니다.");
+  }
+
+  async function confirmDeleteSeason() {
+    if (!confirmSeason) return;
+    setModalError(null);
+    setBusy(`season-delete-${confirmSeason.id}`);
+    try {
+      const res = await fetch(`/api/admin/seasons/${encodeURIComponent(confirmSeason.id)}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || json.ok !== true) {
+        throw new Error(json.error ?? "시즌을 삭제하지 못했습니다.");
+      }
+      await load();
+      setMessage({ type: "ok", text: `[${confirmSeason.name}] 시즌을 삭제했습니다.` });
+      setConfirmSeason(null);
+      router.refresh();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "시즌을 삭제하지 못했습니다.");
     } finally {
       setBusy(null);
     }
@@ -463,6 +527,86 @@ export function AdminSidebar() {
                 {/* ── 1. 대항전 관리 ─────────────────────────────── */}
                 {tab === "battle" && data && (
                   <>
+                    {/* 있던 대항전(종료 시즌 포함) 목록 — 시즌마다 수정 · 삭제 */}
+                    <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-2.5" data-testid="sidebar-season-list">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-extrabold text-slate-700">🏆 대항전 시즌 목록 · 수정/삭제</span>
+                        <span className="text-[10.5px] font-semibold text-slate-400">
+                          {(data.seasons ?? []).length}개
+                        </span>
+                      </div>
+                      {(data.seasons ?? []).length === 0 ? (
+                        <p className="mt-1.5 text-[11px] text-slate-500">등록된 시즌이 없습니다.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-1.5">
+                          {(data.seasons ?? []).map((s) => (
+                            <li
+                              key={s.id}
+                              data-testid={`sidebar-season-row-${s.id}`}
+                              className="rounded-lg border border-sky-100 bg-white px-2.5 py-2"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="truncate text-[12px] font-extrabold text-slate-900">{s.name}</div>
+                                  <div className="mt-0.5 text-[10.5px] text-slate-500">
+                                    {fmtDate(s.startsAt ?? `${s.startDate}T00:00:00+09:00`)} ~{" "}
+                                    {fmtDate(s.endsAt ?? `${s.endDate}T23:59:59+09:00`)} ·{" "}
+                                    <span
+                                      className={
+                                        s.phase === "active"
+                                          ? "font-bold text-emerald-700"
+                                          : s.phase === "scheduled"
+                                            ? "font-bold text-amber-600"
+                                            : "font-bold text-slate-600"
+                                      }
+                                    >
+                                      {PHASE_LABEL[s.phase ?? ""] ?? s.status}
+                                    </span>
+                                    {s.isCurrent ? " · 현재" : ""}
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    data-testid={`sidebar-season-edit-${s.id}`}
+                                    disabled={busy !== null}
+                                    onClick={() => {
+                                      setModalError(null);
+                                      setEditSeason({
+                                        id: s.id,
+                                        name: s.name,
+                                        startsAt: s.startsAt,
+                                        endsAt: s.endsAt,
+                                        startDate: s.startDate,
+                                        endDate: s.endDate,
+                                        status: s.status,
+                                        phase: s.phase,
+                                      });
+                                    }}
+                                    className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-extrabold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                                  >
+                                    수정
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid={`sidebar-season-delete-${s.id}`}
+                                    disabled={busy !== null}
+                                    onClick={() => {
+                                      setModalError(null);
+                                      setConfirmSeason(s);
+                                    }}
+                                    className="rounded-lg border border-red-200 bg-white px-2 py-1 text-[11px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                                  >
+                                    삭제
+                                  </button>
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
                     {!season ? (
                       <div className="rounded-xl border border-dashed border-sky-200 bg-sky-50/50 p-4 text-center text-[12.5px] text-slate-600">
                         진행 중이거나 최근 시즌이 없습니다.
@@ -559,17 +703,8 @@ export function AdminSidebar() {
                                     disabled={busy !== null}
                                     data-testid={`sidebar-crew-delete-${c.id}`}
                                     onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          `정말 [${c.name}] 크루를 삭제하시겠습니까?\n\n· 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.\n· 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.\n· 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.`,
-                                        )
-                                      ) {
-                                        void post(
-                                          "/api/admin/crews",
-                                          { action: "delete", crewId: c.id, confirmName: c.name },
-                                          `[${c.name}] 크루를 삭제했습니다.`,
-                                        );
-                                      }
+                                      setModalError(null);
+                                      setConfirmCrew(c);
                                     }}
                                     className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50"
                                   >
@@ -1320,6 +1455,65 @@ export function AdminSidebar() {
           </div>,
           document.body,
         )}
+
+      <ConfirmDeleteModal
+        open={!!confirmCrew}
+        onClose={() => {
+          if (busy !== null) return;
+          setConfirmCrew(null);
+          setModalError(null);
+        }}
+        title="크루 삭제"
+        targetLabel="삭제할 크루"
+        targetName={confirmCrew?.name ?? ""}
+        warning={
+          <>
+            · 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.
+            <br />
+            · 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.
+            <br />
+            · 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.
+          </>
+        }
+        busy={busy === `delete-${confirmCrew?.id}`}
+        error={modalError}
+        testIdPrefix="confirm-delete-crew"
+        onConfirm={() => void confirmDeleteCrew()}
+      />
+
+      <ConfirmDeleteModal
+        open={!!confirmSeason}
+        onClose={() => {
+          if (busy !== null) return;
+          setConfirmSeason(null);
+          setModalError(null);
+        }}
+        title="대항전 시즌 삭제"
+        targetLabel="삭제할 대항전 시즌"
+        targetName={confirmSeason?.name ?? ""}
+        warning={
+          <>
+            · 시즌과 참전 기록·순위 조정·경품 배너가 함께 삭제되며 되돌릴 수 없습니다.
+            <br />
+            · 크루별 마일리지 기록 자체는 지워지지 않습니다.
+          </>
+        }
+        busy={busy === `season-delete-${confirmSeason?.id}`}
+        error={modalError}
+        testIdPrefix="confirm-delete-season"
+        onConfirm={() => void confirmDeleteSeason()}
+      />
+
+      <SeasonEditModal
+        season={editSeason}
+        onClose={() => setEditSeason(null)}
+        onSaved={(next) => {
+          setEditSeason(null);
+          setMessage({ type: "ok", text: `[${next.name}] 시즌을 수정했습니다.` });
+          void load();
+          router.refresh();
+        }}
+      />
     </>
   );
 }

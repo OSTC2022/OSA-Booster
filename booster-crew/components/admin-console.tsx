@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
+import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { formatBirthGender, genderDigitLabel } from "@/lib/account";
 import { formatKm, formatPhone } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate } from "@/lib/kst";
@@ -129,6 +130,10 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   // 크루장 지정(양도) — 크루별 선택한 크루원 id / 이전 크루장 전환 역할
   const [ownerPicks, setOwnerPicks] = useState<Record<string, string>>({});
   const [ownerDemotes, setOwnerDemotes] = useState<Record<string, "manager" | "member">>({});
+  // 안전 삭제 모달("삭제" 입력 필수) — 크루 삭제 · 시즌 삭제
+  const [deleteCrewTarget, setDeleteCrewTarget] = useState<{ id: string; name: string } | null>(null);
+  const [seasonDeleteOpen, setSeasonDeleteOpen] = useState(false);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
 
   // 시즌 폼
   const current = seasons.find((s) => s.current) ?? seasons[0] ?? null;
@@ -276,22 +281,43 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   }
 
   async function deleteCrew(crew: { id: string; name: string }) {
-    if (
-      !window.confirm(
-        `정말 [${crew.name}] 크루를 삭제하시겠습니까?\n\n· 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.\n· 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.\n· 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.`,
-      )
-    ) {
-      return;
-    }
+    setDeleteModalError(null);
     try {
       await post("/api/admin/crews", { action: "delete", crewId: crew.id, confirmName: crew.name }, `delete-${crew.id}`);
+      setDeleteCrewTarget(null);
       setMessage({
         type: "ok",
         text: `[${crew.name}] 크루를 삭제했습니다. 소속 크루원은 무소속 회원으로 전환되었습니다.`,
       });
       router.refresh();
     } catch (err) {
-      setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+      const msg = err instanceof Error ? err.message : "크루를 삭제하지 못했습니다.";
+      setDeleteModalError(msg);
+      setMessage({ type: "err", text: msg });
+    }
+  }
+
+  async function deleteSeason() {
+    if (!editId) return;
+    setDeleteModalError(null);
+    setBusyKey("season-delete");
+    try {
+      const res = await fetch(`/api/admin/seasons/${encodeURIComponent(editId)}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "시즌을 삭제하지 못했습니다.");
+      }
+      const deletedName = selectedSeason?.name ?? name;
+      setSeasonDeleteOpen(false);
+      setMessage({ type: "ok", text: `[${deletedName}] 시즌을 삭제했습니다.` });
+      resetSeasonForm();
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "시즌을 삭제하지 못했습니다.";
+      setDeleteModalError(msg);
+      setMessage({ type: "err", text: msg });
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -703,7 +729,10 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   data-testid={`admin-delete-crew-${c.id}`}
                   className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                   disabled={busyKey === `delete-${c.id}`}
-                  onClick={() => void deleteCrew(c)}
+                  onClick={() => {
+                    setDeleteModalError(null);
+                    setDeleteCrewTarget({ id: c.id, name: c.name });
+                  }}
                 >
                   {busyKey === `delete-${c.id}` ? "삭제 중…" : "🗑️ 크루 삭제"}
                 </button>
@@ -759,7 +788,10 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                       data-testid={`admin-delete-pending-${c.id}`}
                       className="shrink-0 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-[12px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                       disabled={busyKey === `delete-${c.id}`}
-                      onClick={() => void deleteCrew(c)}
+                      onClick={() => {
+                        setDeleteModalError(null);
+                        setDeleteCrewTarget({ id: c.id, name: c.name });
+                      }}
                     >
                       {busyKey === `delete-${c.id}` ? "삭제 중…" : "신청 취소 · 삭제"}
                     </button>
@@ -1152,7 +1184,21 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {editId && (
+              <button
+                type="button"
+                data-testid="admin-season-delete"
+                className="btn-ghost mr-auto !border-red-200 !text-[12px] !text-red-600 hover:!bg-red-50"
+                disabled={busyKey === "season-delete"}
+                onClick={() => {
+                  setDeleteModalError(null);
+                  setSeasonDeleteOpen(true);
+                }}
+              >
+                🗑️ 시즌 삭제
+              </button>
+            )}
             {editId && (
               <button
                 type="button"
@@ -1198,6 +1244,56 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
           </ul>
         )}
       </section>
+
+      <ConfirmDeleteModal
+        open={!!deleteCrewTarget}
+        onClose={() => {
+          if (busyKey !== null) return;
+          setDeleteCrewTarget(null);
+          setDeleteModalError(null);
+        }}
+        title="크루 삭제"
+        targetLabel="삭제할 크루"
+        targetName={deleteCrewTarget?.name ?? ""}
+        warning={
+          <>
+            · 승인 대기 신청 크루든 개설된 크루든 삭제됩니다.
+            <br />
+            · 소속 크루원은 삭제되지 않고 무소속 회원으로 전환됩니다.
+            <br />
+            · 크루 게시글·댓글·팀·기록·가민 연동 등이 함께 삭제되며 되돌릴 수 없습니다.
+          </>
+        }
+        busy={busyKey === `delete-${deleteCrewTarget?.id}`}
+        error={deleteModalError}
+        testIdPrefix="confirm-delete-crew"
+        onConfirm={() => {
+          if (deleteCrewTarget) void deleteCrew(deleteCrewTarget);
+        }}
+      />
+
+      <ConfirmDeleteModal
+        open={seasonDeleteOpen}
+        onClose={() => {
+          if (busyKey !== null) return;
+          setSeasonDeleteOpen(false);
+          setDeleteModalError(null);
+        }}
+        title="대항전 시즌 삭제"
+        targetLabel="삭제할 대항전 시즌"
+        targetName={selectedSeason?.name ?? name}
+        warning={
+          <>
+            · 시즌과 참전 기록·순위 조정·경품 배너가 함께 삭제되며 되돌릴 수 없습니다.
+            <br />
+            · 크루별 마일리지 기록 자체는 지워지지 않습니다.
+          </>
+        }
+        busy={busyKey === "season-delete"}
+        error={deleteModalError}
+        testIdPrefix="confirm-delete-season"
+        onConfirm={() => void deleteSeason()}
+      />
     </div>
   );
 }

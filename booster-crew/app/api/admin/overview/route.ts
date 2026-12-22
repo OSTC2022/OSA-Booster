@@ -4,9 +4,10 @@ import { getBattleAdjustments } from "@/lib/battle-adjustments";
 import { loadSeasonBattleSnapshot } from "@/lib/battle-data";
 import { loadOfficialRecords } from "@/lib/official-records-data";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
+import { seasonPhase } from "@/lib/season";
 import { getShopCouponRules, getShopProducts } from "@/lib/shop-data";
 import { getDb } from "@/lib/supabase";
-import type { CrewRow } from "@/lib/types";
+import type { CrewRow, CrewSeasonRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export async function GET() {
       return ra - rb || Number(a.pending) - Number(b.pending) || a.name.localeCompare(b.name);
     });
 
-  const [records, products, couponRules, betaInstantCrewApproval, inquiriesRes] = await Promise.all([
+  const [records, products, couponRules, betaInstantCrewApproval, inquiriesRes, seasonsRes] = await Promise.all([
     loadOfficialRecords({ includeDeleted: true, limit: 80 }),
     getShopProducts(true),
     getShopCouponRules(),
@@ -71,7 +72,27 @@ export async function GET() {
       .select("id, company_name, contact_name, contact_info, inquiry_type, message, status, created_at")
       .order("created_at", { ascending: false })
       .limit(100),
+    db
+      .from("crew_seasons")
+      .select("id, name, start_date, end_date, starts_at, ends_at, status, is_active, activated_at, ended_at")
+      .order("starts_at", { ascending: false }),
   ]);
+  // 있던 대항전(종료 시즌 포함) 목록 — 운영자 콘솔 대항전 탭에서 수정·삭제
+  const seasonsNow = new Date();
+  const seasonRows =
+    (seasonsRes.data as Pick<CrewSeasonRow, "id" | "name" | "start_date" | "end_date" | "starts_at" | "ends_at" | "status" | "is_active">[]) ?? [];
+  const seasons = seasonRows.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phase: seasonPhase(s, seasonsNow),
+    status: s.status,
+    startDate: s.start_date,
+    endDate: s.end_date,
+    startsAt: s.starts_at,
+    endsAt: s.ends_at,
+    isActive: s.is_active !== false,
+    isCurrent: Boolean(season && season.id === s.id),
+  }));
   const inquiries = ((inquiriesRes.data ?? []) as {
     id: string;
     company_name: string;
@@ -106,6 +127,7 @@ export async function GET() {
         }
       : null,
     crews,
+    seasons,
     records,
     products,
     couponRules,
