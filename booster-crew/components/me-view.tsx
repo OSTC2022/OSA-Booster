@@ -476,9 +476,9 @@ export function MeView({
                 {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[13px]">
-                  <span className="shrink-0 font-bold whitespace-nowrap text-slate-900">{formatKoreanDate(log.activity_date)}</span>
-                  <span className="min-w-0 truncate text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+                <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                  <span className="font-bold whitespace-nowrap text-slate-900">{formatKoreanDate(log.activity_date)}</span>
+                  <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
                   <span
