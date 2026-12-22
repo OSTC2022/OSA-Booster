@@ -35,6 +35,7 @@ export type SessionMembership = {
 
 export type MembershipMemberRow = Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id" | "pb_full"> & {
   crew_role?: string;
+  avatar_url?: string | null;
 };
 
 export function isMissingMembershipTableError(error: unknown): boolean {
@@ -215,7 +216,7 @@ export async function getAllApprovedMemberships(): Promise<MembershipMemberRow[]
     }
     const { data } = await db
       .from("crew_members")
-      .select("id, crew_id, name, team_id, pb_full, crew_role")
+      .select("id, crew_id, name, team_id, pb_full, crew_role, avatar_url")
       .eq("join_status", "approved");
     return (data as MembershipMemberRow[] | null) ?? [];
   }
@@ -224,9 +225,13 @@ export async function getAllApprovedMemberships(): Promise<MembershipMemberRow[]
   const memberIds = [...new Set(rows.map((r) => r.member_id))];
   const { data: memData } = await db
     .from("crew_members")
-    .select("id, name, pb_full")
+    .select("id, name, pb_full, avatar_url")
     .in("id", memberIds);
-  const byId = new Map(((memData as { id: string; name: string; pb_full: string | null }[] | null) ?? []).map((m) => [m.id, m]));
+  const byId = new Map(
+    ((memData as { id: string; name: string; pb_full: string | null; avatar_url?: string | null }[] | null) ?? []).map(
+      (m) => [m.id, m],
+    ),
+  );
   const out: MembershipMemberRow[] = [];
   for (const r of rows) {
     const m = byId.get(r.member_id);
@@ -238,6 +243,7 @@ export async function getAllApprovedMemberships(): Promise<MembershipMemberRow[]
       team_id: r.team_id ?? null,
       pb_full: m.pb_full ?? null,
       crew_role: r.role ?? "member",
+      avatar_url: m.avatar_url ?? null,
     });
   }
   return out;

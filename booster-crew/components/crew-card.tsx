@@ -2,6 +2,7 @@
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
+import { MemberAvatar } from "@/components/member-avatar";
 import { IconArrowRight } from "@/components/crewone-icons";
 import { InstagramBadge } from "@/components/instagram-link";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
@@ -94,16 +95,68 @@ export function CrewBadgePills({ badges, max }: { badges: CrewBadge[]; max?: num
   );
 }
 
-/** 프로필 숫자 스탯 — 크루원 (이번 달 누적은 아래 게이지로 한 번만 표시) */
+/** 크루원 원형 프로필 아바타 겹침 스택 — 크루방 히어로 카드와 동일 스타일 (최대 5명 + +N) */
+export function MemberAvatarStack({
+  avatars,
+  total,
+  size = 24,
+  max = 5,
+  testIdPrefix = "crew-stack",
+}: {
+  avatars: { id: string; name: string; avatarUrl: string | null }[];
+  total: number;
+  size?: number;
+  max?: number;
+  testIdPrefix?: string;
+}) {
+  if (avatars.length === 0) return null;
+  const shown = avatars.slice(0, max);
+  const rest = Math.max(0, total - shown.length);
+  return (
+    <div
+      className="flex items-center"
+      data-testid={`${testIdPrefix}-avatar-stack`}
+      title={avatars.map((m) => m.name).join(", ")}
+    >
+      <div className="flex -space-x-2">
+        {shown.map((m, i) => (
+          <MemberAvatar
+            key={m.id}
+            name={m.name}
+            avatarUrl={m.avatarUrl}
+            size={size}
+            testId={`${testIdPrefix}-avatar-${i}`}
+          />
+        ))}
+        {rest > 0 ? (
+          <span
+            className="inline-flex items-center justify-center rounded-full bg-slate-100 px-1 text-[9.5px] font-extrabold text-slate-500 ring-2 ring-white"
+            style={{ height: size, minWidth: size }}
+          >
+            +{rest}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** 프로필 숫자 스탯 — 크루원 + 아바타 겹침 스택 (이번 달 누적은 아래 게이지로 한 번만 표시) */
 export function CrewStatsRow({ entry: e, size = "md" }: { entry: CrewDirectoryEntry; size?: "sm" | "md" | "lg" }) {
   const num = size === "lg" ? "text-[18px]" : size === "sm" ? "text-[13px]" : "text-[15px]";
   const lab = size === "lg" ? "text-[11px]" : "text-[10px]";
   return (
-    <div className="flex flex-wrap items-end gap-x-3.5 gap-y-1" data-testid="crew-stats-row">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="crew-stats-row">
       <div className="flex flex-col leading-tight">
         <span className={`${num} font-extrabold tabular-nums text-slate-900`}>{e.memberCount}명</span>
         <span className={`${lab} font-bold text-slate-400`}>크루원</span>
       </div>
+      <MemberAvatarStack
+        avatars={e.memberAvatars ?? []}
+        total={e.memberCount}
+        size={size === "lg" ? 26 : size === "sm" ? 20 : 24}
+        testIdPrefix="crew-stats"
+      />
     </div>
   );
 }

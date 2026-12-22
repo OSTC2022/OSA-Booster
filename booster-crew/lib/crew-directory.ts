@@ -49,6 +49,10 @@ export type CrewDirectoryEntry = {
   color: string;
   /** 크루 대표 사진 URL/data URL (없으면 색상+이니셜 아바타) */
   avatarUrl: string | null;
+  /** 크루방 커버 사진 URL (히어로 배경·뒷면 3D 플립) */
+  coverImageUrl: string | null;
+  /** 승인 크루원 아바타 스택 (owner → manager → member 순, 최대 8명) */
+  memberAvatars: { id: string; name: string; avatarUrl: string | null }[];
   /** 크루 공개 인스타그램 아이디(@ 제외 handle) — 선택/공개 */
   instagramHandle: string | null;
   region: string;
@@ -168,7 +172,10 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
 
     const [crewsRes, membersRes, membershipRows, logsRes, postsRes, rsvpsRes, loungeRes, current] = await Promise.all([
       db.from("crews").select("*").order("created_at", { ascending: true }),
-      db.from("crew_members").select("id, crew_id, pb_full").eq("join_status", "approved"),
+      db
+        .from("crew_members")
+        .select("id, crew_id, pb_full, name, avatar_url, crew_role")
+        .eq("join_status", "approved"),
       // 다중 크루(crew_memberships) 기준 소속 쌍 — 2번째 크루도 인원·Sub-3·대항전 평균에 포함
       getAllApprovedMemberships().catch(() => []),
       db.from("crew_mileage_logs").select("crew_id, credited_km, activity_date").eq("mileage_counted", true),
@@ -181,11 +188,22 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
     const crews = ((crewsRes.data as CrewRow[]) ?? []).filter(
       (c) => (c.approval_status ?? "approved") === "approved",
     );
-    const members = (membersRes.data as { id: string; crew_id: string; pb_full: string | null }[]) ?? [];
+    const members =
+      (membersRes.data as {
+        id: string;
+        crew_id: string;
+        pb_full: string | null;
+        name?: string | null;
+        avatar_url?: string | null;
+        crew_role?: string | null;
+      }[]) ?? [];
     const membershipMembers = (membershipRows ?? []).map((m) => ({
       id: m.id,
       crew_id: m.crew_id,
       pb_full: m.pb_full ?? null,
+      name: m.name ?? null,
+      avatar_url: m.avatar_url ?? null,
+      crew_role: m.crew_role ?? null,
     }));
     const allLogs =
       (logsRes.data as { crew_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
@@ -201,12 +219,42 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
 
     const memberCountByCrew = new Map<string, number>();
     const sub3ByCrew = new Map<string, number>();
+    const rawAvatarsByCrew = new Map<
+      string,
+      { id: string; name: string; avatarUrl: string | null; role: string }[]
+    >();
+    const avatarRoleRank = (role: string | null | undefined) =>
+      role === "owner" ? 0 : role === "manager" ? 1 : 2;
     for (const m of membershipMembers.length > 0 ? membershipMembers : members) {
       memberCountByCrew.set(m.crew_id, (memberCountByCrew.get(m.crew_id) ?? 0) + 1);
       const pbMin = parseFullPbMinutes(m.pb_full);
       if (pbMin !== null && pbMin > 0 && pbMin < 180) {
         sub3ByCrew.set(m.crew_id, (sub3ByCrew.get(m.crew_id) ?? 0) + 1);
       }
+      if (m.name) {
+        const list = rawAvatarsByCrew.get(m.crew_id) ?? [];
+        list.push({
+          id: m.id,
+          name: m.name,
+          avatarUrl: m.avatar_url ?? null,
+          role: m.crew_role ?? "member",
+        });
+        rawAvatarsByCrew.set(m.crew_id, list);
+      }
+    }
+    // 크루원 아바타 스택 — 크루방 히어로와 동일 순서(크루장 → 운영진 → 크루원, 이름순)로 최대 8명
+    const memberAvatarsByCrew = new Map<string, { id: string; name: string; avatarUrl: string | null }[]>();
+    for (const [crewId, list] of rawAvatarsByCrew) {
+      memberAvatarsByCrew.set(
+        crewId,
+        [...list]
+          .sort(
+            (a, b) =>
+              avatarRoleRank(a.role) - avatarRoleRank(b.role) || a.name.localeCompare(b.name, "ko"),
+          )
+          .slice(0, 8)
+          .map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })),
+      );
     }
     const runsByCrew = new Map<string, number>();
     const kmByCrew = new Map<string, number>();
@@ -302,6 +350,8 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         tagline: crew.tagline,
         color: crew.color,
         avatarUrl: crew.avatar_url ?? null,
+        coverImageUrl: crew.cover_image_url ?? null,
+        memberAvatars: memberAvatarsByCrew.get(crew.id) ?? [],
         instagramHandle: crew.instagram_handle ?? null,
         region: regionNorm,
         regionCity: regionCityRaw,

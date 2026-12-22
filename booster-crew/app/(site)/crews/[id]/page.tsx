@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CrewProfileHeader } from "@/components/crew-profile-header";
+import { MemberAvatarStack } from "@/components/crew-card";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { getSession, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
@@ -206,8 +207,14 @@ export default async function CrewPage({
           <span>
             🏃 정기런 <b className="font-semibold text-slate-800">{crew.regular_run_info ?? "미등록"}</b>
           </span>
-          <span>
+          <span className="inline-flex flex-wrap items-center gap-2">
             👥 크루원 <b className="font-semibold text-slate-800">{stat.memberCount}명</b>
+            <MemberAvatarStack
+              avatars={crewEntry?.memberAvatars ?? []}
+              total={stat.memberCount}
+              size={22}
+              testIdPrefix="crew-page"
+            />
           </span>
           <span>
             📅 결성 <b className="font-semibold text-slate-800">{formatKoreanDate(crew.created_at.slice(0, 10))}</b>
