@@ -473,7 +473,7 @@ export function CrewConsole({
           >
             <span aria-hidden="true">←</span> 크루 관리 (총관리자 보기: {adminViewingCrew})
           </Link>
-          <span className="text-[11px] font-semibold text-blue-600">
+          <span className="hidden text-[11px] font-semibold text-blue-600 sm:inline">
             플랫폼 총관리자 권한으로 이 크루의 정보를 바로 수정·저장할 수 있습니다
           </span>
         </div>
