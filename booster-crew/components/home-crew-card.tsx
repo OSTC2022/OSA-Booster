@@ -15,7 +15,6 @@ import type { CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { SessionMembership } from "@/lib/crew-memberships";
 import type { RoomHeroExtras } from "@/lib/room-hero";
-import { formatKm } from "@/lib/format";
 import { resolveSiteUrl } from "@/lib/site-url";
 import type { CrewRow, CrewTeamRow } from "@/lib/types";
 
@@ -87,8 +86,6 @@ export function HomeCrewCard({
     },
   ];
   const inviteLink = `${resolveSiteUrl()}/login?code=${c.invite_code}`;
-  const mySeasonKm = entry?.seasonTotalKm ?? 0;
-  const mySeasonRank = entry?.seasonRank ?? null;
 
   return (
         <article
@@ -253,18 +250,7 @@ export function HomeCrewCard({
                     </div>
                   </div>
 
-                  {/* 지역 · 시즌 한 줄 + (크루장·운영진만) 커버 사진 편집 */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="home-crew-meta-row">
-                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      {entry?.regionCity ? `${entry.region} ${entry.regionCity}` : (entry?.region ?? c.region)}
-                      {(entry?.extraRegions ?? []).length > 0 ? ` 외 ${(entry?.extraRegions ?? []).length}곳` : ""}
-                    </span>
-                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
-                    </span>
-                  </div>
-
-                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
+                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-3" />
 
                   {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
                   <div className="mt-auto pt-3" data-testid="home-crew-bottom">

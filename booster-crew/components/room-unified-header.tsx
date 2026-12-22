@@ -223,12 +223,8 @@ export function RoomUnifiedHeader({
 
         </div>
 
-        {/* 지역 · 활성 뱃지와 같은 줄, 맨 오른쪽 끝에 [커버 사진]·[크루 코드] */}
+        {/* 활성 뱃지 · 승인 대기 뱃지 (지역 알약 제거) */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="room-header-badge-row">
-          <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-            {e.regionCity ? `${e.region} ${e.regionCity}` : e.region}
-            {(e.extraRegions ?? []).length > 0 ? ` 외 ${e.extraRegions.length}곳` : ""}
-          </span>
           <span
             className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-blue-700"
             title={`최근 ${windowDays}일 활동 기준`}

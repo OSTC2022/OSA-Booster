@@ -634,9 +634,6 @@ export function CrewConsole({
           coverUrl={coverUrl}
           inviteCode={liveInviteCode}
           inviteLink={inviteLink}
-          region={region}
-          regionCity={regionCity}
-          extraRegionCount={extraRegions.length}
           instagramHandle={instagramHandle}
           cardBorderStyle={cardBorder}
           cardFontStyle={cardFont}
@@ -650,8 +647,6 @@ export function CrewConsole({
           sub3Count={liveHero.sub3Count}
           monthlyKm={liveHero.monthlyKm}
           monthlyTargetKm={liveHero.monthlyTargetKm}
-          seasonKm={liveHero.seasonKm}
-          seasonRank={liveHero.seasonRank}
           stats={liveHero.stats}
           crewBadges={crewBadges}
           pending={pending}

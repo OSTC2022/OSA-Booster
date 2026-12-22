@@ -11,7 +11,6 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import type { CrewBadgeResult } from "@/lib/crew-badges";
-import { formatKm } from "@/lib/format";
 
 export type CrewLiveHeroStat = {
   key: string;
@@ -39,9 +38,6 @@ export function CrewLiveHeroCard({
   coverUrl,
   inviteCode,
   inviteLink,
-  region,
-  regionCity,
-  extraRegionCount,
   instagramHandle,
   cardBorderStyle,
   cardFontStyle,
@@ -55,8 +51,6 @@ export function CrewLiveHeroCard({
   sub3Count,
   monthlyKm,
   monthlyTargetKm,
-  seasonKm,
-  seasonRank,
   stats,
   crewBadges,
   pending = false,
@@ -70,9 +64,6 @@ export function CrewLiveHeroCard({
   coverUrl: string;
   inviteCode: string;
   inviteLink: string;
-  region: string;
-  regionCity: string;
-  extraRegionCount: number;
   instagramHandle: string;
   cardBorderStyle: string;
   cardFontStyle: string;
@@ -86,8 +77,6 @@ export function CrewLiveHeroCard({
   sub3Count: number;
   monthlyKm: number;
   monthlyTargetKm: number;
-  seasonKm: number;
-  seasonRank: number | null;
   stats: CrewLiveHeroStat[];
   crewBadges: CrewBadgeResult[];
   pending?: boolean;
@@ -98,7 +87,6 @@ export function CrewLiveHeroCard({
   const fontClass = cardFontClass(cardFontStyle);
   const displayName = name.trim() || "크루 이름";
   const displayTagline = tagline.trim() || "같이 달리는 사람들";
-  const regionText = `${region}${regionCity ? ` ${regionCity}` : ""}`;
   const hasCover = Boolean(coverUrl);
 
   return (
@@ -267,21 +255,7 @@ export function CrewLiveHeroCard({
                 </div>
               </div>
 
-              {/* 지역 · 시즌 한 줄 (실시간 지역 반영) */}
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="crew-live-hero-meta-row">
-                <span
-                  data-testid="crew-live-hero-region"
-                  className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600"
-                >
-                  {regionText}
-                  {extraRegionCount > 0 ? ` 외 ${extraRegionCount}곳` : ""}
-                </span>
-                <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                  이번 시즌 {formatKm(seasonKm)}km{seasonRank ? ` · ${seasonRank}위` : ""}
-                </span>
-              </div>
-
-              <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-2.5" />
+              <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-3" />
 
               {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
               <div className="mt-auto pt-3" data-testid="crew-live-hero-bottom">

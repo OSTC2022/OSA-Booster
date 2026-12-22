@@ -384,32 +384,11 @@ export function CrewIntroModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          data-testid="crew-intro-region"
-                          className="rounded-full border border-sky-100 bg-white/85 px-2.5 py-1 text-[10.5px] font-bold text-slate-700 backdrop-blur-sm"
-                        >
-                          {entry.regionCity ? `${entry.region} ${entry.regionCity}` : entry.region}
-                        </span>
-                        {(entry.extraRegions ?? []).map((r, idx) => (
-                          <span
-                            key={`${r.region}-${r.regionCity ?? idx}`}
-                            data-testid={`crew-intro-extra-region-${idx}`}
-                            className="rounded-full border border-sky-100 bg-white/85 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 backdrop-blur-sm"
-                            title={regionEntryLabel(r)}
-                          >
-                            {r.regionCity ? `${r.region} ${r.regionCity}` : r.region}
-                          </span>
-                        ))}
-                        <span
                           className="rounded-full border border-blue-200 bg-blue-50/90 px-2.5 py-1 text-[10.5px] font-extrabold text-blue-700 backdrop-blur-sm"
                           title={`최근 ${windowDays}일 활동 기준`}
                         >
                           활성 {entry.score}
                         </span>
-                        {entry.seasonRank !== null ? (
-                          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10.5px] font-extrabold text-amber-700 backdrop-blur-sm">
-                            이번 시즌 {entry.seasonRank}위
-                          </span>
-                        ) : null}
                       </div>
                       <h2
                         id="crew-intro-title"
