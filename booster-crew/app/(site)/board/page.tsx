@@ -283,8 +283,7 @@ export default async function BoardPage() {
       rankCrewStats(prevStats).map((r) => r.stat),
       prevAdjustments,
     ).map((stat, i) => ({ stat, rank: i + 1 }));
-    const prevChampion =
-      prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0 ? prevRanked[0].stat.crew.name : null;
+    const prevChampion = prevRanked.length > 0 ? prevRanked[0].stat.crew.name : null;
     endedSummaries.push({
       id: previous.id,
       name: previous.name,

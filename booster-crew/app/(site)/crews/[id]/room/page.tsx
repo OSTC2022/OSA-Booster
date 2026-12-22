@@ -14,7 +14,7 @@ import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
-import { todayKstDateKey } from "@/lib/kst";
+import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 import { getCrewRoomPosts } from "@/lib/room-data";
 import { ROOM_CATEGORIES, isRoomCategory } from "@/lib/room";
 import { isRoomTabKey, normalizeRoomTabOrder, type RoomTabKey } from "@/lib/room-tabs";
@@ -198,6 +198,13 @@ export default async function CrewRoomPage({
           a.name.localeCompare(b.name, "ko"),
       );
     const maxKm = Math.max(ranked[0]?.monthlyKm ?? 0, 0.01);
+    // 매월 자동 마일리지 챌린지 — KST 이번 달이면 진행 중(D-N), 지난 달이면 종료 + 최종 1위
+    const todayKey = todayKstDateKey();
+    const monthState: "active" | "ended" | "upcoming" =
+      monthKey === currentMonthKey ? "active" : monthKey < currentMonthKey ? "ended" : "upcoming";
+    const daysToMonthEnd = diffDateKeys(todayKey, monthEnd);
+    const monthDday = daysToMonthEnd <= 0 ? "D-DAY" : `D-${daysToMonthEnd}`;
+    const topMember = ranked[0] ?? null;
     const top3 = ranked.slice(0, 3);
     const rest = ranked.slice(3);
     const medal = ["🥇", "🥈", "🥉"];
@@ -231,10 +238,45 @@ export default async function CrewRoomPage({
           <div className="relative flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-[17px] font-extrabold tracking-tight text-slate-900 sm:text-[19px]">
-                🏅 월간 마일리지 랭킹
+                🏅 크루방 · 월간 마일리지 랭킹
               </h2>
-              <p className="mt-0.5 text-[11.5px] text-slate-500">
-                인정 마일리지 기준 · 출석은 정기런 출석 인정 횟수
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="ranking-month-status">
+                {monthState === "active" ? (
+                  <span
+                    data-testid="ranking-status-active"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200"
+                  >
+                    <span className="h-1.5 w-1.5 animate-live-pulse rounded-full bg-emerald-500" aria-hidden="true" />
+                    진행 중 · {monthDday} (이번 달 자동 집계)
+                  </span>
+                ) : monthState === "ended" ? (
+                  <>
+                    <span
+                      data-testid="ranking-status-ended"
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-700 px-2.5 py-1 text-[11px] font-extrabold text-white"
+                    >
+                      종료
+                    </span>
+                    {topMember ? (
+                      <span
+                        data-testid="ranking-status-champion"
+                        className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-100 to-yellow-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-800 ring-1 ring-amber-300"
+                      >
+                        🏆 최종 1위 {topMember.name}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span
+                    data-testid="ranking-status-upcoming"
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 ring-1 ring-amber-200"
+                  >
+                    시작 전 · 매월 1일 자동 오픈
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11.5px] text-slate-500">
+                인정 마일리지 기준 · 출석은 정기런 출석 인정 횟수 · 매월 1일 자동 시작 · 말일 자동 마감
               </p>
             </div>
             <div className="flex items-center gap-1" data-testid="ranking-month-picker">

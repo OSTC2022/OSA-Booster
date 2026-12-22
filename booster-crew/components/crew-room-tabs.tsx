@@ -42,14 +42,23 @@ export function CrewRoomTabs({
       testId="crew-room-tabs"
       trailing={
         canManage ? (
-          <Link
-            href="/crew"
-            prefetch
-            data-testid="crew-tab-manage"
-            className={`${H_CHIP_CLASS} border-sky-100 bg-white !px-3 !text-[12px] text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
-          >
-            ⚙️ 크루 관리
-          </Link>
+          <>
+            <Link
+              href="/crew#room-tab-order"
+              data-testid="crew-tab-order-link"
+              className={`${H_CHIP_CLASS} border-sky-200 bg-sky-50 !px-3 !text-[12px] text-blue-700 hover:border-blue-300 hover:bg-sky-100`}
+            >
+              ⇄ 탭 순서
+            </Link>
+            <Link
+              href="/crew"
+              prefetch
+              data-testid="crew-tab-manage"
+              className={`${H_CHIP_CLASS} border-sky-100 bg-white !px-3 !text-[12px] text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
+            >
+              ⚙️ 크루 관리
+            </Link>
+          </>
         ) : null
       }
     />

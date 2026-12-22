@@ -56,7 +56,7 @@ export function normalizeRoomTabOrder(raw: unknown): RoomTabKey[] {
 export function roomTabLabel(key: RoomTabKey, memberCount?: number): string {
   switch (key) {
     case "ranking":
-      return "🏅 월간 랭킹";
+      return "🏅 크루방";
     case "board":
       return "💬 게시판";
     case "training":
@@ -89,7 +89,7 @@ export function roomTabHref(crewId: string, key: RoomTabKey): string {
 }
 
 export const ROOM_TAB_SHORT_LABEL: Record<RoomTabKey, string> = {
-  ranking: "월간 랭킹",
+  ranking: "크루방",
   board: "게시판",
   training: "주간 훈련표",
   marathon: "대회 일정",

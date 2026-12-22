@@ -797,7 +797,7 @@ export function CrewConsole({ crew, siteUrl, teams, members, season, entry, just
       </section>
 
       {/* 크루방 탭 순서 설정 — 맨 앞 탭이 크루방 기본 진입 화면, 크루 관리는 우측 끝 고정 */}
-      <section className="panel p-5" data-testid="room-tab-order-card">
+      <section id="room-tab-order" className="panel scroll-mt-20 p-5" data-testid="room-tab-order-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-extrabold text-slate-900">🗂️ 크루방 탭 순서 설정</h2>
           <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-500">
