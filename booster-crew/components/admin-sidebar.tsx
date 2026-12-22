@@ -1279,7 +1279,7 @@ export function AdminSidebar() {
                       { href: "/lounge?tab=feed&category=notice", label: "📢 광장 공지 모아보기", desc: "플랫폼 공지 게시판" },
                       { href: "/lounge/new?category=notice", label: "✏️ 광장 공지 작성", desc: "플랫폼 총관리자 공지 올리기" },
                       { href: "/ranking", label: "🎽 공식기록 개인 랭킹", desc: "연령대·종목별 공식 기록 순위" },
-                      { href: "/shop", label: "🛍️ 크루허브 스토어", desc: "러닝 기어 셀렉트 · 쿠폰 특전" },
+                      { href: "/shop", label: "🛍️ 상점", desc: "제휴 상품 · 쿠폰 특전" },
                       { href: "/board", label: "🏆 크루대항전 보드", desc: "시즌 랭킹과 경품 배너" },
                       { href: "/admin", label: "⚙️ 플랫폼 관리 · 시즌 설정", desc: "시즌 생성·시작·종료, 요금제" },
                     ].map((l) => (

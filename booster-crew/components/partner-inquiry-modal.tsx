@@ -74,7 +74,7 @@ export function PartnerInquiryModal() {
         }}
         maxWidthClass="max-w-lg"
         title="🤝 입점·제휴 문의"
-        description="크루허브 스토어 입점, 제품 협찬, 크루원 할인 쿠폰, 광고 제휴를 제안해 주세요. 확인 후 순차적으로 연락드립니다."
+        description="크루허브 상점 입점, 제품 협찬, 크루원 할인 쿠폰, 광고 제휴를 제안해 주세요. 확인 후 순차적으로 연락드립니다."
       >
         {done ? (
           <div className="space-y-3 text-center" data-testid="partner-inquiry-done">

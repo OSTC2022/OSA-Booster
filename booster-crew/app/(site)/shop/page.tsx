@@ -22,7 +22,7 @@ import {
 import type { CrewShopProductRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "크루허브 스토어" };
+export const metadata: Metadata = { title: "상점" };
 
 function ProductCard({
   p,
@@ -171,7 +171,7 @@ export default async function ShopPage() {
             CREWHUB SHOP
           </span>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            러닝 기어 셀렉트
+            상점
           </h1>
           <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
             러닝에 꾸준히 필요한 것만 골라 담았습니다. 대항전에서 활약한 상위 크루와 활동 우수 크루원에게는 전용
@@ -301,7 +301,7 @@ export default async function ShopPage() {
             <div>
               <h2 className="text-[16px] font-extrabold text-slate-900">크루허브 제휴 · 할인 특전 상품</h2>
               <p className="mt-0.5 text-[12px] text-slate-500">
-                상위 크루·활동 우수 크루원 쿠폰 코드를 적용할 수 있는 셀렉트 상품입니다.
+                상위 크루·활동 우수 크루원 쿠폰 코드를 적용할 수 있는 제휴 상품입니다.
               </p>
             </div>
             <span className="shrink-0 text-[11px] font-bold text-emerald-600">
@@ -316,12 +316,12 @@ export default async function ShopPage() {
         </section>
       )}
 
-      {/* 추천 러닝 기어 */}
+      {/* 추천 상품 */}
       {generalProducts.length > 0 && (
         <section data-testid="shop-general-section">
           <div className="mb-3 flex items-end justify-between gap-2">
             <div>
-              <h2 className="text-[16px] font-extrabold text-slate-900">추천 러닝 기어</h2>
+              <h2 className="text-[16px] font-extrabold text-slate-900">추천 상품</h2>
               <p className="mt-0.5 text-[12px] text-slate-500">
                 매일 꾸준히 달리는 데 실제로 필요한 기본 장비만 모았습니다.
               </p>

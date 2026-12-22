@@ -94,10 +94,10 @@ export function SiteNav({
         ]
       : [
           { href: "/home", label: "홈" },
-          { href: "/lounge", label: "광장" },
-          { href: "/board", label: "대항전" },
           ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
+          { href: "/lounge", label: "광장" },
           { href: "/ranking", label: "공식랭킹" },
+          { href: "/board", label: "대항전" },
           { href: "/shop", label: "상점" },
         ]
     : [
