@@ -346,30 +346,31 @@ export default async function HomePage({
           <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${crew.color}, #3b82f6)` }} />
           <div className="pointer-events-none absolute inset-x-0 top-1.5 h-28" style={{ background: `linear-gradient(135deg, ${crew.color}22, transparent 72%)` }} aria-hidden="true" />
           <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
-          {/* 크루 코드 · 입장 링크 — 카드 우측 상단 모서리 (누르면 자동 복사) */}
-          <div className="absolute right-3 top-3.5 z-10 sm:right-4 sm:top-4">
-            <CrewCodeReveal
-              code={crew.invite_code}
-              inviteLink={inviteLink}
-              testIdPrefix="home-crew-code"
-              alignEnd
-              label="🔑 크루 코드"
-              linkLabel="🔗 입장 링크"
-              buttonClassName="rounded-lg border border-sky-200 bg-white/95 px-2 py-1 text-[10.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
-              linkButtonClassName="rounded-lg border border-sky-200 bg-white/95 px-2 py-1 text-[10.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
-            />
-          </div>
+          {/* MY CARD 와 동일한 패딩(p-5 / sm:p-6)으로 아바타·라인을 픽셀 단위 정렬 */}
           <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-            <div className="flex items-start gap-3 pt-8 sm:pr-40 sm:pt-0">
+            {/* 상단 액션 행 — MY CARD 의 좋아요 행과 같은 높이(30px)를 차지해 아바타·MY CREW/이름 라인을 맞춘다 */}
+            <div className="flex min-h-[30px] items-center justify-end" data-testid="home-crew-action-row">
+              <CrewCodeReveal
+                code={crew.invite_code}
+                inviteLink={inviteLink}
+                testIdPrefix="home-crew-code"
+                label="🔑 크루 코드"
+                linkLabel="🔗 입장 링크"
+                className="justify-end"
+                buttonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
+                linkButtonClassName="inline-flex h-[30px] items-center rounded-lg border border-sky-200 bg-white/95 px-2.5 text-[11px] font-extrabold leading-none text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
+              />
+            </div>
+            <div className="mt-3 flex items-start gap-3">
               <CrewAvatar name={crew.name} color={crew.color} avatarUrl={myEntry?.avatarUrl ?? crew.avatar_url ?? null} size={56} />
               <div className="min-w-0 flex-1">
-                <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CREW</div>
+                <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid="home-crew-label">MY CREW</div>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <Link
                     href={`/crews/${crew.id}/room`}
                     data-testid="home-my-crew-name-link"
                     title="우리 크루방으로 이동"
-                    className={`min-w-0 max-w-full truncate text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[26px] ${myCrewFontClass}`}
+                    className={`min-w-0 max-w-full truncate text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[24px] ${myCrewFontClass}`}
                   >
                     {crew.name}
                   </Link>
@@ -450,7 +451,16 @@ export default async function HomePage({
         >
           <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-50 blur-3xl" />
           <div className="relative flex flex-1 flex-col">
-            <div className="flex items-start gap-3">
+            {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)로 아바타·라인을 맞춘다 */}
+            <div className="flex min-h-[30px] items-center justify-end" data-testid="home-my-card-action-row">
+              <MyCardSocial
+                memberId={member.id}
+                initialLikeCount={mySocial.likeCount}
+                initialLikedByMe={mySocial.likedByMe}
+                subscriberCount={mySocial.subscriberCount}
+              />
+            </div>
+            <div className="mt-3 flex items-start gap-3">
               <MemberAvatar
                 name={member.name}
                 avatarUrl={member.avatar_url ?? null}
@@ -458,7 +468,7 @@ export default async function HomePage({
                 testId="home-my-avatar"
               />
               <div className="min-w-0 flex-1">
-                <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CARD</div>
+                <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid="home-my-label">MY CARD</div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <Link
                     href="/ranking"
@@ -598,14 +608,6 @@ export default async function HomePage({
                 <span className="shrink-0 text-[10.5px] font-bold text-blue-600">/me →</span>
               </Link>
             )}
-
-            {/* ❤️ 좋아요(낙관적) · 🔔 구독자 수 */}
-            <MyCardSocial
-              memberId={member.id}
-              initialLikeCount={mySocial.likeCount}
-              initialLikedByMe={mySocial.likedByMe}
-              subscriberCount={mySocial.subscriberCount}
-            />
           </div>
         </article>
         }

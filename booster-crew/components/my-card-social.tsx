@@ -48,14 +48,14 @@ export function MyCardSocial({
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="home-my-card-social">
+    <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="home-my-card-social">
       <button
         type="button"
         data-testid="home-my-card-like"
         aria-pressed={liked}
         disabled={busy}
         onClick={() => void toggleLike()}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-extrabold transition-all active:scale-95 disabled:opacity-60 ${
+        className={`inline-flex h-[30px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold leading-none transition-all active:scale-95 disabled:opacity-60 ${
           liked
             ? "border-rose-300 bg-rose-50 text-rose-600"
             : "border-sky-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
@@ -69,11 +69,11 @@ export function MyCardSocial({
       </button>
       <span
         data-testid="home-my-card-subscribers"
-        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 text-[12px] font-bold text-slate-600"
+        className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-sky-100 bg-sky-50/70 px-2.5 text-[11px] font-bold leading-none text-slate-600"
       >
         🔔 구독자 <span className="tabular-nums text-blue-700">{subscriberCount}</span>명
       </span>
-      {error ? <span className="text-[11px] font-bold text-rose-600">{error}</span> : null}
+      {error ? <span className="text-[10.5px] font-bold text-rose-600">{error}</span> : null}
     </div>
   );
 }
