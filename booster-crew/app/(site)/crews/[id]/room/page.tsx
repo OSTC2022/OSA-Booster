@@ -278,7 +278,9 @@ export default async function CrewRoomPage({
             </p>
           ) : (
             <>
-              {/* 포디움 1~3위 — 2위 좌 · 1위 중앙 강조 · 3위 우 */}
+              {/* 포디움 1~3위 — 2위 좌 · 1위 중앙 강조 · 3위 우
+                  카드 높이는 배지(나·운영진·크루장) 유무와 무관하게 1위 > 2위 > 3위 고정 계단(236·214·196px).
+                  배지는 1줄 고정 슬롯에 넣고 km·횟수 블록은 mt-auto로 하단 정렬해 3위 카드가 1위보다 커지지 않게 한다. */}
               <div className="relative mt-5 grid grid-cols-3 items-end gap-2 sm:gap-3" data-testid="ranking-podium">
                 {[top3[1], top3[0], top3[2]].map((m, slot) => {
                   if (!m) return <div key={`empty-${slot}`} aria-hidden="true" />;
@@ -286,13 +288,15 @@ export default async function CrewRoomPage({
                   const isSelf = m.id === viewerId;
                   const role = roleTag(m.crewRole);
                   const first = rank === 1;
+                  const podiumHeight = first ? "h-[236px]" : rank === 2 ? "h-[214px]" : "h-[196px]";
+                  const podiumAvatar = first ? 60 : rank === 2 ? 50 : 46;
                   return (
                     <MemberNameButton
                       key={m.id}
                       memberId={m.id}
                       name={m.name}
                       avatarUrl={m.avatarUrl}
-                      className={`w-full rounded-2xl border p-2.5 text-center transition-transform active:scale-[0.98] sm:p-3 ${
+                      className={`flex w-full flex-col overflow-hidden rounded-2xl border p-2.5 text-center transition-transform active:scale-[0.98] sm:p-3 ${podiumHeight} ${
                         first
                           ? "border-amber-300 bg-gradient-to-b from-amber-50 via-white to-blue-50 shadow-[0_14px_30px_-18px_rgba(245,158,11,0.75)]"
                           : rank === 2
@@ -301,52 +305,59 @@ export default async function CrewRoomPage({
                       } ${isSelf ? "ring-2 ring-blue-300" : ""}`}
                     >
                       <span
-                        className="flex w-full flex-col items-center gap-1"
+                        className="flex min-h-0 w-full flex-1 flex-col items-center gap-1"
                         data-testid={`ranking-podium-${rank}`}
                         data-member-id={m.id}
                       >
-                        <span className="flex w-full flex-col items-center gap-0.5">
+                        <span className="flex w-full shrink-0 flex-col items-center gap-0.5">
                           <span className="text-[16px] leading-none" aria-hidden="true">
                             {medal[rank - 1]}
                           </span>
                           <span
-                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] leading-none font-extrabold ${
                               first ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
                             }`}
                           >
                             {rank}위
                           </span>
                         </span>
-                        <span className={`relative mt-1 ${first ? "ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : ""} rounded-full`}>
+                        <span className={`relative mt-0.5 shrink-0 ${first ? "ring-2 ring-amber-300 ring-offset-2 ring-offset-white" : ""} rounded-full`}>
                           <MemberAvatar
                             name={m.name}
                             avatarUrl={m.avatarUrl}
-                            size={first ? 54 : 42}
+                            size={podiumAvatar}
                             ring={false}
                             testId={`ranking-podium-avatar-${rank}`}
                           />
                         </span>
-                        <span className="flex w-full items-center justify-center gap-1">
-                          <span className="max-w-full truncate text-[12.5px] font-extrabold text-slate-900">
+                        {/* 이름 + `나` 배지 — 1줄 고정 슬롯(넘치면 말줄임) */}
+                        <span className="flex h-[20px] w-full shrink-0 items-center justify-center gap-1 overflow-hidden px-0.5">
+                          <span className="min-w-0 truncate text-[12.5px] leading-none font-extrabold text-slate-900">
                             {m.name}
                           </span>
                           {isSelf ? (
-                            <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                            <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] leading-none font-extrabold text-white">
                               나
                             </span>
                           ) : null}
                         </span>
-                        {role ? (
-                          <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700">
-                            {role}
-                          </span>
-                        ) : null}
-                        <span className={`mt-0.5 font-mono font-extrabold ${first ? "text-[17px] text-blue-600" : "text-[14px] text-blue-600"}`}>
-                          {m.monthlyKm.toFixed(1)}
-                          <span className="ml-0.5 text-[10px] font-bold text-slate-500">km</span>
+                        {/* 운영진·크루장 배지 — 역할이 없어도 같은 높이의 슬림 슬롯 유지 */}
+                        <span className="flex h-[16px] w-full shrink-0 items-center justify-center overflow-hidden">
+                          {role ? (
+                            <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[9.5px] leading-none font-bold text-slate-700">
+                              {role}
+                            </span>
+                          ) : null}
                         </span>
-                        <span className="text-[10px] font-semibold whitespace-nowrap text-slate-500">
-                          🏃 {m.runCount}회 · ✅ 출석 {m.attendanceCount}회
+                        {/* km·횟수·출석 — 카드 하단 고정 정렬 */}
+                        <span className="mt-auto flex w-full shrink-0 flex-col items-center">
+                          <span className={`font-mono leading-none font-extrabold text-blue-600 ${first ? "text-[17px]" : "text-[14px]"}`}>
+                            {m.monthlyKm.toFixed(1)}
+                            <span className="ml-0.5 text-[10px] font-bold text-slate-500">km</span>
+                          </span>
+                          <span className="mt-1 text-[10px] leading-none font-semibold whitespace-nowrap text-slate-500">
+                            🏃 {m.runCount}회 · ✅ 출석 {m.attendanceCount}회
+                          </span>
                         </span>
                       </span>
                     </MemberNameButton>
