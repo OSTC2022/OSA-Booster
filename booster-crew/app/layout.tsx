@@ -37,8 +37,12 @@ const notoSansKr = Noto_Sans_KR({
   display: "swap",
 });
 
-/** 네이버 서치어드바이저 소유확인 코드 (Vercel 환경변수 NEXT_PUBLIC_NAVER_SITE_VERIFICATION) */
-const NAVER_SITE_VERIFICATION = process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION?.trim();
+/**
+ * 네이버 서치어드바이저 소유확인 코드.
+ * Vercel 환경변수 NEXT_PUBLIC_NAVER_SITE_VERIFICATION 이 없어도 crewone.co.kr 기본 코드를 항상 출력한다.
+ */
+const NAVER_SITE_VERIFICATION =
+  process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION?.trim() || "d54b310226cb040a79c9cdf5d5d266cbebd76910";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
