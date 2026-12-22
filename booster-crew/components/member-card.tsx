@@ -280,12 +280,12 @@ export function MemberCard({
                       href={mileageHref}
                       data-testid={tid.mileageLink}
                       title="내 러닝 기록으로 이동"
-                      className="mt-3 block rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/40 active:scale-[0.99]"
+                      className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]"
                     >
                       {mileageBody}
                     </Link>
                   ) : (
-                    <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">{mileageBody}</div>
+                    <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3">{mileageBody}</div>
                   );
                 })()}
 
@@ -294,7 +294,7 @@ export function MemberCard({
                   <Link
                     href="/me"
                     data-testid={tid.vdotCard}
-                    className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:bg-blue-50"
+                    className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-extrabold text-blue-700">
@@ -333,7 +333,7 @@ export function MemberCard({
                   <Link
                     href="/me"
                     data-testid={tid.vdotEmpty}
-                    className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 transition-colors hover:bg-sky-50"
+                    className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
                     <span className="text-[11.5px] font-bold text-slate-600">
                       ⌚ 가민 연동 시 최근 러닝 기준 VDOT 자동 계산
@@ -347,7 +347,7 @@ export function MemberCard({
                   <Link
                     href="/me#badges"
                     data-testid={tid.badges}
-                    className="mt-3 block rounded-2xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5 transition-colors hover:bg-sky-50"
+                    className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-extrabold text-slate-600">
