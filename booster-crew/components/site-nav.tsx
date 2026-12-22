@@ -117,7 +117,7 @@ export function SiteNav({
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 shrink-0 items-center gap-1.5">
           {isLoggedIn && isPlatformAdmin && <AdminSidebar />}
-          <CrewOneLogo href={isLoggedIn ? "/home" : "/"} compact className="shrink-0" />
+          <CrewOneLogo href={isLoggedIn ? "/home" : "/"} compact symbolOnly={isLoggedIn} className="shrink-0" />
         </div>
 
         {/* 데스크톱 메뉴 */}

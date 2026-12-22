@@ -26,20 +26,41 @@ type LogoProps = {
   href?: string | null;
   /** compact: 헤더용 조금 작은 로고 */
   compact?: boolean;
+  /** symbolOnly: ∞ 심볼만 표시(로그인 후 상단 헤더) — CREW ONE 워드마크 숨김 */
+  symbolOnly?: boolean;
   /** 로고 이미지 높이 클래스 — 기본은 compact ? "h-7 sm:h-8" : "h-8 sm:h-9" */
   sizeClassName?: string;
   className?: string;
 };
 
-/** CrewOne 가로 로크업 로고(심볼 + CREW ONE) — /crewone-logo.png */
+/** CrewOne 가로 로크업 로고(심볼 + CREW ONE) — /crewone-logo.png
+ * symbolOnly 면 크루원 워드마크 없이 ∞ 심볼(/crewone-symbol.png)만 표시한다. */
 export function CrewOneLogo({
   href = "/",
   compact = false,
+  symbolOnly = false,
   sizeClassName,
   className = "",
 }: LogoProps) {
   const sizeClass = sizeClassName ?? (compact ? "h-7 sm:h-8" : "h-8 sm:h-9");
-  const content = (
+  // crewone-symbol.png(512×512)는 위아래 투명 여백을 품고 있어(실제 심볼 475×248),
+  // 가로 로크업의 심볼과 같은 시각 높이(h-7=28px / h-8=32px)가 되도록 키운 뒤 상자에서 잘라 낸다.
+  const markBox = compact ? "h-7 w-14 sm:h-8 sm:w-16" : "h-8 w-16 sm:h-9 sm:w-[4.5rem]";
+  const markImg = compact ? "h-[57px] w-[57px] sm:h-[65px] sm:w-[65px]" : "h-[65px] w-[65px] sm:h-[73px] sm:w-[73px]";
+  const content = symbolOnly ? (
+    <span
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden ${markBox}`}
+      aria-hidden="true"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/crewone-symbol.png?v=8"
+        alt=""
+        data-testid="crewone-mark"
+        className={`max-w-none shrink-0 object-contain ${markImg}`}
+      />
+    </span>
+  ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src="/crewone-logo.png?v=8"
