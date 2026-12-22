@@ -40,17 +40,23 @@ export function MonthlyMileageGauge({
   const pct = Math.max(0, Math.min(100, Math.round(pctRaw)));
   const done = targetKm > 0 && km >= targetKm;
   if (variant === "simple") {
+    const numCls = large ? "text-[15px]" : "text-[13px]";
     return (
       <div data-testid="monthly-mileage-gauge">
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-          <span className={`font-semibold text-slate-500 ${large ? "text-[13px]" : "text-xs"}`}>마일리지</span>
-          <span className={`flex items-baseline gap-1.5 whitespace-nowrap tabular-nums sm:gap-2 ${large ? "text-[15px]" : "text-[13px]"}`}>
-            <span className={`font-semibold text-slate-400 ${large ? "text-xs" : "text-[11px]"}`}>목표</span>
+        {/* 1줄 — 마일리지 */}
+        <div className={`font-semibold text-slate-500 ${large ? "text-[13px]" : "text-xs"}`}>마일리지</div>
+        {/* 2줄 — 좌: 목표 300km / 우: 217km 72% */}
+        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums">
+          <span className={`flex items-baseline gap-1 whitespace-nowrap ${numCls}`}>
+            <span className="text-xs text-slate-500">목표</span>
             <span className="font-extrabold text-slate-900">{formatKm(targetKm)}km</span>
+          </span>
+          <span className={`flex items-baseline gap-1.5 whitespace-nowrap ${numCls}`}>
             <span className="font-extrabold text-emerald-600">{formatKm(km)}km</span>
             <span className="font-extrabold text-blue-600">{pct}%</span>
           </span>
         </div>
+        {/* 3줄 — 게이지 바 */}
         <div
           className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full bg-sky-100`}
           role="progressbar"

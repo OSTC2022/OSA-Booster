@@ -283,8 +283,10 @@ export function CrewLiveHeroCard({
 
               <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-2.5" />
 
+              {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
+              <div className="mt-auto pt-3" data-testid="crew-live-hero-bottom">
               {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5" data-testid="crew-live-hero-stats">
+              <div className="grid grid-cols-3 gap-1.5" data-testid="crew-live-hero-stats">
                 {stats.map((s) => (
                   <div
                     key={s.key}
@@ -311,6 +313,7 @@ export function CrewLiveHeroCard({
                   </div>
                 </div>
               ) : null}
+              </div>
             </div>
           </>
         }

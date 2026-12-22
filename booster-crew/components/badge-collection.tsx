@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { BadgeNameTooltip, useBadgeTooltip } from "@/components/badge-tooltip";
 import { BadgeEmblem, TIER_BAR_CLASS, TIER_CHIP_CLASS, TIER_DETAIL_CLASS } from "@/components/badge-emblem";
 import { H_CHIP_ACTIVE, H_CHIP_CLASS, H_CHIP_IDLE } from "@/components/h-scroll-chips";
 import {
@@ -330,6 +331,7 @@ export function MemberBadgeMiniRow({
   /** MY CARD 꾸미기에서 고른 대표 뱃지 id 목록 — 획득한 뱃지만 순서대로 최대 max개 표시 */
   pickedIds?: string[];
 }) {
+  const { tip, showTip, hideHover, closeTip } = useBadgeTooltip();
   const total = countEarnedBadges(badges);
   if (total === 0) return null;
   let top: MemberBadgeResult[];
@@ -347,26 +349,61 @@ export function MemberBadgeMiniRow({
   }
   const rest = total - top.length;
   return (
-    <div data-testid={testId} className="flex flex-wrap items-center gap-1.5">
+    <div data-testid={testId} className="flex flex-wrap items-center gap-1">
       {top.map((b) => (
         <span
           key={b.id}
+          role="button"
+          tabIndex={0}
           data-testid={`mini-badge-${b.id}`}
           data-tier={b.tier}
-          title={`${b.name} · ${BADGE_TIERS[b.tier].label} — ${b.requirement}`}
-          className={`inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-[10px] font-extrabold sm:text-[10.5px] ${
-            TIER_CHIP_CLASS[b.tier]
-          }`}
+          aria-label={b.name}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "mouse") return;
+            if (tip?.pinned) return;
+            showTip(b.id, b.name, e.currentTarget, false);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== "mouse") return;
+            hideHover(b.id);
+          }}
+          onClick={(e) => {
+            // 카드 전체 Link 이동을 가로지 않는다 — 아이콘은 툴봇만
+            e.preventDefault();
+            e.stopPropagation();
+            const el = e.currentTarget;
+            if (tip && tip.id === b.id) {
+              if (tip.pinned) {
+                closeTip();
+                return;
+              }
+              showTip(b.id, b.name, el, true);
+              return;
+            }
+            showTip(b.id, b.name, el, true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (tip && tip.id === b.id) closeTip();
+            else showTip(b.id, b.name, e.currentTarget, true);
+          }}
+          className="inline-flex h-8 w-8 shrink-0 aspect-square cursor-pointer items-center justify-center rounded-full p-0 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 active:scale-95"
         >
-          <BadgeEmblem badge={b} earned size={18} />
-          {b.name}
+          <BadgeEmblem badge={b} earned size={26} />
         </span>
       ))}
       {rest > 0 && (
-        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+        <span
+          data-testid={`${testId}-more`}
+          aria-label={`뱃지 ${rest}개 더`}
+          className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-white/80 p-0 text-[10.5px] leading-none font-extrabold text-slate-500"
+        >
           +{rest}
         </span>
       )}
+      <BadgeNameTooltip tip={tip} testId={`${testId}-badge-tip`} />
     </div>
   );
 }

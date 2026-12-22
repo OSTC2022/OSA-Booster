@@ -97,7 +97,7 @@ export function RoomUnifiedHeader({
       data-has-cover={hasCover ? "true" : "false"}
       data-achieved-glow={glow ?? "false"}
       data-competition-crew={isCompetitionCrew ? "true" : "false"}
-      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative overflow-hidden [perspective:1600px]`}
+      className={`crew-card ${e.borderClass} ${glow ? `crew-card-glow crew-card-glow--${glow}` : ""} relative flex flex-col overflow-hidden [perspective:1600px]`}
     >
       <span
         className="absolute inset-x-0 top-0 z-10 h-1.5"
@@ -105,6 +105,9 @@ export function RoomUnifiedHeader({
         aria-hidden="true"
       />
       <RoomHeroFlip
+        className="flex flex-1 flex-col"
+        innerClassName="flex flex-1 flex-col"
+        frontClassName="flex flex-1 flex-col"
         frontLeftAction={
           <CompetitionStarButton
             crewId={crew.id}
@@ -152,7 +155,7 @@ export function RoomUnifiedHeader({
         </>
       )}
 
-      <div className="relative p-4 pt-12 sm:p-5 sm:pt-12">
+      <div className="relative flex flex-1 flex-col p-4 pt-12 sm:p-5 sm:pt-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
@@ -276,8 +279,10 @@ export function RoomUnifiedHeader({
           </Link>
         ) : null}
 
+        {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
+        <div className="mt-auto pt-3" data-testid="room-hero-bottom">
         {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 (카드 하단) */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2" data-testid="room-hero-stats">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2" data-testid="room-hero-stats">
           {stats.map((s) => (
             <div
               key={s.key}
@@ -301,6 +306,7 @@ export function RoomUnifiedHeader({
         {/* 마일리지 게이지 — 카드 제일 하단 */}
         <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm" data-testid="room-hero-gauge">
           <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large variant="simple" />
+        </div>
         </div>
       </div>
           </>

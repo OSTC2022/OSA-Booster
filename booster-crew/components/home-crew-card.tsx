@@ -162,17 +162,19 @@ export function HomeCrewCard({
 
                 {/* MY CARD 와 동일한 패딩(p-5 / sm:p-6)·상단 액션 행(30px)으로 아바타·라인을 픽셀 단위 정렬 */}
                 <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-                  {/* 상단 액션 행 — 우측 `⚙`·`↻` 아이콘(32px) 자리를 비워 두고 MY CARD 와 픽셀 정렬 유지 */}
+                  {/* 상단 액션 행 — 좌상단 ★ 별 오른쪽 gap-2로 `MY CREW` 라벨 · 우측 `⚙`·`↻` 아이콘(32px) 자리 — MY CARD 와 픽셀 정렬 */}
                   <div
-                    className="flex min-h-[30px] items-center justify-end pr-[44px]"
+                    className="flex min-h-[30px] items-center pr-[44px] pl-[26px] sm:pl-[22px]"
                     data-testid="home-crew-action-row"
-                    aria-hidden="true"
-                  />
+                  >
+                    <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid="home-crew-label">
+                      {total > 1 ? `MY CREW · 크루 ${index + 1}` : "MY CREW"}
+                    </div>
+                  </div>
                   <div className="mt-3 flex items-start gap-3">
                     <CrewAvatar name={c.name} color={c.color} avatarUrl={entry?.avatarUrl ?? c.avatar_url ?? null} size={56} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid="home-crew-label">{total > 1 ? `MY CREW · 크루 ${index + 1}` : "MY CREW"}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/crews/${c.id}/room`}
                           data-testid="home-my-crew-name-link"
@@ -264,8 +266,10 @@ export function HomeCrewCard({
 
                   <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
 
+                  {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 바짝 붙힘) */}
+                  <div className="mt-auto pt-3" data-testid="home-crew-bottom">
                   {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 (크루방 히어로 카드와 동일) */}
-                  <div className="mt-3 grid grid-cols-3 gap-1.5" data-testid="home-crew-stats">
+                  <div className="grid grid-cols-3 gap-1.5" data-testid="home-crew-stats">
                     {crewHeroStats.map((s) => (
                       <div
                         key={s.key}
@@ -290,6 +294,7 @@ export function HomeCrewCard({
                       <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} variant="simple" />
                     </div>
                   ) : null}
+                  </div>
                 </div>
               </>
             }

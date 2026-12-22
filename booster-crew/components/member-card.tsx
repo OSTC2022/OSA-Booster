@@ -236,19 +236,19 @@ export function MemberCard({
             )}
             <div className="relative flex flex-1 flex-col p-5 sm:p-6">
               <div className="relative flex flex-1 flex-col">
-                {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)·같은 여백(pr-[112px])으로 아바타·라인을 맞춘다 */}
+                {/* 상단 액션 행 — 좌상단 MY CARD 라벨 · 우측 [인스타][⚙][↻] 아이콘 자리(30px) — MY CREW 와 같은 높이·여백으로 아바타·이름 라인을 맞춘다 */}
                 <div
-                  className="flex min-h-[30px] items-center justify-end pr-[112px]"
+                  className="flex min-h-[30px] items-center pr-[112px]"
                   data-testid={tid.actionRow}
-                  aria-hidden="true"
-                />
+                >
+                  <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid={tid.label}>
+                    MY CARD
+                  </div>
+                </div>
                 <div className="mt-3 flex items-start gap-3">
                   <MemberAvatar name={name} avatarUrl={avatarUrl} size={56} testId={tid.avatar} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid={tid.label}>
-                      MY CARD
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Link
                         href={nameHref}
                         data-testid={tid.nameLink}
@@ -298,6 +298,8 @@ export function MemberCard({
                   />
                 </div>
 
+                {/* 하단 3박스(마일리지 · VDOT · 뱃지) — 카드 맨 바닥에 바짝 붙힘(mt-auto) */}
+                <div className="mt-auto pt-3" data-testid={`${testIdPrefix}-bottom`}>
                 {/* 마일리지 — 클릭하면 /me 러닝 기록 탭으로 직행 (본인 카드일 때만 링크, mileageHref=null 이면 비활성) */}
                 {(() => {
                   const mileageBody = (
@@ -336,12 +338,12 @@ export function MemberCard({
                       href={cardMileageHref}
                       data-testid={tid.mileageLink}
                       title="내 러닝 기록으로 이동"
-                      className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]"
+                      className="block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]"
                     >
                       {mileageBody}
                     </Link>
                   ) : (
-                    <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3">{mileageBody}</div>
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3">{mileageBody}</div>
                   );
                 })()}
 
@@ -382,29 +384,23 @@ export function MemberCard({
                   </Link>
                 )}
 
-                {/* 크루원 50종 뱃지 — 획득 N / 50 + 대표 획득 뱃지 최대 3개(꾸미기에서 고른 뱃지 우선) */}
+                {/* 크루원 50종 뱃지 — 대표 획득 뱃지 최대 3개를 메탈릭 아이콘만(이름은 호버·터치 툴툵) + 우측 화살표 */}
                 {myBadgeEarned > 0 && (
                   <Link
                     href="/me#badges"
                     data-testid={tid.badges}
-                    className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50"
+                    className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-500">
-                        내 뱃지 · 획득 <b className="text-blue-700">{myBadgeEarned}</b> / {badges.length}
-                      </span>
-                      <MyCardSectionArrow label="뱃지 전체 보기" />
-                    </div>
-                    <div className="mt-1.5">
-                      <MemberBadgeMiniRow
-                        badges={badges}
-                        max={3}
-                        testId={tid.badgesMini}
-                        pickedIds={cardCustomization.badgeIds}
-                      />
-                    </div>
+                    <MemberBadgeMiniRow
+                      badges={badges}
+                      max={3}
+                      testId={tid.badgesMini}
+                      pickedIds={cardCustomization.badgeIds}
+                    />
+                    <MyCardSectionArrow label="뱃지 전체 보기" />
                   </Link>
                 )}
+                </div>
               </div>
             </div>
           </>
