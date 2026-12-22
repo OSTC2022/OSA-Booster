@@ -24,6 +24,8 @@ export type SiteNavProps = {
   /** 내 소속 크루(최대 2개) — 헤더 드롭다운에서 전환 */
   crews?: SwitchCrewItem[];
   activeCrewId?: string | null;
+  /** 새 크루를 더 만들 수 있는 회원(0개 또는 1개 가입 · 최대 2개) — 관리 메뉴·모바일 메뉴에 `+ 크루 생성` 표시 */
+  canCreateCrew?: boolean;
 };
 
 function isActivePath(pathname: string, href: string): boolean {
@@ -45,6 +47,7 @@ export function SiteNav({
   unreadCount = 0,
   crews = [],
   activeCrewId = null,
+  canCreateCrew = false,
 }: SiteNavProps) {
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -112,7 +115,9 @@ export function SiteNav({
         { href: "/shop", label: "상점" },
       ];
 
-  const hasAdminMenu = isLoggedIn && !pendingCrew && (isCrewAdmin || isPlatformAdmin);
+  // 관리 드롭다운 — 크루장·운영진·플랫폼 관리자뿐 아니라 새 크루를 만들 수 있는 회원(0~1개 크루)에게도 연다 (+ 크루 생성)
+  const hasAdminMenu = isLoggedIn && !pendingCrew && (isCrewAdmin || isPlatformAdmin || canCreateCrew);
+  const showCreateCrewLink = isLoggedIn && !pendingCrew && canCreateCrew;
   const linkClass = (href: string) =>
     `whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors ${
       isActivePath(pathname, href) ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50 hover:text-blue-700"
@@ -182,6 +187,17 @@ export function SiteNav({
                       className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
                     >
                       플랫폼 관리
+                    </Link>
+                  )}
+                  {showCreateCrewLink && (
+                    <Link
+                      role="menuitem"
+                      href="/crew?create=1"
+                      data-testid="nav-create-crew"
+                      onClick={() => setAdminOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-[12.5px] font-semibold text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      + 크루 생성
                     </Link>
                   )}
                 </div>
@@ -396,6 +412,16 @@ export function SiteNav({
                   }`}
                 >
                   플랫폼 관리
+                </Link>
+              )}
+              {showCreateCrewLink && (
+                <Link
+                  href="/crew?create=1"
+                  data-testid="mobile-create-crew"
+                  onClick={closeMobileSoon}
+                  className="rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-blue-600 hover:bg-blue-50"
+                >
+                  + 크루 생성
                 </Link>
               )}
             </nav>

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { cache } from "react";
 
-import { listMembershipsWithCrew, type SessionMembership } from "@/lib/crew-memberships";
+import { listMembershipsWithCrew, MAX_CREWS_PER_MEMBER, type SessionMembership } from "@/lib/crew-memberships";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
@@ -438,4 +438,19 @@ export function isPendingCrewMember(
   if (!session?.crew) return false;
   if (isPlatformAdmin(session.member)) return false;
   return (session.crew.approval_status ?? "approved") !== "approved";
+}
+
+/**
+ * 새 크루를 더 만들 수 있는지 — /api/crew/create 의 서버 제한과 같은 기준.
+ *  · 최대 2개(승인+대기 합계 크루 수 crewCount) 미만
+ *  · 개설 승인 대기(pending) 크루 회원 아님 · 가입 승인 대기 중인 소속 없음
+ */
+export function canCreateCrewNow(
+  session: { member: CrewMemberRow; crew: CrewRow | null; memberships?: SessionMembership[] } | null | undefined,
+  crewCount: number,
+): boolean {
+  if (!session?.member) return false;
+  if (isPendingCrewMember(session)) return false;
+  if ((session.memberships ?? []).some((m) => (m.joinStatus ?? "approved") === "pending")) return false;
+  return crewCount < MAX_CREWS_PER_MEMBER;
 }

@@ -3,8 +3,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
+import { CrewCreateGate, CrewCreatePanel } from "@/components/crew-create-gate";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
+import { countMemberCrews, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -21,7 +23,7 @@ export const metadata: Metadata = { title: "크루 관리" };
 export default async function CrewConsolePage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string; crewId?: string }>;
+  searchParams: Promise<{ created?: string; crewId?: string; create?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
@@ -36,18 +38,35 @@ export default async function CrewConsolePage({
   const managed = platformAdmin && requestedCrewId ? await resolveManagedCrew(session, requestedCrewId) : null;
   const crew = managed?.crew ?? session.crew;
   const viewerMember = managed?.member ?? member;
-  if (!crew) redirect("/home");
+
+  // 소속 크루가 0개인 회원 — 크루 관리 대신 새 크루 개설 화면(안내 + `+ 크루 생성` 파란 버튼 → 개설 폼)
+  if (!crew) {
+    const pendingMembership = session.memberships.some((m) => (m.joinStatus ?? "approved") !== "approved");
+    if (pendingMembership) redirect("/home");
+    const crewlessCount = await countMemberCrews(member.id).catch(() => session.memberships.length);
+    // 가입 신청만 2개(대기)로 남은 경우에는 개설할 수 없어 홈의 신청 현황으로 보낸다
+    if (crewlessCount >= MAX_CREWS_PER_MEMBER) redirect("/home");
+    return <CrewCreateGate memberName={member.name} defaultOpen={sp.create === "1"} />;
+  }
+
+  // 새 크루 개설 가능 여부(최대 2개) — /api/crew/create 와 같은 기준
+  const crewCount = await countMemberCrews(member.id).catch(() => session.memberships.length);
+  const canCreateCrew = crewCount < MAX_CREWS_PER_MEMBER;
+  const openCreateForm = sp.create === "1";
 
   if (!platformAdmin && (!isCrewAdmin(viewerMember) || !isApprovedMember(viewerMember))) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장·운영진만 볼 수 있습니다</h1>
-        <p className="mt-2 text-[13px] text-slate-500">
-          {crew.name}의 크루장·운영진에게 권한을 요청하세요.
-        </p>
-        <Link href="/me" className="btn-primary mt-5">
-          내 기록으로 돌아가기
-        </Link>
+      <div className="mx-auto max-w-lg space-y-4">
+        <div className="panel p-8 text-center">
+          <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장·운영진만 볼 수 있습니다</h1>
+          <p className="mt-2 text-[13px] text-slate-500">
+            {crew.name}의 크루장·운영진에게 권한을 요청하세요.
+          </p>
+          <Link href="/me" className="btn-primary mt-5">
+            내 기록으로 돌아가기
+          </Link>
+        </div>
+        {canCreateCrew ? <CrewCreatePanel defaultOpen={openCreateForm} /> : null}
       </div>
     );
   }
@@ -242,6 +261,8 @@ export default async function CrewConsolePage({
       viewerRole={viewerMember.crew_role}
       viewerIsAdmin={platformAdmin}
       adminViewingCrew={platformAdmin ? crew.name : null}
+      canCreateCrew={canCreateCrew}
+      openCreateForm={openCreateForm}
     />
   );
 }

@@ -12,7 +12,8 @@ import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-ca
 import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
 import { loadMemberBadges } from "@/lib/badges-server";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
-import { approvedMemberships, getSession, isApprovedMember } from "@/lib/auth";
+import { approvedMemberships, canCreateCrewNow, getSession, isApprovedMember } from "@/lib/auth";
+import { countMemberCrews } from "@/lib/crew-memberships";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { getMyJoinApplications } from "@/lib/join-requests";
@@ -90,7 +91,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask] = await Promise.all([
+  const [current, teams, directory, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask, crewCount] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -134,7 +135,10 @@ export default async function HomePage({
     getMemberSocialState(member.id, member.id).catch(() => null),
     // 크루원 50종 뱃지 판정 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
     loadMemberBadges(db, { id: member.id, crew_id: crew.id, team_id: member.team_id }, today),
+    // 새 크루 개설 가능 여부(최대 2개) — /api/crew/create 와 같은 기준
+    countMemberCrews(member.id).catch(() => session.memberships.length),
   ]);
+  const canCreateCrew = canCreateCrewNow(session, crewCount);
 
   // 다중 크루(최대 2개) — 가입한 크루마다 MY CREW 카드 데이터를 병렬로 불러온다 (주 크루가 먼저)
   const emptyHero = {
@@ -426,6 +430,19 @@ export default async function HomePage({
         />
         }
       />
+
+      {canCreateCrew && !pending ? (
+        <div className="flex items-center justify-end gap-2 px-1" data-testid="home-create-crew-row">
+          <span className="text-[11.5px] font-semibold text-slate-500">새 크루를 직접 만들고 싶다면</span>
+          <Link
+            href="/crew?create=1"
+            data-testid="home-create-crew-link"
+            className="text-[12.5px] font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            + 크루 생성
+          </Link>
+        </div>
+      ) : null}
 
       {!hasAccount && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] text-slate-700">

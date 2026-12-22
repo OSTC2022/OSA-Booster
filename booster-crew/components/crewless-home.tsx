@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { CreateCrewForm } from "@/components/create-crew-form";
 import { CrewDirectory } from "@/components/crew-directory";
 import { MyJoinApplications } from "@/components/my-join-applications";
 import type { CrewDirectoryData } from "@/lib/crew-directory";
-import { CREW_CODE_RULE_TEXT, normalizeCrewCodeInput } from "@/lib/crew-code";
 import type { MyJoinApplicationItem } from "@/lib/join-requests";
 
 export function CrewlessHome({
@@ -23,45 +22,8 @@ export function CrewlessHome({
   applications: MyJoinApplicationItem[];
   directory: CrewDirectoryData;
 }) {
-  const router = useRouter();
   const [showCreate, setShowCreate] = useState(false);
-  const [crewName, setCrewName] = useState("");
-  const [crewCode, setCrewCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
   const hasCrewPending = memberStatus !== "approved";
-
-  async function createCrew(e: React.FormEvent) {
-    e.preventDefault();
-    if (crewName.trim().length < 2) {
-      setMsg({ type: "err", text: "크루 이름을 2자 이상 입력해 주세요." });
-      return;
-    }
-    const normalizedCode = normalizeCrewCodeInput(crewCode);
-    if (normalizedCode && (normalizedCode.length < 6 || normalizedCode.length > 8)) {
-      setMsg({ type: "err", text: CREW_CODE_RULE_TEXT });
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await fetch("/api/crew/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: crewName.trim(), crewCode: normalizedCode }),
-      });
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok || data.ok !== true) {
-        throw new Error(typeof data.error === "string" ? data.error : "크루를 개설하지 못했습니다.");
-      }
-      router.push("/crew?created=1");
-      router.refresh();
-    } catch (err) {
-      setMsg({ type: "err", text: err instanceof Error ? err.message : "크루를 개설하지 못했습니다." });
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="space-y-5">
@@ -97,10 +59,11 @@ export function CrewlessHome({
               type="button"
               data-testid="open-create-crew"
               disabled={hasCrewPending}
-              onClick={() => setShowCreate(true)}
-              className="btn-primary !py-2.5 !text-[12.5px]"
+              aria-expanded={showCreate}
+              onClick={() => setShowCreate((v) => !v)}
+              className="inline-flex items-center justify-center rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-blue-600 transition hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
             >
-              ✨ 새 크루 개설
+              + 크루 생성
             </button>
           </div>
         </div>
@@ -113,38 +76,9 @@ export function CrewlessHome({
             크루를 만들면 내가 크루장이 되고, 크루 코드가 자동으로 발급됩니다. 원하는 영문·숫자 6~8자 코드를 직접 정할 수도 있어요
             (비우면 자동 발급). 소개·지역은 개설 후 크루 관리에서 채울 수 있어요.
           </p>
-          <form onSubmit={createCrew} className="mt-3 space-y-2">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                data-testid="new-crew-name"
-                className="field"
-                placeholder="새 크루 이름 (2~30자) — 예) 오산 러닝클럽"
-                value={crewName}
-                onChange={(e) => setCrewName(e.target.value)}
-                maxLength={30}
-              />
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                data-testid="new-crew-code"
-                className="field font-mono tracking-[0.16em] uppercase sm:max-w-[300px]"
-                placeholder="크루 코드 (선택 · 영문·숫자 6~8자, 비우면 자동 발급)"
-                value={crewCode}
-                onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label="크루 코드 (선택 · 영문·숫자 6~8자)"
-              />
-              <button type="submit" data-testid="new-crew-create-btn" disabled={busy} className="btn-primary shrink-0 !py-2.5 !text-[12.5px]">
-                {busy ? "개설 중…" : "크루 개설하기"}
-              </button>
-            </div>
-          </form>
-          <p className="mt-1.5 text-[11px] text-slate-400">
-            크루 코드는 대문자로 자동 변환되고 특수문자·한글은 입력되지 않아요.
-          </p>
-          {msg ? <p className="mt-2 text-[12px] font-semibold text-rose-600">{msg.text}</p> : null}
+          <div className="mt-3">
+            <CreateCrewForm />
+          </div>
         </section>
       ) : null}
 

@@ -13,6 +13,7 @@ import { H_CHIP_ACTIVE, H_CHIP_CLASS, H_CHIP_IDLE } from "@/components/h-scroll-
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
 import { MemberAvatar } from "@/components/member-avatar";
 import { compressCoverImage } from "@/components/image-uploader";
+import { CreateCrewForm } from "@/components/create-crew-form";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewModal } from "@/components/crew-modal";
 import {
@@ -108,6 +109,10 @@ type Props = {
   viewerIsAdmin?: boolean;
   /** 플랫폼 총관리자 보기 중 표시할 크루 이름 — 상단에 "← 크루 관리 (총관리자 보기: ○○)" 배너 표시 */
   adminViewingCrew?: string | null;
+  /** 새 크루를 더 만들 수 있는 회원(최대 2개, 0~1개 가입) — 헤더에 파란 글씨 `+ 크루 생성` 표시 */
+  canCreateCrew?: boolean;
+  /** /crew?create=1 — 새 크루 개설 폼을 열어 둔 채 시작 */
+  openCreateForm?: boolean;
   /** 멤버·승인 탭의 가입 신청 관리 */
   pendingJoinRequests: PendingJoinItem[];
   /** 크루 전용 단체 뱃지(31종) 판정 결과 */
@@ -155,6 +160,8 @@ export function CrewConsole({
   viewerRole,
   viewerIsAdmin = false,
   adminViewingCrew = null,
+  canCreateCrew = false,
+  openCreateForm = false,
   pendingJoinRequests,
   crewBadges,
   crewBadgeStats,
@@ -179,6 +186,8 @@ export function CrewConsole({
 
   // 한 줄 가로 슬라이드 설정 탭 — 클릭한 탭 섹션만 표시
   const [tab, setTab] = useState<ConsoleTab>("info");
+  // 새 크루 개설 폼 펼침 상태 — 다른 크루에 남은 자리(최대 2개)가 있을 때 `+ 크루 생성`으로 연다
+  const [showCreateCrew, setShowCreateCrew] = useState(canCreateCrew && openCreateForm);
   const tabScrollerRef = useRef<HTMLDivElement>(null);
 
   // 해시(#badges · #join-requests · #plans 등)로 들어오면 해당 탭을 바로 연다
@@ -513,8 +522,45 @@ export function CrewConsole({
           <a href={`/crews/${crew.id}`} className="btn-ghost !text-[12px]">
             공개 크루 페이지 보기 →
           </a>
+          {canCreateCrew ? (
+            <button
+              type="button"
+              data-testid="console-create-crew-link"
+              aria-expanded={showCreateCrew}
+              onClick={() => setShowCreateCrew((v) => !v)}
+              className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-blue-600 transition hover:bg-blue-50 hover:text-blue-700"
+            >
+              + 크루 생성
+            </button>
+          ) : null}
         </div>
       </div>
+
+      {canCreateCrew && showCreateCrew ? (
+        <section className="panel p-4 sm:p-5" data-testid="create-crew-box">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[14.5px] font-extrabold text-slate-900">✨ 새 크루 개설</h2>
+              <p className="mt-1 text-[12px] text-slate-500">
+                크루는 최대 2개까지 가입할 수 있어요. 새 크루를 만들면 내가 그 크루의 크루장이 되고, 원하는 영문·숫자
+                6~8자 크루 코드를 직접 정할 수도 있어요(비우면 자동 발급).
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="새 크루 개설 폼 닫기"
+              data-testid="console-create-crew-close"
+              onClick={() => setShowCreateCrew(false)}
+              className="shrink-0 rounded-full px-2 py-1 text-[12px] font-bold text-slate-400 transition hover:bg-sky-50 hover:text-slate-600"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="mt-3">
+            <CreateCrewForm onCancel={() => setShowCreateCrew(false)} />
+          </div>
+        </section>
+      ) : null}
 
       {justCreated && (
         <section className="panel relative overflow-hidden border-blue-200 p-5 sm:p-6">
