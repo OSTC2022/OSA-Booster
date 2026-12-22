@@ -28,14 +28,45 @@ export function MonthlyMileageGauge({
   km,
   targetKm,
   large = false,
+  variant = "default",
 }: {
   km: number;
   targetKm: number;
   large?: boolean;
+  /** "simple" — MY CREW·크루방 히어로 카드 하단용 초간결 표기: 마일리지 / 목표 300km 217km 72% / 게이지 바 */
+  variant?: "default" | "simple";
 }) {
   const pctRaw = targetKm > 0 ? (km / targetKm) * 100 : 0;
   const pct = Math.max(0, Math.min(100, Math.round(pctRaw)));
   const done = targetKm > 0 && km >= targetKm;
+  if (variant === "simple") {
+    return (
+      <div data-testid="monthly-mileage-gauge">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          <span className={`font-semibold text-slate-500 ${large ? "text-[13px]" : "text-xs"}`}>마일리지</span>
+          <span className={`flex items-baseline gap-1.5 whitespace-nowrap tabular-nums sm:gap-2 ${large ? "text-[15px]" : "text-[13px]"}`}>
+            <span className={`font-semibold text-slate-400 ${large ? "text-xs" : "text-[11px]"}`}>목표</span>
+            <span className="font-extrabold text-slate-900">{formatKm(targetKm)}km</span>
+            <span className="font-extrabold text-emerald-600">{formatKm(km)}km</span>
+            <span className="font-extrabold text-blue-600">{pct}%</span>
+          </span>
+        </div>
+        <div
+          className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full bg-sky-100`}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-label="이번 달 누적 마일리지"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 transition-[width] duration-500"
+            style={{ width: `${km > 0 ? Math.max(pct, 4) : 0}%` }}
+          />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={large ? "" : "mt-3"} data-testid="monthly-mileage-gauge">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">

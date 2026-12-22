@@ -267,16 +267,24 @@ export function CrewLiveHeroCard({
                 </div>
               </div>
 
-              {monthlyTargetKm > 0 ? (
-                <div className="relative mt-4 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
-                  <div data-testid="crew-live-hero-gauge">
-                    <MonthlyMileageGauge km={monthlyKm} targetKm={monthlyTargetKm} />
-                  </div>
-                </div>
-              ) : null}
+              {/* 지역 · 시즌 한 줄 (실시간 지역 반영) */}
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="crew-live-hero-meta-row">
+                <span
+                  data-testid="crew-live-hero-region"
+                  className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600"
+                >
+                  {regionText}
+                  {extraRegionCount > 0 ? ` 외 ${extraRegionCount}곳` : ""}
+                </span>
+                <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
+                  이번 시즌 {formatKm(seasonKm)}km{seasonRank ? ` · ${seasonRank}위` : ""}
+                </span>
+              </div>
+
+              <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-2.5" />
 
               {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 */}
-              <div className="mt-2.5 grid grid-cols-3 gap-1.5" data-testid="crew-live-hero-stats">
+              <div className="mt-3 grid grid-cols-3 gap-1.5" data-testid="crew-live-hero-stats">
                 {stats.map((s) => (
                   <div
                     key={s.key}
@@ -295,21 +303,14 @@ export function CrewLiveHeroCard({
                 ))}
               </div>
 
-              {/* 지역 · 시즌 한 줄 (실시간 지역 반영) */}
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="crew-live-hero-meta-row">
-                <span
-                  data-testid="crew-live-hero-region"
-                  className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600"
-                >
-                  {regionText}
-                  {extraRegionCount > 0 ? ` 외 ${extraRegionCount}곳` : ""}
-                </span>
-                <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                  이번 시즌 {formatKm(seasonKm)}km{seasonRank ? ` · ${seasonRank}위` : ""}
-                </span>
-              </div>
-
-              <CrewBadgeSummary badges={crewBadges} testId="crew-live-hero-badges" className="mt-2.5" />
+              {/* 마일리지 게이지 — 카드 제일 하단 */}
+              {monthlyTargetKm > 0 ? (
+                <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
+                  <div data-testid="crew-live-hero-gauge">
+                    <MonthlyMileageGauge km={monthlyKm} targetKm={monthlyTargetKm} variant="simple" />
+                  </div>
+                </div>
+              ) : null}
             </div>
           </>
         }

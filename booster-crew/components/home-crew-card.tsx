@@ -251,14 +251,21 @@ export function HomeCrewCard({
                     </div>
                   </div>
 
-                  {entry ? (
-                    <div className="relative mt-4 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
-                      <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} />
-                    </div>
-                  ) : null}
+                  {/* 지역 · 시즌 한 줄 + (크루장·운영진만) 커버 사진 편집 */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="home-crew-meta-row">
+                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
+                      {entry?.regionCity ? `${entry.region} ${entry.regionCity}` : (entry?.region ?? c.region)}
+                      {(entry?.extraRegions ?? []).length > 0 ? ` 외 ${(entry?.extraRegions ?? []).length}곳` : ""}
+                    </span>
+                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
+                      이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
+                    </span>
+                  </div>
+
+                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
 
                   {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 (크루방 히어로 카드와 동일) */}
-                  <div className="mt-2.5 grid grid-cols-3 gap-1.5" data-testid="home-crew-stats">
+                  <div className="mt-3 grid grid-cols-3 gap-1.5" data-testid="home-crew-stats">
                     {crewHeroStats.map((s) => (
                       <div
                         key={s.key}
@@ -277,18 +284,12 @@ export function HomeCrewCard({
                     ))}
                   </div>
 
-                  {/* 지역 · 시즌 한 줄 + (크루장·운영진만) 커버 사진 편집 */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="home-crew-meta-row">
-                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      {entry?.regionCity ? `${entry.region} ${entry.regionCity}` : (entry?.region ?? c.region)}
-                      {(entry?.extraRegions ?? []).length > 0 ? ` 외 ${(entry?.extraRegions ?? []).length}곳` : ""}
-                    </span>
-                    <span className="rounded-full border border-sky-100 bg-white/85 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-slate-600">
-                      이번 시즌 {formatKm(mySeasonKm)}km{mySeasonRank ? ` · ${mySeasonRank}위` : ""}
-                    </span>
-                  </div>
-
-                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
+                  {/* 마일리지 게이지 — 카드 제일 하단 */}
+                  {entry ? (
+                    <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
+                      <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} variant="simple" />
+                    </div>
+                  ) : null}
                 </div>
               </>
             }

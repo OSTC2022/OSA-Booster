@@ -20,8 +20,8 @@ import type { RoomHeroExtras } from "@/lib/room-hero";
  * · 홈·탐색 크루 카드와 같은 꾸미기(대표 색상 스트라이프·테두리/글씨체·목표 달성 글로우·뱃지)
  * · 은은한 크루 단체사진 커버 배경(있을 때) + 가독성 그라데이션 스크림
  * · 좌측 원형 대표사진·크루명·지역/활성·크루원 수 + 겹침 아바타 스택 + ● 오늘 N명 달림 펄스
- * · 우측(데스크톱) / 마일리지 아래(모바일) 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지
- * · 이번 달 누적 마일리지 게이지 · 크루 목표 뱃지 · 다음 정기런 D-day 슬림 바
+ * · 카드 하단 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 → 맨 아래 마일리지 게이지
+ * · 크루 목표 뱃지 · 다음 정기런 D-day 슬림 바
  * · 우측 상단 모서리 `↻` 아이콘 전용 버튼 → 3D 카드 플립, 뒷면에 크루 단체사진(커버) 풀블리드
  * · 크루장·운영진에게는 `↻` 바로 왼쪽에 `⚙` 설정 버튼(32×32) — 클릭 시 크루 코드·입장 링크·커버 사진 모달
  */
@@ -218,30 +218,6 @@ export function RoomUnifiedHeader({
             </div>
           </div>
 
-          {/* 데스크톱 — 카드 우측 미니 지표 3칸 */}
-          <div
-            className="hidden w-[356px] shrink-0 grid-cols-3 gap-2 lg:grid"
-            data-testid="room-hero-stats"
-          >
-            {stats.map((s) => (
-              <div
-                key={s.key}
-                data-testid={s.testId}
-                title={s.title}
-                className="flex min-w-0 flex-col items-center justify-center rounded-2xl border border-sky-100/90 bg-white/80 px-2 py-2.5 text-center shadow-[0_8px_20px_-18px_rgba(37,99,235,0.55)] backdrop-blur-sm"
-              >
-                <span className="text-[10.5px] leading-none font-bold whitespace-nowrap text-slate-500">
-                  {s.label}
-                </span>
-                <span className="mt-1.5 text-[17.5px] leading-none font-extrabold tracking-tight whitespace-nowrap text-slate-900 tabular-nums">
-                  {s.value}
-                </span>
-                <span className="mt-1.5 w-full truncate text-[9.5px] leading-none font-semibold text-slate-400">
-                  {s.sub}
-                </span>
-              </div>
-            ))}
-          </div>
         </div>
 
         {/* 지역 · 활성 뱃지와 같은 줄, 맨 오른쪽 끝에 [커버 사진]·[크루 코드] */}
@@ -261,29 +237,6 @@ export function RoomUnifiedHeader({
               승인 대기
             </span>
           ) : null}
-        </div>
-
-        <div className="relative mt-4 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
-          <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large />
-        </div>
-
-        {/* 모바일 390px — 마일리지 바 아래 슬림 3열 지표 */}
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5 lg:hidden" data-testid="room-hero-stats-mobile">
-          {stats.map((s) => (
-            <div
-              key={s.key}
-              data-testid={`${s.testId}-mobile`}
-              title={s.title}
-              className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
-            >
-              <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">
-                {s.label}
-              </div>
-              <div className="mt-1 truncate text-[13.5px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
-                {s.value}
-              </div>
-            </div>
-          ))}
         </div>
 
         <CrewBadgeSummary badges={crewBadges} testId="room-hero-badges" className="mt-3" />
@@ -322,6 +275,33 @@ export function RoomUnifiedHeader({
             다음 정기런 등록하기 →
           </Link>
         ) : null}
+
+        {/* 미니 지표 3칸 — 지역 순위 · 이달 출석 · 크루 뱃지 (카드 하단) */}
+        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2" data-testid="room-hero-stats">
+          {stats.map((s) => (
+            <div
+              key={s.key}
+              data-testid={s.testId}
+              title={s.title}
+              className="flex min-w-0 flex-col items-center justify-center rounded-xl border border-sky-100/90 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm sm:rounded-2xl sm:px-2 sm:py-2.5 sm:shadow-[0_8px_20px_-18px_rgba(37,99,235,0.55)]"
+            >
+              <span className="text-[9.5px] leading-none font-bold whitespace-nowrap text-slate-500 sm:text-[10.5px]">
+                {s.label}
+              </span>
+              <span className="mt-1 text-[13.5px] leading-none font-extrabold tracking-tight whitespace-nowrap text-slate-900 tabular-nums sm:mt-1.5 sm:text-[17.5px]">
+                {s.value}
+              </span>
+              <span className="mt-1 hidden w-full truncate text-[9.5px] leading-none font-semibold text-slate-400 sm:mt-1.5 sm:block">
+                {s.sub}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* 마일리지 게이지 — 카드 제일 하단 */}
+        <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm" data-testid="room-hero-gauge">
+          <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large variant="simple" />
+        </div>
       </div>
           </>
         }

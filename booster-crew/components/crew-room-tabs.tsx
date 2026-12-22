@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import { H_CHIP_CLASS, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
+import { H_CHIP_CLASS_COMPACT, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import {
   normalizeRoomTabOrder,
@@ -17,8 +17,8 @@ import {
 export type CrewRoomTab = RoomTabKey;
 
 /**
- * 크루방 상단 탭 — crews.room_tab_order 순서대로 한 줄 가로 슬라이드, 크루 관리는 우측 끝 고정
- *  · 크루장·운영진은 `⇄ 순서 편집`을 눌러 페이지 이동 없이 그 자리에서 탭 순서를 바꾸고 저장한다.
+ * 크루방 상단 탭 — crews.room_tab_order 순서대로 한 줄 가로 슬라이드, 크루 관리 · 순서 편집 아이콘은 우측 끝 고정
+ *  · 크루장·운영진은 우측 끝 `⇄` 아이콘 버튼을 눌러 페이지 이동 없이 그 자리에서 탭 순서를 바꾸고 저장한다.
  *  · 모바일·터치·PC 모두: 각 칩의 ‹ / › 버튼, 또는 칩을 눌러 끌면 포인터(터치·마우스) 기반으로 지나가는 칩과 실시간 자리 교환
  *  · 저장은 기존 POST /api/crew/settings (roomTabOrder) 재사용, 낙관적 UI + 실패 시 롤백
  */
@@ -348,7 +348,7 @@ export function CrewRoomTabs({
           ) : (
             <>
               <b className="text-slate-700">‹ ›</b> 버튼을 누르거나, 칩을 누른 채로 끌어(터치·마우스) 다른 칩 위로 옮기면 바로
-              자리가 바뀝니다. 맨 앞 탭이 크루방 첫 화면이 되고, 크루 관리는 항상 오른쪽 끝에 고정됩니다.
+              자리가 바뀝니다. 맨 앞 탭이 크루방 첫 화면이 되고, 크루 관리와 순서 편집 아이콘은 항상 오른쪽 끝에 고정됩니다.
             </>
           )}
         </p>
@@ -362,6 +362,7 @@ export function CrewRoomTabs({
       items={items}
       ariaLabel="크루방 메뉴"
       testId="crew-room-tabs"
+      compact
       trailing={
         (switchCrews && switchCrews.length > 1) || canManage ? (
           <>
@@ -374,27 +375,43 @@ export function CrewRoomTabs({
               <span
                 role="status"
                 data-testid="crew-tab-order-saved"
-                className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-[12px] font-extrabold leading-none text-emerald-700"
+                className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-[12px] font-extrabold leading-none text-emerald-700"
               >
-                ✓ 순서를 저장했어요
+                ✓ 저장됨
               </span>
             ) : null}
-            <button
-              type="button"
-              onClick={startEdit}
-              data-testid="crew-tab-order-edit"
-              className={`${H_CHIP_CLASS} border-sky-200 bg-sky-50 !px-3 !text-[12px] text-blue-700 hover:border-blue-300 hover:bg-sky-100`}
-            >
-              ⇄ 순서 편집
-            </button>
             <Link
               href={`/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`}
               prefetch={false}
               data-testid="crew-tab-manage"
-              className={`${H_CHIP_CLASS} border-sky-100 bg-white !px-3 !text-[12px] text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
+              className={`${H_CHIP_CLASS_COMPACT} border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
             >
               ⚙️ 크루 관리
             </Link>
+            <button
+              type="button"
+              onClick={startEdit}
+              data-testid="crew-tab-order-edit"
+              aria-label="탭 순서 편집"
+              title="순서 편집"
+              className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 8h13" />
+                <path d="M14 5l3 3-3 3" />
+                <path d="M20 16H7" />
+                <path d="M10 13l-3 3 3 3" />
+              </svg>
+            </button>
           </>
             ) : null}
           </>

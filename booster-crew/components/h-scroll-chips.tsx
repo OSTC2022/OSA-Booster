@@ -6,6 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /** 크루방 상단 탭 · 게시판 카테고리 칩 공통 규격 — 높이·패딩·폰트 크기를 하나로 통일 */
 export const H_CHIP_CLASS =
   "inline-flex h-9 shrink-0 snap-start items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3.5 text-[12.5px] font-bold leading-none transition-colors";
+/** 크루방 상단 탭 전용 컴팩트 칩 — PC(1280·1440)에서 크루 전환·모든 탭·크루 관리·순서 편집까지 한 줄에 다 들어가게 */
+export const H_CHIP_CLASS_COMPACT =
+  "inline-flex h-9 shrink-0 snap-start items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-[12px] font-bold leading-none transition-colors";
 export const H_CHIP_ACTIVE = "border-blue-500 bg-blue-50 text-blue-700";
 export const H_CHIP_IDLE = "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50";
 
@@ -28,14 +31,19 @@ export function HChipStrip({
   ariaLabel,
   testId,
   trailing,
+  compact = false,
   className = "",
 }: {
   items: HChipItem[];
   ariaLabel: string;
   testId?: string;
   trailing?: React.ReactNode;
+  /** 컴팩트 칩 규격(H_CHIP_CLASS_COMPACT)과 좁은 간격(gap-1) — 크루방 상단 탭에서만 사용 */
+  compact?: boolean;
   className?: string;
 }) {
+  const chipClass = compact ? H_CHIP_CLASS_COMPACT : H_CHIP_CLASS;
+  const gapClass = compact ? "gap-1" : "gap-1.5";
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [showFade, setShowFade] = useState(false);
   const activeSignature = items.map((i) => `${i.key}:${i.active ? "1" : "0"}`).join("|");
@@ -92,7 +100,7 @@ export function HChipStrip({
         aria-label={ariaLabel}
         data-testid={testId ? `${testId}-scroller` : undefined}
         style={fadeStyle}
-        className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity"
+        className={`no-scrollbar flex flex-nowrap items-center ${gapClass} overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity`}
       >
         {items.map((item) => (
           <Link
@@ -102,7 +110,7 @@ export function HChipStrip({
             aria-current={item.active ? "page" : undefined}
             data-testid={item.testId}
             data-chip-active={item.active ? "true" : "false"}
-            className={`${H_CHIP_CLASS} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+            className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
           >
             {item.label}
           </Link>
