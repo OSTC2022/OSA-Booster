@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
-import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { CrewBadgeSummary } from "@/components/crew-badge-summary";
+import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
@@ -20,6 +21,7 @@ import { RoomCoverEditor } from "@/components/room-cover-editor";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import { loadMemberBadges } from "@/lib/badges-server";
+import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
@@ -98,7 +100,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask, heroTask] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource, signupsRes, socialRes, badgeTask, heroTask, crewBadgeTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -149,7 +151,10 @@ export default async function HomePage({
       console.error("[home] room hero extras", err instanceof Error ? err.message : err);
       return null;
     }),
+    // 크루 전용 단체 뱃지(31종) 판정 — MY CREW 카드 하단 대표 획득 뱃지 최대 3개 + +N + 전체 보기
+    loadCrewBadges(db, crew),
   ]);
+  const crewBadges = crewBadgeTask.badges;
   const members = ((membersRes.data as { id: string; name: string; crew_role: string }[] | null) ?? []) as Pick<
     CrewMemberRow,
     "id" | "name" | "crew_role"
@@ -602,7 +607,7 @@ export default async function HomePage({
                     ) : null}
                   </div>
 
-                  {myEntry && myEntry.badges.length > 0 ? <CrewBadgePills badges={myEntry.badges} max={4} /> : null}
+                  <CrewBadgeSummary badges={crewBadges} testId="home-my-crew-badges" className="mt-2.5" />
                 </div>
               </>
             }

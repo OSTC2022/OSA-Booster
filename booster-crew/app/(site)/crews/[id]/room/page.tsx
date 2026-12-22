@@ -11,6 +11,7 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { RoomBoardList } from "@/components/room-board-list";
 import { RoomUnifiedHeader } from "@/components/room-unified-header";
+import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
@@ -144,7 +145,7 @@ export default async function CrewRoomPage({
     const { start: monthStart, end: monthEnd } = monthRange(monthKey);
     const prevMonth = shiftMonth(monthKey, -1);
     const nextMonth = shiftMonth(monthKey, 1);
-    const [directory, membersList, logsRes, attendanceRes, connsRes, hero] = await Promise.all([
+    const [directory, membersList, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
       getCrewDirectory(),
       getMembersByCrew(crew.id),
       db
@@ -163,6 +164,7 @@ export default async function CrewRoomPage({
         .lte("attended_date", monthEnd),
       db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
       loadRoomHeroExtras(crew),
+      loadCrewBadges(db, crew),
     ]);
     if (logsRes.error) console.error("[room-ranking] logs", logsRes.error.message);
     if (attendanceRes.error) console.error("[room-ranking] attendance", attendanceRes.error.message);
@@ -233,6 +235,7 @@ export default async function CrewRoomPage({
             windowDays={directory.windowDays}
             pending={(crew.approval_status ?? "approved") !== "approved"}
             hero={hero}
+            crewBadges={crewBadgeTask.badges}
             canManage={canManage}
           />
         ) : null}
@@ -512,7 +515,7 @@ export default async function CrewRoomPage({
   /* ─────────────────────────────── 멤버 탭 ─────────────────────────────── */
   if (activeTab === "members") {
     const { start: monthStart, end: monthEnd } = monthRange(currentMonthKey);
-    const [directory, pendingRequests, membersList, logsRes, attendanceRes, connsRes, hero] = await Promise.all([
+    const [directory, pendingRequests, membersList, logsRes, attendanceRes, connsRes, hero, crewBadgeTask] = await Promise.all([
       getCrewDirectory(),
       canManage ? getPendingJoinRequests(crew.id) : Promise.resolve([]),
       getMembersByCrew(crew.id),
@@ -532,6 +535,7 @@ export default async function CrewRoomPage({
         .lte("attended_date", monthEnd),
       db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
       loadRoomHeroExtras(crew),
+      loadCrewBadges(db, crew),
     ]);
     const allLogsRes = await db
       .from("crew_mileage_logs")
@@ -592,6 +596,7 @@ export default async function CrewRoomPage({
             windowDays={directory.windowDays}
             pending={(crew.approval_status ?? "approved") !== "approved"}
             hero={hero}
+            crewBadges={crewBadgeTask.badges}
             canManage={canManage}
           />
         ) : null}
@@ -607,11 +612,12 @@ export default async function CrewRoomPage({
   }
 
   /* ─────────────────────────────── 게시판 탭 ─────────────────────────────── */
-  const [posts, directory, pendingJoinCount, hero] = await Promise.all([
+  const [posts, directory, pendingJoinCount, hero, crewBadgeTask] = await Promise.all([
     getCrewRoomPosts({ crewId: crew.id, category, q, viewerId }),
     getCrewDirectory(),
     canManage ? getPendingJoinRequestCount(crew.id) : Promise.resolve(0),
     loadRoomHeroExtras(crew),
+    loadCrewBadges(db, crew),
   ]);
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
   const boardHref = (params: { category?: string | null; q?: string | null }) => {
@@ -642,6 +648,7 @@ export default async function CrewRoomPage({
           windowDays={directory.windowDays}
           pending={(crew.approval_status ?? "approved") !== "approved"}
           hero={hero}
+          crewBadges={crewBadgeTask.badges}
           canManage={canManage}
         />
       ) : null}

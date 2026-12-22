@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { CrewBadgeSummary } from "@/components/crew-badge-summary";
+import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
@@ -9,6 +10,7 @@ import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomCoverEditor } from "@/components/room-cover-editor";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
+import type { CrewBadgeResult } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { RoomHeroExtras } from "@/lib/room-hero";
 
@@ -27,6 +29,7 @@ export function RoomUnifiedHeader({
   windowDays,
   pending,
   hero,
+  crewBadges,
   canManage = false,
 }: {
   entry: CrewDirectoryEntry;
@@ -34,6 +37,7 @@ export function RoomUnifiedHeader({
   windowDays: number;
   pending?: boolean;
   hero: RoomHeroExtras;
+  crewBadges: CrewBadgeResult[];
   canManage?: boolean;
 }) {
   const glow = crewAchievementGlow(e);
@@ -267,7 +271,7 @@ export function RoomUnifiedHeader({
           ))}
         </div>
 
-        <CrewBadgePills badges={e.badges} max={6} />
+        <CrewBadgeSummary badges={crewBadges} testId="room-hero-badges" className="mt-3" />
 
         {/* 다음 정기런 D-day 슬림 1줄 바 — 없으면 일반 크루원 숨김, 크루장·운영진은 등록 링크만 */}
         {run ? (

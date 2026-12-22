@@ -3,13 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
-import { CrewProfileHeader } from "@/components/crew-profile-header";
-import { JoinRequestsPanel } from "@/components/join-requests-panel";
+import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember } from "@/lib/auth";
+import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getPendingJoinRequests } from "@/lib/join-requests";
+import { loadRoomHeroExtras } from "@/lib/room-hero";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { getDb } from "@/lib/supabase";
@@ -17,7 +18,6 @@ import type { CrewGarminConnectionRow, CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루 관리" };
-
 export default async function CrewConsolePage({
   searchParams,
 }: {
@@ -46,14 +46,19 @@ export default async function CrewConsolePage({
   }
 
   const db = getDb();
-  // 시즌 · 팀 · 멤버 · 가민 연동 · 가입 신청 · 크루 디렉토리를 한 번에 병렬 조회
-  const [current, teams, members, connsRes, pendingJoinRequests, directory] = await Promise.all([
+  // 시즌 · 팀 · 멤버 · 가민 연동 · 가입 신청 · 크루 디렉토리 · 히어로 지표 · 크루 뱃지를 한 번에 병렬 조회
+  const [current, teams, members, connsRes, pendingJoinRequests, directory, heroTask, crewBadgeTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
     db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
     getPendingJoinRequests(crew.id),
     getCrewDirectory(),
+    loadRoomHeroExtras(crew).catch((err) => {
+      console.error("[crew] room hero extras", err instanceof Error ? err.message : err);
+      return null;
+    }),
+    loadCrewBadges(db, crew),
   ]);
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
@@ -69,12 +74,60 @@ export default async function CrewConsolePage({
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
   const siteUrl = resolveSiteUrl();
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+  const viewerTeam = teams.find((t) => t.id === member.team_id) ?? null;
+  const roleLabel = member.crew_role === "owner" ? "크루장" : member.crew_role === "manager" ? "운영진" : null;
+
+  const hero = heroTask ?? {
+    coverImageUrl: crew.cover_image_url ?? null,
+    regionRank: 1,
+    regionCrewCount: 1,
+    nationalRank: 1,
+    nationalCrewCount: 1,
+    monthlyAttendanceCount: 0,
+    memberBadgeTotal: 0,
+    nextRegularRun: null,
+    todayRunnerCount: 0,
+    memberAvatars: [] as { id: string; name: string; avatarUrl: string | null }[],
+  };
+  const crewRegionKey = crewEntry?.region ?? crew.region;
+  const crewRankAlone = hero.regionCrewCount <= 1 && hero.regionRank === 1;
+  const crewRegionRankValue = crewRankAlone ? `${crewRegionKey} 1위` : `${hero.regionRank}위`;
+  const crewRegionRankSub = crewRankAlone
+    ? `전국 ${hero.nationalRank}위 · ${hero.nationalCrewCount}크루`
+    : `${crewRegionKey} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
+  const memberCountValue = crewEntry?.memberCount ?? members.length;
+  const liveHeroStats = [
+    {
+      key: "region-rank",
+      icon: "🏅",
+      label: "지역 순위",
+      value: crewRegionRankValue,
+      sub: crewRegionRankSub,
+      title: `${crewRegionKey} ${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`,
+      testId: "crew-live-stat-region-rank",
+    },
+    {
+      key: "monthly-attendance",
+      icon: "✅",
+      label: "이달 출석",
+      value: `${hero.monthlyAttendanceCount}회`,
+      sub: "정기런 출석 인정",
+      title: "이번 달(KST) 정기런 출석 인정 총 횟수",
+      testId: "crew-live-stat-monthly-attendance",
+    },
+    {
+      key: "member-badges",
+      icon: "🎖️",
+      label: "크루 뱃지",
+      value: `${crewBadgeTask.badges.filter((b) => b.earned).length} / ${crewBadgeTask.badges.length}`,
+      sub: "단체 뱃지 획득",
+      title: "크루 전용 단체 뱃지 획득 현황",
+      testId: "crew-live-stat-crew-badges",
+    },
+  ];
 
   return (
-    <div className="space-y-5">
-      {crewEntry ? <CrewProfileHeader entry={crewEntry} windowDays={directory.windowDays} /> : null}
-      <JoinRequestsPanel requests={pendingJoinRequests} />
-      <CrewConsole
+    <CrewConsole
       crew={{
         id: crew.id,
         name: crew.name,
@@ -120,6 +173,25 @@ export default async function CrewConsolePage({
         totalKm: memberStatById.get(m.id)?.totalKm ?? 0,
         runCount: memberStatById.get(m.id)?.runCount ?? 0,
       }))}
+      pendingJoinRequests={pendingJoinRequests}
+      crewBadges={crewBadgeTask.badges}
+      crewBadgeStats={crewBadgeTask.stats}
+      liveHero={{
+        viewerName: member.name,
+        teamName: viewerTeam?.name ?? null,
+        teamColor: viewerTeam?.color ?? null,
+        roleLabel,
+        memberCount: memberCountValue,
+        memberAvatars: hero.memberAvatars,
+        todayRunnerCount: hero.todayRunnerCount,
+        sub3Count: crewEntry?.sub3Count ?? crewBadgeTask.stats.sub3Count,
+        monthlyKm: crewEntry?.monthlyKm ?? crewBadgeTask.stats.monthlyKm,
+        monthlyTargetKm: crewEntry?.monthlyTargetKm ?? 300,
+        seasonKm: crewEntry?.seasonTotalKm ?? 0,
+        seasonRank: crewEntry?.seasonRank ?? null,
+        stats: liveHeroStats,
+        glow: crewEntry ? crewAchievementGlow(crewEntry) : null,
+      }}
       season={
         season
           ? {
@@ -155,6 +227,5 @@ export default async function CrewConsolePage({
       viewerId={member.id}
       viewerRole={member.crew_role}
     />
-    </div>
   );
 }
