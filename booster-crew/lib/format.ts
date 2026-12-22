@@ -15,7 +15,7 @@ export function isValidPhone(normalized: string): boolean {
 
 /**
  * 입력창용 전화번호 자동 하이픈 포맷터.
- *  · 숫자만 입력해도 11자리 3-4-4 (010-5682-6161), 10자리 3-3-4 (02는 2-4-4/2-3-4)로 변환
+ *  · 숫자만 입력해도 11자리 3-4-4 (010-1234-5678), 10자리 3-3-4 (02는 2-4-4/2-3-4)로 변환
  *  · 숫자 외 문자는 제거하고 11자리까지만 받는다 → 백스페이스도 숫자 하나씩 자연스럽게 지워진다
  */
 export function formatPhoneInput(raw: string | null | undefined): string {

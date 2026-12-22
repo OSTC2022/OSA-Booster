@@ -10,7 +10,7 @@ type PhoneInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "on
 };
 
 /**
- * 연락처 입력창 — 숫자만 입력해도 010-5682-6161 처럼 자동으로 하이픈이 들어간다.
+ * 연락처 입력창 — 숫자만 입력해도 010-1234-5678 처럼 자동으로 하이픈이 들어간다.
  * (모든 연락처 입력창에서 이 컴포넌트를 쓴다)
  */
 export function PhoneInput({ value, onValueChange, ...rest }: PhoneInputProps) {

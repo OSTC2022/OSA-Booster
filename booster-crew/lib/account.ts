@@ -57,7 +57,7 @@ export function genderDigitLabel(value: string | null | undefined): string {
   return "";
 }
 
-/** "861213-1" 표시용 */
+/** "900101-1" 표시용 */
 export function formatBirthGender(birthDate6: string | null | undefined, genderDigit: string | null | undefined): string {
   const b = String(birthDate6 ?? "").trim();
   const g = String(genderDigit ?? "").trim();

@@ -32,11 +32,6 @@ function makeInviteCode(length = 6): string {
   return out;
 }
 
-/** 생년월일6+성별1 중복 가입 확인 예외 — DB 부분 유니크 인덱스와 동일한 값 */
-function identityDuplicateExempt(birthDate6: string, genderDigit: string): boolean {
-  return birthDate6 === "861213" && genderDigit === "1";
-}
-
 function digitOnly(value: unknown, maxLength: number): string {
   return String(value ?? "")
     .replace(/[^0-9]/g, "")
@@ -57,7 +52,7 @@ function readPersonalFields(body: Record<string, unknown>): { ok: true; value: P
   const birthDate6 = digitOnly(body.birthDate6, 6);
   const genderDigit = digitOnly(body.genderDigit, 1);
   if (!isValidBirthDate6(birthDate6)) {
-    return { ok: false, error: "생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요." };
+    return { ok: false, error: "생년월일 앞 6자리(예: 900101)를 정확히 입력해 주세요." };
   }
   if (!isValidGenderDigit(genderDigit)) {
     return { ok: false, error: "생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요." };
@@ -130,19 +125,7 @@ export async function POST(request: Request) {
   if (takenPhone) {
     return jsonError("이미 가입된 연락처입니다. 비밀번호 찾기를 이용해 주세요.", 409);
   }
-  // 이름+생년월일6+성별1 중복 확인 — DB 부분 유니크 인덱스(crew_members_identity_unique_idx)와 같은 예외 규칙
-  if (!identityDuplicateExempt(p.birthDate6, p.genderDigit)) {
-    const { data: takenIdentity } = await db
-      .from("crew_members")
-      .select("id")
-      .eq("name", name)
-      .eq("birth_date6", p.birthDate6)
-      .eq("gender_digit", p.genderDigit)
-      .maybeSingle();
-    if (takenIdentity) {
-      return jsonError("이미 가입된 회원 정보(이름·생년월일·성별)입니다. 비밀번호 찾기를 이용해 주세요.", 409);
-    }
-  }
+  // 이름+생년월일6+성별1 중복은 DB 부분 유니크 인덱스(crew_members_identity_unique_idx)가 최종 판정한다 — 삽입 시 23505 → 안내
 
   // 이메일 인증번호 확인 완료 여부 (최근 30분 내 인증)
   const verifiedSince = new Date(Date.now() - 30 * 60_000).toISOString();

@@ -506,7 +506,7 @@ export function AccountView({
     setInfoErr(null);
     setInfoMsg(null);
     if (!isValidBirthDate6(infoBirth6)) {
-      setInfoErr("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+      setInfoErr("생년월일 앞 6자리(예: 900101)를 정확히 입력해 주세요.");
       return;
     }
     if (!isValidGenderDigit(infoGender)) {
@@ -676,7 +676,7 @@ export function AccountView({
                   <input
                     id="info-birth6"
                     className="field max-w-[150px] font-mono tracking-[0.18em]"
-                    placeholder="861213"
+                    placeholder="900101"
                     inputMode="numeric"
                     maxLength={6}
                     value={infoBirth6}

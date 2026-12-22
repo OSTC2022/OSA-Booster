@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     const birthDate6 = digitOnly(body.birthDate6 ?? member.birth_date6 ?? "", 6);
     const genderDigit = digitOnly(body.genderDigit ?? member.gender_digit ?? "", 1);
     if (has("birthDate6") && !isValidBirthDate6(birthDate6)) {
-      return jsonError("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+      return jsonError("생년월일 앞 6자리(예: 900101)를 정확히 입력해 주세요.");
     }
     if (has("genderDigit") && !isValidGenderDigit(genderDigit)) {
       return jsonError("생년월일 뒷자리 1자리(성별, 1~4)를 입력해 주세요.");

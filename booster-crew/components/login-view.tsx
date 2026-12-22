@@ -290,7 +290,7 @@ export function LoginView({
       return;
     }
     if (!isValidBirthDate6(birth6)) {
-      setError("생년월일 앞 6자리(예: 861213)를 정확히 입력해 주세요.");
+      setError("생년월일 앞 6자리(예: 900101)를 정확히 입력해 주세요.");
       return;
     }
     if (!isValidGenderDigit(genderDigit)) {
@@ -630,7 +630,7 @@ export function LoginView({
                   <input
                     id="signup-birth6"
                     className="field max-w-[150px] font-mono tracking-[0.18em]"
-                    placeholder="861213"
+                    placeholder="900101"
                     inputMode="numeric"
                     maxLength={6}
                     value={birth6}
