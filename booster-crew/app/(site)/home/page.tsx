@@ -8,6 +8,7 @@ import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/cre
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
+import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { HomeDualCarousel } from "@/components/home-dual-carousel";
 import { HomeRaceList } from "@/components/home-race-list";
 import { InstagramBadge } from "@/components/instagram-link";
@@ -607,14 +608,11 @@ export default async function HomePage({
             }
             back={
               hero.coverImageUrl ? (
-                <div className="absolute inset-0" data-testid="home-my-crew-back-cover">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={hero.coverImageUrl}
-                    alt={`${crew.name} 크루 단체사진`}
-                    className="absolute inset-0 h-full w-full object-cover object-center"
-                  />
-                </div>
+                <FlipPhotoBack
+                  src={hero.coverImageUrl}
+                  alt={`${crew.name} 크루 단체사진`}
+                  testId="home-my-crew-back-cover"
+                />
               ) : (
                 <div
                   data-testid="home-my-crew-back-empty"
@@ -872,14 +870,11 @@ export default async function HomePage({
             }
             back={
               myCardCoverUrl ? (
-                <div className="absolute inset-0" data-testid="home-my-card-photo-back">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={myCardCoverUrl}
-                    alt={`${member.name} 카드 배경 사진`}
-                    className="absolute inset-0 h-full w-full object-cover object-center"
-                  />
-                </div>
+                <FlipPhotoBack
+                  src={myCardCoverUrl}
+                  alt={`${member.name} 카드 배경 사진`}
+                  testId="home-my-card-photo-back"
+                />
               ) : (
                 <div
                   data-testid="home-my-card-photo-back-empty"

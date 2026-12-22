@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
+import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { MemberAvatar } from "@/components/member-avatar";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
@@ -424,14 +425,12 @@ export function MemberNameButton({
                     }
                     back={
                       profile.coverPhotoUrl ? (
-                        <div className="absolute inset-0 overflow-hidden rounded-2xl" data-testid="member-profile-photo-back">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={profile.coverPhotoUrl}
-                            alt={`${profile.name} 카드 배경 사진`}
-                            className="absolute inset-0 h-full w-full object-cover object-center"
-                          />
-                        </div>
+                        <FlipPhotoBack
+                          src={profile.coverPhotoUrl}
+                          alt={`${profile.name} 카드 배경 사진`}
+                          testId="member-profile-photo-back"
+                          className="rounded-2xl"
+                        />
                       ) : null
                     }
                   />

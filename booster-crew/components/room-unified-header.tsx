@@ -4,6 +4,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
+import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomCoverEditor } from "@/components/room-cover-editor";
@@ -310,14 +311,11 @@ export function RoomUnifiedHeader({
         }
         back={
           hasCover ? (
-            <div className="absolute inset-0" data-testid="room-hero-back-cover">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={hero.coverImageUrl ?? ""}
-                alt={`${e.name} 크루 단체사진`}
-                className="absolute inset-0 h-full w-full object-cover object-center"
-              />
-            </div>
+            <FlipPhotoBack
+              src={hero.coverImageUrl ?? ""}
+              alt={`${e.name} 크루 단체사진`}
+              testId="room-hero-back-cover"
+            />
           ) : (
             <div
               data-testid="room-hero-back-empty"
