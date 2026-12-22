@@ -21,10 +21,12 @@ export type HChipItem = {
 };
 
 /**
- * 한 줄 가로 슬라이드 칩 스트립 (모바일 390px에서도 절대 줄바꿈 없음)
+ * 가로 슬라이드 칩 스트립 (모바일 390px에서도 절대 줄바꿈 없음)
  *  · flex-nowrap + overflow-x-auto + no-scrollbar + snap
  *  · 활성 탭이 화면 밖이면 가운데로 부드럽게 스크롤
  *  · 오른쪽에 더 볼 칩이 있을 때만 페이드 힌트(mask-image)
+ *  · twoRow: 2줄 가로 슬라이드(grid-rows-2 grid-flow-col) — 위에서 아래로 채우고 열 단위로 가로 스크롤
+ *  · trailing: 오른쪽 끝 고정 영역(ml-auto) — 자리가 남으면 맨 오른쪽, 넘치면 칩 뒤에 붙어 스크롤된다
  */
 export function HChipStrip({
   items,
@@ -32,6 +34,7 @@ export function HChipStrip({
   testId,
   trailing,
   compact = false,
+  twoRow = false,
   className = "",
 }: {
   items: HChipItem[];
@@ -40,13 +43,15 @@ export function HChipStrip({
   trailing?: React.ReactNode;
   /** 컴팩트 칩 규격(H_CHIP_CLASS_COMPACT)과 좁은 간격(gap-1) — 크루방 상단 탭에서만 사용 */
   compact?: boolean;
+  /** 2줄 가로 슬라이드 모드 */
+  twoRow?: boolean;
   className?: string;
 }) {
   const chipClass = compact ? H_CHIP_CLASS_COMPACT : H_CHIP_CLASS;
   const gapClass = compact ? "gap-1" : "gap-1.5";
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [showFade, setShowFade] = useState(false);
-  const activeSignature = items.map((i) => `${i.key}:${i.active ? "1" : "0"}`).join("|");
+  const activeSignature = items.map((i) => `${i.key}:${i.active ? "1" : "0"}`).join("|") + `|${twoRow ? "2" : "1"}`;
 
   const updateFade = useCallback(() => {
     const el = scrollerRef.current;
@@ -91,8 +96,22 @@ export function HChipStrip({
       }
     : undefined;
 
+  const chips = items.map((item) => (
+    <Link
+      key={item.key}
+      href={item.href}
+      prefetch
+      aria-current={item.active ? "page" : undefined}
+      data-testid={item.testId}
+      data-chip-active={item.active ? "true" : "false"}
+      className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+    >
+      {item.label}
+    </Link>
+  ));
+
   return (
-    <div className={`relative min-w-0 ${className}`} data-testid={testId}>
+    <div className={`relative min-w-0 ${className}`} data-testid={testId} data-two-row={twoRow ? "true" : "false"}>
       <div
         ref={scrollerRef}
         onScroll={updateFade}
@@ -102,20 +121,17 @@ export function HChipStrip({
         style={fadeStyle}
         className={`no-scrollbar flex flex-nowrap items-center ${gapClass} overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity`}
       >
-        {items.map((item) => (
-          <Link
-            key={item.key}
-            href={item.href}
-            prefetch
-            aria-current={item.active ? "page" : undefined}
-            data-testid={item.testId}
-            data-chip-active={item.active ? "true" : "false"}
-            className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+        {twoRow ? (
+          <div
+            data-testid={testId ? `${testId}-rows2` : undefined}
+            className={`grid shrink-0 grow-0 auto-cols-max grid-flow-col grid-rows-2 ${gapClass} snap-x snap-proximity`}
           >
-            {item.label}
-          </Link>
-        ))}
-        {trailing}
+            {chips}
+          </div>
+        ) : (
+          chips
+        )}
+        {trailing ? <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">{trailing}</div> : null}
       </div>
     </div>
   );

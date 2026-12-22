@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 
 import { H_CHIP_CLASS_COMPACT, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
@@ -15,6 +15,23 @@ import {
 } from "@/lib/room-tabs";
 
 export type CrewRoomTab = RoomTabKey;
+
+/** 상단 탭 1줄/2줄 슬라이드 선택 — localStorage 에 기억해 새로고침·재접속에도 유지 */
+const TAB_ROWS_STORAGE_KEY = "crewone.roomTabs.twoRow";
+const rowsListeners = new Set<() => void>();
+function subscribeRows(cb: () => void) {
+  rowsListeners.add(cb);
+  return () => {
+    rowsListeners.delete(cb);
+  };
+}
+function readRowsPreference(): boolean {
+  try {
+    return window.localStorage.getItem(TAB_ROWS_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 크루방 상단 탭 — crews.room_tab_order 순서대로 한 줄 가로 슬라이드, 크루 관리 · 순서 편집 아이콘은 우측 끝 고정
@@ -51,6 +68,8 @@ export function CrewRoomTabs({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  // 상단 탭 1줄(기본) ↔ 2줄 가로 슬라이드 — 우측 끝 아이콘으로 전환, localStorage 에 저장 (서버 렌더 기본 1줄)
+  const twoRow = useSyncExternalStore(subscribeRows, readRowsPreference, () => false);
   // 포인터(터치·마우스) 기반 드래그 앤 드롭 — 편집 모드 칩을 눌러 끌면 지나가는 칩과 실시간으로 자리를 바꾼다
   const [pointerDragKey, setPointerDragKey] = useState<RoomTabKey | null>(null);
   const pointerDragRef = useRef<{
@@ -77,6 +96,16 @@ export function CrewRoomTabs({
       dragCleanupRef.current?.();
     };
   }, []);
+
+  function toggleTwoRow() {
+    const next = !twoRow;
+    try {
+      window.localStorage.setItem(TAB_ROWS_STORAGE_KEY, next ? "1" : "0");
+    } catch {
+      /* 저장 실패해도 이번 화면에서는 적용 */
+    }
+    rowsListeners.forEach((listener) => listener());
+  }
 
   const items: HChipItem[] = order.map((key) => ({
     key,
@@ -363,59 +392,97 @@ export function CrewRoomTabs({
       ariaLabel="크루방 메뉴"
       testId="crew-room-tabs"
       compact
+      twoRow={twoRow}
       trailing={
-        (switchCrews && switchCrews.length > 1) || canManage ? (
-          <>
-            {switchCrews && switchCrews.length > 1 ? (
-              <CrewSwitcher crews={switchCrews} activeCrewId={activeCrewId ?? crewId} variant="chips" />
-            ) : null}
-            {canManage ? (
-              <>
-            {savedFlash ? (
-              <span
-                role="status"
-                data-testid="crew-tab-order-saved"
-                className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-[12px] font-extrabold leading-none text-emerald-700"
+        <>
+          {switchCrews && switchCrews.length > 1 ? (
+            <CrewSwitcher crews={switchCrews} activeCrewId={activeCrewId ?? crewId} variant="chips" />
+          ) : null}
+          {canManage ? (
+            <>
+              {savedFlash ? (
+                <span
+                  role="status"
+                  data-testid="crew-tab-order-saved"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-[12px] leading-none font-extrabold text-emerald-700"
+                >
+                  ✓ 저장됨
+                </span>
+              ) : null}
+              <Link
+                href={`/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`}
+                prefetch={false}
+                data-testid="crew-tab-manage"
+                className={`${H_CHIP_CLASS_COMPACT} border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
               >
-                ✓ 저장됨
-              </span>
-            ) : null}
-            <Link
-              href={`/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`}
-              prefetch={false}
-              data-testid="crew-tab-manage"
-              className={`${H_CHIP_CLASS_COMPACT} border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
-            >
-              ⚙️ 크루 관리
-            </Link>
-            <button
-              type="button"
-              onClick={startEdit}
-              data-testid="crew-tab-order-edit"
-              aria-label="탭 순서 편집"
-              title="순서 편집"
-              className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-            >
+                ⚙️ 크루 관리
+              </Link>
+              <button
+                type="button"
+                onClick={startEdit}
+                data-testid="crew-tab-order-edit"
+                aria-label="탭 순서 편집"
+                title="순서 편집"
+                className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 8h13" />
+                  <path d="M14 5l3 3-3 3" />
+                  <path d="M20 16H7" />
+                  <path d="M10 13l-3 3 3 3" />
+                </svg>
+              </button>
+            </>
+          ) : null}
+          {/* 1줄 ↔ 2줄 가로 슬라이드 전환 — 글자 없는 아이콘 전용 버튼, 맨 우측 끝 */}
+          <button
+            type="button"
+            onClick={toggleTwoRow}
+            data-testid="crew-tab-rows-toggle"
+            aria-pressed={twoRow}
+            aria-label={twoRow ? "탭 1줄로 보기" : "탭 2줄로 보기"}
+            title={twoRow ? "1줄로 보기" : "2줄로 보기"}
+            className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+          >
+            {twoRow ? (
               <svg
                 viewBox="0 0 24 24"
                 className="h-4 w-4"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth={2.4}
+                strokeWidth={2.2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <path d="M4 8h13" />
-                <path d="M14 5l3 3-3 3" />
-                <path d="M20 16H7" />
-                <path d="M10 13l-3 3 3 3" />
+                <rect x="3.5" y="9" width="17" height="6" rx="1.8" />
               </svg>
-            </button>
-          </>
-            ) : null}
-          </>
-        ) : null
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3.5" y="4" width="17" height="6" rx="1.8" />
+                <rect x="3.5" y="14" width="17" height="6" rx="1.8" />
+              </svg>
+            )}
+          </button>
+        </>
       }
     />
   );
