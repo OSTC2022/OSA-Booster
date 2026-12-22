@@ -56,10 +56,12 @@ export function RoomHeroFlip({
           flipped ? "[transform:rotateY(180deg)]" : "[transform:rotateY(0deg)]"
         } ${innerClassName}`}
       >
-        {/* 앞면 */}
+        {/* 앞면 — 뒤집히면 pointer-events·포커스 차단(거울처럼 뒤집힌 좌상단 별표가 뒷면 '앞면으로' 버튼 클릭을 가로채지 않도록) */}
         <div
           data-testid={`${testIdPrefix}-front`}
-          className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${frontClassName}`}
+          inert={flipped}
+          aria-hidden={flipped}
+          className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""} ${frontClassName}`}
         >
           {front}
           {frontLeftAction ? (
@@ -108,7 +110,9 @@ export function RoomHeroFlip({
         {/* 뒷면 — 사진 풀블리드 */}
         <div
           data-testid={`${testIdPrefix}-back`}
-          className={`absolute inset-0 overflow-hidden [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${backClassName}`}
+          inert={!flipped}
+          aria-hidden={!flipped}
+          className={`absolute inset-0 overflow-hidden [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${flipped ? "" : "pointer-events-none"} ${backClassName}`}
         >
           {back}
           {showFlipButton ? (
