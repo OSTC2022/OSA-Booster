@@ -317,7 +317,7 @@ export function MemberCard({
                   );
                 })()}
 
-                {/* 가민 실제 러닝 데이터 기준 내 VDOT — MY CARD 하단 컴팩트 박스 */}
+                {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 */}
                 {vdot ? (
                   <Link
                     href="/me"
@@ -325,7 +325,7 @@ export function MemberCard({
                     className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-500">내 VDOT</span>
+                      <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
                       <MyCardSectionArrow label="훈련 페이스 보기" />
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -335,7 +335,7 @@ export function MemberCard({
                       >
                         {vdot.vdotLabel}
                       </span>
-                      <span className="text-[11.5px] font-extrabold text-blue-600">VDOT · {vdot.level}</span>
+                      <span className="text-[11.5px] font-extrabold text-blue-600">· {vdot.level}</span>
                     </div>
                   </Link>
                 ) : (
@@ -345,7 +345,7 @@ export function MemberCard({
                     className="mt-3 block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-500">내 VDOT</span>
+                      <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
                       <MyCardSectionArrow label="훈련 페이스 보기" />
                     </div>
                     <div className="mt-1 text-[11.5px] font-bold text-slate-600">
