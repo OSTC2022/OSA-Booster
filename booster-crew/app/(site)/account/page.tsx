@@ -16,6 +16,7 @@ import { todayKstDateKey } from "@/lib/kst";
 import { normalizePbDetails } from "@/lib/pb";
 import { getMemberSocialState } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
+import { getSuuntoConfig } from "@/lib/suunto";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow } from "@/lib/types";
 
@@ -42,6 +43,7 @@ export default async function AccountPage() {
     blockedMembers,
     badgeTask,
     garminRes,
+    suuntoRes,
     todayLogsRes,
     monthLogsRes,
     vdotSource,
@@ -62,6 +64,12 @@ export default async function AccountPage() {
     db
       .from("crew_garmin_connections")
       .select("garmin_user_id, connected_at")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    // 순토 연동 상태 (⌚ 순토 연동 바) — 테이블이 아직 없을 수 있어 null 로 안전 처리
+    db
+      .from("crew_suunto_connections")
+      .select("suunto_username, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
     // 오늘 마일리지
@@ -122,6 +130,14 @@ export default async function AccountPage() {
   const garminConn =
     (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
   const garminConnected = Boolean(garminConn);
+  const suuntoConn =
+    (suuntoRes.data as { suunto_username: string; connected_at: string } | null) ?? null;
+  const suunto = {
+    configured: getSuuntoConfig().configured,
+    connected: Boolean(suuntoConn),
+    username: suuntoConn?.suunto_username ?? null,
+    connectedAt: suuntoConn?.connected_at ?? null,
+  };
 
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
   const vdotEzones = vdot ? vdot.zones.filter((z) => z.key === "E" || z.key === "T") : [];
@@ -211,6 +227,7 @@ export default async function AccountPage() {
           connectedAt: garminConn?.connected_at ?? null,
           garminUserId: garminConn?.garmin_user_id ?? null,
         }}
+        suunto={suunto}
       />
       <MyJoinApplications
         items={myJoin.applications}

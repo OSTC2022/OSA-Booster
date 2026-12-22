@@ -61,6 +61,15 @@ type Props = {
     /** 최근 과거 가민 기록 불러오기(백필) 요청 상태 */
     backfill?: { status: string; message: string | null; requestedAt: string | null } | null;
   };
+  /** 순토(Suunto Cloud API) 연동 상태 — configured=false 면 '준비 중 · 파트너 승인 후 활성화' 배지만 표시 */
+  suunto?: {
+    configured: boolean;
+    connected: boolean;
+    username: string | null;
+    connectedAt: string | null;
+  };
+  /** 순토 OAuth 결과 배너 (/me?suunto=connected|disconnected|pending|error) */
+  suuntoBanner?: { status: string; reason: string } | null;
   season: {
     id: string;
     name: string;
@@ -125,6 +134,8 @@ export function MeView({
   crew,
   team,
   garmin,
+  suunto = { configured: false, connected: false, username: null, connectedAt: null },
+  suuntoBanner = null,
   season,
   summary,
   records: allRecords,
@@ -183,6 +194,7 @@ export function MeView({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [garminBusy, setGarminBusy] = useState(false);
+  const [suuntoBusy, setSuuntoBusy] = useState(false);
   const [backfillBusy, setBackfillBusy] = useState(false);
   const [backfillResult, setBackfillResult] = useState<{ status: string; message?: string } | null>(null);
   // 공유 카드 스튜디오 — 열림 여부 + 선택한 기록 id (null 이면 가장 최근 기록)
@@ -286,6 +298,19 @@ export function MeView({
     }
   }
 
+  async function onDisconnectSuunto() {
+    if (!window.confirm("크루원 순토 자동 연동을 해제할까요?\n(저장된 순토 연결이 삭제되고 이후 순토 기록은 자동 반영되지 않습니다.)")) {
+      return;
+    }
+    setSuuntoBusy(true);
+    try {
+      await fetch("/api/me/suunto/disconnect", { method: "POST" });
+      router.refresh();
+    } finally {
+      setSuuntoBusy(false);
+    }
+  }
+
   const featuredKey = normalizeFeaturedPb(pb.featuredPb);
   const featuredVal = featuredPbValue(featuredKey, {
     pb5k: pb.pb5k,
@@ -380,6 +405,7 @@ export function MeView({
       <ul className="divide-y divide-sky-100">
         {visibleRecords.map((log) => {
           const garminLog = log.source === "garmin";
+          const suuntoLog = log.source === "suunto";
           const uncounted = log.mileage_counted === false;
           const paceSec =
             log.duration_seconds && Number(log.distance_km) > 0
@@ -400,10 +426,14 @@ export function MeView({
                   <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      garminLog ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-600"
+                      garminLog
+                        ? "bg-emerald-50 text-emerald-700"
+                        : suuntoLog
+                          ? "bg-sky-100 text-sky-700"
+                          : "bg-amber-50 text-amber-600"
                     }`}
                   >
-                    {garminLog ? "⌚ 가민" : "✍️ 직접 입력"}
+                    {garminLog ? "⌚ 가민" : suuntoLog ? "⌚ 순토" : "✍️ 직접 입력"}
                   </span>
                   {uncounted && (
                     <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
@@ -503,6 +533,27 @@ export function MeView({
             : banner.status === "disconnected"
               ? "가민 자동 연동을 해제했습니다."
               : `가민 연동에 문제가 있었습니다${banner.reason ? ` (${banner.reason})` : ""}. 다시 시도해 주세요.`}
+        </div>
+      )}
+
+      {suuntoBanner && (
+        <div
+          data-testid="suunto-banner"
+          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
+            suuntoBanner.status === "connected"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : suuntoBanner.status === "disconnected" || suuntoBanner.status === "pending"
+                ? "border-sky-200 bg-sky-50 text-slate-800"
+                : "border-red-200 bg-red-50 text-red-600"
+          }`}
+        >
+          {suuntoBanner.status === "connected"
+            ? "⌚ 순토 자동 연동이 완료되었습니다. 이제 순토 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
+            : suuntoBanner.status === "disconnected"
+              ? "순토 자동 연동을 해제했습니다."
+              : suuntoBanner.status === "pending"
+                ? "순토 자동 연동은 순토 파트너 승인 후 활성화됩니다."
+                : `순토 연동에 문제가 있었습니다${suuntoBanner.reason ? ` (${suuntoBanner.reason})` : ""}. 다시 시도해 주세요.`}
         </div>
       )}
 
@@ -772,6 +823,81 @@ export function MeView({
               </>
             )}
           </section>
+          )}
+
+          {/* 순토(Suunto Cloud API) 연동 — 파트너 승인 전에는 컴팩트 준비 배지만, 키 설정 후 연동/해제 활성화 */}
+          {suunto.configured ? (
+            suunto.connected ? (
+              <section
+                className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3"
+                data-testid="suunto-section"
+                data-suunto-state="connected"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2 text-[13.5px] font-extrabold text-slate-900">
+                    <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
+                    <span className="whitespace-nowrap">순토 연동 중</span>
+                    {suunto.username ? (
+                      <span className="truncate text-[11px] font-semibold text-slate-500">@{suunto.username}</span>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="suunto-disconnect-button"
+                    className="btn-danger shrink-0 !px-3 !py-1.5 !text-[12px]"
+                    onClick={onDisconnectSuunto}
+                    disabled={suuntoBusy}
+                  >
+                    {suuntoBusy ? "해제 중…" : "연동 해제"}
+                  </button>
+                </div>
+                <p className="mt-1 whitespace-nowrap text-[11px] leading-snug text-slate-500">
+                  연결 {suunto.connectedAt ? formatKoreanDate(isoToKstDateKey(suunto.connectedAt)) : "-"} · 러닝 자동 반영 중
+                </p>
+              </section>
+            ) : (
+              <section className="panel p-5" data-testid="suunto-section" data-suunto-state="disconnected">
+                <h2 className="text-[15px] font-extrabold text-slate-900">⌚ 순토 자동 연동</h2>
+                <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+                  순토 앱에 저장한 러닝이 <b className="text-slate-800">크루원 룰</b>에 맞춰 자동으로
+                  인증됩니다. 순토 러닝(야외·트레드밀·트레일·트랙)은 모두 월간 마일리지에 반영됩니다.
+                </p>
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[13px] font-bold text-slate-900">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-500" />
+                      순토 연동 안 됨
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                      순토 앱 OAuth 승인만 하면 자동으로 연결됩니다.
+                    </div>
+                  </div>
+                  <a
+                    href="/api/me/suunto/start"
+                    data-testid="suunto-connect-button"
+                    className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+                  >
+                    순토 연동하기
+                  </a>
+                </div>
+              </section>
+            )
+          ) : (
+            <section
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-sky-100 bg-white px-4 py-3"
+              data-testid="suunto-section"
+              data-suunto-state="pending"
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="text-[13.5px] font-extrabold text-slate-900">⌚ 순토 연동</span>
+                <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-sky-700">
+                  순토 자동 연동 준비 중 · 파트너 승인 후 활성화
+                </span>
+              </div>
+              <span className="text-[11px] leading-snug text-slate-500">
+                파트너 승인이 완료되면 여기에서 바로 연동할 수 있어요.
+              </span>
+            </section>
           )}
 
           {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}

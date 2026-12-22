@@ -10,6 +10,7 @@ import { resolveRules } from "@/lib/rules";
 import { extractAvgHrFromRaw, extractLapsFromRaw, type ShareLap } from "@/lib/share-card";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
+import { getSuuntoConfig } from "@/lib/suunto";
 import { getDb } from "@/lib/supabase";
 import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewGarminConnectionRow, CrewMemberRow, CrewMileageLogRow } from "@/lib/types";
@@ -46,9 +47,10 @@ function distanceLabel(d: string): string {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string }>;
+  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string }>;
 }) {
   const sp = await searchParams;
+  const suuntoConfigured = getSuuntoConfig().configured;
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
   if (isPendingCrewMember(session)) redirect("/home");
@@ -84,6 +86,8 @@ export default async function MePage({
         crew={placeholderCrew}
         team={null}
         garmin={{ connected: false, connectedAt: null, garminUserId: null }}
+        suunto={{ configured: suuntoConfigured, connected: false, username: null, connectedAt: null }}
+        suuntoBanner={sp.suunto ? { status: sp.suunto, reason: sp.reason ?? "" } : null}
         season={null}
         summary={{ totalKm: 0, runCount: 0, rank: null, memberCount: 0 }}
         records={[]}
@@ -108,7 +112,7 @@ export default async function MePage({
   const garminBackfillEnabled = process.env.CREWHUB_GARMIN_BACKFILL_UI === "1";
   const db = getDb();
   // 현재 시즌을 포함해 서로 독립인 조회를 1차 병렬로 시작 (기존: getCurrentSeason() 순차 대기)
-  const [current, teams, membersRes, connRes, myLogsRes, signupsRes, vdotSource, badgeTask] = await Promise.all([
+  const [current, teams, membersRes, connRes, suuntoRes, myLogsRes, signupsRes, vdotSource, badgeTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     // 랭킹 계산에 필요한 최소 컬럼만 — 아바타 URL 등 무거운 필드 제외
@@ -121,6 +125,12 @@ export default async function MePage({
     db
       .from("crew_garmin_connections")
       .select("garmin_user_id, connected_at, permissions")
+      .eq("member_id", member.id)
+      .maybeSingle(),
+    // 순토(Suunto Cloud API) 연동 상태 — 테이블이 아직 없을 수 있어 null 로 안전 처리
+    db
+      .from("crew_suunto_connections")
+      .select("suunto_username, connected_at, last_synced_at")
       .eq("member_id", member.id)
       .maybeSingle(),
     db
@@ -147,6 +157,14 @@ export default async function MePage({
   const members = (membersRes.data as CrewMemberRow[] | null) ?? [];
 
   const conn = (connRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at" | "permissions"> | null) ?? null;
+  const suuntoConn =
+    (suuntoRes.data as { suunto_username: string; connected_at: string; last_synced_at: string | null } | null) ?? null;
+  const suuntoState = {
+    configured: suuntoConfigured,
+    connected: Boolean(suuntoConn),
+    username: suuntoConn?.suunto_username ?? null,
+    connectedAt: suuntoConn?.connected_at ?? null,
+  };
   const signups = (signupsRes.data as SignupRow[]) ?? [];
   const eventIds = Array.from(new Set(signups.map((s) => s.event_id).filter(Boolean)));
 
@@ -314,6 +332,8 @@ export default async function MePage({
       monthKm={badgeSummary.countedMonthKm}
       isAdmin={isPlatformAdmin(member) || member.crew_role === "owner"}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "", bf: sp.bf ?? "" } : null}
+      suunto={suuntoState}
+      suuntoBanner={sp.suunto ? { status: sp.suunto, reason: sp.reason ?? "" } : null}
       garminBackfillEnabled={garminBackfillEnabled}
       vdot={vdot}
       marathons={marathons}

@@ -643,6 +643,7 @@ function FeedList({
         const member = memberById.get(log.member_id);
         const crew = crewById.get(log.crew_id);
         const garmin = log.source === "garmin";
+        const suunto = log.source === "suunto";
         return (
           <li key={log.id} className="flex items-center gap-3 py-3">
             <span
@@ -667,10 +668,12 @@ function FeedList({
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                     garmin
                       ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-600"
+                      : suunto
+                        ? "bg-sky-100 text-sky-700"
+                        : "bg-amber-50 text-amber-600"
                   }`}
                 >
-                  {garmin ? "⌚ 가민 자동 인증" : "✍️ 직접 입력"}
+                  {garmin ? "⌚ 가민 자동 인증" : suunto ? "⌚ 순토 자동 인증" : "✍️ 직접 입력"}
                 </span>
               </div>
               <div className="mt-0.5 truncate text-[11px] text-slate-500">

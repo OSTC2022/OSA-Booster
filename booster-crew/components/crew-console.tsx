@@ -219,6 +219,16 @@ export function CrewConsole({
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // 성공 알림은 상단 고정 플로팅 토스트로 잠깐(2.2초)만 보여 준다 — 레이아웃 밀림(CLS) 0
+  const [toastSeq, setToastSeq] = useState(0);
+  useEffect(() => {
+    if (!message || message.type !== "ok") return;
+    setToastSeq((n) => n + 1);
+    const timer = window.setTimeout(() => {
+      setMessage((prev) => (prev === message ? null : prev));
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   /** 대표 사진 원형 크롭·줌 편집 모달에 올린 원본 파일 */
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   // 크루장 위임 확인 모달
@@ -644,14 +654,23 @@ export function CrewConsole({
         />
       </section>
 
-      {message && (
+      {message?.type === "ok" && (
         <div
-          className={`rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold ${
-            message.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-red-200 bg-red-50 text-red-600"
-          }`}
+          className="pointer-events-none fixed inset-x-0 top-20 z-50 flex justify-center px-4"
+          role="status"
+          aria-live="polite"
         >
+          <div
+            key={toastSeq}
+            data-testid="crew-console-toast"
+            className="toast-pop max-w-[min(92vw,440px)] rounded-2xl border border-emerald-200 bg-white/95 px-4 py-2.5 text-center text-[13px] font-extrabold text-emerald-700 shadow-[0_12px_32px_-10px_rgba(16,185,129,0.45),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+          >
+            {message.text}
+          </div>
+        </div>
+      )}
+      {message?.type === "err" && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] font-semibold text-red-600">
           {message.text}
         </div>
       )}

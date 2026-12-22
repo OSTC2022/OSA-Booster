@@ -87,6 +87,13 @@ type Props = {
     connectedAt: string | null;
     garminUserId: string | null;
   };
+  /** ⌚ 순토 연동 바 상태 — configured=false 면 '준비 중 · 파트너 승인 후 활성화' 배지만 표시 */
+  suunto?: {
+    configured: boolean;
+    connected: boolean;
+    username: string | null;
+    connectedAt: string | null;
+  };
 };
 
 type AccordionKey = "info" | "profile" | "account";
@@ -172,6 +179,7 @@ export function AccountView({
   crews = [],
   card,
   garmin,
+  suunto = { configured: false, connected: false, username: null, connectedAt: null },
 }: Props) {
   const router = useRouter();
 
@@ -262,6 +270,26 @@ export function AccountView({
   const [recordsVisBusy, setRecordsVisBusy] = useState(false);
   const [recordsVisMsg, setRecordsVisMsg] = useState<string | null>(null);
   const [recordsVisErr, setRecordsVisErr] = useState<string | null>(null);
+
+  // 성공 알림은 레이아웃을 밀지 않는 상단 고정 플로팅 토스트로 잠깐(2.2초)만 띄운다
+  const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
+  const toastSeqRef = useRef(0);
+  const successMsg = styleMsg ?? infoMsg ?? recordsVisMsg ?? coverMsg ?? profileMsg ?? accMsg ?? null;
+  useEffect(() => {
+    if (!successMsg) return;
+    toastSeqRef.current += 1;
+    setToast({ text: successMsg, seq: toastSeqRef.current });
+    const timer = window.setTimeout(() => {
+      setToast(null);
+      setStyleMsg(null);
+      setInfoMsg(null);
+      setRecordsVisMsg(null);
+      setCoverMsg(null);
+      setProfileMsg(null);
+      setAccMsg(null);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [successMsg]);
 
   async function onSetRecordsPublic(next: boolean) {
     if (recordsVisBusy || next === recordsPublic) return;
@@ -547,6 +575,21 @@ export function AccountView({
 
   return (
     <div className="space-y-4" data-testid="account-view">
+      {toast && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-20 z-50 flex justify-center px-4"
+          role="status"
+          aria-live="polite"
+        >
+          <div
+            key={toast.seq}
+            data-testid="account-toast"
+            className="toast-pop max-w-[min(92vw,440px)] rounded-2xl border border-emerald-200 bg-white/95 px-4 py-2.5 text-center text-[13px] font-extrabold text-emerald-700 shadow-[0_12px_32px_-10px_rgba(16,185,129,0.45),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+          >
+            {toast.text}
+          </div>
+        </div>
+      )}
       {/* 1) 최상단 — /home 과 동일한 실시간 MY CARD 미리보기 */}
       <section data-testid="account-card-section" className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
@@ -636,13 +679,69 @@ export function AccountView({
         )}
       </section>
 
+      {/* 2-2) 컴팩트 ⌚ 순토 연동 바 — 가민 바 바로 아래 */}
+      <section
+        data-testid="account-suunto-bar"
+        data-suunto-state={suunto.configured ? (suunto.connected ? "connected" : "disconnected") : "pending"}
+        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+          suunto.configured && suunto.connected
+            ? "border-sky-200 bg-sky-50"
+            : "border-sky-100 bg-white"
+        }`}
+      >
+        {!suunto.configured ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[12.5px] font-extrabold whitespace-nowrap text-slate-900">⌚ 순토 연동</span>
+            <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-sky-700">
+              순토 자동 연동 준비 중 · 파트너 승인 후 활성화
+            </span>
+          </div>
+        ) : suunto.connected ? (
+          <>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
+              <span className="text-[12.5px] font-extrabold whitespace-nowrap text-sky-800">순토 연동 중</span>
+              <span className="truncate text-[11px] font-semibold text-slate-500">
+                {suunto.username ? `@${suunto.username} · ` : ""}
+                {suunto.connectedAt
+                  ? `연결 ${formatKoreanDate(isoToKstDateKey(suunto.connectedAt))} · 러닝 자동 반영 중`
+                  : "러닝 자동 반영 중"}
+              </span>
+            </div>
+            <Link
+              href="/me"
+              data-testid="account-suunto-manage-link"
+              className="shrink-0 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-sky-700 transition-colors hover:bg-sky-50"
+            >
+              내 기록·페이스 →
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-extrabold text-slate-900">⌚ 순토 시계 러닝 자동 반영</div>
+              <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                순토 앱 OAuth 승인만 하면 마일리지에 자동으로 올라와요.
+              </div>
+            </div>
+            <a
+              href="/api/me/suunto/start?next=/account"
+              data-testid="account-suunto-connect"
+              className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
+            >
+              ⌚ 순토 연동하기
+            </a>
+          </>
+        )}
+      </section>
+
       {/* 3) ✨ 카드 꾸미기 (뱃지 해금형 · 심플) */}
       <CardCustomizer
         value={cardStyle}
         onChange={setCardStyle}
         onSave={() => void onSaveCardStyle()}
         saving={styleBusy}
-        savedMsg={styleMsg}
+        savedMsg={null}
         errorMsg={styleErr}
         stats={card.cardStats}
         badges={card.badges}
@@ -750,11 +849,6 @@ export function AccountView({
             {infoErr && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{infoErr}</div>
             )}
-            {infoMsg && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
-                {infoMsg}
-              </div>
-            )}
             <div className="flex justify-end">
               <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={infoBusy}>
                 {infoBusy ? "저장 중…" : "내 정보 저장"}
@@ -820,11 +914,6 @@ export function AccountView({
             {recordsVisErr && (
               <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
                 {recordsVisErr}
-              </div>
-            )}
-            {recordsVisMsg && (
-              <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
-                {recordsVisMsg}
               </div>
             )}
           </section>
@@ -980,14 +1069,6 @@ export function AccountView({
                       {coverErr}
                     </p>
                   ) : null}
-                  {coverMsg ? (
-                    <p
-                      data-testid="account-cover-photo-msg"
-                      className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700"
-                    >
-                      {coverMsg}
-                    </p>
-                  ) : null}
                 </div>
               </div>
             </div>
@@ -1120,11 +1201,6 @@ export function AccountView({
                 {profileErr}
               </div>
             )}
-            {profileMsg && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
-                {profileMsg}
-              </div>
-            )}
             <div className="flex justify-end">
               <button type="submit" data-testid="account-profile-save" className="btn-primary !py-2 !text-[13px]" disabled={profileBusy}>
                 {profileBusy ? "저장 중…" : "프로필 저장"}
@@ -1243,11 +1319,6 @@ export function AccountView({
             )}
             {accErr && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{accErr}</div>
-            )}
-            {accMsg && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">
-                {accMsg}
-              </div>
             )}
             <div className="flex justify-end">
               <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={accBusy}>

@@ -111,6 +111,34 @@
   }
 }
 
+/* 저장 완료 등 짧은 성공 알림 — 상단 고정 플로팅 토스트(약 2.2초 후 자동 사라짐, 레이아웃 밀림 없음) */
+@keyframes toast-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+.toast-pop {
+  animation: toast-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-pop {
+    animation: none;
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;

@@ -87,7 +87,7 @@ type Profile = {
     durationSeconds: number | null;
     activityType: string;
     activityLabel: string;
-    source: "garmin" | "manual";
+    source: "garmin" | "manual" | "suunto";
     ruleNote: string | null;
     memo: string | null;
   }[];
@@ -768,10 +768,12 @@ export function MemberNameButton({
                             className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                               log.source === "garmin"
                                 ? "bg-emerald-50 text-emerald-700"
-                                : "bg-amber-50 text-amber-600"
+                                : log.source === "suunto"
+                                  ? "bg-sky-100 text-sky-700"
+                                  : "bg-amber-50 text-amber-600"
                             }`}
                           >
-                            {log.source === "garmin" ? "⌚ 가민" : "✍️ 직접"}
+                            {log.source === "garmin" ? "⌚ 가민" : log.source === "suunto" ? "⌚ 순토" : "✍️ 직접"}
                           </span>
                           <span className="w-16 shrink-0 text-right font-mono font-bold text-blue-600">
                             +{formatKm2(log.creditedKm)}km
