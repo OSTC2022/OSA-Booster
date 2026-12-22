@@ -33,12 +33,18 @@ type Props = {
 };
 
 function pillClass(active: boolean) {
-  return `inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
+  return `inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-extrabold whitespace-nowrap transition-colors ${
     active
       ? "bg-blue-600 text-white shadow-sm"
       : "border border-sky-100 bg-white text-slate-600 hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700"
   }`;
 }
+
+/** 필터 행 — 한 줄 가로 슬라이드 (모바일에서 두 줄로 꺾이지 않음) */
+const FILTER_ROW = "flex items-center gap-2";
+const FILTER_LABEL = "w-12 shrink-0 text-[11px] font-extrabold text-slate-500";
+const FILTER_SCROLL =
+  "flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 function countClass(active: boolean) {
   return `text-[10.5px] font-bold ${active ? "text-blue-100" : "text-slate-400"}`;
@@ -95,100 +101,108 @@ export function RankingFilterBar({
       </div>
 
       <div className="mt-3 space-y-3">
-        {/* 범위 */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" role="group" aria-label="범위 선택">
-          <span className="w-12 shrink-0 text-[11px] font-extrabold text-slate-500">범위</span>
-          <Link
-            href={buildHref({ scope: "all" })}
-            data-testid="ranking-scope-all"
-            aria-current={scope === "all" ? "true" : undefined}
-            className={pillClass(scope === "all")}
-          >
-            전체 회원 <span className={countClass(scope === "all")}>{counts.scope.all}</span>
-          </Link>
-          {hasCrew ? (
+        {/* 범위 — 한 줄 가로 슬라이드 */}
+        <div className={FILTER_ROW} role="group" aria-label="범위 선택">
+          <span className={FILTER_LABEL}>범위</span>
+          <div className={FILTER_SCROLL} data-testid="ranking-scope-row">
             <Link
-              href={buildHref({ scope: "crew" })}
-              data-testid="ranking-scope-crew"
-              aria-current={scope === "crew" ? "true" : undefined}
-              title={myCrewName ? `${myCrewName} 크루원만` : undefined}
-              className={pillClass(scope === "crew")}
+              href={buildHref({ scope: "all" })}
+              data-testid="ranking-scope-all"
+              aria-current={scope === "all" ? "true" : undefined}
+              className={pillClass(scope === "all")}
             >
-              우리 크루 내{myCrewName ? ` (${myCrewName})` : ""}{" "}
-              <span className={countClass(scope === "crew")}>{counts.scope.crew}</span>
+              전체 회원 <span className={countClass(scope === "all")}>{counts.scope.all}</span>
             </Link>
-          ) : (
-            <span
-              data-testid="ranking-scope-crew-disabled"
-              className="inline-flex cursor-not-allowed items-center rounded-xl border border-sky-100 bg-sky-50/50 px-3 py-1.5 text-[12px] font-bold text-slate-400"
-            >
-              우리 크루 내 (소속 크루 없음)
-            </span>
-          )}
+            {hasCrew ? (
+              <Link
+                href={buildHref({ scope: "crew" })}
+                data-testid="ranking-scope-crew"
+                aria-current={scope === "crew" ? "true" : undefined}
+                title={myCrewName ? `${myCrewName} 크루원만` : undefined}
+                className={pillClass(scope === "crew")}
+              >
+                우리 크루 내{myCrewName ? ` (${myCrewName})` : ""}{" "}
+                <span className={countClass(scope === "crew")}>{counts.scope.crew}</span>
+              </Link>
+            ) : (
+              <span
+                data-testid="ranking-scope-crew-disabled"
+                className="inline-flex shrink-0 cursor-not-allowed items-center rounded-xl border border-sky-100 bg-sky-50/50 px-3 py-1.5 text-[12px] font-bold whitespace-nowrap text-slate-400"
+              >
+                우리 크루 내 (소속 크루 없음)
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* 종목 */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" role="group" aria-label="종목 선택">
-          <span className="w-12 shrink-0 text-[11px] font-extrabold text-slate-500">종목</span>
-          {OFFICIAL_DISTANCES.map((d) => {
-            const isActive = d.id === distance;
-            return (
-              <Link
-                key={d.id}
-                href={buildHref({ distance: d.id })}
-                role="tab"
-                aria-selected={isActive}
-                data-testid={`ranking-event-${d.id}`}
-                className={pillClass(isActive)}
-              >
-                {d.label}
-                <span className={countClass(isActive)}>{counts.event[d.id] ?? 0}</span>
-              </Link>
-            );
-          })}
+        {/* 종목 — 한 줄 가로 슬라이드 */}
+        <div className={FILTER_ROW} role="group" aria-label="종목 선택">
+          <span className={FILTER_LABEL}>종목</span>
+          <div className={FILTER_SCROLL} data-testid="ranking-event-row">
+            {OFFICIAL_DISTANCES.map((d) => {
+              const isActive = d.id === distance;
+              return (
+                <Link
+                  key={d.id}
+                  href={buildHref({ distance: d.id })}
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={`ranking-event-${d.id}`}
+                  className={pillClass(isActive)}
+                >
+                  {d.label}
+                  <span className={countClass(isActive)}>{counts.event[d.id] ?? 0}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
-        {/* 나이대 */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" role="group" aria-label="나이대 선택">
-          <span className="w-12 shrink-0 text-[11px] font-extrabold text-slate-500">나이대</span>
-          {AGE_GROUP_TABS.map((t) => {
-            const isActive = t.id === age;
-            return (
-              <Link
-                key={t.id}
-                href={buildHref({ age: t.id })}
-                role="tab"
-                aria-selected={isActive}
-                data-testid={`ranking-age-${t.id}`}
-                className={pillClass(isActive)}
-              >
-                {t.label}
-                <span className={countClass(isActive)}>{counts.age[t.id] ?? 0}</span>
-              </Link>
-            );
-          })}
+        {/* 나이대 — 한 줄 가로 슬라이드 */}
+        <div className={FILTER_ROW} role="group" aria-label="나이대 선택">
+          <span className={FILTER_LABEL}>나이대</span>
+          <div className={FILTER_SCROLL} data-testid="ranking-age-row">
+            {AGE_GROUP_TABS.map((t) => {
+              const isActive = t.id === age;
+              return (
+                <Link
+                  key={t.id}
+                  href={buildHref({ age: t.id })}
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={`ranking-age-${t.id}`}
+                  className={pillClass(isActive)}
+                >
+                  {t.label}
+                  <span className={countClass(isActive)}>{counts.age[t.id] ?? 0}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
         {/* 성별 + 지역 */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" role="group" aria-label="성별 선택">
-            <span className="w-12 shrink-0 text-[11px] font-extrabold text-slate-500">성별</span>
-            {GENDER_TABS.map((g) => {
-              const isActive = g.id === gender;
-              return (
-                <Link
-                  key={g.id}
-                  href={buildHref({ gender: g.id })}
-                  role="tab"
-                  aria-selected={isActive}
-                  data-testid={`ranking-gender-${g.id}`}
-                  className={pillClass(isActive)}
-                >
-                  {g.label}
-                  <span className={countClass(isActive)}>{counts.gender[g.id] ?? 0}</span>
-                </Link>
-              );
-            })}
+          <div className="flex w-full min-w-0 max-w-full items-center gap-2 sm:w-auto" role="group" aria-label="성별 선택">
+            <span className={FILTER_LABEL}>성별</span>
+            <div className={FILTER_SCROLL} data-testid="ranking-gender-row">
+              {GENDER_TABS.map((g) => {
+                const isActive = g.id === gender;
+                return (
+                  <Link
+                    key={g.id}
+                    href={buildHref({ gender: g.id })}
+                    role="tab"
+                    aria-selected={isActive}
+                    data-testid={`ranking-gender-${g.id}`}
+                    className={pillClass(isActive)}
+                  >
+                    {g.label}
+                    <span className={countClass(isActive)}>{counts.gender[g.id] ?? 0}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex min-w-[200px] flex-1 items-center gap-2">
