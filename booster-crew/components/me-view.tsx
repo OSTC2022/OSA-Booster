@@ -1065,13 +1065,6 @@ export function MeView({
                 VDOT 자동 산출 · 나의 훈련 페이스 기준표
               </h2>
             </div>
-            <div
-              data-testid="vdot-intro"
-              className="mt-2.5 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-slate-600"
-            >
-              <b className="font-extrabold text-slate-800">VDOT</b>는 잭 다니엘스 코치가 고안한 러닝 체력·효율 지표예요.
-              수치가 높을수록 현재 기록이 빠르고, 내 수준에 맞는 권장 훈련 페이스(E·M·T·I·R)를 바로 계산해 줍니다.
-            </div>
 
             {!vdot ? (
               <div className="mt-3 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-4 py-6 text-center" data-testid="vdot-empty">
@@ -1108,10 +1101,8 @@ export function MeView({
                     <p className="mt-1 text-[11.5px] font-semibold text-blue-50/90">{vdot.levelHint}</p>
                   </div>
                   <div className="rounded-xl bg-white/15 px-3 py-2 text-[11px] leading-relaxed text-white sm:max-w-[60%]">
-                    <div>{vdot.sourceDetail}</div>
-                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-blue-50/90">
-                      <span>분석한 가민 기록 {vdot.analyzedRuns}회</span>
-                    </div>
+                    <b className="font-extrabold">VDOT</b>는 잭 다니엘스 코치가 고안한 러닝 체력·효율 지표예요.
+                    수치가 높을수록 현재 기록이 빠르고, 내 수준에 맞는 권장 훈련 페이스(E·M·T·I·R)를 바로 계산해 줍니다.
                   </div>
                 </div>
 
