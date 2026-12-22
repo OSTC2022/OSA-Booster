@@ -384,21 +384,33 @@ export function MemberCard({
                   </Link>
                 )}
 
-                {/* 크루원 50종 뱃지 — 대표 획득 뱃지 최대 3개를 메탈릭 아이콘만(이름은 호버·터치 툴툵) + 우측 화살표 */}
-                {myBadgeEarned > 0 && (
+                {/* MY CREW 카드와 동일 — 박스 없이 메탈릭 뱃지 아이콘 + `+N` 원형 카운터만 (0개면 `+0`) · +N 클릭 시 전체 뱃지 보기 */}
+                {!previewMode ? (
                   <Link
                     href="/me?tab=badges&focus=1"
                     data-testid={tid.badges}
-                    className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50"
+                    aria-label={`내 뱃지 전체 보기 (${myBadgeEarned}개 획득)`}
+                    title="내 뱃지 전체 보기"
+                    className="mt-3 inline-flex w-fit items-center gap-1 rounded-full transition-opacity hover:opacity-80 active:scale-[0.98]"
                   >
                     <MemberBadgeMiniRow
                       badges={badges}
                       max={3}
                       testId={tid.badgesMini}
                       pickedIds={cardCustomization.badgeIds}
+                      showZero
                     />
-                    <MyCardSectionArrow label="뱃지 전체 보기" />
                   </Link>
+                ) : (
+                  <div data-testid={tid.badges} className="mt-3 inline-flex w-fit items-center gap-1">
+                    <MemberBadgeMiniRow
+                      badges={badges}
+                      max={3}
+                      testId={tid.badgesMini}
+                      pickedIds={cardCustomization.badgeIds}
+                      showZero
+                    />
+                  </div>
                 )}
                 </div>
               </div>

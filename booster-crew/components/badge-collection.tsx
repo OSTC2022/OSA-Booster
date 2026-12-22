@@ -324,16 +324,32 @@ export function MemberBadgeMiniRow({
   max = 3,
   testId = "member-badges-mini",
   pickedIds,
+  showZero = false,
 }: {
   badges: MemberBadgeResult[];
   max?: number;
   testId?: string;
   /** MY CARD 꾸미기에서 고른 대표 뱃지 id 목록 — 획득한 뱃지만 순서대로 최대 max개 표시 */
   pickedIds?: string[];
+  /** 획득 뱃지가 0개일 때 빈 박스 대신 `+0` 원형 카운터만 표시 */
+  showZero?: boolean;
 }) {
   const { tip, showTip, hideHover, closeTip } = useBadgeTooltip();
   const total = countEarnedBadges(badges);
-  if (total === 0) return null;
+  if (total === 0) {
+    if (!showZero) return null;
+    return (
+      <div data-testid={testId} className="flex flex-wrap items-center gap-1">
+        <span
+          data-testid={`${testId}-more`}
+          aria-label="뱃지 0개"
+          className="flex h-7 w-7 shrink-0 aspect-square items-center justify-center rounded-full border border-slate-200 bg-white/80 p-0 text-[10.5px] leading-none font-extrabold text-slate-400"
+        >
+          +0
+        </span>
+      </div>
+    );
+  }
   let top: MemberBadgeResult[];
   if (pickedIds && pickedIds.length > 0) {
     const earned = badges.filter((b) => b.earned);

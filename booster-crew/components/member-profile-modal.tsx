@@ -680,26 +680,17 @@ export function MemberNameButton({
                   </p>
                 ) : null}
 
-                {/* 크루원 전용 뱃지 — 대표 획득 뱃지 최대 3개 */}
-                {profile.badges && profile.badges.some((b) => b.earned) && (
-                  <div
-                    data-testid="member-profile-badges"
-                    className="rounded-2xl border border-sky-100 bg-sky-50/50 px-3.5 py-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-extrabold text-slate-800">🏅 획득 뱃지</span>
-                      <span className="text-[10.5px] font-bold text-slate-500">
-                        획득 {profile.badges.filter((b) => b.earned).length} / {profile.badges.length}
-                      </span>
-                    </div>
-                    <div className="mt-2">
-                      <MemberBadgeMiniRow
-                        badges={profile.badges}
-                        max={3}
-                        testId="member-profile-badges-mini"
-                        pickedIds={cardCustom.badgeIds}
-                      />
-                    </div>
+                {/* 크루원 전용 뱃지 — MY CREW 카드처럼 박스 없이 메탈릭 뱃지 아이콘 + `+N` 원형 카운터만 */}
+                {profile.badges && (
+                  <div data-testid="member-profile-badges" className="flex items-center justify-between gap-2 px-0.5">
+                    <span className="text-[11px] font-extrabold text-slate-500">🏅 뱃지</span>
+                    <MemberBadgeMiniRow
+                      badges={profile.badges}
+                      max={3}
+                      testId="member-profile-badges-mini"
+                      pickedIds={cardCustom.badgeIds}
+                      showZero
+                    />
                   </div>
                 )}
 
