@@ -82,7 +82,7 @@ export function MemberCard({
   coverUploadHref = "/account#cover-photo",
   nameHref = "/ranking",
   showSocial = true,
-  mileageHref = "/me?tab=logs#my-run-logs",
+  mileageHref = "/me?tab=logs&focus=1",
   settings,
   previewMode = false,
 }: {
@@ -350,7 +350,7 @@ export function MemberCard({
                 {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 */}
                 {vdot ? (
                   <Link
-                    href="/me"
+                    href="/me?tab=vdot&focus=1"
                     data-testid={tid.vdotCard}
                     className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
@@ -370,7 +370,7 @@ export function MemberCard({
                   </Link>
                 ) : (
                   <Link
-                    href="/me"
+                    href="/me?tab=vdot&focus=1"
                     data-testid={tid.vdotEmpty}
                     className="mt-3 block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
@@ -387,7 +387,7 @@ export function MemberCard({
                 {/* 크루원 50종 뱃지 — 대표 획득 뱃지 최대 3개를 메탈릭 아이콘만(이름은 호버·터치 툴툵) + 우측 화살표 */}
                 {myBadgeEarned > 0 && (
                   <Link
-                    href="/me#badges"
+                    href="/me?tab=badges&focus=1"
                     data-testid={tid.badges}
                     className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >

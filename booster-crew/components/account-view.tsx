@@ -595,7 +595,7 @@ export function AccountView({
       social={card.social}
       coverUploadHref="#cover-photo"
       nameHref="/ranking"
-      mileageHref={previewMode ? null : "/me?tab=logs#my-run-logs"}
+      mileageHref={previewMode ? null : "/me?tab=logs&focus=1"}
       settings={
         previewMode
           ? undefined

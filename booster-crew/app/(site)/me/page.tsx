@@ -48,11 +48,15 @@ function distanceLabel(d: string): string {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string }>;
+  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string; focus?: string }>;
 }) {
   const sp = await searchParams;
-  // MY CARD 마일리지 클릭 → /me?tab=logs#my-run-logs : 러닝 기록 탭으로 바로 열기
-  const initialTab: "vdot" | "records" = sp.tab === "logs" || sp.tab === "records" ? "records" : "vdot";
+  // MY CARD 3칸 링크로 들어온 포커스 모드(상단 요약·뱃지·시계 카드 숨김 · 목적 페이지만)
+  //  · /me?tab=vdot&focus=1 (VDOT) · /me?tab=logs&focus=1 (러닝 기록) · /me?tab=badges&focus=1 (내 뱃지)
+  //  · 일반 헤더 [내 기록] (/me) 은 기존 전체 화면 유지
+  const focusMode = sp.focus === "1";
+  const initialTab: "vdot" | "records" | "badges" =
+    sp.tab === "logs" || sp.tab === "records" ? "records" : sp.tab === "badges" ? "badges" : "vdot";
   const suuntoConfigured = getSuuntoConfig().configured;
   const corosConfigured = getCorosConfig().configured;
   const session = await getSession();
@@ -104,6 +108,7 @@ export default async function MePage({
         vdot={vdot}
         marathons={[]}
         initialTab={initialTab}
+        focusMode={focusMode}
         pb={{
           featuredPb: member.featured_pb ?? "full",
           pb5k: pbInput.pb5k,
@@ -360,6 +365,7 @@ export default async function MePage({
       vdot={vdot}
       marathons={marathons}
       initialTab={initialTab}
+      focusMode={focusMode}
       pb={{
         featuredPb: member.featured_pb ?? "full",
         pb5k: pbInput.pb5k,

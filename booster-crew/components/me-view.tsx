@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BadgeCollection } from "@/components/badge-collection";
+import { CrewModal } from "@/components/crew-modal";
 import { MeCardSlider } from "@/components/me-card-slider";
 import { ShareCardStudio } from "@/components/share-card-studio";
 import type { MemberBadgeResult } from "@/lib/badges";
@@ -126,7 +127,9 @@ type Props = {
    */
   garminBackfillEnabled?: boolean;
   /** 첫 화면에 열 탭 — "records" 는 /me?tab=logs 로 들어올 때 러닝 기록 카드를 바로 보여 준다(기본 "vdot") */
-  initialTab?: "vdot" | "records";
+  initialTab?: "vdot" | "records" | "badges";
+  /** MY CARD 3칸 링크(VDOT · 마일리지 · 내 뱃지)로 바로 들어온 포커스 모드 — 상단 요약·시계 카드 숨김 */
+  focusMode?: boolean;
 };
 
 /** 내 훈련 러닝 기록 — 한 번에 펼쳐 보여 주는 개수 (이후 10개씩 '더 보기') */
@@ -162,10 +165,20 @@ export function MeView({
   crewless = false,
   garminBackfillEnabled = false,
   initialTab = "vdot",
+  focusMode = false,
 }: Props) {
   const router = useRouter();
   // 2장 전환 카드(페이스표·VDOT 0 ↔ 러닝 기록 1) — /me?tab=logs#my-run-logs 로 들어오면 러닝 기록으로 바로 연다
   const [activeTab, setActiveTab] = useState<0 | 1>(initialTab === "records" ? 1 : 0);
+  // MY CARD 3칸 링크(VDOT · 마일리지 · 내 뱃지)로 들어온 포커스 모드 — 목적 페이지만 상단에 깔끔하게
+  const focusSection: "vdot" | "records" | "badges" | null = focusMode
+    ? initialTab === "badges"
+      ? "badges"
+      : initialTab === "records"
+        ? "records"
+        : "vdot"
+    : null;
+  const [watchOpen, setWatchOpen] = useState(false);
   function onTabChange(next: 0 | 1) {
     setActiveTab(next);
     // 탭 전환을 URL 에도 반영(?tab=logs)해 새로고침해도 같은 탭이 열리게 한다
@@ -573,225 +586,9 @@ export function MeView({
   </section>
   );
 
-  return (
-    <div className="space-y-5" data-testid="me-view">
-      {banner && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
-            banner.status === "connected"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : banner.status === "disconnected"
-                ? "border-sky-200 bg-sky-50 text-slate-800"
-                : "border-red-200 bg-red-50 text-red-600"
-          }`}
-        >
-          {banner.status === "connected"
-            ? garminBackfillEnabled && banner.bf && banner.bf !== "accepted"
-              ? `⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다. 최근 90일 과거 기록 불러오기: ${garminBackfillStatusInfo(banner.bf)?.title ?? banner.bf}`
-              : "⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
-            : banner.status === "disconnected"
-              ? "가민 자동 연동을 해제했습니다."
-              : `가민 연동에 문제가 있었습니다${banner.reason ? ` (${banner.reason})` : ""}. 다시 시도해 주세요.`}
-        </div>
-      )}
-
-      {suuntoBanner && (
-        <div
-          data-testid="suunto-banner"
-          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
-            suuntoBanner.status === "connected"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : suuntoBanner.status === "disconnected" || suuntoBanner.status === "pending"
-                ? "border-sky-200 bg-sky-50 text-slate-800"
-                : "border-red-200 bg-red-50 text-red-600"
-          }`}
-        >
-          {suuntoBanner.status === "connected"
-            ? "⌚ 순토 자동 연동이 완료되었습니다. 이제 순토 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
-            : suuntoBanner.status === "disconnected"
-              ? "순토 자동 연동을 해제했습니다."
-              : suuntoBanner.status === "pending"
-                ? "순토 자동 연동은 순토 파트너 승인 후 활성화됩니다."
-                : `순토 연동에 문제가 있었습니다${suuntoBanner.reason ? ` (${suuntoBanner.reason})` : ""}. 다시 시도해 주세요.`}
-        </div>
-      )}
-
-      {corosBanner && (
-        <div
-          data-testid="coros-banner"
-          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
-            corosBanner.status === "connected"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : corosBanner.status === "disconnected" || corosBanner.status === "pending"
-                ? "border-orange-200 bg-orange-50 text-slate-800"
-                : "border-red-200 bg-red-50 text-red-600"
-          }`}
-        >
-          {corosBanner.status === "connected"
-            ? "⌚ 코로스 자동 연동이 완료되었습니다. 이제 코로스 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
-            : corosBanner.status === "disconnected"
-              ? "코로스 자동 연동을 해제했습니다."
-              : corosBanner.status === "pending"
-                ? "코로스 자동 연동은 코로스 파트너 승인 후 활성화됩니다."
-                : `코로스 연동에 문제가 있었습니다${corosBanner.reason ? ` (${corosBanner.reason})` : ""}. 다시 시도해 주세요.`}
-        </div>
-      )}
-
-      {/* 내 기록 요약 */}
-      <section className="panel relative overflow-hidden p-5 sm:p-6" data-testid="me-summary">
-        <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: crew.color }} />
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <span
-                className="rounded-full px-2.5 py-1"
-                style={{ background: `${crew.color}22`, color: crew.color }}
-              >
-                {crew.name}
-              </span>
-              {team && (
-                <span
-                  className="rounded-full px-2.5 py-1"
-                  style={{ background: `${team.color}22`, color: team.color }}
-                >
-                  {team.name}
-                </span>
-              )}
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">🏃 내 기록</span>
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-              {member.name}
-            </h1>
-            <p className="mt-1 text-[12px] text-slate-500">
-              {season ? season.name : "진행 중인 시즌 없음"}
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Link href="/account" className="inline-flex text-[11.5px] font-bold text-blue-600 hover:underline">
-                ⚙️ 프로필 · 기본정보 · PB 수정 →
-              </Link>
-              {shareRecords.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="open-share-studio-quick"
-                  onClick={() => openShare(shareRecords[0].id)}
-                  title="가장 최근 러닝 기록으로 공유 카드 만들기"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-3 py-2 text-[11.5px] font-extrabold text-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.85)] transition hover:brightness-105 active:scale-95"
-                >
-                  🎨 오늘 러닝 공유 카드
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-500">이번 시즌</div>
-              <div className="mt-0.5 text-xl font-extrabold text-blue-600">{formatKm(summary.totalKm)}</div>
-              <div className="text-[10px] text-slate-500">km</div>
-            </div>
-            <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-500">기록</div>
-              <div className="mt-0.5 text-xl font-extrabold text-slate-900">{summary.runCount}</div>
-              <div className="text-[10px] text-slate-500">회</div>
-            </div>
-            <div className="panel-soft px-3 py-3 text-center">
-              <div className="text-[10px] font-semibold text-slate-500">크루 내 순위</div>
-              <div className="mt-0.5 text-xl font-extrabold text-slate-900">
-                {summary.rank ? `${summary.rank}위` : "-"}
-              </div>
-              <div className="text-[10px] text-slate-500">/{summary.memberCount}명</div>
-            </div>
-          </div>
-        </div>
-
-        {/* 대회 기록 (PB) */}
-        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-pb">
-          <div className="text-[12px] font-extrabold text-slate-700">🏅 대회 기록 (PB)</div>
-          <div
-            data-testid="pb-records"
-            className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white"
-          >
-            <span className="text-[11px] font-extrabold text-blue-50">
-              🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
-            </span>
-            <span className="ml-auto font-mono text-[22px] leading-none font-extrabold">
-              {featuredVal ?? "-"}
-            </span>
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {otherPbs.map((p) => (
-              <div key={p.key} className="panel-soft px-2 py-2.5 text-center">
-                <div className="text-[10px] font-bold text-slate-500">PB {p.label}</div>
-                <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">{p.value || "-"}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* 내 참여 신청한 대회 */}
-        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-marathons">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="text-[12px] font-extrabold text-slate-700">🏆 내 참여 신청한 대회</div>
-            <Link href="/lounge?tab=marathon" className="whitespace-nowrap text-[11px] font-bold text-blue-600 hover:underline">
-              광장 대회 일정에서 더 보기 →
-            </Link>
-          </div>
-          {marathons.length === 0 ? (
-            <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 text-center text-[12px] text-slate-500">
-              아직 참여 신청한 대회가 없어요.{" "}
-              <Link href="/lounge?tab=marathon" className="font-bold text-blue-600 hover:underline">
-                광장 대회 일정
-              </Link>
-              에서 참여할 대회를 골라 보세요.
-            </p>
-          ) : (
-            <ul className="mt-2 space-y-2">
-              {marathons.map((m) => (
-                <li
-                  key={m.id}
-                  data-testid="my-marathon-item"
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[13px] font-extrabold text-slate-900">{m.title}</span>
-                      {m.status === "past" ? (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                          지난 대회
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                          {m.ddayLabel ?? "참가 신청"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">
-                      📅 {m.dateLabel}
-                      {m.region ? ` · 📍 ${m.region}${m.location ? ` ${m.location}` : ""}` : ""}
-                      {m.distances.length > 0 ? ` · 종목 ${m.distances.join(", ")}` : ""}
-                    </div>
-                  </div>
-                  {m.detailUrl ? (
-                    <a
-                      href={m.detailUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-ghost shrink-0 !px-2.5 !py-1 !text-[11px]"
-                    >
-                      대회 정보
-                    </a>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      {/* 크루원 전용 뱃지 컬렉션 — /me 상단 통합 카드 아래 */}
-      {!crewless && badges.length > 0 && <BadgeCollection badges={badges} />}
-
-      {!crewless && (
-        <>
+  // 가민 · 순토 · 코로스 시계 연동 섹션 — 일반 화면과 VDOT 내부 '시계 연동' 모달에서 같은 JSX 재사용
+  const watchSections = (
+    <>
           {/* 가민 연동 */}
           {garmin.connected && !garminBackfillEnabled ? (
             /* 연동 완료 — 컴팩트 카드 한 장 (긴 설명·과거 기록 불러오기·제한 안내는 기본 숨김) */
@@ -1051,19 +848,25 @@ export function MeView({
               </span>
             </section>
           )}
+    </>
+  );
 
-          {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}
-          <MeCardSlider
-            recordCount={records.length}
-            active={activeTab}
-            onActiveChange={onTabChange}
-            recordsCard={recordsCard}
-            vdotCard={
+  // VDOT 카드 — 슬라이더(일반 화면)와 포커스 모드(/me?tab=vdot&focus=1)에서 같은 JSX 재사용
+  const vdotCardNode = (
           <section className="panel p-5" data-testid="vdot-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-slate-900">
                 VDOT 자동 산출 · 나의 훈련 페이스 기준표
               </h2>
+              <button
+                type="button"
+                data-testid="vdot-watch-button"
+                aria-haspopup="dialog"
+                onClick={() => setWatchOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100"
+              >
+                ⌚ 시계 연동
+              </button>
             </div>
 
             {!vdot ? (
@@ -1177,10 +980,267 @@ export function MeView({
               </>
             )}
           </section>
-            }
-          />
+  );
 
-          {/* 직접 입력 (비가민 러너) */}
+  return (
+    <div className="space-y-5" data-testid="me-view">
+      {focusSection !== null ? (
+        <div className="flex items-center justify-between gap-2" data-testid="me-focus-bar">
+          <Link
+            href="/me"
+            data-testid="me-focus-back"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-50"
+          >
+            ← 내 기록 전체
+          </Link>
+          <span className="text-[11px] font-bold text-slate-400">
+            {focusSection === "vdot" ? "VDOT · 훈련 페이스" : focusSection === "records" ? "러닝 기록" : "내 뱃지"}
+          </span>
+        </div>
+      ) : null}
+
+      {banner && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
+            banner.status === "connected"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : banner.status === "disconnected"
+                ? "border-sky-200 bg-sky-50 text-slate-800"
+                : "border-red-200 bg-red-50 text-red-600"
+          }`}
+        >
+          {banner.status === "connected"
+            ? garminBackfillEnabled && banner.bf && banner.bf !== "accepted"
+              ? `⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다. 최근 90일 과거 기록 불러오기: ${garminBackfillStatusInfo(banner.bf)?.title ?? banner.bf}`
+              : "⌚ 가민 자동 연동이 완료되었습니다. 이제 가민 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
+            : banner.status === "disconnected"
+              ? "가민 자동 연동을 해제했습니다."
+              : `가민 연동에 문제가 있었습니다${banner.reason ? ` (${banner.reason})` : ""}. 다시 시도해 주세요.`}
+        </div>
+      )}
+
+      {suuntoBanner && (
+        <div
+          data-testid="suunto-banner"
+          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
+            suuntoBanner.status === "connected"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : suuntoBanner.status === "disconnected" || suuntoBanner.status === "pending"
+                ? "border-sky-200 bg-sky-50 text-slate-800"
+                : "border-red-200 bg-red-50 text-red-600"
+          }`}
+        >
+          {suuntoBanner.status === "connected"
+            ? "⌚ 순토 자동 연동이 완료되었습니다. 이제 순토 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
+            : suuntoBanner.status === "disconnected"
+              ? "순토 자동 연동을 해제했습니다."
+              : suuntoBanner.status === "pending"
+                ? "순토 자동 연동은 순토 파트너 승인 후 활성화됩니다."
+                : `순토 연동에 문제가 있었습니다${suuntoBanner.reason ? ` (${suuntoBanner.reason})` : ""}. 다시 시도해 주세요.`}
+        </div>
+      )}
+
+      {corosBanner && (
+        <div
+          data-testid="coros-banner"
+          className={`rounded-xl border px-4 py-3 text-[13px] font-semibold ${
+            corosBanner.status === "connected"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : corosBanner.status === "disconnected" || corosBanner.status === "pending"
+                ? "border-orange-200 bg-orange-50 text-slate-800"
+                : "border-red-200 bg-red-50 text-red-600"
+          }`}
+        >
+          {corosBanner.status === "connected"
+            ? "⌚ 코로스 자동 연동이 완료되었습니다. 이제 코로스 시계에 저장한 러닝이 룰에 맞춰 자동으로 올라갑니다."
+            : corosBanner.status === "disconnected"
+              ? "코로스 자동 연동을 해제했습니다."
+              : corosBanner.status === "pending"
+                ? "코로스 자동 연동은 코로스 파트너 승인 후 활성화됩니다."
+                : `코로스 연동에 문제가 있었습니다${corosBanner.reason ? ` (${corosBanner.reason})` : ""}. 다시 시도해 주세요.`}
+        </div>
+      )}
+
+      {/* 내 기록 요약 — 포커스 모드에서는 숨김 */}
+      {focusSection === null ? (
+      <section className="panel relative overflow-hidden p-5 sm:p-6" data-testid="me-summary">
+        <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: crew.color }} />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span
+                className="rounded-full px-2.5 py-1"
+                style={{ background: `${crew.color}22`, color: crew.color }}
+              >
+                {crew.name}
+              </span>
+              {team && (
+                <span
+                  className="rounded-full px-2.5 py-1"
+                  style={{ background: `${team.color}22`, color: team.color }}
+                >
+                  {team.name}
+                </span>
+              )}
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">🏃 내 기록</span>
+            </div>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+              {member.name}
+            </h1>
+            <p className="mt-1 text-[12px] text-slate-500">
+              {season ? season.name : "진행 중인 시즌 없음"}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Link href="/account" className="inline-flex text-[11.5px] font-bold text-blue-600 hover:underline">
+                ⚙️ 프로필 · 기본정보 · PB 수정 →
+              </Link>
+              {shareRecords.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="open-share-studio-quick"
+                  onClick={() => openShare(shareRecords[0].id)}
+                  title="가장 최근 러닝 기록으로 공유 카드 만들기"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-3 py-2 text-[11.5px] font-extrabold text-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.85)] transition hover:brightness-105 active:scale-95"
+                >
+                  🎨 오늘 러닝 공유 카드
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-500">이번 시즌</div>
+              <div className="mt-0.5 text-xl font-extrabold text-blue-600">{formatKm(summary.totalKm)}</div>
+              <div className="text-[10px] text-slate-500">km</div>
+            </div>
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-500">기록</div>
+              <div className="mt-0.5 text-xl font-extrabold text-slate-900">{summary.runCount}</div>
+              <div className="text-[10px] text-slate-500">회</div>
+            </div>
+            <div className="panel-soft px-3 py-3 text-center">
+              <div className="text-[10px] font-semibold text-slate-500">크루 내 순위</div>
+              <div className="mt-0.5 text-xl font-extrabold text-slate-900">
+                {summary.rank ? `${summary.rank}위` : "-"}
+              </div>
+              <div className="text-[10px] text-slate-500">/{summary.memberCount}명</div>
+            </div>
+          </div>
+        </div>
+
+        {/* 대회 기록 (PB) */}
+        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-pb">
+          <div className="text-[12px] font-extrabold text-slate-700">🏅 대회 기록 (PB)</div>
+          <div
+            data-testid="pb-records"
+            className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white"
+          >
+            <span className="text-[11px] font-extrabold text-blue-50">
+              🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
+            </span>
+            <span className="ml-auto font-mono text-[22px] leading-none font-extrabold">
+              {featuredVal ?? "-"}
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {otherPbs.map((p) => (
+              <div key={p.key} className="panel-soft px-2 py-2.5 text-center">
+                <div className="text-[10px] font-bold text-slate-500">PB {p.label}</div>
+                <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">{p.value || "-"}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 내 참여 신청한 대회 */}
+        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-marathons">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="text-[12px] font-extrabold text-slate-700">🏆 내 참여 신청한 대회</div>
+            <Link href="/lounge?tab=marathon" className="whitespace-nowrap text-[11px] font-bold text-blue-600 hover:underline">
+              광장 대회 일정에서 더 보기 →
+            </Link>
+          </div>
+          {marathons.length === 0 ? (
+            <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 text-center text-[12px] text-slate-500">
+              아직 참여 신청한 대회가 없어요.{" "}
+              <Link href="/lounge?tab=marathon" className="font-bold text-blue-600 hover:underline">
+                광장 대회 일정
+              </Link>
+              에서 참여할 대회를 골라 보세요.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {marathons.map((m) => (
+                <li
+                  key={m.id}
+                  data-testid="my-marathon-item"
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[13px] font-extrabold text-slate-900">{m.title}</span>
+                      {m.status === "past" ? (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                          지난 대회
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                          {m.ddayLabel ?? "참가 신청"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      📅 {m.dateLabel}
+                      {m.region ? ` · 📍 ${m.region}${m.location ? ` ${m.location}` : ""}` : ""}
+                      {m.distances.length > 0 ? ` · 종목 ${m.distances.join(", ")}` : ""}
+                    </div>
+                  </div>
+                  {m.detailUrl ? (
+                    <a
+                      href={m.detailUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-ghost shrink-0 !px-2.5 !py-1 !text-[11px]"
+                    >
+                      대회 정보
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+      ) : null}
+
+      {/* 크루원 전용 뱃지 컬렉션 — 포커스 모드(내 뱃지)에서도 표시 */}
+      {!crewless && badges.length > 0 && (focusSection === null || focusSection === "badges") ? (
+        <div data-testid={focusSection === "badges" ? "me-focus-badges" : undefined}>
+          <BadgeCollection badges={badges} />
+        </div>
+      ) : null}
+
+      {!crewless && (
+        <>
+{focusSection === null ? watchSections : null}
+
+          {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}
+          {focusSection === null ? (
+            <MeCardSlider
+              recordCount={records.length}
+              active={activeTab}
+              onActiveChange={onTabChange}
+              recordsCard={recordsCard}
+              vdotCard={vdotCardNode}
+            />
+          ) : focusSection === "vdot" ? (
+            <div data-testid="me-focus-vdot">{vdotCardNode}</div>
+          ) : focusSection === "records" ? (
+            <div data-testid="me-focus-records">{recordsCard}</div>
+          ) : null}
+          {/* 직접 입력 (비가민 러너) — 포커스 모드에서는 숨김 */}
+          {focusSection === null ? (
+          <>
           <section className="panel p-5">
             <h2 className="text-[15px] font-extrabold text-slate-900">✍️ 직접 입력 (비가민 러너)</h2>
             {!season || !season.joined || season.phase !== "active" ? (
@@ -1293,11 +1353,26 @@ export function MeView({
               </form>
             )}
           </section>
+          </>
+          ) : null}
+
+          {/* VDOT 내부 [⌚ 시계 연동] 버튼 → 가민 · 순토 · 코로스 3종 선택 모달 (기존 섹션 그대로 재사용) */}
+          <CrewModal
+            open={watchOpen}
+            onOpenChange={setWatchOpen}
+            title="⌚ 시계 연동"
+            description="가민 · 순토 · 코로스 중 내 시계에 맞는 것을 골라 연동하세요."
+            maxWidthClass="max-w-lg"
+          >
+            <div data-testid="watch-connect-modal" className="space-y-3">
+              {watchSections}
+            </div>
+          </CrewModal>
         </>
       )}
 
       {/* 무소속·승인 대기 — 기록 카드만 단독 표시 */}
-      {crewless && recordsCard}
+      {crewless && focusSection === null && recordsCard}
 
       {/* 러닝 공유 카드 스튜디오 모달 */}
       <ShareCardStudio
