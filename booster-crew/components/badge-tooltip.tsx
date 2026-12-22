@@ -112,7 +112,7 @@ function BadgeTooltipBubble({ tip, testId }: { tip: BadgeTip; testId?: string })
       ref={boxRef}
       role="tooltip"
       data-testid={testId}
-      className="pointer-events-none fixed z-40 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10.5px] leading-none font-extrabold text-white shadow-[0_10px_24px_-10px_rgba(15,23,42,0.75)]"
+      className="pointer-events-none fixed z-[100] whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10.5px] leading-none font-extrabold text-white shadow-[0_10px_24px_-10px_rgba(15,23,42,0.75)]"
       style={{
         left: pos ? pos.left : Math.max(VIEWPORT_EDGE, tip.anchorX),
         top: tip.anchorY,
@@ -132,7 +132,7 @@ function BadgeTooltipBubble({ tip, testId }: { tip: BadgeTip; testId?: string })
   );
 }
 
-/** 뱃지 이름 말풍선 툴팁 (body 포털 · z-40 · whitespace-nowrap) */
+/** 뱃지 이름 말풍선 툴팁 (body 포털 · z-[100] — 크루 상세 모달 z-[70]·CrewModal z-50 위 · whitespace-nowrap) */
 export function BadgeNameTooltip({ tip, testId }: { tip: BadgeTip | null; testId?: string }) {
   if (!tip || typeof document === "undefined") return null;
   return createPortal(
