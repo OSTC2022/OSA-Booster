@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { MeCardSlider } from "@/components/me-card-slider";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
@@ -90,6 +91,9 @@ type Props = {
   garminBackfillEnabled?: boolean;
 };
 
+/** 내 훈련 러닝 기록 — 한 번에 펼쳐 보여 주는 개수 (이후 10개씩 '더 보기') */
+const RECORDS_PAGE_SIZE = 10;
+
 /**
  * /me — 순수 '내 기록' 화면
  * · 가민 연동 · VDOT 자동 산출 & 훈련 페이스 기준표 · 내 훈련 러닝 기록
@@ -113,6 +117,7 @@ export function MeView({
   garminBackfillEnabled = false,
 }: Props) {
   const router = useRouter();
+  const [visibleCount, setVisibleCount] = useState(RECORDS_PAGE_SIZE);
   const [date, setDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -225,6 +230,126 @@ export function MeView({
             ? pb.pbHalf
             : pb.pbFull,
   }));
+  const visibleRecords = records.slice(0, visibleCount);
+  const remainingRecords = Math.max(0, records.length - visibleCount);
+  const showRecordsPaging = records.length > RECORDS_PAGE_SIZE;
+
+  const recordsCard = (
+  <section className="panel p-5" data-testid="training-records-section">
+    <div className="mb-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-extrabold text-slate-900">🏃 내 훈련 러닝 기록</h2>
+        <span
+          data-testid="records-count"
+          className="shrink-0 whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600"
+        >
+          {records.length}개
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        가민 연동 이후 기록은 마일리지에 반영되고, 연동 전 과거 가민 기록은 훈련 분석용으로 함께 표시됩니다.
+      </p>
+    </div>
+    {records.length === 0 ? (
+      <p className="py-8 text-center text-[13px] text-slate-500">아직 기록이 없습니다.</p>
+    ) : (
+      <>
+      <ul className="divide-y divide-sky-100">
+        {visibleRecords.map((log) => {
+          const garminLog = log.source === "garmin";
+          const uncounted = log.mileage_counted === false;
+          const paceSec =
+            log.duration_seconds && Number(log.distance_km) > 0
+              ? Number(log.duration_seconds) / Number(log.distance_km)
+              : null;
+          const paceText =
+            paceSec !== null
+              ? `${Math.floor(paceSec / 60)}'${String(Math.round(paceSec % 60)).padStart(2, "0")}"/km`
+              : null;
+          return (
+            <li key={log.id} className="flex items-center gap-3 py-3" data-testid="record-item">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-base">
+                {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                  <span className="font-bold text-slate-900">{formatKoreanDate(log.activity_date)}</span>
+                  <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      garminLog ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-600"
+                    }`}
+                  >
+                    {garminLog ? "⌚ 가민" : "✍️ 직접 입력"}
+                  </span>
+                  {uncounted && (
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                      훈련 분석용 · 마일리지 미반영
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                  {log.duration_seconds ? `${formatDuration(log.duration_seconds)}` : ""}
+                  {paceText ? ` · ${paceText}` : ""}
+                  {log.rule_note ? ` · ${log.rule_note}` : ""}
+                  {log.memo ? ` · ${log.memo}` : ""}
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="font-mono text-[14px] font-bold text-blue-600">
+                  {uncounted
+                    ? `${formatKm2(log.distance_km)}km`
+                    : `+${formatKm2(log.credited_km)}km`}
+                </div>
+                {!uncounted && Number(log.distance_km) !== Number(log.credited_km) && (
+                  <div className="text-[10px] text-slate-500">
+                    원거리 {formatKm2(log.distance_km)}km
+                  </div>
+                )}
+              </div>
+              {log.source === "manual" && (
+                <button
+                  type="button"
+                  className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
+                  onClick={() => onDeleteRecord(log.id)}
+                  aria-label="기록 삭제"
+                >
+                  삭제
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {showRecordsPaging && (
+        <div className="mt-3 flex justify-center" data-testid="records-paging">
+          {remainingRecords > 0 ? (
+            <button
+              type="button"
+              data-testid="records-more-button"
+              onClick={() => setVisibleCount((count) => count + RECORDS_PAGE_SIZE)}
+              className="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-2.5 text-[12.5px] font-bold text-blue-700 transition-colors hover:bg-sky-100"
+            >
+              {remainingRecords > RECORDS_PAGE_SIZE
+                ? `더 보기 (+${RECORDS_PAGE_SIZE}개 · 남은 ${remainingRecords}개)`
+                : `더 보기 (+${remainingRecords}개)`}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="records-collapse-button"
+              onClick={() => setVisibleCount(RECORDS_PAGE_SIZE)}
+              className="px-3 py-1.5 text-[11.5px] font-bold text-slate-500 hover:text-blue-600"
+            >
+              접기 (10개만 보기)
+            </button>
+          )}
+        </div>
+      )}
+      </>
+    )}
+  </section>
+  );
 
   return (
     <div className="space-y-5" data-testid="me-view">
@@ -299,6 +424,89 @@ export function MeView({
               <div className="text-[10px] text-slate-500">/{summary.memberCount}명</div>
             </div>
           </div>
+        </div>
+
+        {/* 대회 기록 (PB) */}
+        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-pb">
+          <div className="text-[12px] font-extrabold text-slate-700">🏅 대회 기록 (PB)</div>
+          <div
+            data-testid="pb-records"
+            className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white"
+          >
+            <span className="text-[11px] font-extrabold text-blue-50">
+              🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
+            </span>
+            <span className="ml-auto font-mono text-[22px] leading-none font-extrabold">
+              {featuredVal ?? "-"}
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {otherPbs.map((p) => (
+              <div key={p.key} className="panel-soft px-2 py-2.5 text-center">
+                <div className="text-[10px] font-bold text-slate-500">PB {p.label}</div>
+                <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">{p.value || "-"}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 내 참여 신청한 대회 */}
+        <div className="mt-4 border-t border-slate-100 pt-4" data-testid="me-summary-marathons">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="text-[12px] font-extrabold text-slate-700">🏆 내 참여 신청한 대회</div>
+            <Link href="/lounge?tab=marathon" className="whitespace-nowrap text-[11px] font-bold text-blue-600 hover:underline">
+              광장 대회 일정에서 더 보기 →
+            </Link>
+          </div>
+          {marathons.length === 0 ? (
+            <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-3 text-center text-[12px] text-slate-500">
+              아직 참여 신청한 대회가 없어요.{" "}
+              <Link href="/lounge?tab=marathon" className="font-bold text-blue-600 hover:underline">
+                광장 대회 일정
+              </Link>
+              에서 참여할 대회를 골라 보세요.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {marathons.map((m) => (
+                <li
+                  key={m.id}
+                  data-testid="my-marathon-item"
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[13px] font-extrabold text-slate-900">{m.title}</span>
+                      {m.status === "past" ? (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                          지난 대회
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                          {m.ddayLabel ?? "참가 신청"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      📅 {m.dateLabel}
+                      {m.region ? ` · 📍 ${m.region}${m.location ? ` ${m.location}` : ""}` : ""}
+                      {m.distances.length > 0 ? ` · 종목 ${m.distances.join(", ")}` : ""}
+                    </div>
+                  </div>
+                  {m.detailUrl ? (
+                    <a
+                      href={m.detailUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-ghost shrink-0 !px-2.5 !py-1 !text-[11px]"
+                    >
+                      대회 정보
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 
@@ -418,7 +626,11 @@ export function MeView({
           </section>
           )}
 
-          {/* VDOT 자동 산출 & 훈련 페이스 기준표 */}
+          {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}
+          <MeCardSlider
+            recordCount={records.length}
+            recordsCard={recordsCard}
+            vdotCard={
           <section className="panel p-5" data-testid="vdot-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-slate-900">
@@ -472,13 +684,13 @@ export function MeView({
                 </div>
 
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[340px] border-separate border-spacing-y-1.5 text-left">
+                  <table className="w-full border-separate border-spacing-y-1.5 text-left sm:min-w-[340px]">
                     <thead>
                       <tr className="text-[10.5px] font-bold text-slate-500">
-                        <th className="px-2 py-1">존</th>
-                        <th className="px-2 py-1">목적</th>
-                        <th className="px-2 py-1">훈련 강도</th>
-                        <th className="px-2 py-1 text-right">권장 페이스 (/km)</th>
+                        <th className="px-2 py-1 whitespace-nowrap">존</th>
+                        <th className="px-2 py-1 whitespace-nowrap">목적</th>
+                        <th className="hidden px-2 py-1 whitespace-nowrap sm:table-cell">훈련 강도</th>
+                        <th className="px-2 py-1 text-right whitespace-nowrap">권장 페이스 (/km)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -488,7 +700,7 @@ export function MeView({
                           data-testid={`vdot-zone-${z.key}`}
                           className="rounded-xl bg-sky-50/60 text-[12px]"
                         >
-                          <td className="rounded-l-xl px-2 py-2.5">
+                          <td className="rounded-l-xl px-2 py-2.5 whitespace-nowrap">
                             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[12px] font-extrabold text-white">
                               {z.key}
                             </span>
@@ -498,8 +710,8 @@ export function MeView({
                             <div className="font-bold text-slate-800">{z.purpose}</div>
                             <div className="text-[10.5px] text-slate-500">{z.detail}</div>
                           </td>
-                          <td className="px-2 py-2.5 text-slate-700">{z.key}</td>
-                          <td className="rounded-r-xl px-2 py-2.5 text-right font-mono text-[12px] font-extrabold text-blue-700">
+                          <td className="hidden px-2 py-2.5 text-slate-700 sm:table-cell">{z.key}</td>
+                          <td className="rounded-r-xl px-2 py-2.5 text-right font-mono text-[11px] font-extrabold whitespace-nowrap text-blue-700 sm:text-[12px]">
                             {z.fastPace} ~ {z.slowPace}
                           </td>
                         </tr>
@@ -542,6 +754,8 @@ export function MeView({
               </>
             )}
           </section>
+            }
+          />
 
           {/* 직접 입력 (비가민 러너) */}
           <section className="panel p-5">
@@ -659,180 +873,8 @@ export function MeView({
         </>
       )}
 
-      {/* 내 훈련 러닝 기록 */}
-      <section className="panel p-5" data-testid="training-records-section">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-[15px] font-extrabold text-slate-900">🏃 내 훈련 러닝 기록</h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              가민 연동 이후 기록은 마일리지에 반영되고, 연동 전 과거 가민 기록은 훈련 분석용으로 함께 표시됩니다.
-            </p>
-          </div>
-          <span className="shrink-0 text-[11px] text-slate-500">{records.length}개</span>
-        </div>
-        {records.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-slate-500">아직 기록이 없습니다.</p>
-        ) : (
-          <ul className="divide-y divide-sky-100">
-            {records.map((log) => {
-              const garminLog = log.source === "garmin";
-              const uncounted = log.mileage_counted === false;
-              const paceSec =
-                log.duration_seconds && Number(log.distance_km) > 0
-                  ? Number(log.duration_seconds) / Number(log.distance_km)
-                  : null;
-              const paceText =
-                paceSec !== null
-                  ? `${Math.floor(paceSec / 60)}'${String(Math.round(paceSec % 60)).padStart(2, "0")}"/km`
-                  : null;
-              return (
-                <li key={log.id} className="flex items-center gap-3 py-3" data-testid="record-item">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-base">
-                    {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                      <span className="font-bold text-slate-900">{formatKoreanDate(log.activity_date)}</span>
-                      <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                          garminLog ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-600"
-                        }`}
-                      >
-                        {garminLog ? "⌚ 가민" : "✍️ 직접 입력"}
-                      </span>
-                      {uncounted && (
-                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
-                          훈련 분석용 · 마일리지 미반영
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                      {log.duration_seconds ? `${formatDuration(log.duration_seconds)}` : ""}
-                      {paceText ? ` · ${paceText}` : ""}
-                      {log.rule_note ? ` · ${log.rule_note}` : ""}
-                      {log.memo ? ` · ${log.memo}` : ""}
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className="font-mono text-[14px] font-bold text-blue-600">
-                      {uncounted
-                        ? `${formatKm2(log.distance_km)}km`
-                        : `+${formatKm2(log.credited_km)}km`}
-                    </div>
-                    {!uncounted && Number(log.distance_km) !== Number(log.credited_km) && (
-                      <div className="text-[10px] text-slate-500">
-                        원거리 {formatKm2(log.distance_km)}km
-                      </div>
-                    )}
-                  </div>
-                  {log.source === "manual" && (
-                    <button
-                      type="button"
-                      className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
-                      onClick={() => onDeleteRecord(log.id)}
-                      aria-label="기록 삭제"
-                    >
-                      삭제
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {/* 내 참여 대회 · 대회 기록 */}
-      <section className="panel p-5" data-testid="my-marathons-section">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-slate-900">🏆 내 참여 대회 · 대회 기록</h2>
-          <Link href="/lounge?tab=marathon" className="text-[11.5px] font-bold text-blue-600 hover:underline">
-            광장 대회 일정에서 더 보기 →
-          </Link>
-        </div>
-
-        <div className="mt-3">
-          <div className="text-[12px] font-extrabold text-slate-700">내 참여 신청한 대회</div>
-          {marathons.length === 0 ? (
-            <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-3.5 py-4 text-center text-[12px] text-slate-500">
-              아직 참여 신청한 대회가 없어요.{" "}
-              <Link href="/lounge?tab=marathon" className="font-bold text-blue-600 hover:underline">
-                광장 대회 일정
-              </Link>
-              에서 참여할 대회를 골라 보세요.
-            </p>
-          ) : (
-            <ul className="mt-2 space-y-2">
-              {marathons.map((m) => (
-                <li
-                  key={m.id}
-                  data-testid="my-marathon-item"
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[13px] font-extrabold text-slate-900">{m.title}</span>
-                      {m.status === "past" ? (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                          지난 대회
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                          {m.ddayLabel ?? "참가 신청"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">
-                      📅 {m.dateLabel}
-                      {m.region ? ` · 📍 ${m.region}${m.location ? ` ${m.location}` : ""}` : ""}
-                      {m.distances.length > 0 ? ` · 종목 ${m.distances.join(", ")}` : ""}
-                    </div>
-                  </div>
-                  {m.detailUrl ? (
-                    <a
-                      href={m.detailUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-ghost shrink-0 !px-2.5 !py-1 !text-[11px]"
-                    >
-                      대회 정보
-                    </a>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="mt-5 border-t border-sky-100 pt-4">
-          <div className="flex items-center justify-between">
-            <div className="text-[12px] font-extrabold text-slate-700">대회 기록 (PB)</div>
-            <Link href="/account#profile" className="text-[11px] font-bold text-blue-600 hover:underline">
-              PB 수정 →
-            </Link>
-          </div>
-          <div
-            data-testid="pb-records"
-            className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-3 text-white"
-          >
-            <span className="text-[11px] font-extrabold text-blue-50">
-              🏅 대표 PB · {featuredPbLabel(featuredKey).toUpperCase()}
-            </span>
-            <span className="ml-auto font-mono text-[22px] leading-none font-extrabold">
-              {featuredVal ?? "-"}
-            </span>
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {otherPbs.map((p) => (
-              <div key={p.key} className="panel-soft px-2 py-2.5 text-center">
-                <div className="text-[10px] font-bold text-slate-500">PB {p.label}</div>
-                <div className="mt-0.5 truncate text-[13px] font-extrabold text-blue-600">{p.value || "-"}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* 무소속·승인 대기 — 기록 카드만 단독 표시 */}
+      {crewless && recordsCard}
     </div>
   );
 }

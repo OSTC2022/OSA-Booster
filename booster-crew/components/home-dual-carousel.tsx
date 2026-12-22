@@ -3,26 +3,35 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 /**
- * 홈 상단 듀얼 카드 — 데스크톱은 가로 2단(왼쪽 MY CARD · 오른쪽 MY CREW),
+ * 홈 상단 듀얼 카드 — 데스크톱은 가로 나란히(2단 · 공식 인증 기록이 있으면 3단),
  * 모바일은 신용카드 넘기듯 좌우 스와이프(snap-x mandatory) + 하단 점 인디케이터로
- * 내 카드(첫 번째·기본) ↔ 내 크루 카드 전환
+ * 내 카드(첫 번째·기본) ↔ 내 크루 카드 ↔ (공식 인증 기록이 있는 회원만) 공식 인증 PB 카드 전환
  */
 export function HomeDualCarousel({
   crewCard,
   myCard,
+  officialPbCard,
 }: {
   crewCard: ReactNode;
   myCard: ReactNode;
+  officialPbCard?: ReactNode | null;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+
+  const slides: { id: string; label: string; node: ReactNode }[] = [
+    { id: "my", label: "내 카드 보기", node: myCard },
+    { id: "crew", label: "내 크루 카드 보기", node: crewCard },
+    ...(officialPbCard ? [{ id: "official", label: "공식 인증 PB 카드 보기", node: officialPbCard }] : []),
+  ];
+  const slideCount = slides.length;
 
   const onScroll = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const width = el.clientWidth || 1;
     const next = Math.round(el.scrollLeft / width);
-    setActive(next <= 0 ? 0 : 1);
+    setActive(Math.max(0, Math.min(next, 2)));
   }, []);
 
   function goTo(index: number) {
@@ -39,28 +48,29 @@ export function HomeDualCarousel({
         ref={scrollerRef}
         onScroll={onScroll}
         data-testid="home-dual-cards"
-        aria-label="내 카드와 내 크루 카드"
-        className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0 lg:pb-0"
+        data-slide-count={slideCount}
+        aria-label="내 카드와 내 크루 카드, 공식 인증 PB 카드"
+        className={`-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0 ${
+          slideCount === 3 ? "lg:grid lg:grid-cols-3" : "lg:grid lg:grid-cols-2"
+        }`}
       >
-        <div
-          data-testid="home-card-slide-0"
-          className="flex w-full shrink-0 snap-center snap-always lg:w-auto lg:min-w-0"
-        >
-          {myCard}
-        </div>
-        <div
-          data-testid="home-card-slide-1"
-          className="flex w-full shrink-0 snap-center snap-always lg:w-auto lg:min-w-0"
-        >
-          {crewCard}
-        </div>
+        {slides.map((s, i) => (
+          <div
+            key={s.id}
+            data-testid={`home-card-slide-${i}`}
+            data-slide-id={s.id}
+            className="flex w-full shrink-0 snap-center snap-always lg:w-auto lg:min-w-0"
+          >
+            {s.node}
+          </div>
+        ))}
       </section>
       <div className="mt-2.5 flex items-center justify-center gap-1.5 lg:hidden" data-testid="home-card-dots">
-        {[0, 1].map((i) => (
+        {slides.map((s, i) => (
           <button
-            key={i}
+            key={s.id}
             type="button"
-            aria-label={i === 0 ? "내 카드 보기" : "내 크루 카드 보기"}
+            aria-label={s.label}
             aria-pressed={active === i}
             data-testid={`home-card-dot-${i}`}
             onClick={() => goTo(i)}

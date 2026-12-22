@@ -350,3 +350,36 @@
 .pb-flip-back {
   transform: rotateY(180deg);
 }
+
+/* ── /me 2장 전환 카드 (페이스표 ↔ 러닝 기록) 슬라이드 인 ───────── */
+@keyframes me-card-in-right {
+  from {
+    opacity: 0.55;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes me-card-in-left {
+  from {
+    opacity: 0.55;
+    transform: translateX(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ── /home 공식 인증 PB 카드 — 메탈릭 포일 광택 ───────── */
+@keyframes official-pb-shine {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  55%,
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}

@@ -3,14 +3,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewAvatar } from "@/components/crew-avatar";
-import { MonthlyMileageGauge } from "@/components/crew-card";
+import { CrewBadgePills, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { CrewlessHome } from "@/components/crewless-home";
 import { HomeDualCarousel } from "@/components/home-dual-carousel";
 import { InstagramBadge } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
+import { OfficialPbCard, type OfficialPbItem } from "@/components/official-pb-card";
 import { PbFlipCard } from "@/components/pb-flip-card";
 import { IconTrophy } from "@/components/crewhub-icons";
+import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { getCurrentSeason, getTeamsByCrew } from "@/lib/data";
@@ -18,6 +21,13 @@ import { formatKm } from "@/lib/format";
 import { getMyJoinApplications } from "@/lib/join-requests";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
 import { featuredPbLabel, featuredPbValue, normalizeFeaturedPb, normalizePbDetails, pbDetailFor, type PbDetail } from "@/lib/pb";
+import {
+  formatPace,
+  formatRecordTime,
+  officialDistanceLabel,
+  recordPaceSeconds,
+  type OfficialDistanceId,
+} from "@/lib/official-records";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
@@ -27,6 +37,18 @@ import type { CrewGarminConnectionRow, CrewMemberRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "홈" };
+
+type OfficialRecordRowLite = {
+  id: string;
+  distance: string;
+  record_seconds: number | string;
+  race_name: string;
+  race_date: string | null;
+  proof_url: string | null;
+};
+
+/** 공식 인증 최고 기록 정렬 순서 (Full → Half → 10K → 5K) */
+const OFFICIAL_DISTANCE_ORDER: OfficialDistanceId[] = ["full", "half", "10k", "5k"];
 
 export default async function HomePage({
   searchParams,
@@ -64,7 +86,7 @@ export default async function HomePage({
     pbFull: member.pb_full,
   });
 
-  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, featuredOfficialRes, vdotSource] = await Promise.all([
+  const [current, teams, directory, membersRes, todayLogsRes, monthLogsRes, garminRes, officialRecordsRes, vdotSource] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
@@ -88,16 +110,13 @@ export default async function HomePage({
       .select("garmin_user_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
-    // 대표 PB 달성 대회 정보가 비어 있으면 공식기록에 등록된 해당 종목 최고 기록을 참고로 채운다
+    // 내 공식 인증 기록 전체(활성) — 공식 인증 PB 카드 + 대표 PB 달성 대회 폴백에 함께 사용
     db
       .from("crew_official_records")
-      .select("race_name, race_date")
+      .select("id, distance, record_seconds, race_name, race_date, proof_url")
       .eq("member_id", member.id)
-      .eq("distance", featuredPb)
       .eq("status", "active")
-      .order("record_seconds", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
+      .order("record_seconds", { ascending: true }),
     // 가민 실제 러닝 데이터 기준 VDOT — 다른 조회와 병렬로 수집 (연동 시점 제한 없음)
     loadVdotGarminLogs(db, member),
   ]);
@@ -113,10 +132,33 @@ export default async function HomePage({
   const monthLogs = (monthLogsRes.data as { credited_km: number | string }[]) ?? [];
   const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
   let featuredPbDetail: PbDetail | null = pbDetailFor(normalizePbDetails(member.pb_details), featuredPb);
+  const myOfficialRows = (officialRecordsRes.data as OfficialRecordRowLite[] | null) ?? [];
   if (!featuredPbDetail) {
-    const off = featuredOfficialRes.data as { race_name: string; race_date: string | null } | null;
+    const off = myOfficialRows.find((r) => r.distance === featuredPb);
     if (off?.race_name) featuredPbDetail = { race: off.race_name, date: off.race_date ?? null };
   }
+
+  // 공식 인증 PB 카드 — 종목별 최고 기록(FULL → HALF → 10K → 5K 순), 1건 이상일 때만 3번째 슬라이드
+  const bestOfficialByDistance = new Map<string, OfficialRecordRowLite>();
+  for (const row of myOfficialRows) {
+    if (!bestOfficialByDistance.has(row.distance)) bestOfficialByDistance.set(row.distance, row);
+  }
+  const officialPbItems: OfficialPbItem[] = OFFICIAL_DISTANCE_ORDER.filter((d) => bestOfficialByDistance.has(d)).map(
+    (d) => {
+      const row = bestOfficialByDistance.get(d) as OfficialRecordRowLite;
+      const seconds = Number(row.record_seconds);
+      return {
+        id: row.id,
+        distance: d,
+        distanceLabel: officialDistanceLabel(d),
+        timeLabel: formatRecordTime(seconds),
+        paceLabel: formatPace(recordPaceSeconds(d, seconds)),
+        raceName: row.race_name,
+        raceDateLabel: row.race_date ? String(row.race_date).slice(0, 10).replace(/-/g, ".") : "-",
+        proofUrl: row.proof_url ?? null,
+      } satisfies OfficialPbItem;
+    },
+  );
   const garminConn = (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;
   const garminConnected = Boolean(garminConn);
   const vdot = computeVdotTrainingSummary({ garminLogs: vdotSource.logs, today });
@@ -154,6 +196,11 @@ export default async function HomePage({
 
   const hasAccount = Boolean(member.username && member.password_hash);
   const roleLabel = member.crew_role === "owner" ? "크루장" : member.crew_role === "manager" ? "운영진" : null;
+
+  // MY CREW 카드 — 광장·크루방과 동일한 크루장 꾸미기(테두리·글씨체·목표 달성 글로우·대표사진·뱃지)
+  const myCrewBorderClass = myEntry?.borderClass ?? cardBorderClass(crew.card_border_style);
+  const myCrewFontClass = myEntry?.fontClass ?? cardFontClass(crew.card_font_style);
+  const myCrewGlow = myEntry ? crewAchievementGlow(myEntry) : null;
 
   return (
     <div className="space-y-5">
@@ -229,12 +276,26 @@ export default async function HomePage({
 
       {/* 상단 — 듀얼 카드: 데스크톱 왼쪽 MY CARD · 오른쪽 MY CREW / 모바일 좌우 스와이프 캐러셀(첫 카드 = MY CARD) */}
       <HomeDualCarousel
+        officialPbCard={
+          officialPbItems.length > 0 ? (
+            <OfficialPbCard
+              hero={officialPbItems[0]}
+              others={officialPbItems.slice(1)}
+              memberName={member.name}
+              crewName={crew.name}
+            />
+          ) : null
+        }
         crewCard={
         <article
           data-testid="home-my-crew-card"
-          className="panel relative flex w-full flex-1 flex-col overflow-hidden p-5 sm:p-6"
+          data-achieved-glow={myCrewGlow ?? "false"}
+          data-crew-border={myCrewBorderClass}
+          data-crew-font={myCrewFontClass}
+          className={`crew-card ${myCrewBorderClass} ${myCrewGlow ? `crew-card-glow crew-card-glow--${myCrewGlow}` : ""} relative flex w-full flex-1 flex-col overflow-hidden !p-0`}
         >
           <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${crew.color}, #3b82f6)` }} />
+          <div className="pointer-events-none absolute inset-x-0 top-1.5 h-28" style={{ background: `linear-gradient(135deg, ${crew.color}22, transparent 72%)` }} aria-hidden="true" />
           <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-100 blur-3xl" />
           {/* 크루 코드 · 입장 링크 — 카드 우측 상단 모서리 (누르면 자동 복사) */}
           <div className="absolute right-3 top-3.5 z-10 sm:right-4 sm:top-4">
@@ -249,9 +310,9 @@ export default async function HomePage({
               linkButtonClassName="rounded-lg border border-sky-200 bg-white/95 px-2 py-1 text-[10.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
             />
           </div>
-          <div className="relative flex flex-1 flex-col">
+          <div className="relative flex flex-1 flex-col p-5 sm:p-6">
             <div className="flex items-start gap-3 pt-8 sm:pr-40 sm:pt-0">
-              <CrewAvatar name={crew.name} color={crew.color} avatarUrl={crew.avatar_url ?? null} size={56} />
+              <CrewAvatar name={crew.name} color={crew.color} avatarUrl={myEntry?.avatarUrl ?? crew.avatar_url ?? null} size={56} />
               <div className="min-w-0 flex-1">
                 <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600">MY CREW</div>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -259,7 +320,7 @@ export default async function HomePage({
                     href={`/crews/${crew.id}/room`}
                     data-testid="home-my-crew-name-link"
                     title="우리 크루방으로 이동"
-                    className="min-w-0 max-w-full truncate text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[26px]"
+                    className={`min-w-0 max-w-full truncate text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[26px] ${myCrewFontClass}`}
                   >
                     {crew.name}
                   </Link>
@@ -277,7 +338,7 @@ export default async function HomePage({
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-[12.5px] text-slate-500">{crew.tagline ?? "같이 달리는 사람들"}</p>
+                <p className={`mt-1 text-[12.5px] text-slate-500 ${myCrewFontClass}`}>{crew.tagline ?? "같이 달리는 사람들"}</p>
                 <p className="mt-0.5 text-[12px] text-slate-600">
                   안녕하세요, <b className="font-bold text-slate-900">{member.name}</b>님
                   {team ? ` · 내 팀 ${team.name}` : " · 내 팀 미배정"}
@@ -317,6 +378,17 @@ export default async function HomePage({
             {myEntry ? (
               <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5">
                 <MonthlyMileageGauge km={myEntry.monthlyKm} targetKm={myEntry.monthlyTargetKm} />
+              </div>
+            ) : null}
+
+            {myEntry && (myEntry.sub3Count > 0 || myEntry.badges.length > 0) ? (
+              <div className="mt-3 space-y-2">
+                {myEntry.sub3Count > 0 ? (
+                  <div>
+                    <Sub3Badge count={myEntry.sub3Count} compact />
+                  </div>
+                ) : null}
+                <CrewBadgePills badges={myEntry.badges} max={4} />
               </div>
             ) : null}
           </div>
