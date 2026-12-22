@@ -116,7 +116,7 @@ export function CrewAttendancePanel({
       }
       const nextIds = Array.isArray(data.attendedMemberIds) ? data.attendedMemberIds : [];
       setAttendedByRun((cur) => ({ ...cur, [selectedRun.id]: nextIds }));
-      flash("ok", data.attended ? `✅ ${member.name} 출석 인정` : `${member.name} 출석 취소`);
+      flash("ok", data.attended ? `✅ ${member.name} 출석 복구` : `${member.name} 출석 취소`);
     } catch (e) {
       flash("err", e instanceof Error ? e.message : "출석을 처리하지 못했어요.");
     } finally {
@@ -141,9 +141,10 @@ export function CrewAttendancePanel({
               ✅ 정기런 출석 체크
             </h2>
             <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
-              주간 훈련표에서 <b className="text-slate-700">정기런</b>으로 표시한 최근 일정의 출석을 기록합니다.
+              주간 훈련표에서 <b className="text-slate-700">정기런</b>으로 표시한 날에 <b className="text-blue-700">참여</b>를 누르면{" "}
+              <b className="text-emerald-700">자동 출석 인정</b>돼요.
               {canManage
-                ? " 크루원을 누르면 출석 인정/취소가 바로 반영돼요."
+                ? " 안 온 크루원은 이름을 눌러 출석 취소 — 다시 누르면 출석 복구."
                 : " 출석 체크는 크루장·운영진이 할 수 있어요."}
             </p>
           </div>
@@ -234,7 +235,12 @@ export function CrewAttendancePanel({
                 </div>
 
                 {canManage ? (
-                  <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3" data-testid="attendance-member-toggles">
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-bold text-slate-400">
+                    <span>🗳️ 참여 신청 = 자동 출석 · 이름을 누르면 출석 취소 / 다시 누르면 복구</span>
+                  </div>
+                ) : null}
+                {canManage ? (
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3" data-testid="attendance-member-toggles">
                     {roleSortedMembers.map((m) => {
                       const attended = attendedSet.has(m.id);
                       const signedUp = signedUpSet.has(m.id);
@@ -246,7 +252,10 @@ export function CrewAttendancePanel({
                           type="button"
                           data-testid={`attendance-toggle-${m.id}`}
                           data-attended={attended ? "true" : "false"}
+                          data-signed-up={signedUp ? "true" : "false"}
                           aria-pressed={attended}
+                          aria-label={attended ? `${m.name} 출석 취소` : `${m.name} 출석 복구`}
+                          title={attended ? "누르면 출석 취소(결석 처리)" : "누르면 출석 복구"}
                           disabled={busyMemberId !== null}
                           onClick={() => void toggleAttendance(m)}
                           className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-all disabled:opacity-60 ${
@@ -266,7 +275,13 @@ export function CrewAttendancePanel({
                               ) : null}
                             </span>
                             <span className="mt-0.5 block truncate text-[9px] leading-none font-bold text-slate-400">
-                              {signedUp ? "🙋 참여 신청" : "참여 신청 없음"}
+                              {attended && signedUp
+                                ? "참여 신청 → 자동 출석"
+                                : attended
+                                  ? "출석 인정"
+                                  : signedUp
+                                    ? "참여 신청 · 출석 취소됨"
+                                    : "참여 신청 없음"}
                             </span>
                           </span>
                           <span

@@ -92,6 +92,53 @@ async function fetchDaySignups(crewId: string, dayId: string): Promise<TrainingS
   return ((data ?? []) as SignupJoinRow[]).map(signupView);
 }
 
+/**
+ * 정기런 참여 신청 → 자동 출석 인정 (source = 'rsvp').
+ *  · 이미 기록이 있으면 그대로 둔다 — 운영진이 출석 취소(status 'absent')한 기록이 참여 버튼 때문에 되살아나지 않게.
+ */
+async function acceptRsvpAttendance(crewId: string, day: CrewTrainingDayRow, memberId: string): Promise<void> {
+  if (!day.is_regular_run) return;
+  const db = getDb();
+  const { data: existing, error } = await db
+    .from("crew_attendance_records")
+    .select("id")
+    .eq("schedule_id", day.id)
+    .eq("member_id", memberId)
+    .maybeSingle();
+  if (error) {
+    console.error("[crew-training] rsvp attendance lookup", error.message);
+    return;
+  }
+  if (existing?.id) return;
+  const { error: insertError } = await db.from("crew_attendance_records").insert({
+    crew_id: crewId,
+    schedule_id: day.id,
+    member_id: memberId,
+    status: "attended",
+    attended_date: String(day.schedule_date).slice(0, 10),
+    source: "rsvp",
+    approved_by: null,
+    approved_at: new Date().toISOString(),
+  });
+  if (insertError && insertError.code !== "23505") {
+    console.error("[crew-training] rsvp attendance insert", insertError.message);
+  }
+}
+
+/** 참여 취소 → 참여 신청으로 자동 인정된 출석만 정리 (운영진 수동 인정·취소는 유지) */
+async function withdrawRsvpAttendance(crewId: string, dayId: string, memberId: string): Promise<void> {
+  const db = getDb();
+  const { error } = await db
+    .from("crew_attendance_records")
+    .delete()
+    .eq("crew_id", crewId)
+    .eq("schedule_id", dayId)
+    .eq("member_id", memberId)
+    .eq("status", "attended")
+    .eq("source", "rsvp");
+  if (error) console.error("[crew-training] rsvp attendance delete", error.message);
+}
+
 export async function loadTrainingWeekBundle(
   crew: CrewRow,
   viewer: CrewMemberRow,
@@ -414,6 +461,15 @@ export async function saveTrainingWeek(
       .eq("crew_id", crewId)
       .in("day_id", changedDayIds);
     if (signupDelError) console.error("[crew-training] reset signups", signupDelError.message);
+    // 참여 신청이 초기화된 날의 자동(rsvp) 출석도 함께 정리 — 운영진 수동 기록은 유지
+    const { error: rsvpDelError } = await db
+      .from("crew_attendance_records")
+      .delete()
+      .eq("crew_id", crewId)
+      .in("schedule_id", changedDayIds)
+      .eq("source", "rsvp")
+      .eq("status", "attended");
+    if (rsvpDelError) console.error("[crew-training] reset rsvp attendance", rsvpDelError.message);
   }
 
   // 그 주 자동 스냅샷(주차별 1개) — 라이브러리의 '저장된 주간 스케줄'
@@ -481,6 +537,8 @@ export async function toggleTrainingSignup(
   if (existing?.id) {
     const { error } = await db.from("crew_training_signups").delete().eq("id", existing.id);
     if (error) return { ok: false, error: "참여 취소에 실패했습니다." };
+    // 참여 취소 → 참여 신청으로 자동 인정된 출석도 정리 (운영진이 손으로 인정·취소한 기록은 유지)
+    await withdrawRsvpAttendance(crewId, day.id, actor.id);
     const signups = await fetchDaySignups(crewId, day.id);
     return { ok: true, signedUp: false, signupCount: signups.length, signups };
   }
@@ -496,6 +554,8 @@ export async function toggleTrainingSignup(
     console.error("[crew-training] toggle insert", insertError.message);
     return { ok: false, error: "참여 신청에 실패했습니다." };
   }
+  // 정기런 날 참여 신청 → 자동 출석 인정
+  await acceptRsvpAttendance(crewId, day, actor.id);
   const signups = await fetchDaySignups(crewId, day.id);
   return { ok: true, signedUp: true, signupCount: signups.length, signups };
 }
@@ -541,6 +601,8 @@ export async function staffAddTrainingSignup(
     member_id: memberId,
   });
   if (error) return { ok: false, error: "참여자 추가에 실패했습니다." };
+  // 운영진이 대리로 추가한 정기런 참여도 자동 출석 인정
+  await acceptRsvpAttendance(crewId, day, memberId);
   const signups = await fetchDaySignups(crewId, day.id);
   return { ok: true, alreadySignedUp: false, signupCount: signups.length, signups };
 }
@@ -562,6 +624,7 @@ export async function staffRemoveTrainingSignup(
     .eq("day_id", dayId)
     .eq("member_id", memberId);
   if (error) return { ok: false, error: "참여자 삭제에 실패했습니다." };
+  await withdrawRsvpAttendance(crewId, dayId, memberId);
   const signups = await fetchDaySignups(crewId, dayId);
   return { ok: true, signupCount: signups.length, signups };
 }
@@ -673,7 +736,12 @@ export function trainingDateLabel(dateKey: string | null | undefined): string | 
   return formatDateShort(dateKey);
 }
 
-/** 정기런 출석 인정 토글 (크루장·운영진) — 참여자 명단에서 원클릭 */
+/**
+ * 정기런 출석 인정/취소 토글 (크루장·운영진) — 참여자 명단·출석체크 탭에서 원클릭.
+ *  · 출석 중이면 '출석 취소' → status 'absent' + source 'manual' 로 남긴다.
+ *    (참여 신청이 남아 있어도 자동(rsvp) 출석이 다시 살아나지 않는다는 표시)
+ *  · 결석 처리된 기록을 다시 누르면 '출석 복구' → status 'attended' + source 'manual'.
+ */
 export async function toggleTrainingAttendance(
   crewId: string,
   actor: CrewMemberRow,
@@ -700,24 +768,34 @@ export async function toggleTrainingAttendance(
 
   const { data: existing } = await db
     .from("crew_attendance_records")
-    .select("id")
+    .select("id, status")
     .eq("schedule_id", day.id)
     .eq("member_id", memberId)
     .maybeSingle();
 
+  const now = new Date().toISOString();
   let attended: boolean;
   if (existing?.id) {
-    const { error } = await db.from("crew_attendance_records").delete().eq("id", existing.id);
-    if (error) return { ok: false, error: "출석 취소에 실패했습니다." };
-    attended = false;
+    const attendedNow = existing.status !== "attended";
+    const { error } = await db
+      .from("crew_attendance_records")
+      .update({
+        status: attendedNow ? "attended" : "absent",
+        source: "manual",
+        approved_by: actor.id,
+        approved_at: now,
+      })
+      .eq("id", existing.id);
+    if (error) return { ok: false, error: attendedNow ? "출석 복구에 실패했습니다." : "출석 취소에 실패했습니다." };
+    attended = attendedNow;
   } else {
-    const now = new Date().toISOString();
     const { error } = await db.from("crew_attendance_records").insert({
       crew_id: crewId,
       schedule_id: day.id,
       member_id: memberId,
       status: "attended",
       attended_date: String(day.schedule_date).slice(0, 10),
+      source: "manual",
       approved_by: actor.id,
       approved_at: now,
     });
