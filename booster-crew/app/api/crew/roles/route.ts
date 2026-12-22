@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
+import { isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { setCrewMemberRole, transferCrewOwner } from "@/lib/crew-memberships";
 
 export const dynamic = "force-dynamic";
@@ -30,14 +30,14 @@ export async function POST(request: Request) {
   const memberId = str(body.memberId);
   if (!memberId) return jsonError("대상 크루원을 선택해 주세요.");
 
-  // 본문에 crewId 가 있으면 그 크루(2번째 크루방 등) 기준, 없으면 현재 활성 크루
+  // 본문에 crewId 가 있으면 그 크루(2번째 크루방·운영자 콘솔의 다른 크루) 기준, 없으면 현재 활성 크루
+  // 플랫폼 총관리자는 소속이 아닌 크루도 바로 직급을 바꿀 수 있다.
   const requestedCrewId = str(body.crewId);
-  const scoped = requestedCrewId ? sessionMemberForCrew(auth.session, requestedCrewId) : null;
-  const crew = (requestedCrewId ? scoped?.membership.crew : auth.session.crew) ?? null;
-  const member = (requestedCrewId ? scoped?.member : auth.session.member) ?? auth.session.member;
-  if (!crew || !member) return jsonError("소속 크루가 없습니다.", 403);
+  const managed = await resolveManagedCrew(auth.session, requestedCrewId);
+  if (!managed) return jsonError("소속 크루가 없습니다.", 403);
+  const { crew, member } = managed;
 
-  // 이 크루 안에서의 관리자(크루장)만 — 플랫폼 총괄은 /admin 에서 전체 크루 대상으로 처리
+  // 이 크루 안에서의 관리자(크루장) 또는 플랫폼 총괄 관리자
   const isCrewOwner = member.crew_role === "owner";
   if (!isCrewOwner && !isPlatformAdmin(member)) {
     return jsonError("크루장만 운영진 임명·크루장 위임을 할 수 있습니다.", 403);

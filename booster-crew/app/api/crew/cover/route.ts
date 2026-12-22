@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getSession, sessionMemberForCrew } from "@/lib/auth";
+import { getSession, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { CREW_MEDIA_BUCKET, deleteMediaUrls } from "@/lib/media-server";
 import { MAX_IMAGE_BYTES_SERVER } from "@/lib/media-shared";
 import { getDb } from "@/lib/supabase";
@@ -56,18 +56,18 @@ async function requireCrewAdmin(request?: Request) {
   if (!session) {
     return { error: NextResponse.json({ ok: false, error: "로그인이 필요합니다." }, { status: 401 }) } as const;
   }
-  // crewId 쿼리(홈의 2번째 크루 카드 등)가 있으면 그 크루 소속 기준으로 권한 판정 — 없으면 현재 활성 크루
+  // crewId 쿼리(홈의 2번째 크루 카드·운영자 콘솔 크루 정보 등)가 있으면 그 크루 기준으로 권한 판정 — 없으면 현재 활성 크루
+  // 플랫폼 총관리자는 소속이 아닌 크루도 바로 수정할 수 있다.
   const url = request ? new URL(request.url) : null;
   const requestedCrewId = url?.searchParams.get("crewId")?.trim() || null;
-  const crew = requestedCrewId
-    ? sessionMemberForCrew(session, requestedCrewId)?.membership.crew ?? null
-    : session.crew;
-  if (!crew) {
+  const managed = await resolveManagedCrew(session, requestedCrewId);
+  if (!managed) {
     return { error: NextResponse.json({ ok: false, error: "소속 크루가 없습니다." }, { status: 403 }) } as const;
   }
-  const scoped = sessionMemberForCrew(session, crew.id);
-  const member = scoped?.member ?? null;
-  if (!member || (scoped?.membership.joinStatus ?? "approved") !== "approved" || !(member.crew_role === "owner" || member.crew_role === "manager")) {
+  const { crew, member, membership } = managed;
+  const platformAdmin = isPlatformAdmin(session.member);
+  const approved = membership ? (membership.joinStatus ?? "approved") === "approved" : platformAdmin;
+  if (!approved || !(member.crew_role === "owner" || member.crew_role === "manager" || platformAdmin)) {
     return {
       error: NextResponse.json(
         { ok: false, error: "크루장·운영진만 커버 사진을 바꿀 수 있습니다." },

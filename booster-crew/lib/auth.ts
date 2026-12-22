@@ -361,6 +361,60 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   }
 });
 
+export type ManagedCrewContext = {
+  crew: CrewRow;
+  member: CrewMemberRow;
+  membership: SessionMembership | null;
+  /** 소속이 아닌 크루를 플랫폼 총관리자 권한으로 관리 중인지 */
+  viaPlatformAdmin: boolean;
+};
+
+/**
+ * 요청 본문·쿼리의 crewId(없으면 현재 활성 크루)를 기준으로 '관리 대상 크루'를 해석한다.
+ *  · 그 크루의 소속이면 그 크루 기준 역할·팀이 담긴 member 를 돌려준다(기존 동작 그대로).
+ *  · 소속이 아니어도 플랫폼 총관리자(platform_role === 'admin')면 DB에서 크루를 직접 읽어 열어 준다.
+ *    이때 member.crew_role 은 'member' 로 두고, 각 API 가 isPlatformAdmin(member) 로 권한을 판정한다.
+ */
+export async function resolveManagedCrew(
+  session: SessionContext,
+  requestedCrewId?: string | null,
+): Promise<ManagedCrewContext | null> {
+  const wanted = (requestedCrewId ?? "").trim();
+  if (!wanted || wanted === session.crew?.id) {
+    if (!session.crew) return null;
+    return {
+      crew: session.crew,
+      member: session.member,
+      membership: session.activeMembership,
+      viaPlatformAdmin: false,
+    };
+  }
+  const scoped = sessionMemberForCrew(session, wanted);
+  if (scoped) {
+    return {
+      crew: scoped.membership.crew,
+      member: scoped.member,
+      membership: scoped.membership,
+      viaPlatformAdmin: false,
+    };
+  }
+  if (!isPlatformAdmin(session.member)) return null;
+  const crew = await loadCrewById(wanted);
+  if (!crew) return null;
+  return {
+    crew,
+    member: {
+      ...session.member,
+      crew_id: crew.id,
+      crew_role: "member",
+      team_id: null,
+      join_status: "approved",
+    },
+    membership: null,
+    viaPlatformAdmin: true,
+  };
+}
+
 export function isCrewAdmin(member: CrewMemberRow | null | undefined): boolean {
   return Boolean(member && (member.crew_role === "owner" || member.crew_role === "manager"));
 }

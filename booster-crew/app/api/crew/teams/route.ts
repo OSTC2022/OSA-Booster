@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isCrewAdmin, isPlatformAdmin } from "@/lib/auth";
+import { isCrewAdmin, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { getDb } from "@/lib/supabase";
 import type { CrewTeamRow } from "@/lib/types";
 
@@ -14,13 +14,15 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member, crew } = auth.session;
-  if (!crew) return jsonError("소속 크루가 없습니다.", 403);
+  const body = await readJsonBody(request);
+  // 본문에 crewId 가 있으면 그 크루(운영자 콘솔의 다른 크루) 기준 — 플랫폼 총관리자는 미소속 크루도 가능
+  const managed = await resolveManagedCrew(auth.session, str(body.crewId));
+  if (!managed) return jsonError("소속 크루가 없습니다.", 403);
+  const { member, crew } = managed;
   if (!(isCrewAdmin(member) || isPlatformAdmin(member))) {
     return jsonError("크루장·운영진만 팀을 관리할 수 있습니다.", 403);
   }
 
-  const body = await readJsonBody(request);
   const action = str(body.action) || "create";
   const db = getDb();
   const nowIso = new Date().toISOString();

@@ -21,7 +21,7 @@ type RowDecision = { action: "approve" | "reject"; done: boolean };
  *  · 백그라운드에서 API 요청 → 실패 시에만 행 롤백 + 에러 메시지
  *  · 성공 후에는 무거운 router.refresh() 로 화면 전체를 다시 그리지 않는다(자동 개설 승인 때만 예외)
  */
-export function JoinRequestsPanel({ requests }: { requests: PendingJoinItem[] }) {
+export function JoinRequestsPanel({ requests, crewId }: { requests: PendingJoinItem[]; crewId?: string }) {
   const router = useRouter();
   const [decided, setDecided] = useState<Record<string, RowDecision>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
@@ -49,7 +49,7 @@ export function JoinRequestsPanel({ requests }: { requests: PendingJoinItem[] })
       const res = await fetch("/api/crew/join-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, kind: item.kind, id: item.id }),
+        body: JSON.stringify({ action, kind: item.kind, id: item.id, ...(crewId ? { crewId } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {

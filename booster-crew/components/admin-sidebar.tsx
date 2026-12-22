@@ -492,7 +492,15 @@ export function AdminSidebar() {
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
                                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
-                                    <span className="truncate text-[13px] font-extrabold text-slate-900">{c.name}</span>
+                                    <Link
+                                      href={`/crew?crewId=${encodeURIComponent(c.id)}`}
+                                      onClick={() => setOpen(false)}
+                                      data-testid={`sidebar-crew-open-${c.id}`}
+                                      title={`${c.name} 크루 정보·수정 바로가기`}
+                                      className="min-w-0 truncate text-[13px] font-extrabold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                                    >
+                                      {c.name}
+                                    </Link>
                                     {c.pending ? (
                                       <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
                                         승인 대기
@@ -515,6 +523,14 @@ export function AdminSidebar() {
                                   <div className="mt-1 text-[11px] text-slate-500">
                                     {c.totalKm}km · {c.memberCount}명{c.rankOverride ? ` · 고정 ${c.rankOverride}위` : ""}
                                   </div>
+                                  <Link
+                                    href={`/crew?crewId=${encodeURIComponent(c.id)}`}
+                                    onClick={() => setOpen(false)}
+                                    data-testid={`sidebar-crew-edit-${c.id}`}
+                                    className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-extrabold text-blue-700 transition-colors hover:bg-blue-100"
+                                  >
+                                    크루 정보·수정 →
+                                  </Link>
                                 </div>
                                 <div className="flex shrink-0 flex-col gap-1">
                                   {!c.pending ? (

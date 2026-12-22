@@ -690,7 +690,14 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   </div>
                 </div>
               </div>
-              <div className="mt-2 flex justify-end">
+              <div className="mt-2 flex justify-end gap-1.5">
+                <Link
+                  href={`/crew?crewId=${encodeURIComponent(c.id)}`}
+                  data-testid={`admin-crew-edit-${c.id}`}
+                  className="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-blue-700 transition hover:bg-blue-50"
+                >
+                  크루 정보·수정 →
+                </Link>
                 <button
                   type="button"
                   data-testid={`admin-delete-crew-${c.id}`}

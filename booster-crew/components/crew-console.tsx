@@ -106,6 +106,8 @@ type Props = {
   viewerRole: string;
   /** 플랫폼 총괄 관리자 — 크루장이 아니어도 멤버 탭에서 직급 변경·크루장 지정 가능 */
   viewerIsAdmin?: boolean;
+  /** 플랫폼 총관리자 보기 중 표시할 크루 이름 — 상단에 "← 크루 관리 (총관리자 보기: ○○)" 배너 표시 */
+  adminViewingCrew?: string | null;
   /** 멤버·승인 탭의 가입 신청 관리 */
   pendingJoinRequests: PendingJoinItem[];
   /** 크루 전용 단체 뱃지(31종) 판정 결과 */
@@ -152,6 +154,7 @@ export function CrewConsole({
   viewerId,
   viewerRole,
   viewerIsAdmin = false,
+  adminViewingCrew = null,
   pendingJoinRequests,
   crewBadges,
   crewBadgeStats,
@@ -213,7 +216,7 @@ export function CrewConsole({
   const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferDemote, setTransferDemote] = useState<"manager" | "member">("manager");
   const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
-  const canRemoveMembers = isOwner || viewerRole === "manager";
+  const canRemoveMembers = isOwner || viewerRole === "manager" || viewerIsAdmin;
 
   // 크루 정보
   const [name, setName] = useState(crew.name);
@@ -262,7 +265,8 @@ export function CrewConsole({
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        // crewId 를 항상싣는다 — 플랫폼 총관리자가 운영자 콘솔에서 다른 크루를 열어 수정할 때도 그 크루에 저장
+        body: JSON.stringify({ ...body, crewId: crew.id }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
@@ -326,7 +330,7 @@ export function CrewConsole({
       const ext = blob.type === "image/webp" ? "webp" : blob.type === "image/png" ? "png" : "jpg";
       const form = new FormData();
       form.append("file", new File([blob], `cover.${ext}`, { type: blob.type }));
-      const res = await fetch("/api/crew/cover", { method: "POST", body: form });
+      const res = await fetch(`/api/crew/cover?crewId=${encodeURIComponent(crew.id)}`, { method: "POST", body: form });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true || typeof data.url !== "string") {
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 저장하지 못했습니다.");
@@ -345,7 +349,7 @@ export function CrewConsole({
     setMessage(null);
     setBusyKey("cover");
     try {
-      const res = await fetch("/api/crew/cover", { method: "DELETE" });
+      const res = await fetch(`/api/crew/cover?crewId=${encodeURIComponent(crew.id)}`, { method: "DELETE" });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 삭제하지 못했습니다.");
@@ -456,6 +460,24 @@ export function CrewConsole({
 
   return (
     <div className="space-y-5">
+      {/* 상단 — 운영자 콘솔에서 넘어온 경우 현재 어느 크루를 수정 중인지 한눈에 보이게 */}
+      {adminViewingCrew ? (
+        <div
+          data-testid="crew-admin-view-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] font-bold text-blue-800"
+        >
+          <Link
+            href="/admin"
+            data-testid="crew-admin-back-link"
+            className="inline-flex items-center gap-1.5 hover:underline"
+          >
+            <span aria-hidden="true">←</span> 크루 관리 (총관리자 보기: {adminViewingCrew})
+          </Link>
+          <span className="text-[11px] font-semibold text-blue-600">
+            플랫폼 총관리자 권한으로 이 크루의 정보를 바로 수정·저장할 수 있습니다
+          </span>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
@@ -1162,7 +1184,7 @@ export function CrewConsole({
           </div>
         </section>
       )}
-          <JoinRequestsPanel requests={pendingJoinRequests} />
+          <JoinRequestsPanel requests={pendingJoinRequests} crewId={crew.id} />
       <section className="panel p-5" data-testid="crew-members-management">
         <h2 className="text-[15px] font-extrabold text-slate-900">👥 크루원 · 역할 관리</h2>
         <p className="mt-1 text-[11.5px] text-slate-500">크루원 팀 배정 · 운영진 선임/해임 · 크루장 양도 · 내보내기를 관리합니다.</p>

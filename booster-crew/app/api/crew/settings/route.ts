@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isCrewAdmin } from "@/lib/auth";
+import { isCrewAdmin, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
 import {
   CARD_BORDER_STYLES,
@@ -24,11 +24,15 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const { member, crew } = auth.session;
-  if (!crew) return jsonError("소속 크루가 없습니다.", 403);
-  if (!isCrewAdmin(member)) return jsonError("크루장만 크루 정보를 바꿀 수 있습니다.", 403);
-
   const body = (await readJsonBody(request)) as Record<string, unknown>;
+  // 본문에 crewId 가 있으면 그 크루(플랫폼 총관리자는 미소속 크루도 포함), 없으면 현재 활성 크루
+  const managed = await resolveManagedCrew(auth.session, str(body.crewId));
+  if (!managed) return jsonError("소속 크루가 없습니다.", 403);
+  const { member, crew } = managed;
+  if (!(isCrewAdmin(member) || isPlatformAdmin(member))) {
+    return jsonError("크루장만 크루 정보를 바꿀 수 있습니다.", 403);
+  }
+
   const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   const db = getDb();

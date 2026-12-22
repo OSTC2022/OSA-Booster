@@ -1,5 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
-import { isCrewAdmin, sessionMemberForCrew } from "@/lib/auth";
+import { isCrewAdmin, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { getCrewMembership, removeCrewMembership } from "@/lib/crew-memberships";
 import { getDb } from "@/lib/supabase";
 
@@ -15,13 +15,13 @@ export async function POST(request: Request) {
   if (!memberId) return jsonError("내보낼 크루원을 선택해 주세요.");
   if (memberId === auth.session.member.id) return jsonError("본인은 '크루 나가기'를 이용해 주세요.");
 
-  // 본문에 crewId 가 있으면 그 크루(2번째 크루방 등) 기준, 없으면 현재 활성 크루
-  const requestedCrewId = str(body.crewId);
-  const scoped = requestedCrewId ? sessionMemberForCrew(auth.session, requestedCrewId) : null;
-  const crew = (requestedCrewId ? scoped?.membership.crew : auth.session.crew) ?? null;
-  const member = (requestedCrewId ? scoped?.member : auth.session.member) ?? auth.session.member;
-  if (!crew) return jsonError("소속 크루가 없습니다.", 403);
-  if ((member.join_status ?? "approved") !== "approved" || !isCrewAdmin(member)) {
+  // 본문에 crewId 가 있으면 그 크루(2번째 크루방·운영자 콘솔의 다른 크루) 기준, 없으면 현재 활성 크루
+  // 플랫폼 총관리자는 소속이 아닌 크루도 바로 내보내기를 할 수 있다.
+  const managed = await resolveManagedCrew(auth.session, str(body.crewId));
+  if (!managed) return jsonError("소속 크루가 없습니다.", 403);
+  const { crew, member } = managed;
+  const platformAdmin = isPlatformAdmin(member);
+  if ((member.join_status ?? "approved") !== "approved" || !(isCrewAdmin(member) || platformAdmin)) {
     return jsonError("크루장·운영진만 크루원을 내보낼 수 있습니다.", 403);
   }
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (targetMembership.role === "owner") {
     return jsonError("크루장은 내보낼 수 없습니다. 크루장 위임을 이용해 주세요.", 409);
   }
-  if (targetMembership.role === "manager" && member.crew_role !== "owner") {
+  if (targetMembership.role === "manager" && member.crew_role !== "owner" && !platformAdmin) {
     return jsonError("운영진 내보내기는 크루장만 할 수 있습니다.", 403);
   }
 

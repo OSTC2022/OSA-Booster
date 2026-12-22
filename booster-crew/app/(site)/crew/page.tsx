@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { CrewConsole } from "@/components/crew-console";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
-import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -21,17 +21,24 @@ export const metadata: Metadata = { title: "크루 관리" };
 export default async function CrewConsolePage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; crewId?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/crew");
   if (isPendingCrewMember(session)) redirect("/home");
   const { member } = session;
-  const crew = session.crew;
+  const platformAdmin = isPlatformAdmin(member);
+  const requestedCrewId = (sp.crewId ?? "").trim();
+
+  // 운영자 콘솔에서 특정 크루를 눌러 들어오면(/crew?crewId=...) 그 크루를 연다.
+  // 플랫폼 총관리자는 소속이 아닌 크루도 바로 열고 수정할 수 있다.
+  const managed = platformAdmin && requestedCrewId ? await resolveManagedCrew(session, requestedCrewId) : null;
+  const crew = managed?.crew ?? session.crew;
+  const viewerMember = managed?.member ?? member;
   if (!crew) redirect("/home");
 
-  if (!isCrewAdmin(member) || !isApprovedMember(member)) {
+  if (!platformAdmin && (!isCrewAdmin(viewerMember) || !isApprovedMember(viewerMember))) {
     return (
       <div className="panel mx-auto max-w-lg p-8 text-center">
         <h1 className="text-lg font-extrabold text-slate-900">크루 관리 화면은 크루장·운영진만 볼 수 있습니다</h1>
@@ -74,8 +81,15 @@ export default async function CrewConsolePage({
   const memberStatById = new Map(memberStats.map((s) => [s.member.id, s]));
   const siteUrl = resolveSiteUrl();
   const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
-  const viewerTeam = teams.find((t) => t.id === member.team_id) ?? null;
-  const roleLabel = member.crew_role === "owner" ? "크루장" : member.crew_role === "manager" ? "운영진" : null;
+  const viewerTeam = viewerMember.team_id ? teams.find((t) => t.id === viewerMember.team_id) ?? null : null;
+  const roleLabel =
+    viewerMember.crew_role === "owner"
+      ? "크루장"
+      : viewerMember.crew_role === "manager"
+        ? "운영진"
+        : managed?.viaPlatformAdmin
+          ? "총관리자"
+          : null;
 
   const hero = heroTask ?? {
     coverImageUrl: crew.cover_image_url ?? null,
@@ -224,9 +238,10 @@ export default async function CrewConsolePage({
           : null
       }
       justCreated={sp.created === "1"}
-      viewerId={member.id}
-      viewerRole={member.crew_role}
-      viewerIsAdmin={isPlatformAdmin(member)}
+      viewerId={viewerMember.id}
+      viewerRole={viewerMember.crew_role}
+      viewerIsAdmin={platformAdmin}
+      adminViewingCrew={platformAdmin ? crew.name : null}
     />
   );
 }
