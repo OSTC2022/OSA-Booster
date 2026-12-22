@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 
-import { H_CHIP_CLASS_COMPACT, HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
+import { HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import {
   normalizeRoomTabOrder,
@@ -114,6 +113,17 @@ export function CrewRoomTabs({
     active: key === active,
     testId: `crew-tab-${key}`,
   }));
+  // `⚙️ 크루 관리`는 오른쪽 끝 혼자 떠 있지 않고 탭 그리드 안 마지막 탭으로 들어간다 — 1줄·2줄 모드 모두 다른 탭과 줄이 맞는다
+  if (canManage) {
+    items.push({
+      key: "manage",
+      href: `/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`,
+      label: "⚙️ 크루 관리",
+      testId: "crew-tab-manage",
+      prefetch: false,
+      className: "border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700",
+    });
+  }
 
   function showSavedFlash() {
     setSavedFlash(true);
@@ -377,7 +387,7 @@ export function CrewRoomTabs({
           ) : (
             <>
               <b className="text-slate-700">‹ ›</b> 버튼을 누르거나, 칩을 누른 채로 끌어(터치·마우스) 다른 칩 위로 옮기면 바로
-              자리가 바뀝니다. 맨 앞 탭이 크루방 첫 화면이 되고, 크루 관리와 순서 편집 아이콘은 항상 오른쪽 끝에 고정됩니다.
+              자리가 바뀝니다. 맨 앞 탭이 크루방 첫 화면이 되고, ⚙️ 크루 관리 탭은 항상 탭 맨 뒤에 붙으며 순서 편집 · 1줄↔2줄 아이콘은 오른쪽 끝에 고정됩니다.
             </>
           )}
         </p>
@@ -387,36 +397,22 @@ export function CrewRoomTabs({
 
   /* ───────────────────────── 기본 모드 — 탭 링크 줄 ───────────────────────── */
   return (
-    <HChipStrip
-      items={items}
-      ariaLabel="크루방 메뉴"
-      testId="crew-room-tabs"
-      compact
-      twoRow={twoRow}
-      trailing={
-        <>
-          {switchCrews && switchCrews.length > 1 ? (
+    <div className="relative" data-testid="crew-room-tabs-wrap">
+      <HChipStrip
+        items={items}
+        ariaLabel="크루방 메뉴"
+        testId="crew-room-tabs"
+        compact
+        twoRow={twoRow}
+        leading={
+          switchCrews && switchCrews.length > 1 ? (
             <CrewSwitcher crews={switchCrews} activeCrewId={activeCrewId ?? crewId} variant="chips" />
-          ) : null}
+          ) : undefined
+        }
+        trailing={
+        <>
           {canManage ? (
             <>
-              {savedFlash ? (
-                <span
-                  role="status"
-                  data-testid="crew-tab-order-saved"
-                  className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-[12px] leading-none font-extrabold text-emerald-700"
-                >
-                  ✓ 저장됨
-                </span>
-              ) : null}
-              <Link
-                href={`/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`}
-                prefetch={false}
-                data-testid="crew-tab-manage"
-                className={`${H_CHIP_CLASS_COMPACT} border-sky-100 bg-white text-slate-500 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700`}
-              >
-                ⚙️ 크루 관리
-              </Link>
               <button
                 type="button"
                 onClick={startEdit}
@@ -485,5 +481,15 @@ export function CrewRoomTabs({
         </>
       }
     />
+      {savedFlash ? (
+        <span
+          role="status"
+          data-testid="crew-tab-order-saved"
+          className="absolute right-0 top-full z-20 mt-1 inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11.5px] leading-none font-extrabold text-emerald-700 shadow-sm"
+        >
+          ✓ 저장됨
+        </span>
+      ) : null}
+    </div>
   );
 }

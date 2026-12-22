@@ -18,6 +18,10 @@ export type HChipItem = {
   label: string;
   active?: boolean;
   testId?: string;
+  /** 비활성 칩 색상 오버라이드 (미지정 시 H_CHIP_IDLE) — 예: `⚙️ 크루 관리` 탭 */
+  className?: string;
+  /** next/link prefetch 여부 (기본 true) */
+  prefetch?: boolean;
 };
 
 /**
@@ -26,12 +30,14 @@ export type HChipItem = {
  *  · 활성 탭이 화면 밖이면 가운데로 부드럽게 스크롤
  *  · 오른쪽에 더 볼 칩이 있을 때만 페이드 힌트(mask-image)
  *  · twoRow: 2줄 가로 슬라이드(grid-rows-2 grid-flow-col) — 위에서 아래로 채우고 열 단위로 가로 스크롤
+ *  · leading: 탭 그리드(2줄 모드에서는 같은 grid) 앞에 들어가는 칩들 — 예: 크루 전환 칩(display:contents 라 각각 셀이 된다)
  *  · trailing: 오른쪽 끝 고정 영역(ml-auto) — 자리가 남으면 맨 오른쪽, 넘치면 칩 뒤에 붙어 스크롤된다
  */
 export function HChipStrip({
   items,
   ariaLabel,
   testId,
+  leading,
   trailing,
   compact = false,
   twoRow = false,
@@ -40,6 +46,7 @@ export function HChipStrip({
   items: HChipItem[];
   ariaLabel: string;
   testId?: string;
+  leading?: React.ReactNode;
   trailing?: React.ReactNode;
   /** 컴팩트 칩 규격(H_CHIP_CLASS_COMPACT)과 좁은 간격(gap-1) — 크루방 상단 탭에서만 사용 */
   compact?: boolean;
@@ -100,11 +107,11 @@ export function HChipStrip({
     <Link
       key={item.key}
       href={item.href}
-      prefetch
+      prefetch={item.prefetch ?? true}
       aria-current={item.active ? "page" : undefined}
       data-testid={item.testId}
       data-chip-active={item.active ? "true" : "false"}
-      className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+      className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : (item.className ?? H_CHIP_IDLE)}`}
     >
       {item.label}
     </Link>
@@ -126,10 +133,14 @@ export function HChipStrip({
             data-testid={testId ? `${testId}-rows2` : undefined}
             className={`grid shrink-0 grow-0 auto-cols-max grid-flow-col grid-rows-2 ${gapClass} snap-x snap-proximity`}
           >
+            {leading}
             {chips}
           </div>
         ) : (
-          chips
+          <>
+            {leading}
+            {chips}
+          </>
         )}
         {trailing ? <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">{trailing}</div> : null}
       </div>

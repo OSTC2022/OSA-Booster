@@ -88,7 +88,8 @@ export function CrewSwitcher({
 
   if (variant === "chips") {
     return (
-      <span className="inline-flex items-center gap-1" data-testid="crew-switcher-chips">
+      /* display:contents — 부모 탭 스트립(1줄 flex · 2줄 grid)의 칸으로 직접 들어가 다른 탭들과 줄을 맞춘다 */
+      <span className="contents" data-testid="crew-switcher-chips">
         {crews.map((c) => {
           const active = c.id === activeCrewId;
           return (
