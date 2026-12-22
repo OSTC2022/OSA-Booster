@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
+import { EndedSeasonBars, type EndedSeasonSummary } from "@/components/ended-season-bars";
 import { MemberNameButton } from "@/components/member-profile-modal";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { DefendingChampionBanner, SeasonPodium } from "@/components/season-podium";
@@ -31,6 +32,34 @@ import type { CrewMemberRow, CrewMileageLogRow, CrewRow, CrewSeasonRow } from "@
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "크루대항전 보드" };
+
+function seasonPeriodLabel(season: CrewSeasonRow): string {
+  const { startsAt, endsAt } = seasonWindow(season);
+  const fmt = (d: Date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .format(d)
+      .replace(/-/g, ".");
+  return `${fmt(startsAt)} ~ ${fmt(new Date(endsAt.getTime() - 1))}`;
+}
+
+function seasonRuleChips(season: CrewSeasonRow): string[] {
+  const r = toRuleConfig(season);
+  return [
+    `인정 종목 ${
+      r.allowedTypes.length === 0
+        ? "없음"
+        : r.allowedTypes.map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t)).join(" · ")
+    }`,
+    `최소 거리 ${r.minDistanceKm}km`,
+    `일일 최대 인정 ${r.dailyMaxKm}km`,
+    `주말 ${r.weekendBonusMultiplier}배 보너스`,
+  ];
+}
 
 function RankBadge({ rank }: { rank: number }) {
   const style =
@@ -238,26 +267,49 @@ export default async function BoardPage() {
   const seasonPct =
     phase === "scheduled" ? 0 : Math.min(100, Math.max(0, (elapsed / Math.max(1, seasonLen)) * 100));
 
-  // 지난 시즌 챔피언(디펜딩 챔피언) — 새 시즌이 진행 중이거나 시작 전일 때 상단에 노출
+  // 지난 시즌 — 하단 슬림 바로 보여 줄 요약 + (진행 중/예정 시즌이 있을 때) 디펜딩 챔피언 배너
   // · 가장 최근에 끝난 시즌부터 거슬러 올라가며, 실제 기록(1위 총 거리 > 0)이 있는 시즌을 찾는다.
+  const endedSummaries: EndedSeasonSummary[] = [];
   let defending: { season: CrewSeasonRow; ranked: PodiumEntry[] } | null = null;
-  if (season && phase !== "ended") {
-    for (const previous of endedSeasons) {
-      if (previous.id === season.id) continue;
-      const [prevEntries, prevLogs, prevAdjustments] = await Promise.all([
-        getSeasonEntries(previous.id),
-        getSeasonLogs(previous),
-        getBattleAdjustments(previous.id),
-      ]);
-      const prevStats = buildCrewStats({ crews, entries: prevEntries, members, logs: prevLogs });
-      const prevRanked: PodiumEntry[] = orderByAdjustments(
-        rankCrewStats(prevStats).map((r) => r.stat),
-        prevAdjustments,
-      ).map((stat, i) => ({ stat, rank: i + 1 }));
-      if (prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0) {
-        defending = { season: previous, ranked: prevRanked };
-        break;
-      }
+  for (const previous of endedSeasons) {
+    const [prevEntries, prevLogs, prevAdjustments] = await Promise.all([
+      getSeasonEntries(previous.id),
+      getSeasonLogs(previous),
+      getBattleAdjustments(previous.id),
+    ]);
+    const prevStats = buildCrewStats({ crews, entries: prevEntries, members, logs: prevLogs });
+    const prevParticipating = prevStats.filter((s) => s.entry !== null);
+    const prevRanked: PodiumEntry[] = orderByAdjustments(
+      rankCrewStats(prevStats).map((r) => r.stat),
+      prevAdjustments,
+    ).map((stat, i) => ({ stat, rank: i + 1 }));
+    const prevChampion =
+      prevRanked.length > 0 && prevRanked[0].stat.totalKm > 0 ? prevRanked[0].stat.crew.name : null;
+    endedSummaries.push({
+      id: previous.id,
+      name: previous.name,
+      periodLabel: seasonPeriodLabel(previous),
+      crewCount: prevParticipating.length,
+      championName: prevChampion,
+      ruleChips: seasonRuleChips(previous),
+      ranked: prevRanked.map((e) => ({
+        rank: e.rank,
+        crewId: e.stat.crew.id,
+        crewName: e.stat.crew.name,
+        totalKmLabel: `${formatKm(e.stat.totalKm)} km`,
+        avgLabel: `${formatKm(e.stat.avgPerMemberKm)}km`,
+        memberCount: e.stat.memberCount,
+      })),
+    });
+    if (
+      !defending &&
+      season &&
+      phase !== "ended" &&
+      previous.id !== season.id &&
+      prevRanked.length > 0 &&
+      prevRanked[0].stat.totalKm > 0
+    ) {
+      defending = { season: previous, ranked: prevRanked };
     }
   }
 
@@ -300,8 +352,9 @@ export default async function BoardPage() {
         />
       )}
 
-      {/* Hero */}
-      <section className="panel relative overflow-hidden p-5 sm:p-7">
+      {/* Hero — 진행 중/예정 시즌만 크게 노출. 종료된 시즌은 하단 슬림 블루 바로 간소화한다. */}
+      {season && phase && phase !== "ended" ? (
+      <section className="panel relative overflow-hidden p-5 sm:p-7" data-testid="board-season-hero">
         <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -355,17 +408,13 @@ export default async function BoardPage() {
           {season && phase !== "scheduled" && (
             <div className="flex shrink-0 items-center gap-3">
               <div className="panel-soft px-4 py-3 text-center">
-                <div className="text-[11px] font-semibold text-slate-500">
-                  {phase === "ended" ? "시즌 종료" : "시즌 종료까지"}
-                </div>
+                <div className="text-[11px] font-semibold text-slate-500">시즌 종료까지</div>
                 <div className="mt-0.5 text-2xl font-extrabold text-blue-600">
-                  {phase === "ended"
-                    ? "종료"
-                    : daysLeft !== null && daysLeft >= 0
-                      ? `D-${daysLeft}`
-                      : daysLeft === -1
-                        ? "종료"
-                        : `+${Math.abs(daysLeft ?? 0)}일`}
+                  {daysLeft !== null && daysLeft >= 0
+                    ? `D-${daysLeft}`
+                    : daysLeft === -1
+                      ? "종료"
+                      : `+${Math.abs(daysLeft ?? 0)}일`}
                 </div>
               </div>
               <div className="panel-soft px-4 py-3 text-center">
@@ -405,15 +454,21 @@ export default async function BoardPage() {
           </div>
         )}
 
-        <div className="relative mt-4 flex flex-wrap gap-2">
-          <Link href="/ranking" className="btn-ghost !px-3.5 !py-2 !text-[12px]" data-testid="board-link-ranking">
-            🎽 공식기록 랭킹 →
-          </Link>
-          <Link href="/shop" className="btn-ghost !px-3.5 !py-2 !text-[12px]" data-testid="board-link-shop">
-            🛍️ 러닝 기어 샵 →
-          </Link>
-        </div>
       </section>
+      ) : phase === "ended" ? (
+        <section
+          className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+          data-testid="board-no-active-notice"
+        >
+          <p className="min-w-0 text-[13px] font-bold text-slate-700">
+            🏁 지금은 진행 중인 시즌이 없어요
+            <span className="ml-1 font-semibold text-slate-500">· 최근 종료 시즌 결과는 아래에서 확인할 수 있어요</span>
+          </p>
+          <Link href="/hall" className="whitespace-nowrap text-[11.5px] font-extrabold text-blue-600 hover:underline">
+            🏆 명예의 전당 →
+          </Link>
+        </section>
+      ) : null}
 
       {!season || !phase ? (
         <section className="panel p-8 text-center">
@@ -615,6 +670,9 @@ export default async function BoardPage() {
           )}
         </>
       )}
+
+      {/* 페이지 최하단 — 종료된 시즌 슬림 블루 그라데이션 바 (탭하면 인정 규칙·최종 포디움 모달) */}
+      <EndedSeasonBars items={endedSummaries} />
     </div>
   );
 }

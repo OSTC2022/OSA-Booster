@@ -160,16 +160,10 @@ export function RankingFilterBar({
                 role="tab"
                 aria-selected={isActive}
                 data-testid={`ranking-age-${t.id}`}
-                className={`rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                  isActive
-                    ? "bg-slate-900 text-white"
-                    : "border border-sky-100 bg-white text-slate-600 hover:bg-sky-50"
-                }`}
+                className={pillClass(isActive)}
               >
                 {t.label}
-                <span className={`ml-1 ${isActive ? "text-slate-300" : "text-slate-400"}`}>
-                  {counts.age[t.id] ?? 0}
-                </span>
+                <span className={countClass(isActive)}>{counts.age[t.id] ?? 0}</span>
               </Link>
             );
           })}
