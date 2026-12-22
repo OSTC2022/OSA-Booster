@@ -49,8 +49,13 @@ export function BoardSeasonHero({
       >
         <div className="pointer-events-none absolute -top-28 -right-24 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
 
-        {side === "front" ? (
-          <>
+        {/* 앞·뒤 면을 같은 그리드 칸에 겹쳐 둔다 — 플립해도 카드 높이는 항상 max(앞, 뒤)로 유지 */}
+        <div className="relative grid">
+        <div
+          className={`col-start-1 row-start-1 ${side === "front" ? "" : "invisible pointer-events-none"}`}
+          aria-hidden={side !== "front"}
+          data-testid="board-season-hero-front"
+        >
             <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-wide">
@@ -137,9 +142,12 @@ export function BoardSeasonHero({
                 </div>
               ) : null}
             </div>
-          </>
-        ) : (
-          <div className="relative" data-testid="board-season-hero-back">
+        </div>
+        <div
+          className={`col-start-1 row-start-1 h-full ${side === "back" ? "" : "invisible pointer-events-none"}`}
+          aria-hidden={side !== "back"}
+          data-testid="board-season-hero-back"
+        >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700">
@@ -173,7 +181,7 @@ export function BoardSeasonHero({
               />
             </div>
           </div>
-        )}
+        </div>
       </section>
     </div>
   );

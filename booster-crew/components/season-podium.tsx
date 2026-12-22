@@ -209,8 +209,13 @@ export function SeasonPodium({
         <div className="pointer-events-none absolute -top-24 left-1/2 h-64 w-[520px] -translate-x-1/2 rounded-full bg-amber-50 blur-3xl" />
         <div className="pointer-events-none absolute -right-16 top-10 h-44 w-44 rounded-full bg-blue-50 blur-3xl" />
 
-        {side === "front" ? (
-        <>
+        {/* 앞·뒤 면을 같은 그리드 칸에 겹쳐 둔다 — 플립해도 카드 높이는 항상 max(앞, 뒤)로 유지 */}
+        <div className="relative grid">
+        <div
+          className={`col-start-1 row-start-1 ${side === "front" ? "" : "invisible pointer-events-none"}`}
+          aria-hidden={side !== "front"}
+          data-testid="podium-crews-front"
+        >
         <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold tracking-wide text-amber-700">
@@ -303,9 +308,12 @@ export function SeasonPodium({
             )}
           </>
         )}
-        </>
-        ) : (
-          <div className="relative" data-testid="podium-crews-back">
+        </div>
+        <div
+          className={`col-start-1 row-start-1 h-full ${side === "back" ? "" : "invisible pointer-events-none"}`}
+          aria-hidden={side !== "back"}
+          data-testid="podium-crews-back"
+        >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold tracking-wide text-amber-700">
@@ -339,7 +347,7 @@ export function SeasonPodium({
               />
             </div>
           </div>
-        )}
+        </div>
       </section>
       </div>
 
