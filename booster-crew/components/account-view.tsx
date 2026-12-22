@@ -6,9 +6,11 @@ import { useRef, useState } from "react";
 
 import { CrewModal } from "@/components/crew-modal";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
+import { compressCoverImage } from "@/components/image-uploader";
 import { MemberAvatar } from "@/components/member-avatar";
 import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
 import { formatPhone } from "@/lib/format";
+import { formatBytesLabel } from "@/lib/media-shared";
 import { FEATURED_PB_OPTIONS, normalizeFeaturedPb, normalizePbDetails, type FeaturedPbKey, type PbDetails } from "@/lib/pb";
 
 type Props = {
@@ -28,6 +30,8 @@ type Props = {
   profile: {
     bio: string;
     avatarUrl?: string;
+    /** MY CARD 배경·뒷면 카드 배경 사진 URL (avatarUrl 과 별개) */
+    coverPhotoUrl?: string;
     instagramHandle?: string;
     pb5k: string;
     pb10k: string;
@@ -67,6 +71,12 @@ export function AccountView({
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  // 카드 배경 사진 (MY CARD 배경·뒷면) — 프로필 원 사진과 별도
+  const [coverPhotoUrl, setCoverPhotoUrl] = useState<string | null>(profile.coverPhotoUrl || null);
+  const [coverBusy, setCoverBusy] = useState<"upload" | "delete" | null>(null);
+  const [coverMsg, setCoverMsg] = useState<string | null>(null);
+  const [coverErr, setCoverErr] = useState<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const [pb5k, setPb5k] = useState(profile.pb5k ?? "");
   const [pb10k, setPb10k] = useState(profile.pb10k ?? "");
   const [pbHalf, setPbHalf] = useState(profile.pbHalf ?? "");
@@ -161,6 +171,56 @@ export function AccountView({
       setProfileErr(err instanceof Error ? err.message : "오류가 발생했습니다.");
     } finally {
       setAvatarBusy(false);
+    }
+  }
+
+  async function onUploadCoverPhoto(file: File) {
+    setCoverErr(null);
+    setCoverMsg(null);
+    if (!file.type.startsWith("image/")) {
+      setCoverErr("이미지 파일(jpg·png·webp)만 올릴 수 있어요.");
+      return;
+    }
+    setCoverBusy("upload");
+    try {
+      const { blob, size } = await compressCoverImage(file);
+      const ext = blob.type === "image/webp" ? "webp" : blob.type === "image/png" ? "png" : "jpg";
+      const form = new FormData();
+      form.append("file", new File([blob], `card-cover.${ext}`, { type: blob.type }));
+      const res = await fetch("/api/me/cover-photo", { method: "POST", body: form });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true || typeof data.url !== "string") {
+        throw new Error(typeof data.error === "string" ? data.error : "카드 배경 사진을 저장하지 못했습니다.");
+      }
+      setCoverPhotoUrl(data.url);
+      setCoverMsg(
+        `카드 배경 사진을 저장했습니다. (${formatBytesLabel(size)} 자동 압축) 홈 MY CARD 앞면 배경과 뒤집었을 때 뒷면에 바로 반영됩니다.`,
+      );
+      router.refresh();
+    } catch (err) {
+      setCoverErr(err instanceof Error ? err.message : "카드 배경 사진을 저장하지 못했습니다.");
+    } finally {
+      setCoverBusy(null);
+    }
+  }
+
+  async function onDeleteCoverPhoto() {
+    setCoverErr(null);
+    setCoverMsg(null);
+    setCoverBusy("delete");
+    try {
+      const res = await fetch("/api/me/cover-photo", { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok !== true) {
+        throw new Error(typeof data.error === "string" ? data.error : "카드 배경 사진을 삭제하지 못했습니다.");
+      }
+      setCoverPhotoUrl(null);
+      setCoverMsg("카드 배경 사진을 삭제했습니다. 홈 MY CARD는 깔끔한 기본 배경으로 돌아갑니다.");
+      router.refresh();
+    } catch (err) {
+      setCoverErr(err instanceof Error ? err.message : "카드 배경 사진을 삭제하지 못했습니다.");
+    } finally {
+      setCoverBusy(null);
     }
   }
 
@@ -538,6 +598,91 @@ export function AccountView({
                   >
                     🗑️ 사진 삭제
                   </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* 카드 배경 사진 (MY CARD 배경·뒷면) — 프로필 원 사진과 별개로 업로드/교체/삭제 */}
+          <div
+            id="cover-photo"
+            data-testid="account-cover-photo-section"
+            className="scroll-mt-20 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div
+                data-testid="account-cover-photo-preview"
+                className="relative aspect-[3/4] w-[108px] shrink-0 overflow-hidden rounded-xl border border-sky-200 bg-gradient-to-br from-sky-100 via-white to-blue-50"
+              >
+                {coverPhotoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={coverPhotoUrl}
+                    alt="카드 배경 사진 미리보기"
+                    data-testid="account-cover-photo-img"
+                    className="h-full w-full object-cover object-center"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-[10.5px] font-bold text-slate-400">
+                    <span className="text-[20px] leading-none" aria-hidden="true">
+                      🖼️
+                    </span>
+                    미등록
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-extrabold text-slate-900">
+                  🖼️ 카드 배경 사진{" "}
+                  <span className="text-[11px] font-semibold text-slate-500">(MY CARD 배경 · 뒷면)</span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+                  홈 MY CARD 앞면에 은은하게 깔리고, 카드를 뒤집으면 사진이 가득 크게 보여요. 프로필 원 사진과 별도로
+                  관리되며, 세로 사진을 권장합니다(최대 1600px 자동 압축 · JPG/PNG/WebP).
+                </p>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  data-testid="account-cover-photo-file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    e.target.value = "";
+                    if (file) void onUploadCoverPhoto(file);
+                  }}
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn-ghost !py-1.5 !text-[12px]"
+                    disabled={coverBusy != null}
+                    data-testid="account-cover-photo-upload"
+                    onClick={() => coverInputRef.current?.click()}
+                  >
+                    {coverBusy === "upload" ? "저장 중…" : coverPhotoUrl ? "📷 카드 배경 사진 변경" : "📷 카드 배경 사진 업로드"}
+                  </button>
+                  {coverPhotoUrl ? (
+                    <button
+                      type="button"
+                      className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                      disabled={coverBusy != null}
+                      data-testid="account-cover-photo-remove"
+                      onClick={() => void onDeleteCoverPhoto()}
+                    >
+                      {coverBusy === "delete" ? "삭제 중…" : "🗑️ 카드 배경 사진 삭제"}
+                    </button>
+                  ) : null}
+                </div>
+                {coverErr ? (
+                  <p data-testid="account-cover-photo-error" className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600">
+                    {coverErr}
+                  </p>
+                ) : null}
+                {coverMsg ? (
+                  <p data-testid="account-cover-photo-msg" className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700">
+                    {coverMsg}
+                  </p>
                 ) : null}
               </div>
             </div>

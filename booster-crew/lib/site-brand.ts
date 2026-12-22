@@ -39,4 +39,4 @@ export const SITE_LOCALE = "ko_KR";
 export const SITE_LANG = "ko";
 
 /** Organization JSON-LD 로고 (정사각 아이콘) */
-export const SITE_LOGO_PATH = "/icon-512.png";
+export const SITE_LOGO_PATH = "/icon-512.png?v=9";

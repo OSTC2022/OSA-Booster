@@ -22,6 +22,7 @@ type ProfileMember = Pick<
   | "platform_role"
   | "bio"
   | "avatar_url"
+  | "cover_photo_url"
   | "instagram_handle"
   | "pb_5k"
   | "pb_10k"
@@ -55,7 +56,7 @@ export async function GET(
   const [{ data: memberData }, session] = await Promise.all([
     db
       .from("crew_members")
-      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, created_at")
+      .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, cover_photo_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, created_at")
       .eq("id", id)
       .maybeSingle(),
     getSession(),
@@ -212,6 +213,8 @@ export async function GET(
       garminConnected: Boolean(garminRes.data),
       bio: member.bio ?? null,
       avatarUrl: member.avatar_url ?? null,
+      /** MY CARD 배경·뒷면 카드 배경 사진 (프로필 원 avatarUrl 과 별개 — 없으면 카드 배경·뒷면에 아무 사진도 쓰지 않는다) */
+      coverPhotoUrl: member.cover_photo_url ?? null,
       instagramHandle: member.instagram_handle ?? null,
       pbs: {
         pb5k: member.pb_5k ?? null,

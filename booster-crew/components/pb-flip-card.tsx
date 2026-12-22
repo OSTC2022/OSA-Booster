@@ -47,8 +47,23 @@ export function PbFlipCard({
             <span className="text-[11px] font-extrabold tracking-wide text-blue-50">
               🏅 대표 PB · {label.toUpperCase()}
             </span>
-            <span className="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white/95">
-              ↻ 눌러서 달성 대회
+            <span
+              data-testid={`${testId}-flip-icon`}
+              aria-hidden="true"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20 text-white/95"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
             </span>
           </span>
           <span className="mt-1 flex items-baseline gap-2">
@@ -90,7 +105,24 @@ export function PbFlipCard({
               달성 대회 정보 미입력 · 프로필에서 추가
             </span>
           )}
-          <span className="mt-0.5 text-[9.5px] font-semibold text-sky-300">↩ 다시 누르면 앞면</span>
+          <span
+            data-testid={`${testId}-back-flip-icon`}
+            aria-hidden="true"
+            className="absolute right-3 bottom-2.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-sky-100"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 12a9 9 0 1 0 2.64-6.36" />
+              <path d="M3 21v-6h6" />
+            </svg>
+          </span>
         </span>
       </span>
     </button>

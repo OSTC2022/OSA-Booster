@@ -41,6 +41,8 @@ type Profile = {
   garminConnected: boolean;
   bio: string | null;
   avatarUrl?: string | null;
+  /** MY CARD 배경·뒷면 카드 배경 사진 — 없으면 카드 배경·뒷면에 아무 사진도 쓰지 않는다 (프로필 원 사진도 안 쓴다) */
+  coverPhotoUrl?: string | null;
   instagramHandle?: string | null;
   pbs: { pb5k: string | null; pb10k: string | null; pbHalf: string | null; pbFull: string | null };
   featuredPb?: string | null;
@@ -346,18 +348,19 @@ export function MemberNameButton({
                   </button>
                 </div>
 
-                {/* 회원 프로필 카드 — 사진을 흐릿하게 깐 배경 + 우측 상단 `↻ 사진` 으로 원본 사진 풀블리드 3D 플립
-                    (다른 회원도 프로필 모달에서 눌러볼 수 있음) */}
+                {/* 회원 프로필 카드 — 카드 배경 사진(coverPhotoUrl)이 있을 때만 은은하게 깐 배경 + 우측 상단 `↻` 아이콘으로 풀블리드 3D 플립
+                    · 배경 사진이 없으면 플립 버튼 자체를 숨기고 깔끔한 블루톤 라이트 기본 배경 (프로필 원 사진은 배경·뒷면에 쓰지 않는다) */}
                 <div className="[perspective:1400px]" data-testid="member-profile-card-flip-wrap">
                   <RoomHeroFlip
                     testIdPrefix="member-profile"
                     backClassName="rounded-2xl"
-                    flipAriaLabel={`${profile.name} 님의 프로필 사진 크게 보기`}
-                    flipTitle="뒤집어서 프로필 사진(원본) 풀블리드로 보기"
-                    backAriaLabel="카드 앞면으로 돌아가기"
+                    showFlipButton={Boolean(profile.coverPhotoUrl)}
+                    flipAriaLabel="카드 뒤집기"
+                    flipTitle="뒤집어서 카드 배경 사진 보기"
+                    backAriaLabel="앞면으로 돌아가기"
                     front={
                       <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-white">
-                        {profile.avatarUrl ? (
+                        {profile.coverPhotoUrl ? (
                           <div
                             className="pointer-events-none absolute inset-0 overflow-hidden"
                             aria-hidden="true"
@@ -365,14 +368,26 @@ export function MemberNameButton({
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={profile.avatarUrl}
+                              src={profile.coverPhotoUrl}
                               alt=""
                               className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
                             />
                             <div className="my-card-cover-scrim absolute inset-0" />
                           </div>
-                        ) : null}
-                        <div className="relative flex min-h-[112px] items-center gap-3 p-3.5 pr-[62px]">
+                        ) : (
+                          <div
+                            className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-br from-sky-50 via-white to-blue-50"
+                            aria-hidden="true"
+                            data-testid="member-profile-card-default-bg"
+                          >
+                            <div className="absolute -right-12 -top-14 h-36 w-36 rounded-full bg-blue-100/70 blur-3xl" />
+                          </div>
+                        )}
+                        <div
+                          className={`relative flex min-h-[112px] items-center gap-3 p-3.5 ${
+                            profile.coverPhotoUrl ? "pr-[44px]" : "pr-3.5"
+                          }`}
+                        >
                           <MemberAvatar
                             name={profile.name}
                             avatarUrl={profile.avatarUrl ?? null}
@@ -408,26 +423,16 @@ export function MemberNameButton({
                       </div>
                     }
                     back={
-                      profile.avatarUrl ? (
+                      profile.coverPhotoUrl ? (
                         <div className="absolute inset-0 overflow-hidden rounded-2xl" data-testid="member-profile-photo-back">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={profile.avatarUrl}
-                            alt={`${profile.name} 프로필 사진`}
+                            src={profile.coverPhotoUrl}
+                            alt={`${profile.name} 카드 배경 사진`}
                             className="absolute inset-0 h-full w-full object-cover object-center"
                           />
                         </div>
-                      ) : (
-                        <div
-                          data-testid="member-profile-photo-back-empty"
-                          className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
-                        >
-                          <span className="text-[24px] leading-none" aria-hidden="true">
-                            🖼️
-                          </span>
-                          <p className="text-[12px] font-extrabold text-slate-700">등록된 프로필 사진이 없어요</p>
-                        </div>
-                      )
+                      ) : null
                     }
                   />
                 </div>

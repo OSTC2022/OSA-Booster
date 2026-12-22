@@ -4,8 +4,9 @@ import { useState, type ReactNode } from "react";
 
 /**
  * 3D 카드 플립 래퍼 (크루방 히어로 카드 · /home MY CREW · MY CARD · 프로필 모달 공용)
- *  · 앞면: 기존 카드 내용 (우측 상단 모서리 `↻ 사진` 버튼 — 로그인한 모든 회원 누구나 클릭 가능)
- *  · 뒷면: 사진(커버/프로필) 풀블리드 — 텍스트·지표 없이 사진만 (우측 상단 `↩ 앞면` 버튼)
+ *  · 앞면: 기존 카드 내용 (우측 상단 모서리 `↻` 아이콘 전용 미니 원형 버튼 — 글자 없음)
+ *  · 뒷면: 사진(커버/카드 배경) 풀블리드 — 텍스트·지표 없이 사진만 (우측 상단 `↩` 아이콘 전용 버튼)
+ *  · showFlipButton=false 이면 뒤집기 버튼을 아예 그리지 않는다 (배경 사진이 없는 타인 카드)
  *  · 부모 요소에 CSS perspective 를 준다: className 에 `[perspective:1600px]`
  *  · testIdPrefix 로 요소별 testid 를 구분한다 (기본 room-hero → room-hero-flip 등 기존 크루방과 동일)
  */
@@ -17,11 +18,10 @@ export function RoomHeroFlip({
   innerClassName = "",
   frontClassName = "",
   backClassName = "",
-  buttonLabel = "사진",
-  backButtonLabel = "↩ 앞면",
-  flipAriaLabel = "카드를 뒤집어 크루 커버 사진 보기",
-  flipTitle = "뒤집어서 크루 단체사진(커버) 보기",
-  backAriaLabel = "카드 앞면으로 돌아가기",
+  showFlipButton = true,
+  flipAriaLabel = "카드 뒤집기",
+  flipTitle = "카드 뒤집기",
+  backAriaLabel = "앞면으로 돌아가기",
 }: {
   front: ReactNode;
   back: ReactNode;
@@ -31,8 +31,8 @@ export function RoomHeroFlip({
   innerClassName?: string;
   frontClassName?: string;
   backClassName?: string;
-  buttonLabel?: string;
-  backButtonLabel?: string;
+  /** false 면 앞면·뒷면 뒤집기 버튼을 모두 숨긴다 */
+  showFlipButton?: boolean;
   flipAriaLabel?: string;
   flipTitle?: string;
   backAriaLabel?: string;
@@ -56,30 +56,31 @@ export function RoomHeroFlip({
           className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${frontClassName}`}
         >
           {front}
-          <button
-            type="button"
-            data-testid={`${testIdPrefix}-flip-button`}
-            aria-label={flipAriaLabel}
-            aria-pressed={flipped}
-            title={flipTitle}
-            onClick={() => setFlipped(true)}
-            className="absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded-full border border-white/80 bg-white/85 px-2 py-1 text-[10.5px] leading-none font-extrabold whitespace-nowrap text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {showFlipButton ? (
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-flip-button`}
+              aria-label={flipAriaLabel}
+              aria-pressed={flipped}
+              title={flipTitle}
+              onClick={() => setFlipped(true)}
+              className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
             >
-              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-              <path d="M21 3v6h-6" />
-            </svg>
-            {buttonLabel}
-          </button>
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
+            </button>
+          ) : null}
         </div>
 
         {/* 뒷면 — 사진 풀블리드 */}
@@ -88,15 +89,30 @@ export function RoomHeroFlip({
           className={`absolute inset-0 overflow-hidden [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${backClassName}`}
         >
           {back}
-          <button
-            type="button"
-            data-testid={`${testIdPrefix}-flip-back-button`}
-            aria-label={backAriaLabel}
-            onClick={() => setFlipped(false)}
-            className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 rounded-full border border-white/30 bg-slate-900/45 px-2.5 py-1 text-[10.5px] leading-none font-extrabold whitespace-nowrap text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
-          >
-            {backButtonLabel}
-          </button>
+          {showFlipButton ? (
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-flip-back-button`}
+              aria-label={backAriaLabel}
+              title={backAriaLabel}
+              onClick={() => setFlipped(false)}
+              className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-slate-900/45 text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 2.64-6.36" />
+                <path d="M3 21v-6h6" />
+              </svg>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

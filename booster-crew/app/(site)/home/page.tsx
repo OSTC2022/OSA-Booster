@@ -280,6 +280,8 @@ export default async function HomePage({
     memberAvatars: [] as { id: string; name: string; avatarUrl: string | null }[],
   };
   const myAvatarUrl = member.avatar_url ?? null;
+  /** MY CARD 배경·뒷면 카드 배경 사진 — 프로필 원(avatar_url)과 별개. 없으면 아바타를 배경/뒷면에 절대 쓰지 않는다 */
+  const myCardCoverUrl = member.cover_photo_url ?? null;
   const canManageCrew = member.crew_role === "owner" || member.crew_role === "manager";
   const memberCountValue = myEntry?.memberCount ?? members.length;
   const crewRegionKey = myEntry?.region ?? crew.region;
@@ -421,9 +423,9 @@ export default async function HomePage({
             className="flex flex-1 flex-col"
             innerClassName="flex flex-1 flex-col"
             frontClassName="flex flex-1 flex-col"
-            flipAriaLabel="카드를 뒤집어 크루 단체사진(커버) 보기"
+            flipAriaLabel="카드 뒤집기"
             flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
-            backAriaLabel="카드 앞면으로 돌아가기"
+            backAriaLabel="앞면으로 돌아가기"
             front={
               <>
                 {/* 은은한 크루 단체사진 커버 + 가독성 스크림 (크루방 히어로 카드와 동일한 풍부한 스타일) */}
@@ -450,9 +452,9 @@ export default async function HomePage({
 
                 {/* MY CARD 와 동일한 패딩(p-5 / sm:p-6)·상단 액션 행(30px)으로 아바타·라인을 픽셀 단위 정렬 */}
                 <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-                  {/* 상단 액션 행 — 우측 `↻ 사진` 플립 버튼(62px) 자리를 비워 두고 크루 코드·입장 링크를 오른쪽 정렬 */}
+                  {/* 상단 액션 행 — 우측 `↻` 아이콘 전용 플립 버튼(32px) 자리를 비워 두고 크루 코드·입장 링크를 오른쪽 정렬 */}
                   <div
-                    className="flex min-h-[30px] items-center justify-end pr-[62px]"
+                    className="flex min-h-[30px] items-center justify-end pr-[44px]"
                     data-testid="home-crew-action-row"
                   >
                     <CrewCodeReveal
@@ -644,7 +646,8 @@ export default async function HomePage({
         myCard={
         <article
           data-testid="home-my-card"
-          data-has-cover={myAvatarUrl ? "true" : "false"}
+          data-has-cover={myCardCoverUrl ? "true" : "false"}
+          data-has-avatar={myAvatarUrl ? "true" : "false"}
           className="panel relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]"
         >
           <span
@@ -657,29 +660,38 @@ export default async function HomePage({
             className="flex flex-1 flex-col"
             innerClassName="flex flex-1 flex-col"
             frontClassName="flex flex-1 flex-col"
-            flipAriaLabel="카드를 뒤집어 내 프로필 사진 크게 보기"
-            flipTitle="뒤집어서 내 프로필 사진(원본) 풀블리드로 보기"
-            backAriaLabel="카드 앞면으로 돌아가기"
+            flipAriaLabel="카드 뒤집기"
+            flipTitle="뒤집어서 카드 배경 사진 보기"
+            backAriaLabel="앞면으로 돌아가기"
             front={
               <>
-                {/* 본인 프로필 사진을 은은하고 흐릿하게 깔아 감성 업 — 흰색 소프트 스크림으로 텍스트 가독성 유지 */}
-                {myAvatarUrl ? (
+                {/* 카드 배경 사진이 있을 때만 은은하게 블러 배경으로 깔아 감성 업 — 흰색 소프트 스크림으로 가독성 유지 */}
+                {myCardCoverUrl ? (
                   <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" data-testid="home-my-card-cover">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={myAvatarUrl}
+                      src={myCardCoverUrl}
                       alt=""
                       className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
                     />
                     <div className="my-card-cover-scrim absolute inset-0" />
                   </div>
                 ) : (
-                  <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-50 blur-3xl" aria-hidden="true" />
+                  /* 카드 배경 사진이 없을 때 — 깔끔한 블루톤 라이트 기본 카드 배경 (프로필 원 사진은 쓰지 않는다) */
+                  <div
+                    className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-br from-sky-50 via-white to-blue-50"
+                    aria-hidden="true"
+                    data-testid="home-my-card-default-bg"
+                  >
+                    <div className="absolute inset-x-0 top-1.5 h-28 bg-gradient-to-br from-blue-100/70 via-sky-50/40 to-transparent" />
+                    <div className="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-blue-100/70 blur-3xl" />
+                    <div className="absolute -left-14 bottom-0 h-40 w-40 rounded-full bg-sky-100/70 blur-3xl" />
+                  </div>
                 )}
                 <div className="relative flex flex-1 flex-col p-5 sm:p-6">
                   <div className="relative flex flex-1 flex-col">
-            {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)로 아바타·라인을 맞춘다 */}
-            <div className="flex min-h-[30px] items-center justify-end pr-[62px]" data-testid="home-my-card-action-row">
+            {/* 상단 액션 행 — MY CREW 의 크루 코드/입장 링크 행과 같은 높이(30px)·같은 여백(pr-[44px])으로 아바타·라인을 맞춘다 */}
+            <div className="flex min-h-[30px] items-center justify-end pr-[44px]" data-testid="home-my-card-action-row">
               <MyCardSocial
                 memberId={member.id}
                 initialLikeCount={mySocial.likeCount}
@@ -859,12 +871,12 @@ export default async function HomePage({
               </>
             }
             back={
-              myAvatarUrl ? (
+              myCardCoverUrl ? (
                 <div className="absolute inset-0" data-testid="home-my-card-photo-back">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={myAvatarUrl}
-                    alt={`${member.name} 프로필 사진`}
+                    src={myCardCoverUrl}
+                    alt={`${member.name} 카드 배경 사진`}
                     className="absolute inset-0 h-full w-full object-cover object-center"
                   />
                 </div>
@@ -876,12 +888,16 @@ export default async function HomePage({
                   <span className="text-[28px] leading-none" aria-hidden="true">
                     🖼️
                   </span>
-                  <p className="text-[13px] font-extrabold text-slate-700">등록된 프로필 사진이 없어요</p>
+                  <p className="text-[13px] font-extrabold text-slate-700">카드 배경 사진이 없어요</p>
                   <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                    계정 설정에서 프로필 사진을 올리면 카드 뒷면에 크게 보입니다.
+                    카드 배경 사진을 올리면 MY CARD 앞면에 은은하게 깔리고, 뒤집었을 때 사진이 크게 보입니다.
                   </p>
-                  <Link href="/account" className="mt-1 text-[11px] font-extrabold text-blue-700 hover:underline">
-                    계정 설정에서 사진 올리기 →
+                  <Link
+                    href="/account#cover-photo"
+                    data-testid="home-my-card-cover-upload-link"
+                    className="mt-1 inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-blue-700"
+                  >
+                    + 카드 배경 사진 올리기
                   </Link>
                 </div>
               )

@@ -13,7 +13,7 @@ export function CrewOneMark({ className = "h-9 w-9" }: { className?: string }) {
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/crewone-symbol.png?v=8"
+        src="/crewone-symbol.png?v=9"
         alt=""
         data-testid="crewone-mark"
         className="h-full w-full object-contain"
@@ -54,7 +54,7 @@ export function CrewOneLogo({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/crewone-symbol.png?v=8"
+        src="/crewone-symbol.png?v=9"
         alt=""
         data-testid="crewone-mark"
         className={`max-w-none shrink-0 object-contain ${markImg}`}
@@ -63,7 +63,7 @@ export function CrewOneLogo({
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/crewone-logo.png?v=8"
+      src="/crewone-logo.png?v=9"
       alt={`${BRAND_NAME} (${BRAND_EN})`}
       data-testid="crewone-wordmark"
       className={`${sizeClass} w-auto shrink-0 object-contain`}
@@ -90,7 +90,7 @@ export function CrewOneWordmark({ className = "h-16" }: { className?: string }) 
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/crewone-wordmark.png?v=8"
+      src="/crewone-wordmark.png?v=9"
       alt={`${BRAND_NAME} (${BRAND_EN})`}
       data-testid="crewone-wordmark"
       className={`${className} w-auto object-contain`}

@@ -167,7 +167,7 @@ async function renderOfficialPbPng(input: {
   ctx.stroke();
 
   // 헤더 — CrewOne 심볼(흰 라운드 타일) + 워드마크
-  const logo = await loadImage("/crewone-symbol.png?v=8");
+  const logo = await loadImage("/crewone-symbol.png?v=9");
   const boxX = 84;
   const boxY = 86;
   const boxS = 108;
@@ -417,7 +417,7 @@ export function OfficialPbCard({
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.6)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/crewone-symbol.png?v=8" alt="" className="h-8 w-8 object-contain" />
+              <img src="/crewone-symbol.png?v=9" alt="" className="h-8 w-8 object-contain" />
             </span>
             <div className="min-w-0 leading-none">
               <div className="text-[15px] font-extrabold tracking-tight">

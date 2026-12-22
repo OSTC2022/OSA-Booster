@@ -69,6 +69,7 @@ export default async function AccountPage() {
         profile={{
           bio: member.bio ?? "",
           avatarUrl: member.avatar_url ?? "",
+          coverPhotoUrl: member.cover_photo_url ?? "",
           instagramHandle: member.instagram_handle ?? "",
           pb5k: member.pb_5k ?? "",
           pb10k: member.pb_10k ?? "",

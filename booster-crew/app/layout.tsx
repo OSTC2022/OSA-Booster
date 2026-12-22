@@ -60,16 +60,23 @@ export const metadata: Metadata = {
   ...(NAVER_SITE_VERIFICATION
     ? { verification: { other: { "naver-site-verification": NAVER_SITE_VERIFICATION } } }
     : {}),
-  // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다
+  // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다 (?v=9 — 크루원 ∞ 심볼 전면 교체)
   icons: {
     icon: [
-      { url: "/crewone-icon.svg?v=8", type: "image/svg+xml", sizes: "any" },
-      { url: "/icon-192.png?v=8", type: "image/png", sizes: "192x192" },
-      { url: "/icon-512.png?v=8", type: "image/png", sizes: "512x512" },
-      { url: "/favicon.ico?v=8", sizes: "any" },
+      { url: "/favicon.ico?v=9", sizes: "any" },
+      { url: "/favicon-32x32.png?v=9", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png?v=9", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-48x48.png?v=9", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96x96.png?v=9", sizes: "96x96", type: "image/png" },
+      { url: "/crewone-icon.svg?v=9", type: "image/svg+xml", sizes: "any" },
+      { url: "/icon-192.png?v=9", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png?v=9", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: [{ url: "/favicon.ico?v=8", sizes: "any" }],
-    apple: [{ url: "/apple-icon.png?v=8", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/favicon.ico?v=9", sizes: "any" }],
+    apple: [
+      { url: "/apple-touch-icon.png?v=9", sizes: "180x180", type: "image/png" },
+      { url: "/apple-icon.png?v=9", sizes: "180x180", type: "image/png" },
+    ],
   },
   manifest: "/manifest.webmanifest",
   openGraph: {
