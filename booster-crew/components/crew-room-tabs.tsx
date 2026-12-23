@@ -460,7 +460,7 @@ export function CrewRoomTabs({
         testId="crew-room-tabs"
         compact
         twoRow={twoRow}
-        indicator
+        centerActiveOnMount
         rememberScrollKey={`crew-room-tabs:${crewId}`}
         onItemSelect={handleItemSelect}
         leading={
