@@ -139,7 +139,7 @@ const ACCOUNT_HASH_TAB: Record<string, AccountTabKey> = {
 
 /**
  * /account — 프로필·기본정보·로그인 계정·PB·대표 PB·크루 나가기 설정 화면
- *  · 최상단: /home 과 동일한 실시간 MY CARD 미리보기 (꾸미기·소개·색상 변경 즉시 반영)
+ *  · 최상단: /home 과 동일한 실시간 MY CARD 미리보기 (꾸미기·소개·색상 변경 즉시 반영) — 기본 접힘, 1줄 토글 바를 누르면 펼침/접힘
  *  · 그 아래: 가로 슬라이드 탭 6개 — 내 프로필 · 기본 정보 · 로그인 계정 · 내 크루(크루 나가기 포함) · 내 가입 현황 · 차단 회원 관리
  *  · 탭 전환은 HChipStrip(크루방 상단 탭과 같은 칩 규격·칩 자체 활성 표시)으로 하고, 페이지 이동 없이 즉시 패널을 바꾼다
  *  · ?tab= 값과 해시 링크(#cover-photo 등)를 지원하고, 탭을 누르면 주소의 ?tab= 만 조용히 바꾼다
@@ -186,6 +186,9 @@ export function AccountView({
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
+
+  // 상단 MY CARD 미리보기 — 기본 접힘(1줄 토글 바만 보이고 클릭 시 펼침/접힘)
+  const [cardOpen, setCardOpen] = useState(false);
 
   // 하단 가로 슬라이드 탭 6개 — 내 프로필 · 기본 정보 · 로그인 계정 · 내 크루 · 내 가입 현황 · 차단 회원 관리
   const [tab, setTab] = useState<AccountTabKey>(initialTab);
@@ -625,7 +628,7 @@ export function AccountView({
           </div>
         </div>
       )}
-      {/* 1) 최상단 — /home 과 동일한 실시간 MY CARD 미리보기 */}
+      {/* 1) 최상단 — /home 과 동일한 실시간 MY CARD 미리보기 (기본 접힘 · 1줄 토글 바 클릭 시 펼침/접힘) */}
       <section data-testid="account-card-section" className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h1 className="text-[15px] font-extrabold tracking-tight text-slate-900">⚙️ 프로필 수정</h1>
@@ -637,7 +640,42 @@ export function AccountView({
             🏃 내 기록 · 훈련 페이스 보기 →
           </Link>
         </div>
-        {renderMyCard("account-my-card")}
+        <button
+          type="button"
+          data-testid="account-my-card-toggle"
+          aria-expanded={cardOpen}
+          aria-controls="account-my-card-panel"
+          aria-label={cardOpen ? "MY CARD 미리보기 접기" : "MY CARD 미리보기 펼치기"}
+          onClick={() => setCardOpen((v) => !v)}
+          className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white px-3.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-blue-300 hover:bg-sky-50/70"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 text-[12.5px] font-extrabold tracking-tight text-slate-900">🪪 MY CARD 미리보기</span>
+            <span className="hidden truncate text-[11px] font-semibold text-slate-400 sm:inline">
+              프로필을 바꾸면 카드에 바로 반영돼요
+            </span>
+          </span>
+          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-sky-100 bg-sky-50/80 px-2.5 text-[11px] font-extrabold text-blue-700">
+            {cardOpen ? "접기" : "펼치기"}
+            <svg
+              viewBox="0 0 24 24"
+              className={`h-3 w-3 transition-transform duration-200 ${cardOpen ? "rotate-180" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+        {cardOpen && (
+          <div id="account-my-card-panel" data-testid="account-my-card-panel" data-open="true">
+            {renderMyCard("account-my-card")}
+          </div>
+        )}
       </section>
 
 
