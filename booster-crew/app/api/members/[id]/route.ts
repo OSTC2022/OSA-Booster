@@ -183,7 +183,16 @@ export async function GET(
   // 크루원 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개) + MY CARD 꾸미기 반영
   const { badges, summary: badgeSummary } = badgeTask;
   const cardStats = cardUnlockStats({ badges, monthKm: badgeSummary.monthKm, pbFull: member.pb_full });
-  const cardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
+  const resolvedCard = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
+  // 플랫폼 관리자 여부·운영자 해금 플래그는 본인 또는 플랫폼 관리자에게만 그대로 내려 준다
+  //  · 다른 회원 화면·공개 API 응답에는 platformRole:'member' + adminUnlockAll/unlockNote 제거로 마스킹한다
+  const viewerIsSelfOrAdmin = Boolean(session && (session.member.id === member.id || isPlatformAdmin(session.member)));
+  const cardCustomization = viewerIsSelfOrAdmin
+    ? resolvedCard
+    : (() => {
+        const { adminUnlockAll: _adminUnlockAll, unlockNote: _unlockNote, ...publicCard } = resolvedCard;
+        return publicCard;
+      })();
 
   // PB 달성 대회 정보 (pb_details) + 공식기록 폴백
   const pbDetails = normalizePbDetails(member.pb_details);
@@ -214,10 +223,7 @@ export async function GET(
       team: team ? { name: team.name, color: team.color } : null,
       crewRole: member.crew_role,
       // 플랫폼 관리자 여부는 본인 또는 플랫폼 관리자(관리 콘솔)에게만 그대로 내려 준다 — 다른 회원 화면·응답에는 노출하지 않는다
-      platformRole:
-        session && (session.member.id === member.id || isPlatformAdmin(session.member))
-          ? member.platform_role
-          : "member",
+      platformRole: viewerIsSelfOrAdmin ? member.platform_role : "member",
       garminConnected: Boolean(garminRes.data),
       bio: member.bio ?? null,
       avatarUrl: member.avatar_url ?? null,
