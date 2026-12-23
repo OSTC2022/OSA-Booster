@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BadgeCollection } from "@/components/badge-collection";
+import { BackButton } from "@/components/back-button";
 import { CrewModal } from "@/components/crew-modal";
 import { MeCardSlider } from "@/components/me-card-slider";
 import { ShareCardStudio } from "@/components/share-card-studio";
@@ -130,6 +131,8 @@ type Props = {
   initialTab?: "vdot" | "records" | "badges";
   /** MY CARD 3칸 링크(VDOT · 마일리지 · 내 뱃지)로 바로 들어온 포커스 모드 — 상단 요약·시계 카드 숨김 */
   focusMode?: boolean;
+  /** from/returnTo 로 확정한 복귀 경로 — 있으면 ← 아이콘 버튼이 그곳으로 이동(없으면 safe router.back · fallback /me) */
+  returnTo?: string | null;
 };
 
 /** 내 훈련 러닝 기록 — 한 번에 펼쳐 보여 주는 개수 (이후 10개씩 '더 보기') */
@@ -166,6 +169,7 @@ export function MeView({
   garminBackfillEnabled = false,
   initialTab = "vdot",
   focusMode = false,
+  returnTo = null,
 }: Props) {
   const router = useRouter();
   // 2장 전환 카드(페이스표·VDOT 0 ↔ 러닝 기록 1) — /me?tab=logs#my-run-logs 로 들어오면 러닝 기록으로 바로 연다
@@ -447,7 +451,7 @@ export function MeView({
         </div>
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-        가민 러닝(야외·트레드밀·트레일·트랙)은 모두 마일리지에 반영되고, 최소 거리·일일 상한 등 룰에서 빠진 기록만 훈련 분석용으로 표시됩니다.
+        시계 러닝(야외·트레드밀·트레일·트랙)은 모두 마일리지에 반영되고, 최소 거리·일일 상한 등 룰에서 빠진 기록만 훈련 분석용으로 표시됩니다.
       </p>
       <p
         data-testid="records-visibility-hint"
@@ -858,33 +862,42 @@ export function MeView({
               <h2 className="text-[15px] font-extrabold text-slate-900">
                 VDOT 자동 산출 · 나의 훈련 페이스 기준표
               </h2>
-              <button
-                type="button"
-                data-testid="vdot-watch-button"
-                aria-haspopup="dialog"
-                onClick={() => setWatchOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100"
-              >
-                ⌚ 시계 연동
-              </button>
+              {/* VDOT 이 이미 계산돼 파란 카드가 보일 때만 상단 [⌚ 시계 연동] 유지 — 미연동 점선 안내박스의 버튼과 중복 제거 */}
+              {vdot ? (
+                <button
+                  type="button"
+                  data-testid="vdot-watch-button"
+                  aria-haspopup="dialog"
+                  onClick={() => setWatchOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11.5px] font-extrabold whitespace-nowrap text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100"
+                >
+                  ⌚ 시계 연동
+                </button>
+              ) : null}
             </div>
 
             {!vdot ? (
               <div className="mt-3 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-4 py-6 text-center" data-testid="vdot-empty">
                 <p className="text-[13px] font-bold text-slate-700">
-                  가민을 연동하고 최근 러닝을 기록하면 현재 실력 기준 VDOT와 훈련 페이스가 자동 계산됩니다.
+                  시계를 연동하고 최근 러닝을 기록하면 현재 실력 기준 VDOT와 훈련 페이스가 자동 계산됩니다.
                 </p>
                 <p className="mt-1 text-[12px] text-slate-500">
-                  최근 90일 이내 3km 이상의 가민 러닝 기록(야외 우선, 없으면 트레드밀 포함)을 기준으로 산출하며,
+                  최근 90일 이내 3km 이상의 러닝 기록(야외 우선, 없으면 트레드밀 포함)을 기준으로 산출하며,
                   예전에 입력한 PB는 VDOT 계산에 쓰지 않습니다.
                 </p>
-                {!garmin.connected ? (
-                  <a href="/api/me/garmin/start" className="btn-primary mt-3 !py-2 !text-[12px]">
-                    ⌚ 가민 자동 연동하기
-                  </a>
+                {!garmin.connected && !suunto.connected && !coros.connected ? (
+                  <button
+                    type="button"
+                    data-testid="vdot-watch-connect-button"
+                    aria-haspopup="dialog"
+                    onClick={() => setWatchOpen(true)}
+                    className="btn-primary mt-3 !py-2 !text-[12px]"
+                  >
+                    ⌚ 시계 연동하기
+                  </button>
                 ) : (
                   <p className="mt-2 text-[11.5px] font-semibold text-emerald-700">
-                    가민 연동은 되어 있습니다. 3km 이상 러닝을 기록하면 자동으로 표시됩니다.
+                    시계 연동은 되어 있습니다. 3km 이상 러닝을 기록하면 자동으로 표시됩니다.
                   </p>
                 )}
               </div>
@@ -893,7 +906,7 @@ export function MeView({
                 <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 px-4 py-4 text-white shadow-[0_14px_30px_-18px_rgba(37,99,235,0.75)] sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="text-[11px] font-extrabold tracking-wide text-blue-50">
-                      가민 실제 기록 자동 산출 · {vdot.level}
+                      시계 러닝 기록 자동 산출 · {vdot.level}
                     </div>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span data-testid="vdot-value" className="font-mono text-[34px] leading-none font-extrabold tracking-tight">
@@ -974,7 +987,8 @@ export function MeView({
                 <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
                   VDOT는 잭 대니얼스(J. Daniels) 공식을 사용합니다. 최근 90일 이내 3km 이상 야외 러닝(5km 이상
                   우선)을 먼저 사용하고, 없으면 최근 90일 1.5km 이상(실외 우선→트레드밀 포함), 그것도 없으면 전체 기간
-                  1km 이상 기록을 ‘보유 가민 기록 기반 참고치’로 활용합니다. 수기 입력 PB는 사용하지 않습니다.
+                  1km 이상 기록을 ‘보유 시계 기록 기반 참고치’로 활용합니다. 수기 입력 PB는 사용하지 않습니다.
+                  컨디션·지형·고도에 따라 조정해 주세요.
                   컨디션·지형·고도에 따라 조정해 주세요.
                 </p>
               </>
@@ -986,13 +1000,8 @@ export function MeView({
     <div className="space-y-5" data-testid="me-view">
       {focusSection !== null ? (
         <div className="flex items-center justify-between gap-2" data-testid="me-focus-bar">
-          <Link
-            href="/me"
-            data-testid="me-focus-back"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-50"
-          >
-            ← 내 기록 전체
-          </Link>
+          {/* ← 아이콘 전용 원형 버튼 — 누른 곳(MY CARD → /home · /account)으로 바로 복귀, 없으면 safe router.back() · fallback /me */}
+          <BackButton href={returnTo} fallbackHref="/me" testId="me-focus-back" />
           <span className="text-[11px] font-bold text-slate-400">
             {focusSection === "vdot" ? "VDOT · 훈련 페이스" : focusSection === "records" ? "러닝 기록" : "내 뱃지"}
           </span>

@@ -18,6 +18,8 @@ export type CrewCardTier = 0 | 1 | 2 | 3;
 export type CrewCardUnlockStats = {
   /** 크루가 획득한 단체 뱃지 수 (CrewBadgeResult.earned) */
   earnedBadges: number;
+  /** 운영자(총관리자)가 부여한 꾸미기 전체 해금(테스터 혜택) — 모든 티어 잠금 해제 */
+  unlockAll?: boolean;
 };
 
 export type CrewCardTopColorOption = {
@@ -100,6 +102,10 @@ export type CrewCardCustomization = {
   hidden: string[];
   /** 크루원 정보 공개 범위 (기본 full) */
   memberVisibility: CrewMemberVisibility;
+  /** 운영자 전용 — 꾸미기 전체 해금(테스터 혜택). true 면 모든 포인트 색상·글로우 티어가 열린다 */
+  adminUnlockAll?: boolean;
+  /** 운영자 메모(선택) — 일반 화면에는 노출하지 않는다 */
+  unlockNote?: string;
 };
 
 export const CREW_CARD_MAX_PICKED_BADGES = 3;
@@ -117,7 +123,7 @@ export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
 };
 
 export function isCrewCardTierUnlocked(tier: CrewCardTier, stats: CrewCardUnlockStats): boolean {
-  if (tier <= 0) return true;
+  if (tier <= 0 || stats.unlockAll) return true;
   if (tier === 1) return stats.earnedBadges >= 3;
   if (tier === 2) return stats.earnedBadges >= 6;
   return stats.earnedBadges >= 10;
@@ -195,7 +201,17 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
     hidden.push(id);
   }
   const memberVisibility = parseCrewMemberVisibility(rec.memberVisibility);
-  return { topColor, glow, badgeIds, hidden, memberVisibility };
+  const adminUnlockAll = rec.adminUnlockAll === true;
+  const rawNote = typeof rec.unlockNote === "string" ? rec.unlockNote.trim().slice(0, 80) : "";
+  return {
+    topColor,
+    glow,
+    badgeIds,
+    hidden,
+    memberVisibility,
+    ...(adminUnlockAll ? { adminUnlockAll: true } : {}),
+    ...(rawNote ? { unlockNote: rawNote } : {}),
+  };
 }
 
 /** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
@@ -203,13 +219,16 @@ export function resolveCrewCardCustomization(
   custom: CrewCardCustomization,
   stats: CrewCardUnlockStats,
 ): CrewCardCustomization {
+  const effectiveStats: CrewCardUnlockStats = custom.adminUnlockAll ? { ...stats, unlockAll: true } : stats;
   const top = getCrewTopColor(custom.topColor);
   const glow = getCrewGlow(custom.glow);
   return {
-    topColor: isCrewCardTierUnlocked(top.tier, stats) ? top.id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor,
-    glow: isCrewCardTierUnlocked(glow.tier, stats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
+    topColor: isCrewCardTierUnlocked(top.tier, effectiveStats) ? top.id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor,
+    glow: isCrewCardTierUnlocked(glow.tier, effectiveStats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
     badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CREW_CARD_DISPLAY_IDS.includes(id)) : [],
     memberVisibility: parseCrewMemberVisibility(custom.memberVisibility),
+    ...(custom.adminUnlockAll ? { adminUnlockAll: true } : {}),
+    ...(custom.unlockNote ? { unlockNote: custom.unlockNote } : {}),
   };
 }

@@ -906,7 +906,7 @@ export function LoginView({
                     id="signup-crew-code"
                     data-testid="signup-crew-code"
                     className="field font-mono tracking-[0.16em] uppercase"
-                    placeholder="예) ONESTEP"
+                    placeholder="예) RUNNING"
                     value={crewCode}
                     onChange={(e) => setCrewCode(normalizeCrewCodeInput(e.target.value))}
                     autoCapitalize="characters"
@@ -969,7 +969,7 @@ export function LoginView({
                       <input
                         id="signup-crew-main-spot"
                         className="field"
-                        placeholder="예) 오산종합운동장"
+                        placeholder="예) 종합운동장"
                         value={mainSpot}
                         onChange={(e) => setMainSpot(e.target.value)}
                         maxLength={60}
@@ -987,7 +987,7 @@ export function LoginView({
                     id="signup-crew-description"
                     rows={2}
                     className="field resize-none"
-                    placeholder="예) 매주 오산천을 달리는 아침 러닝 크루입니다."
+                    placeholder="예) 매주 한강을 달리는 아침 러닝 크루입니다."
                     value={crewDescription}
                     onChange={(e) => setCrewDescription(e.target.value.slice(0, CREW_DESCRIPTION_MAX))}
                     maxLength={CREW_DESCRIPTION_MAX}

@@ -976,7 +976,7 @@ export function AccountView({
                 data-testid="account-bio"
                 className="field"
                 maxLength={200}
-                placeholder="예) 오산천 10K 매일 뛰어요!"
+                placeholder="예) 한강 10K 매일 뛰어요!"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
               />
@@ -994,7 +994,7 @@ export function AccountView({
                   id="prof-instagram"
                   className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
                   maxLength={80}
-                  placeholder="아이디만 입력 (예: kyosiq)"
+                  placeholder="아이디만 입력 (예: running_id)"
                   value={instagramHandle}
                   onChange={(e) => setInstagramHandle(e.target.value)}
                   data-testid="account-instagram"

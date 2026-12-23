@@ -41,6 +41,15 @@ export function isCrewManager(member: Pick<CrewMemberRow, "crew_role"> | null | 
   return Boolean(member && (member.crew_role === "owner" || member.crew_role === "manager"));
 }
 
+/** 크루 공유 코드(초대 코드)로 크루 찾기 — 주간 훈련표 공유 링크 /t/{code}/{week} 에서 사용 */
+export async function findCrewByInviteCode(rawCode: string): Promise<CrewRow | null> {
+  const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  if (!code) return null;
+  const db = getDb();
+  const { data } = await db.from("crews").select("*").eq("invite_code", code).maybeSingle();
+  return (data as CrewRow | null) ?? null;
+}
+
 function memberNameOf(raw: SignupJoinRow["member"]): string {
   if (!raw) return "크루원";
   const name = Array.isArray(raw) ? raw[0]?.name : raw.name;
@@ -141,9 +150,11 @@ async function withdrawRsvpAttendance(crewId: string, dayId: string, memberId: s
 
 export async function loadTrainingWeekBundle(
   crew: CrewRow,
-  viewer: CrewMemberRow,
+  viewer: CrewMemberRow | null,
   weekStartInput?: string | null,
 ): Promise<TrainingWeekBundle> {
+  // viewer === null : 비로그인 공개 미리보기(공유 링크 /t/{code}/{week}) — 일정·참여 인원수만 공개, 참여자 이름·멤버 목록·편집 데이터는 숨긴다
+  const guest = viewer === null;
   const db = getDb();
   const todayKey = todayKstDateKey();
   const rawDate = normalizeDateKey(weekStartInput) ?? todayKey;
@@ -256,9 +267,10 @@ export async function loadTrainingWeekBundle(
       schedule_date_label: formatDateWithWeekdayLabel(date),
       map_href: resolveTrainingMapHref({ map_url: input.map_url, location_label: input.location_label }),
       signup_count: signups.length,
-      signups,
-      is_signed_up: signups.some((s) => s.member_id === viewer.id),
-      attended_member_ids: attendedByDayId.get(row.id) ?? [],
+      // 비로그인 공개 미리보기에는 참여자 이름을 내보내지 않는다(인원수만)
+      signups: guest ? [] : signups,
+      is_signed_up: viewer ? signups.some((s) => s.member_id === viewer.id) : false,
+      attended_member_ids: guest ? [] : (attendedByDayId.get(row.id) ?? []),
     };
   });
 
@@ -337,18 +349,20 @@ export async function loadTrainingWeekBundle(
   return {
     crewId: crew.id,
     crewName: crew.name,
+    crewCode: crew.invite_code ?? "",
     weekStart,
     weekLabel,
     currentWeekStart: getMondayKeyForDateKey(todayKey),
     isCurrentWeek: weekStart === getMondayKeyForDateKey(todayKey),
     days,
-    previousWritten,
-    recentWeeks,
-    library: { weekSnapshots, templates, places },
-    canEdit: isCrewManager(viewer),
-    members,
-    viewerMemberId: viewer.id,
-    viewerName: viewer.name,
+    // 비로그인 미리보기 — 그 주 일정만 보여 주고 지난 주차·라이브러리는 내보내지 않는다
+    previousWritten: guest ? null : previousWritten,
+    recentWeeks: guest ? [] : recentWeeks,
+    library: guest ? { weekSnapshots: [], templates: [], places: [] } : { weekSnapshots, templates, places },
+    canEdit: viewer ? isCrewManager(viewer) : false,
+    members: guest ? [] : members,
+    viewerMemberId: viewer?.id ?? "",
+    viewerName: viewer?.name ?? "",
   };
 }
 

@@ -110,7 +110,7 @@ export function PartnerInquiryModal() {
                   className="field"
                   required
                   maxLength={80}
-                  placeholder="예: 오산러닝샵"
+                  placeholder="예: 러닝샵"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                 />

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CrewDirectory } from "@/components/crew-directory";
+import { HChipStrip } from "@/components/h-scroll-chips";
 import { LoungeBoard } from "@/components/lounge-board";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
 import { approvedMemberships, getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
@@ -69,46 +70,23 @@ export default async function LoungePage({
   }
 
   return (
-    <div className="space-y-5">
-      <section className="panel relative overflow-hidden p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
-        <div className="relative">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              🏟️ 크루원 광장
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500">
-              지역별 인기 크루를 둘러보고, 전국 공용 마라톤 대회 일정에서 종목을 골라 참여 신청하며, 네이버
-              카페형 소통 피드에서 러닝 소식을 나누는 커뮤니티 광장입니다.
-            </p>
-          </div>
-        </div>
-
-        {/* 서브 탭 — 크루 탐색 → 대회 일정 → 소통 피드 (순서 고정) */}
-        <div
-          className="relative mt-4 grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl bg-sky-100/70 p-1"
-          role="tablist"
-          aria-label="광장 메뉴"
-        >
-          {tabItems.map((item) => {
-            const active = tab === item.id;
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                role="tab"
-                aria-selected={active}
-                data-testid={item.testId}
-                className={`flex items-center justify-center whitespace-nowrap rounded-xl px-1.5 py-2.5 text-center text-[11.5px] font-extrabold transition-colors sm:px-4 sm:text-[13px] ${
-                  active ? "bg-blue-600 text-white shadow-sm" : "text-slate-700 hover:bg-sky-50"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+    <div className="space-y-4">
+      {/* 상단 메뉴 — 크루방 상단 탭과 같은 톤·높이의 한 줄 가로 슬라이드 탭 바 (제목·설명 박스 없이) */}
+      <div className="relative" data-testid="lounge-tabs-wrap">
+        <h1 className="sr-only">🏟️ 크루원 광장</h1>
+        <HChipStrip
+          items={tabItems.map((item) => ({
+            key: item.id,
+            href: item.href,
+            label: item.label,
+            active: tab === item.id,
+            testId: item.testId,
+          }))}
+          ariaLabel="광장 메뉴"
+          testId="lounge-tabs"
+          compact
+        />
+      </div>
 
       {tab === "crews" && directory ? (
         <CrewDirectory

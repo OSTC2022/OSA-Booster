@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { ContentBody } from "@/components/content-body";
 import { ImageGallery } from "@/components/image-gallery";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -239,9 +240,7 @@ export function PostDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href={base} className="text-[12px] font-bold text-slate-500 hover:text-blue-700">
-          ← {crew.name} 크루방
-        </Link>
+        <BackButton fallbackHref={base} testId="post-detail-back" />
         <div className="flex items-center gap-2">
           {viewer.isMember && (
             <Link href={`${base}/new?category=${category}`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">

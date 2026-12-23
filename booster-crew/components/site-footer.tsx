@@ -11,7 +11,7 @@ export function SiteFooter() {
           <p className="mt-3 max-w-sm text-[12.5px] leading-relaxed text-slate-500">
             전국 러닝 크루가 모이는 크루원.
             <br />
-            가민 자동 연동·크루방·광장·주간 훈련표·대회 일정까지 한 곳에서 함께 달려요.
+            시계 자동 연동·크루방·광장·주간 훈련표·대회 일정까지 한 곳에서 함께 달려요.
           </p>
           <a
             href="mailto:allakj11@gmail.com"

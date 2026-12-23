@@ -36,10 +36,13 @@ export async function POST(request: Request) {
   }
 
   const parsed = parseCrewCardCustomization(body);
+  // 운영자(총관리자) 테스터 혜택 — card_customization.adminUnlockAll === true 면 잠금 조건 없이 모든 옵션 저장 허용
+  const existing = parseCrewCardCustomization(crew.card_customization);
+  const unlockAll = existing.adminUnlockAll === true;
   const db = getDb();
   const { badges } = await loadCrewBadges(db, { id: crew.id, name: crew.name });
   const earned = badges.filter((b) => b.earned);
-  const stats = { earnedBadges: earned.length };
+  const stats = { earnedBadges: earned.length, unlockAll };
 
   const top = getCrewTopColor(parsed.topColor);
   if (!isCrewCardTierUnlocked(top.tier, stats)) {
@@ -64,6 +67,9 @@ export async function POST(request: Request) {
     badgeIds,
     hidden: parsed.hidden,
     memberVisibility: parsed.memberVisibility,
+    // 운영자 해금 플래그·메모는 꾸미기 저장 때도 그대로 보존한다
+    ...(unlockAll ? { adminUnlockAll: true } : {}),
+    ...(existing.unlockNote ? { unlockNote: existing.unlockNote } : {}),
   };
 
   const { error } = await db

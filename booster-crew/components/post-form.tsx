@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { ImageUploader } from "@/components/image-uploader";
 import { ROOM_CATEGORIES, categoryBadgeClass, isMeetupCategory, isRoomCategory } from "@/lib/room";
 
@@ -98,9 +99,7 @@ export function PostForm({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-        <Link href={base} className="text-slate-500 hover:text-blue-700">
-          ← {crewName} 크루방
-        </Link>
+        <BackButton fallbackHref={base} testId="post-form-back" />
         <span className="rounded-full px-2.5 py-1" style={{ background: `${crewColor}22`, color: crewColor }}>
           {mode === "edit" ? "글 수정" : "새 글 쓰기"}
         </span>
@@ -148,7 +147,7 @@ export function PostForm({
                   : category === "flash"
                     ? "예) 오늘 저녁 번개 5K"
                     : category === "course"
-                      ? "예) 세교·오산천 왕복 10K 코스 추천"
+                      ? "예) 한강 왕복 10K 코스 추천"
                       : category === "race"
                         ? "예) 3월 마라톤 대회 같이 나가실 분"
                         : category === "qna"

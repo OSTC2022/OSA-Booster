@@ -194,10 +194,6 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             지역별 인기 크루
           </h2>
-          <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-500">
-            크루 심볼을 누르면 크루 상세 카드가 열립니다. 이번 달 마일리지와 뱃지, Sub-3 주자까지 한눈에 확인해
-            보세요.
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <label htmlFor="crew-sort" className="text-[11px] font-bold text-slate-500">

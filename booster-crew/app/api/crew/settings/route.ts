@@ -137,7 +137,7 @@ export async function POST(request: Request) {
     const rawIg = str(body.instagramHandle);
     const handle = normalizeInstagramHandle(rawIg);
     if (rawIg && !handle) {
-      return jsonError("인스타그램 아이디는 영문·숫자·.·_ 만 입력해 주세요. (예: kyosiq)");
+      return jsonError("인스타그램 아이디는 영문·숫자·.·_ 만 입력해 주세요. (예: running_id)");
     }
     update.instagram_handle = handle || null;
   }

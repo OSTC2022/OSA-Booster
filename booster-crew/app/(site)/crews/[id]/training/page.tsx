@@ -12,8 +12,15 @@ import type { CrewRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "주간 훈련표" };
 
-export default async function CrewTrainingPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CrewTrainingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ week?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const db = getDb();
   // 크루 정보와 로그인 세션을 병렬 조회
   const [{ data: crewData }, session] = await Promise.all([
@@ -55,7 +62,7 @@ export default async function CrewTrainingPage({ params }: { params: Promise<{ i
   }
 
   const viewer = scoped.member;
-  const bundle = await loadTrainingWeekBundle(crew, viewer, null);
+  const bundle = await loadTrainingWeekBundle(crew, viewer, sp.week ?? null);
   const switchCrews = approvedMemberships(session).map((m) => ({
     id: m.crewId,
     name: m.crew.name,

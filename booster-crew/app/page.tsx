@@ -520,7 +520,7 @@ function Features() {
                   </span>
                 </div>
                 <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
-                  <span>📍 오산 호수공원</span>
+                  <span>📍 여의도 한강공원</span>
                   <span>⚡ 5&apos;30&quot; 페이스</span>
                   <span>🕖 오전 7시</span>
                 </p>

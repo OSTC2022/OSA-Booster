@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BackButton } from "@/components/back-button";
 import { SeasonPodium } from "@/components/season-podium";
 import { rankCrewStats, type PodiumEntry } from "@/lib/season-ranking";
 import { getSession, isPendingCrewMember } from "@/lib/auth";
@@ -65,9 +66,9 @@ export default async function HallPage() {
             종료된 시즌의 최종 순위를 포디움으로 보관합니다. 1위(금) · 2위(은) · 3위(동) 주인공과
             전체 순위를 한눈에 확인하세요.
           </p>
-          <Link href="/board" className="btn-ghost mt-4 !text-[12.5px]">
-            ← 대항전 보드로
-          </Link>
+          <div className="mt-4 flex justify-center">
+            <BackButton fallbackHref="/board" testId="hall-back" />
+          </div>
         </div>
       </section>
 

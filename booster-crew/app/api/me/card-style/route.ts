@@ -31,12 +31,20 @@ export async function POST(request: Request) {
   const parsed = parseCardCustomization(body);
 
   const db = getDb();
+  // 운영자(총관리자) 테스터 혜택 — card_customization.adminUnlockAll === true 면 잠금 조건 없이 모든 옵션 저장 허용
+  const { data: memberRow } = await db
+    .from("crew_members")
+    .select("card_customization")
+    .eq("id", member.id)
+    .maybeSingle();
+  const existing = parseCardCustomization((memberRow as { card_customization?: unknown } | null)?.card_customization);
+  const unlockAll = existing.adminUnlockAll === true;
   const { badges, summary } = await loadMemberBadges(db, {
     id: member.id,
     crew_id: member.crew_id,
     team_id: member.team_id,
   });
-  const stats = cardUnlockStats({ badges, monthKm: summary.monthKm, pbFull: member.pb_full });
+  const stats = { ...cardUnlockStats({ badges, monthKm: summary.monthKm, pbFull: member.pb_full }), unlockAll };
 
   const top = getTopColor(parsed.topColor);
   if (!isCardTierUnlocked(top.tier, stats)) {
@@ -59,7 +67,16 @@ export async function POST(request: Request) {
     if (badgeIds.length >= CARD_MAX_PICKED_BADGES) break;
   }
 
-  const next = { topColor: top.id, frame: frame.id, pbTone: tone.id, badgeIds, hidden: parsed.hidden };
+  const next = {
+    topColor: top.id,
+    frame: frame.id,
+    pbTone: tone.id,
+    badgeIds,
+    hidden: parsed.hidden,
+    // 운영자 해금 플래그·메모는 꾸미기 저장 때도 그대로 보존한다
+    ...(unlockAll ? { adminUnlockAll: true } : {}),
+    ...(existing.unlockNote ? { unlockNote: existing.unlockNote } : {}),
+  };
 
   const { error } = await db
     .from("crew_members")

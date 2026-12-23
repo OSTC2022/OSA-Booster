@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { CrewOneWordmark } from "@/components/crewone-logo";
 
 /** 비밀번호 찾기 — 아이디(또는 이메일) + 이름 + 연락처(또는 이메일) 확인 후 재설정 링크 발송 안내 */
@@ -118,11 +118,9 @@ export function ForgotPasswordView() {
         </button>
       </form>
 
-      <p className="relative mt-5 text-center text-[12px] text-slate-500">
-        <Link href="/login?tab=login" className="font-bold text-blue-600 hover:underline">
-          ← 로그인으로 돌아가기
-        </Link>
-      </p>
+      <div className="relative mt-5 flex justify-center">
+        <BackButton fallbackHref="/login?tab=login" testId="forgot-back-login" />
+      </div>
     </div>
   );
 }

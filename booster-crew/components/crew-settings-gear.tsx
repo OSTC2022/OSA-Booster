@@ -174,7 +174,7 @@ export function CrewSettingsGear({
   const avatar = avatarOverride !== undefined ? avatarOverride : crewAvatarUrl;
 
   const earnedCount = countEarnedCrewBadges(crewBadges);
-  const unlockStats = { earnedBadges: earnedCount };
+  const unlockStats = { earnedBadges: earnedCount, unlockAll: Boolean(style.adminUnlockAll) };
   const resolved = resolveCrewCardCustomization(style, unlockStats);
   const previewGlowClass = crewCardGlowClass(resolved.glow) ?? "";
   const earnedBadges = crewBadges.filter((b) => b.earned);

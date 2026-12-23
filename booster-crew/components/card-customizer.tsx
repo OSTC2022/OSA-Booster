@@ -73,7 +73,9 @@ export function CardCustomizer({
     });
   }
 
-  const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}`;
+  // 운영자 꾸미기 전체 해금(adminUnlockAll) — 모든 티어 잠금 해제
+  const unlockStats: CardUnlockStats = value.adminUnlockAll ? { ...stats, unlockAll: true } : stats;
+  const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}${value.adminUnlockAll ? " · 🔓 전체 해금" : ""}`;
   const Wrapper = embedded ? "div" : "section";
 
   return (
@@ -128,7 +130,7 @@ export function CardCustomizer({
         </div>
         <div className={H_SLIDE_CLASS} role="group" aria-label="포인트 색상" data-testid="card-topcolor-row">
           {CARD_TOP_COLORS.map((o) => {
-            const unlocked = isCardTierUnlocked(o.tier, stats);
+            const unlocked = isCardTierUnlocked(o.tier, unlockStats);
             const active = value.topColor === o.id;
             return (
               <button
@@ -186,7 +188,7 @@ export function CardCustomizer({
         </div>
         <div className={H_SLIDE_CLASS} role="group" aria-label="카드 테두리" data-testid="card-frame-row">
           {CARD_FRAMES.map((o) => {
-            const unlocked = isCardTierUnlocked(o.tier, stats);
+            const unlocked = isCardTierUnlocked(o.tier, unlockStats);
             const active = value.frame === o.id;
             return (
               <button
@@ -245,7 +247,7 @@ export function CardCustomizer({
         </div>
         <div className={H_SLIDE_CLASS} role="group" aria-label="대표 PB 배너 톤" data-testid="card-pb-tone-row">
           {CARD_PB_TONES.map((o) => {
-            const unlocked = isCardTierUnlocked(o.tier, stats);
+            const unlocked = isCardTierUnlocked(o.tier, unlockStats);
             const active = value.pbTone === o.id;
             return (
               <button

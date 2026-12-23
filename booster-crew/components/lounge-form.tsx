@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { ImageUploader } from "@/components/image-uploader";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
 
@@ -76,9 +77,7 @@ export function LoungeForm({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-        <Link href="/lounge?tab=feed" className="text-slate-500 hover:text-blue-700">
-          ← 소통 피드
-        </Link>
+        <BackButton fallbackHref="/lounge?tab=feed" testId="lounge-form-back" />
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-600">
           {mode === "edit" ? "글 수정" : "광장에 글 쓰기"}
         </span>

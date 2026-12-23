@@ -37,9 +37,6 @@ export const metadata: Metadata = {
 
 const PAGE_SIZE = 100;
 
-const RANKING_NOTICE =
-  "공식 마라톤 대회 기록만 인정됩니다. 크루 소속 회원만 등록 가능하며, 허위 기록 적발 시 운영자에 의해 삭제될 수 있습니다.";
-
 function RankBadge({ rank }: { rank: number }) {
   const style =
     rank === 1
@@ -195,74 +192,42 @@ export default async function RankingPage({
 
   return (
     <div className="space-y-5" data-testid="ranking-page">
-      {/* Hero — 광장 히어로와 동일하게 우측 상단에 [+ 기록 등록] 정렬 (누르면 하단 등록 창이 열림) */}
-      <section className="panel relative overflow-hidden p-5 sm:p-7">
-        <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-sky-100 blur-3xl" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-blue-600">
-              OFFICIAL RECORD RANKING
-            </span>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              🎽 공식기록 랭킹
-            </h1>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-600">
-              전국 크루원 모두의 공식 마라톤 대회 기록을 종목·나이대·성별·활동 지역별로 겨루는 크루원 개인전
-              랭킹입니다. 1~3위는 포디움으로, 4위부터는 100명 단위 랭킹 리스트로 보여 줍니다.
-              {activeEvent ? ` 지금은 ${activeEvent.label}(${activeEvent.name}) 순위를 보고 있습니다.` : ""}
-            </p>
-          </div>
-          <div className="shrink-0">
-            <OpenOfficialRecordButton />
-          </div>
-        </div>
-      </section>
-
-      {/* 안내 멘트 */}
+      {/* 상단 한 줄 바 — 제목 + [＋ 기록 등록] (설명·안내 박스는 제거, 안내는 등록 팝업 안으로) */}
       <section
-        className="rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-[12.5px] font-semibold leading-relaxed text-blue-900"
-        data-testid="ranking-notice"
+        className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
+        data-testid="ranking-header"
       >
-        ℹ️ {RANKING_NOTICE}
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">🎽 공식기록 랭킹</h1>
+        <OpenOfficialRecordButton />
       </section>
 
-      {/* 내 랭킹 요약 + [내 랭킹 바로가기] */}
-      {member ? (
+      {/* 내 랭킹 요약 + [내 랭킹 바로가기] — 현재 필터 조건에 내 공식 기록이 있을 때만 */}
+      {member && myRecord && myRank && myPage ? (
         <section
           data-testid="ranking-my-rank"
           className="flex flex-col gap-2.5 rounded-2xl border border-blue-200 bg-white px-4 py-3 shadow-soft sm:flex-row sm:items-center sm:justify-between"
         >
-          {myRecord && myRank && myPage ? (
-            <>
-              <div className="min-w-0">
-                <div className="text-[11px] font-extrabold text-blue-600">🙋 내 랭킹 · 현재 필터 기준</div>
-                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] font-bold text-slate-800">
-                  <span data-testid="ranking-my-position" className="text-[19px] font-extrabold text-blue-700">
-                    {myRank}위
-                  </span>
-                  <span className="text-[12px] font-semibold text-slate-500">/ 총 {total}명</span>
-                  <span className="font-mono text-[14px] font-extrabold text-slate-900">{myRecord.timeLabel}</span>
-                  <span className="truncate text-[12px] text-slate-500">{myRecord.raceName}</span>
-                  <span className="text-[11px] font-semibold text-slate-400">
-                    · {myPage}페이지 ({startIdxOf(myPage, total)})
-                  </span>
-                </div>
-              </div>
-              <Link
-                href={myRankHref}
-                data-testid="ranking-my-rank-link"
-                className="btn-primary shrink-0 !px-4 !py-2 !text-[12.5px]"
-              >
-                📍 내 랭킹 바로가기
-              </Link>
-            </>
-          ) : (
-            <div className="text-[12.5px] font-semibold text-slate-600" data-testid="ranking-my-rank-empty">
-              {myTotalCount === 0
-                ? "아직 등록한 공식 기록이 없습니다. 상단 [＋ 기록 등록]으로 첫 기록을 등록해 보세요."
-                : "현재 필터 조건에는 내 공식 기록이 없습니다. 필터를 바꾸거나 다른 종목을 확인해 보세요."}
+          <div className="min-w-0">
+            <div className="text-[11px] font-extrabold text-blue-600">🙋 내 랭킹 · 현재 필터 기준</div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] font-bold text-slate-800">
+              <span data-testid="ranking-my-position" className="text-[19px] font-extrabold text-blue-700">
+                {myRank}위
+              </span>
+              <span className="text-[12px] font-semibold text-slate-500">/ 총 {total}명</span>
+              <span className="font-mono text-[14px] font-extrabold text-slate-900">{myRecord.timeLabel}</span>
+              <span className="truncate text-[12px] text-slate-500">{myRecord.raceName}</span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                · {myPage}페이지 ({startIdxOf(myPage, total)})
+              </span>
             </div>
-          )}
+          </div>
+          <Link
+            href={myRankHref}
+            data-testid="ranking-my-rank-link"
+            className="btn-primary shrink-0 !px-4 !py-2 !text-[12.5px]"
+          >
+            📍 내 랭킹 바로가기
+          </Link>
         </section>
       ) : null}
 

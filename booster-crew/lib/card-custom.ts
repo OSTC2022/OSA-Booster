@@ -19,6 +19,8 @@ export type CardUnlockStats = {
   monthKm: number;
   /** Sub-3 풀코스 기록(공식 Sub-3 뱃지 또는 프로필 풀코스 PB 3:00:00 미만) */
   hasSub3: boolean;
+  /** 운영자(총관리자)가 부여한 꾸미기 전체 해금(테스터 혜택) — 모든 티어 잠금 해제 */
+  unlockAll?: boolean;
 };
 
 export type CardTopColorOption = {
@@ -121,6 +123,10 @@ export type MemberCardCustomization = {
   badgeIds: string[];
   /** 숨긴 표시 항목 id 목록 (CARD_DISPLAY_ITEMS 중 끈 것) */
   hidden: string[];
+  /** 운영자 전용 — 꾸미기 전체 해금(테스터 혜택). true 면 모든 포인트 색상·테두리·PB 배너 틴이 열린다 */
+  adminUnlockAll?: boolean;
+  /** 운영자 메모(선택) — 일반 화면에는 노출하지 않는다 */
+  unlockNote?: string;
 };
 
 export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
@@ -133,9 +139,9 @@ export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
 
 export const CARD_MAX_PICKED_BADGES = 3;
 
-/** 티어 해금 여부 */
+/** 티어 해금 여부 — 운영자 전체 해금(unlockAll)이면 모든 티어 해제 */
 export function isCardTierUnlocked(tier: CardTier, stats: CardUnlockStats): boolean {
-  if (tier <= 0) return true;
+  if (tier <= 0 || stats.unlockAll) return true;
   if (tier === 1) return stats.earnedBadges >= 5;
   if (tier === 2) return stats.earnedBadges >= 15 || stats.monthKm >= 100;
   return stats.hasSub3 || stats.earnedBadges >= 25;
@@ -197,7 +203,17 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
     if (!CARD_DISPLAY_IDS.includes(id) || hidden.includes(id)) continue;
     hidden.push(id);
   }
-  return { topColor, frame, pbTone, badgeIds, hidden };
+  const adminUnlockAll = rec.adminUnlockAll === true;
+  const rawNote = typeof rec.unlockNote === "string" ? rec.unlockNote.trim().slice(0, 80) : "";
+  return {
+    topColor,
+    frame,
+    pbTone,
+    badgeIds,
+    hidden,
+    ...(adminUnlockAll ? { adminUnlockAll: true } : {}),
+    ...(rawNote ? { unlockNote: rawNote } : {}),
+  };
 }
 
 /** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
@@ -205,15 +221,18 @@ export function resolveCardCustomization(
   custom: MemberCardCustomization,
   stats: CardUnlockStats,
 ): MemberCardCustomization {
+  const effectiveStats: CardUnlockStats = custom.adminUnlockAll ? { ...stats, unlockAll: true } : stats;
   const top = getTopColor(custom.topColor);
   const frame = getFrame(custom.frame);
   const tone = getPbTone(custom.pbTone);
   return {
-    topColor: isCardTierUnlocked(top.tier, stats) ? top.id : DEFAULT_CARD_CUSTOMIZATION.topColor,
-    frame: isCardTierUnlocked(frame.tier, stats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
-    pbTone: isCardTierUnlocked(tone.tier, stats) ? tone.id : DEFAULT_CARD_CUSTOMIZATION.pbTone,
+    topColor: isCardTierUnlocked(top.tier, effectiveStats) ? top.id : DEFAULT_CARD_CUSTOMIZATION.topColor,
+    frame: isCardTierUnlocked(frame.tier, effectiveStats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
+    pbTone: isCardTierUnlocked(tone.tier, effectiveStats) ? tone.id : DEFAULT_CARD_CUSTOMIZATION.pbTone,
     badgeIds: custom.badgeIds.slice(0, CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CARD_DISPLAY_IDS.includes(id)) : [],
+    ...(custom.adminUnlockAll ? { adminUnlockAll: true } : {}),
+    ...(custom.unlockNote ? { unlockNote: custom.unlockNote } : {}),
   };
 }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
@@ -42,6 +42,8 @@ type CrewRowView = {
   recentRunCount: number;
   recentKm: number;
   joinedSeason: boolean;
+  /** 운영자 꾸미기 전체 해금(테스터 혜택) — MY CREW 카드 꾸미기 잠금 해제 여부 */
+  cardUnlockAll: boolean;
 };
 
 type MemberRowView = {
@@ -65,6 +67,8 @@ type MemberRowView = {
   garminConnected: boolean;
   totalKm: number;
   createdAt: string;
+  /** 운영자 꾸미기 전체 해금(테스터 혜택) — MY CARD 꾸미기 잠금 해제 여부 */
+  cardUnlockAll: boolean;
 };
 
 type SeasonView = {
@@ -134,6 +138,22 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   const [deleteCrewTarget, setDeleteCrewTarget] = useState<{ id: string; name: string } | null>(null);
   const [seasonDeleteOpen, setSeasonDeleteOpen] = useState(false);
   const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
+  // 꾸미기 전체 해금 토글 결과 플로팅 토스트 (2.4초)
+  const [toast, setToast] = useState<{ seq: number; tone: "ok" | "err"; text: string } | null>(null);
+  const toastSeqRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
+  function showToast(text: string, tone: "ok" | "err" = "ok") {
+    toastSeqRef.current += 1;
+    setToast({ seq: toastSeqRef.current, tone, text });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2400);
+  }
 
   // 시즌 폼
   const current = seasons.find((s) => s.current) ?? seasons[0] ?? null;
@@ -293,6 +313,22 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     } catch (err) {
       const msg = err instanceof Error ? err.message : "크루를 삭제하지 못했습니다.";
       setDeleteModalError(msg);
+      setMessage({ type: "err", text: msg });
+    }
+  }
+
+  async function toggleCardUnlock(kind: "crew" | "member", id: string, name: string, unlockAll: boolean) {
+    try {
+      await post("/api/admin/card-unlock", { kind, id, unlockAll, note: unlockAll ? "테스터 혜택" : undefined }, `unlock-${kind}-${id}`);
+      showToast(
+        unlockAll
+          ? `🔓 [${name}] 꾸미기 전체 해금 ON — 모든 색상·테두리·배너를 고를 수 있어요.`
+          : `🔒 [${name}] 꾸미기 잠금을 복구했습니다.`,
+      );
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "꾸미기 해금 상태를 바꾸지 못했습니다.";
+      showToast(msg, "err");
       setMessage({ type: "err", text: msg });
     }
   }
@@ -527,13 +563,14 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                 <th className="py-2 pr-3 font-bold">PB</th>
                 <th className="py-2 pr-3 font-bold">가민</th>
                 <th className="py-2 pr-3 text-right font-bold">총 마일리지</th>
+                <th className="py-2 pr-3 font-bold">꾸미기 해금</th>
                 <th className="py-2 font-bold">가입일</th>
               </tr>
             </thead>
             <tbody>
               {filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-6 text-center text-slate-500">
+                  <td colSpan={12} className="py-6 text-center text-slate-500">
                     검색 결과가 없습니다.
                   </td>
                 </tr>
@@ -579,6 +616,24 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
                       {formatKm(m.totalKm)}km
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <button
+                        type="button"
+                        data-testid={`admin-member-unlock-${m.id}`}
+                        data-unlocked={m.cardUnlockAll ? "true" : "false"}
+                        aria-pressed={m.cardUnlockAll}
+                        title={m.cardUnlockAll ? "클릭하면 꾸미기 잠금을 복구합니다" : "테스터 혜택 — 이 회원의 MY CARD 꾸미기 잠금을 모두 해제합니다"}
+                        disabled={busyKey === `unlock-member-${m.id}`}
+                        onClick={() => void toggleCardUnlock("member", m.id, m.name, !m.cardUnlockAll)}
+                        className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition disabled:opacity-50 ${
+                          m.cardUnlockAll
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                        }`}
+                      >
+                        {busyKey === `unlock-member-${m.id}` ? "저장 중…" : m.cardUnlockAll ? "🔓 해금됨 · 잠금" : "🔓 전체 해금"}
+                      </button>
                     </td>
                     <td className="py-2.5 text-slate-500">{formatKoreanDate(m.createdAt.slice(0, 10))}</td>
                   </tr>
@@ -716,7 +771,31 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                   </div>
                 </div>
               </div>
-              <div className="mt-2 flex justify-end gap-1.5">
+              <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
+                {c.cardUnlockAll ? (
+                  <span
+                    data-testid={`admin-crew-unlocked-${c.id}`}
+                    className="mr-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-700"
+                  >
+                    🔓 꾸미기 해금됨
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  data-testid={`admin-crew-card-unlock-${c.id}`}
+                  data-unlocked={c.cardUnlockAll ? "true" : "false"}
+                  aria-pressed={c.cardUnlockAll}
+                  title={c.cardUnlockAll ? "클릭하면 꾸미기 잠금을 복구합니다" : "테스터 혜택 — 이 크루의 MY CREW 꾸미기 잠금을 모두 해제합니다"}
+                  disabled={busyKey === `unlock-crew-${c.id}`}
+                  onClick={() => void toggleCardUnlock("crew", c.id, c.name, !c.cardUnlockAll)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition disabled:opacity-50 ${
+                    c.cardUnlockAll
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                  }`}
+                >
+                  {busyKey === `unlock-crew-${c.id}` ? "저장 중…" : c.cardUnlockAll ? "🔓 해금됨 · 잠금 복구" : "🔓 꾸미기 전체 해금"}
+                </button>
                 <Link
                   href={`/crew?crewId=${encodeURIComponent(c.id)}`}
                   data-testid={`admin-crew-edit-${c.id}`}
@@ -1294,6 +1373,24 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
         testIdPrefix="confirm-delete-season"
         onConfirm={() => void deleteSeason()}
       />
+
+      {/* 꾸미기 전체 해금 토글 토스트 (2.4초) */}
+      {toast ? (
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-[95] flex justify-center px-4" role="status" aria-live="polite">
+          <div
+            key={toast.seq}
+            data-testid="admin-toast"
+            data-toast-tone={toast.tone}
+            className={
+              toast.tone === "ok"
+                ? "toast-pop max-w-[min(92vw,460px)] rounded-2xl border border-emerald-200 bg-white/95 px-4 py-2.5 text-center text-[12.5px] font-extrabold text-emerald-700 shadow-[0_12px_32px_-10px_rgba(16,185,129,0.45),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+                : "toast-pop max-w-[min(92vw,460px)] rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-center text-[12.5px] font-extrabold text-rose-600 shadow-[0_12px_32px_-10px_rgba(244,63,94,0.4),0_4px_10px_rgba(15,23,42,0.06)] backdrop-blur"
+            }
+          >
+            {toast.text}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

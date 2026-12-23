@@ -258,7 +258,7 @@ export function MemberSettingsGear({
     const raw = igInput.trim();
     const normalized = normalizeInstagramHandle(raw);
     if (raw && !normalized) {
-      setError("인스타그램 아이디 또는 주소를 확인해 주세요. (예: onesteptc · https://instagram.com/onesteptc)");
+      setError("인스타그램 아이디 또는 주소를 확인해 주세요. (예: running_id · https://instagram.com/running_id)");
       return;
     }
     if (normalized === igSaved) {
@@ -485,7 +485,7 @@ export function MemberSettingsGear({
                 aria-label="인스타그램 아이디 또는 주소"
                 value={igInput}
                 maxLength={120}
-                placeholder="아이디 또는 instagram.com 주소 (예: kyosiq)"
+                placeholder="아이디 또는 instagram.com 주소 (예: running_id)"
                 onChange={(e) => setIgInput(e.target.value)}
                 className="field min-w-0 flex-1 !py-2 !text-[13px]"
               />

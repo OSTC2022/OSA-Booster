@@ -16,6 +16,7 @@ import {
 } from "@/lib/card-custom";
 import { formatKm } from "@/lib/format";
 import type { PbDetail } from "@/lib/pb";
+import { withFrom } from "@/lib/return-to";
 
 export type MemberCardVdot = {
   vdotLabel: string;
@@ -115,6 +116,8 @@ export function MemberCard({
   previewMode?: boolean;
 }) {
   const isHome = testIdPrefix === "home-my-card";
+  // MY CARD 3칸 링크 → /me focus 모드에서 ← 아이콘으로 원래 누른 화면(/home · /account)으로 바로 돌아오게 from 을 붙인다
+  const focusFrom = testIdPrefix.startsWith("account") ? "account" : "home";
   const cardMileageHref = previewMode ? null : mileageHref;
   const short = testIdPrefix.replace(/-my-card$/, "-my");
   const tid = {
@@ -292,6 +295,35 @@ export function MemberCard({
                   </div>
                 </div>
 
+                {/* MY CREW 카드와 같은 위치 — 프로필/이름/한 줄 소개/팔로워 바로 아래, 메인 박스들(PB·마일리지·VDOT) 위 */}
+                {hideItem("badges") ? null : !previewMode ? (
+                  <Link
+                    href={withFrom("/me?tab=badges&focus=1", focusFrom)}
+                    data-testid={tid.badges}
+                    aria-label={`내 뱃지 전체 보기 (${myBadgeEarned}개 획득)`}
+                    title="내 뱃지 전체 보기"
+                    className="mt-3 inline-flex w-fit items-center gap-1 rounded-full transition-opacity hover:opacity-80 active:scale-[0.98]"
+                  >
+                    <MemberBadgeMiniRow
+                      badges={badges}
+                      max={3}
+                      testId={tid.badgesMini}
+                      pickedIds={cardCustomization.badgeIds}
+                      showZero
+                    />
+                  </Link>
+                ) : (
+                  <div data-testid={tid.badges} className="mt-3 inline-flex w-fit items-center gap-1">
+                    <MemberBadgeMiniRow
+                      badges={badges}
+                      max={3}
+                      testId={tid.badgesMini}
+                      pickedIds={cardCustomization.badgeIds}
+                      showZero
+                    />
+                  </div>
+                )}
+
                 {!hideItem("pb") ? (
                   <div className="mt-4">
                     <PbFlipCard
@@ -342,7 +374,7 @@ export function MemberCard({
                   );
                   return cardMileageHref ? (
                     <Link
-                      href={cardMileageHref}
+                      href={withFrom(cardMileageHref, focusFrom)}
                       data-testid={tid.mileageLink}
                       title="내 러닝 기록으로 이동"
                       className="block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]"
@@ -357,7 +389,7 @@ export function MemberCard({
                 {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 */}
                 {hideItem("vdot") ? null : vdot ? (
                   <Link
-                    href="/me?tab=vdot&focus=1"
+                    href={withFrom("/me?tab=vdot&focus=1", focusFrom)}
                     data-testid={tid.vdotCard}
                     className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
@@ -377,7 +409,7 @@ export function MemberCard({
                   </Link>
                 ) : (
                   <Link
-                    href="/me?tab=vdot&focus=1"
+                    href={withFrom("/me?tab=vdot&focus=1", focusFrom)}
                     data-testid={tid.vdotEmpty}
                     className="mt-3 block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
                   >
@@ -386,38 +418,9 @@ export function MemberCard({
                       <MyCardSectionArrow label="훈련 페이스 보기" />
                     </div>
                     <div className="mt-1 text-[11.5px] font-bold text-slate-600">
-                      가민 연동 시 최근 러닝 기준 VDOT 자동 계산
+                      시계 연동 시 최근 러닝 기준 VDOT 자동 계산
                     </div>
                   </Link>
-                )}
-
-                {/* MY CREW 카드와 동일 — 박스 없이 메탈릭 뱃지 아이콘 + `+N` 원형 카운터만 (0개면 `+0`) · +N 클릭 시 전체 뱃지 보기 */}
-                {hideItem("badges") ? null : !previewMode ? (
-                  <Link
-                    href="/me?tab=badges&focus=1"
-                    data-testid={tid.badges}
-                    aria-label={`내 뱃지 전체 보기 (${myBadgeEarned}개 획득)`}
-                    title="내 뱃지 전체 보기"
-                    className="mt-3 inline-flex w-fit items-center gap-1 rounded-full transition-opacity hover:opacity-80 active:scale-[0.98]"
-                  >
-                    <MemberBadgeMiniRow
-                      badges={badges}
-                      max={3}
-                      testId={tid.badgesMini}
-                      pickedIds={cardCustomization.badgeIds}
-                      showZero
-                    />
-                  </Link>
-                ) : (
-                  <div data-testid={tid.badges} className="mt-3 inline-flex w-fit items-center gap-1">
-                    <MemberBadgeMiniRow
-                      badges={badges}
-                      max={3}
-                      testId={tid.badgesMini}
-                      pickedIds={cardCustomization.badgeIds}
-                      showZero
-                    />
-                  </div>
                 )}
                 </div>
               </div>

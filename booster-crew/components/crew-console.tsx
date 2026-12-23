@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
+import { BackButton } from "@/components/back-button";
 import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeBoard } from "@/components/crew-badge-board";
@@ -502,13 +503,10 @@ export function CrewConsole({
           data-testid="crew-admin-view-banner"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] font-bold text-blue-800"
         >
-          <Link
-            href="/admin"
-            data-testid="crew-admin-back-link"
-            className="inline-flex items-center gap-1.5 hover:underline"
-          >
-            <span aria-hidden="true">←</span> 크루 관리 (총관리자 보기: {adminViewingCrew})
-          </Link>
+          <div className="flex items-center gap-2">
+            <BackButton href="/admin" fallbackHref="/admin" testId="crew-admin-back-link" />
+            <span data-testid="crew-admin-back-label">크루 관리 (총관리자 보기: {adminViewingCrew})</span>
+          </div>
           <span className="hidden text-[11px] font-semibold text-blue-600 sm:inline">
             플랫폼 총관리자 권한으로 이 크루의 정보를 바로 수정·저장할 수 있습니다
           </span>
@@ -842,7 +840,7 @@ export function CrewConsole({
               className="field !w-[170px] !py-1.5 font-mono tracking-[0.16em] uppercase"
               value={inviteCodeInput}
               onChange={(e) => setInviteCodeInput(normalizeCrewCodeInput(e.target.value))}
-              placeholder="예) ONESTEP"
+              placeholder="예) RUNNING"
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
@@ -1036,7 +1034,7 @@ export function CrewConsole({
             <input
               id="crew-edit-main-spot"
               className="field"
-              placeholder="예) 오산종합운동장"
+              placeholder="예) 종합운동장"
               value={mainSpot}
               onChange={(e) => setMainSpot(e.target.value)}
               maxLength={60}
@@ -1151,7 +1149,7 @@ export function CrewConsole({
           <input
             id="crew-edit-run"
             className="field"
-            placeholder="예) 매주 토요일 07:00 · 오산 호수공원"
+            placeholder="예) 매주 토요일 07:00 · 한강공원"
             value={regularRunInfo}
             onChange={(e) => setRegularRunInfo(e.target.value)}
             maxLength={120}
@@ -1169,7 +1167,7 @@ export function CrewConsole({
               id="crew-edit-instagram"
               className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
               maxLength={80}
-              placeholder="아이디만 입력 (예: boostercrew)"
+              placeholder="아이디만 입력 (예: runningcrew)"
               value={instagramHandle}
               onChange={(e) => setInstagramHandle(e.target.value)}
               data-testid="crew-instagram"

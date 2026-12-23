@@ -71,6 +71,8 @@ export type TrainingRecentWeek = {
 export type TrainingWeekBundle = {
   crewId: string;
   crewName: string;
+  /** 크루 공유 코드(초대 코드) — 주간 훈련표 공유 링크 /t/{crewCode}/{weekStart} 에 사용 */
+  crewCode: string;
   weekStart: string;
   weekLabel: string;
   currentWeekStart: string;

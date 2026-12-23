@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { CrewModal } from "@/components/crew-modal";
 import { formatKstDateTime } from "@/lib/kst";
@@ -23,6 +24,15 @@ import {
 } from "@/lib/training-shared";
 
 type Message = { type: "ok" | "err"; text: string } | null;
+
+/** 모바일(Web Share API 지원 기기) 여부 — 서버 렌더 false / 클라이언트에서 navigator.share 확인 */
+const subscribeNoop = () => () => {};
+function getCanNativeShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+function getCanNativeShareServer(): boolean {
+  return false;
+}
 
 type DeleteTarget =
   | { kind: "snapshot"; id: string; name: string; isTemplate: boolean }
@@ -91,8 +101,19 @@ function ParticipationToggle({
   );
 }
 
-export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWeekBundle }) {
+export function CrewTrainingBoard({
+  initialBundle,
+  guestLoginHref,
+  weekHrefBase,
+}: {
+  initialBundle: TrainingWeekBundle;
+  /** 비로그인 공개 미리보기 — 참여 토글 대신 로그인 후 참여 링크를 보여 준다 */
+  guestLoginHref?: string;
+  /** 공유 링크(/t/{crewCode}, 직렬화 가능한 문자열) — 주차 이동을 서버 페이지 링크로 처리한다 */
+  weekHrefBase?: string;
+}) {
   const crewId = initialBundle.crewId;
+  const isGuest = Boolean(guestLoginHref);
   const [bundle, setBundle] = useState<TrainingWeekBundle>(initialBundle);
   const [draft, setDraft] = useState<TrainingDayInput[]>(() => draftFromBundle(initialBundle));
   const [dirty, setDirty] = useState(false);
@@ -105,9 +126,11 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
   const [templateName, setTemplateName] = useState("");
   const [loadPrevOpen, setLoadPrevOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
-  // 훈련표 간소화 — 요일 행은 한 줄 요약, 누른 요일만 펼쳐서 편집 · 미리보기·라이브러리는 기본 접힘
+  // 훈련표 간소화 — 요일 행은 한 줄 요약, 누른 요일만 펼쳐서 편집
   const [openEditorDay, setOpenEditorDay] = useState<TrainingWeekday | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  // 앞면(크루원 화면 · 참여) ↔ 뒷면(운영진 편집) 카드 전환 — 운영진만 ↻ 편집 버튼으로 뒤집는다
+  const [view, setView] = useState<"front" | "back">("front");
+  const canNativeShare = useSyncExternalStore(subscribeNoop, getCanNativeShare, getCanNativeShareServer);
   const [libraryOpen, setLibraryOpen] = useState(false);
   // 저장된 훈련 아코디언 내부 탭 — 장소 · 훈련 세트 · 지난 주간
   const [libraryTab, setLibraryTab] = useState<"places" | "templates" | "weeks">("places");
@@ -137,7 +160,61 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
     toastTimerRef.current = setTimeout(() => setToast(null), 2400);
   }
 
+  /** 주간 훈련표 공유 링크 — 현재 보고 있는 크루 + 주차의 짧은 직행 링크 (/t/{crewCode}/{weekStart}) */
+  function trainingShareUrl(): string {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    if (bundle.crewCode) return `${origin}/t/${encodeURIComponent(bundle.crewCode)}/${bundle.weekStart}`;
+    return `${origin}/crews/${bundle.crewId}/training?week=${bundle.weekStart}`;
+  }
+
+  async function shareTrainingLink() {
+    const url = trainingShareUrl();
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = url;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch {
+        copied = false;
+      }
+    }
+    showToast(
+      copied
+        ? "링크를 복사했어요 · 단톡방에 바로 붙여넣으세요!"
+        : "클립보드 복사가 막혔어요 · 주소창의 링크를 복사해 주세요.",
+      copied ? "ok" : "err",
+    );
+  }
+
+  async function nativeShareTrainingLink() {
+    try {
+      await navigator.share({
+        title: `${bundle.crewName} ${bundle.weekLabel} 주간 훈련표`,
+        text: "눌러서 일정 확인하고 정기런 참여하기",
+        url: trainingShareUrl(),
+      });
+    } catch {
+      // 공유 시트를 닫은 경우 등 — 무시
+    }
+  }
+
   const canEdit = bundle.canEdit;
+  // 공유 링크(/t/{crewCode}/{week}) 에서는 주차 이동을 서버 페이지 링크로 (클라이언트 함수 prop 전달 불가 → base 문자열로 받는다)
+  const weekHrefFor = (ws: string) => `${weekHrefBase}/${ws}`;
   const currentWeekStart = getMondayKeyForDateKey(bundle.currentWeekStart);
   const participantDay = participantDayId ? bundle.days.find((d) => d.id === participantDayId) ?? null : null;
 
@@ -527,11 +604,17 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
 
   return (
     <div className="space-y-4">
-      {/* 헤더 — 제목 · 주차 이동 · 관리 버튼 한 덩어리 */}
+      {/* 헤더 — 제목 · 크루명 · 주차 이동 · 공유 링크(모두) · 편집 전환(운영진) */}
       <section className="panel p-3.5 sm:p-4" data-testid="training-board">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1 className="text-[19px] font-extrabold tracking-tight text-slate-900 sm:text-[21px]">🏃 주간 훈련표</h1>
+            <span
+              data-testid="training-crew-name"
+              className="inline-flex max-w-full items-center truncate rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11.5px] font-extrabold text-blue-700"
+            >
+              {bundle.crewName}
+            </span>
             <span
               data-testid="week-label"
               className="inline-flex items-center rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1 text-[12px] font-extrabold tabular-nums text-slate-800"
@@ -542,81 +625,137 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-700">이번 주</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-1" role="group" aria-label="주차 이동">
-            <button
-              type="button"
-              data-testid="week-prev"
-              className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
-              disabled={loadingWeek}
-              onClick={() => goWeek(addDays(bundle.weekStart, -7))}
-            >
-              ◀ 지난주
-            </button>
-            <button
-              type="button"
-              data-testid="week-today"
-              aria-current={bundle.isCurrentWeek ? "date" : undefined}
-              className={`h-8 whitespace-nowrap rounded-xl border px-2.5 text-[11.5px] font-extrabold transition-colors ${
-                bundle.isCurrentWeek
-                  ? "border-blue-500 bg-blue-600 text-white shadow-sm"
-                  : "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
-              }`}
-              disabled={loadingWeek}
-              onClick={() => goWeek(currentWeekStart)}
-            >
-              이번주
-            </button>
-            <button
-              type="button"
-              data-testid="week-next"
-              className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
-              disabled={loadingWeek}
-              onClick={() => goWeek(addDays(bundle.weekStart, 7))}
-            >
-              다음주 ▶
-            </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1" role="group" aria-label="주차 이동">
+              {weekHrefBase ? (
+                <>
+                  <Link
+                    data-testid="week-prev"
+                    className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                    href={weekHrefFor(addDays(bundle.weekStart, -7))}
+                    scroll={false}
+                  >
+                    ◀ 지난주
+                  </Link>
+                  <Link
+                    data-testid="week-today"
+                    aria-current={bundle.isCurrentWeek ? "date" : undefined}
+                    className={`inline-flex h-8 items-center whitespace-nowrap rounded-xl border px-2.5 text-[11.5px] font-extrabold transition-colors ${
+                      bundle.isCurrentWeek
+                        ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                        : "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+                    }`}
+                    href={weekHrefFor(currentWeekStart)}
+                    scroll={false}
+                  >
+                    이번주
+                  </Link>
+                  <Link
+                    data-testid="week-next"
+                    className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                    href={weekHrefFor(addDays(bundle.weekStart, 7))}
+                    scroll={false}
+                  >
+                    다음주 ▶
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    data-testid="week-prev"
+                    className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                    disabled={loadingWeek}
+                    onClick={() => goWeek(addDays(bundle.weekStart, -7))}
+                  >
+                    ◀ 지난주
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="week-today"
+                    aria-current={bundle.isCurrentWeek ? "date" : undefined}
+                    className={`h-8 whitespace-nowrap rounded-xl border px-2.5 text-[11.5px] font-extrabold transition-colors ${
+                      bundle.isCurrentWeek
+                        ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                        : "border-sky-100 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+                    }`}
+                    disabled={loadingWeek}
+                    onClick={() => goWeek(currentWeekStart)}
+                  >
+                    이번주
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="week-next"
+                    className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                    disabled={loadingWeek}
+                    onClick={() => goWeek(addDays(bundle.weekStart, 7))}
+                  >
+                    다음주 ▶
+                  </button>
+                </>
+              )}
+            </div>
+            {canEdit ? (
+              <button
+                type="button"
+                data-testid="training-view-flip-button"
+                data-view={view}
+                aria-label={view === "front" ? "편집 화면으로 뒤집기" : "크루원 화면으로 돌아가기"}
+                title={view === "front" ? "뒤집어서 훈련표 편집하기" : "크루원 화면으로 돌아가기"}
+                aria-pressed={view === "back"}
+                onClick={() => setView((v) => (v === "front" ? "back" : "front"))}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-extrabold transition active:scale-95 ${
+                  view === "back"
+                    ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                    : "border-sky-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+                {view === "front" ? "편집" : "크루원 화면"}
+              </button>
+            ) : null}
           </div>
         </div>
 
-        {canEdit ? (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-sky-50 pt-2.5">
+        {/* 공유 링크 — 이 크루·이 주차 직행 링크 복사(모두) · 모바일 공유 시트(지원 기기) */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-sky-50 pt-2.5">
+          <button
+            type="button"
+            data-testid="training-share-button"
+            className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+            title="이 크루·이 주차 주간 훈련표 링크 복사"
+            onClick={() => void shareTrainingLink()}
+          >
+            🔗 공유 링크
+          </button>
+          {canNativeShare ? (
             <button
               type="button"
-              data-testid="load-last-week"
+              data-testid="training-share-native-button"
               className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
-              disabled={recentWeeks.length === 0 || busy === "save-week"}
-              title={recentWeeks.length > 0 ? "최근 작성된 훈련 주차를 골라 불러오기" : "불러올 지난 훈련이 없습니다"}
-              onClick={() => setLoadPrevOpen(true)}
+              title="공유 시트로 보내기"
+              onClick={() => void nativeShareTrainingLink()}
             >
-              📋 지난 훈련
+              📤 공유 시트
             </button>
-            <button
-              type="button"
-              data-testid="open-template-modal"
-              className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
-              disabled={busy === "save-week"}
-              onClick={() => {
-                setTemplateName("");
-                setTemplateModalOpen(true);
-              }}
-            >
-              💾 세트 저장
-            </button>
-            <button
-              type="button"
-              data-testid="save-week-top"
-              className="btn-primary !h-8 !px-3.5 !py-0 !text-[12px]"
-              disabled={busy === "save-week"}
-              onClick={saveWeek}
-            >
-              {busy === "save-week" ? "저장 중…" : "💾 훈련표 저장"}
-            </button>
-            {dirty ? <span className="text-[11px] font-bold text-amber-600">● 저장 안 한 변경</span> : null}
-            <span className="ml-auto text-[10.5px] font-bold text-slate-400">
-              {contentDayCount}일 입력 · 참여 {totalSignups}명
-            </span>
-          </div>
-        ) : null}
+          ) : null}
+          <span className="ml-auto text-[10.5px] font-bold text-slate-400">
+            {contentDayCount}일 입력 · 참여 {totalSignups}명
+          </span>
+        </div>
 
         {loadingWeek ? <p className="mt-2 text-[11.5px] font-bold text-blue-700">불러오는 중…</p> : null}
 
@@ -633,12 +772,51 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
         ) : null}
       </section>
 
-      {/* 편집(크루장·운영진) — 요일별 한 줄 요약, 누른 요일만 펼쳐서 입력 */}
-      {canEdit ? (
-        <section className="space-y-1.5" data-testid="training-editor">
-          <h2 className="px-0.5 text-[12px] font-extrabold text-slate-600">
-            ✏️ 훈련 입력 <span className="font-bold text-slate-400">· 요일을 눌러 펼치기</span>
-          </h2>
+      {/* 카드 뒷면(크루장·운영진·총관리자 전용) — 요일별 편집기 · 장소 저장/불러오기 · 저장된 훈련 · 훈련표 저장 */}
+      {canEdit && view === "back" ? (
+        <div className="board-flip-scene" data-testid="training-card" data-view="back">
+          <div className="space-y-4">
+            <section className="board-flip-card board-flip-in-back space-y-1.5" data-testid="training-editor">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="load-last-week"
+                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                  disabled={recentWeeks.length === 0 || busy === "save-week"}
+                  title={recentWeeks.length > 0 ? "최근 작성된 훈련 주차를 골라 불러오기" : "불러올 지난 훈련이 없습니다"}
+                  onClick={() => setLoadPrevOpen(true)}
+                >
+                  📋 지난 훈련
+                </button>
+                <button
+                  type="button"
+                  data-testid="open-template-modal"
+                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px]"
+                  disabled={busy === "save-week"}
+                  onClick={() => {
+                    setTemplateName("");
+                    setTemplateModalOpen(true);
+                  }}
+                >
+                  💾 세트 저장
+                </button>
+                <button
+                  type="button"
+                  data-testid="save-week-top"
+                  className="btn-primary !h-8 !px-3.5 !py-0 !text-[12px]"
+                  disabled={busy === "save-week"}
+                  onClick={saveWeek}
+                >
+                  {busy === "save-week" ? "저장 중…" : "💾 훈련표 저장"}
+                </button>
+                {dirty ? <span className="text-[11px] font-bold text-amber-600">● 저장 안 한 변경</span> : null}
+                <span className="ml-auto text-[10.5px] font-bold text-slate-400">
+                  {contentDayCount}일 입력 · 참여 {totalSignups}명
+                </span>
+              </div>
+              <h2 className="px-0.5 text-[12px] font-extrabold text-slate-600">
+                ✏️ 훈련 입력 <span className="font-bold text-slate-400">· 요일을 눌러 펼치기</span>
+              </h2>
           {draft.map((day) => {
             const savedDay = bundle.days.find((d) => d.weekday === day.weekday);
             const signups = savedDay?.signups ?? [];
@@ -778,7 +956,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                               data-testid={`day-location-${day.weekday}`}
                               aria-label={`${TRAINING_WEEKDAY_LABELS[day.weekday]}요일 집결 장소`}
                               className="field min-w-0 flex-1 text-[13px]"
-                              placeholder="📍 집결 장소 (예: 오산 호수공원)"
+                              placeholder="📍 집결 장소 (예: 여의도 한강공원)"
                               value={day.location_label}
                               onChange={(e) => updateDay(day.weekday, { location_label: e.target.value })}
                             />
@@ -879,32 +1057,18 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               {busy === "save-week" ? "저장 중…" : "💾 훈련표 저장"}
             </button>
           </div>
-        </section>
+            </section>
+          </div>
+        </div>
       ) : null}
 
-      {/* 크루원 화면 — 관리자는 접힌 토글(기본 접힘), 크루원은 바로 표시 */}
-      {canEdit ? (
-        <button
-          type="button"
-          data-testid="training-preview-toggle"
-          aria-expanded={previewOpen}
-          onClick={() => setPreviewOpen((v) => !v)}
-          className="flex w-full items-center justify-between rounded-xl border border-sky-100 bg-white px-3 py-2 text-left text-[12px] font-extrabold text-slate-600 transition-colors hover:border-sky-300 hover:text-blue-700"
-        >
-          <span>
-            👀 크루원 화면 · 참여 현황{" "}
-            <span className="font-bold text-slate-400">
-              ({visibleDays.length}일 · 참여 {totalSignups}명)
-            </span>
-          </span>
-          <span className="text-[11px] text-slate-400" aria-hidden="true">
-            {previewOpen ? "▲" : "▼"}
-          </span>
-        </button>
-      ) : null}
-
-      {!canEdit || previewOpen ? (
-        <section className="space-y-1.5" data-testid="training-week-view">
+      {/* 카드 앞면(기본) — 크루원 화면(일정 확인 + 참여/취소). 운영진은 ↻ 편집 버튼으로 뒤집는다 */}
+      {!canEdit || view === "front" ? (
+        <div className="board-flip-scene" data-testid="training-card" data-view="front">
+          <section
+            className={`space-y-1.5 board-flip-card ${canEdit ? "board-flip-in-front" : ""}`}
+            data-testid="training-week-view"
+          >
           {!hasAnySchedule ? (
             <div className="panel p-6 text-center">
               <p className="text-[13.5px] font-bold text-slate-900">이번 주에 등록된 훈련 일정이 없어요.</p>
@@ -942,8 +1106,10 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                     <button
                       type="button"
                       className="flex min-w-0 flex-1 items-start gap-2 text-left"
-                      onClick={() => day.id && setParticipantDayId(day.id)}
-                      aria-label={`${day.weekday_label}요일 훈련 참여자 보기`}
+                      onClick={() => {
+                        if (!isGuest && day.id) setParticipantDayId(day.id);
+                      }}
+                      aria-label={isGuest ? `${day.weekday_label}요일 훈련 일정` : `${day.weekday_label}요일 훈련 참여자 보기`}
                     >
                       <span className="flex w-8 shrink-0 flex-col items-center">
                         <span
@@ -1015,13 +1181,24 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                       </span>
                     </button>
                     <div className="shrink-0">
-                      <ParticipationToggle
-                        testId={`signup-toggle-${day.weekday}`}
-                        active={day.is_signed_up}
-                        pending={pending}
-                        disabled={!day.id}
-                        onToggle={() => toggleSignup(day)}
-                      />
+                      {isGuest && guestLoginHref ? (
+                        <Link
+                          href={guestLoginHref}
+                          data-testid={`signup-login-${day.weekday}`}
+                          aria-label={`${day.weekday_label}요일 훈련 참여하려면 로그인`}
+                          className="inline-flex h-8 shrink-0 items-center justify-center rounded-full border border-blue-400 bg-blue-50 px-3 text-[11px] font-extrabold text-blue-700 transition hover:bg-blue-100"
+                        >
+                          참여
+                        </Link>
+                      ) : (
+                        <ParticipationToggle
+                          testId={`signup-toggle-${day.weekday}`}
+                          active={day.is_signed_up}
+                          pending={pending}
+                          disabled={!day.id}
+                          onToggle={() => toggleSignup(day)}
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1033,12 +1210,29 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               이번 주 {mySignedCount}일 훈련에 참여 신청했어요 🙌
             </p>
           ) : null}
-        </section>
+          {isGuest && guestLoginHref ? (
+            <div className="panel flex flex-col items-center gap-2 p-3.5 text-center" data-testid="training-guest-cta">
+              <p className="text-[12.5px] font-bold text-slate-600">
+                {bundle.crewName} 크루원이신가요? 로그인하면 바로 참여 신청할 수 있어요.
+              </p>
+              <Link
+                href={guestLoginHref}
+                data-testid="training-guest-login"
+                className="btn-primary !h-9 !px-4 !py-0 !text-[12.5px]"
+              >
+                🔑 로그인하고 참여하기
+              </Link>
+            </div>
+          ) : null}
+          </section>
+        </div>
       ) : null}
 
-      {/* 훈련 라이브러리 — 관리자 전용 · 기본 접힘 */}
-      {canEdit ? (
-        <section className="panel overflow-hidden !p-0" data-testid="training-library">
+      {/* 카드 뒷면(운영진 전용) — 저장된 훈련 라이브러리 · 크루원 화면으로 복귀 */}
+      {canEdit && view === "back" ? (
+        <div className="board-flip-scene">
+          <div className="board-flip-card board-flip-in-back space-y-4">
+            <section className="panel overflow-hidden !p-0" data-testid="training-library">
           <button
             type="button"
             data-testid="training-library-toggle"
@@ -1108,7 +1302,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                           data-testid="library-place-new-label"
                           aria-label="새 장소 이름"
                           className="field min-w-0 !py-1.5 !text-[12.5px]"
-                          placeholder="장소 이름 (예: 오산 호수공원)"
+                          placeholder="장소 이름 (예: 여의도 한강공원)"
                           maxLength={80}
                           value={newPlaceLabel}
                           onChange={(e) => setNewPlaceLabel(e.target.value)}
@@ -1373,7 +1567,19 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
               </div>
             </div>
           ) : null}
-        </section>
+            </section>
+            <div className="flex justify-center">
+              <button
+                type="button"
+                data-testid="training-view-flip-back-button"
+                className="btn-ghost !h-9 !px-3.5 !py-0 !text-[12px]"
+                onClick={() => setView("front")}
+              >
+                👀 크루원 화면으로 돌아가기
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
       {/* 참여자 명단 모달 */}
       <CrewModal

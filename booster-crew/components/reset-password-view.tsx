@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { CrewOneWordmark } from "@/components/crewone-logo";
 import { PASSWORD_MIN } from "@/lib/account";
 
@@ -110,11 +111,9 @@ export function ResetPasswordView({ token, memberName }: { token: string; member
         </form>
       )}
 
-      <p className="relative mt-5 text-center text-[12px] text-slate-500">
-        <Link href="/login?tab=login" className="font-bold text-blue-600 hover:underline">
-          ← 로그인으로 돌아가기
-        </Link>
-      </p>
+      <div className="relative mt-5 flex justify-center">
+        <BackButton fallbackHref="/login?tab=login" testId="reset-back-login" />
+      </div>
     </div>
   );
 }

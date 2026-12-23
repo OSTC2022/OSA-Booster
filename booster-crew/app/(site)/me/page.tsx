@@ -7,6 +7,7 @@ import { loadMemberBadges } from "@/lib/badges-server";
 import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
+import { resolveReturnTo } from "@/lib/return-to";
 import { extractAvgHrFromRaw, extractLapsFromRaw, type ShareLap } from "@/lib/share-card";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
@@ -48,13 +49,15 @@ function distanceLabel(d: string): string {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string; focus?: string }>;
+  searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string; focus?: string; from?: string; returnTo?: string }>;
 }) {
   const sp = await searchParams;
   // MY CARD 3칸 링크로 들어온 포커스 모드(상단 요약·뱃지·시계 카드 숨김 · 목적 페이지만)
   //  · /me?tab=vdot&focus=1 (VDOT) · /me?tab=logs&focus=1 (러닝 기록) · /me?tab=badges&focus=1 (내 뱃지)
   //  · 일반 헤더 [내 기록] (/me) 은 기존 전체 화면 유지
   const focusMode = sp.focus === "1";
+  // ← 아이콘 버튼 복귀 경로 — from=home|account|me 또는 안전한 내부 경로 returnTo (누른 곳으로 바로 되돌아가기)
+  const returnTo = resolveReturnTo({ from: sp.from, returnTo: sp.returnTo });
   const initialTab: "vdot" | "records" | "badges" =
     sp.tab === "logs" || sp.tab === "records" ? "records" : sp.tab === "badges" ? "badges" : "vdot";
   const suuntoConfigured = getSuuntoConfig().configured;
@@ -109,6 +112,7 @@ export default async function MePage({
         marathons={[]}
         initialTab={initialTab}
         focusMode={focusMode}
+        returnTo={returnTo}
         pb={{
           featuredPb: member.featured_pb ?? "full",
           pb5k: pbInput.pb5k,
@@ -366,6 +370,7 @@ export default async function MePage({
       marathons={marathons}
       initialTab={initialTab}
       focusMode={focusMode}
+      returnTo={returnTo}
       pb={{
         featuredPb: member.featured_pb ?? "full",
         pb5k: pbInput.pb5k,

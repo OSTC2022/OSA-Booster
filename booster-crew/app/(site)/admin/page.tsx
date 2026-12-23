@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import { AdminConsole } from "@/components/admin-console";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
+import { parseCardCustomization } from "@/lib/card-custom";
+import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
@@ -50,6 +52,7 @@ type AdminMemberRow = Pick<
   | "crew_role"
   | "platform_role"
   | "created_at"
+  | "card_customization"
 >;
 
 type MileageLite = { member_id: string; crew_id: string; credited_km: number | string; created_at: string };
@@ -81,7 +84,7 @@ export default async function AdminPage() {
     db
       .from("crew_members")
       .select(
-        "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, pb_5k, pb_10k, pb_half, pb_full, crew_role, platform_role, created_at",
+        "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, pb_5k, pb_10k, pb_half, pb_full, crew_role, platform_role, created_at, card_customization",
       )
       .order("created_at", { ascending: true }),
     db.from("crew_seasons").select("*").order("start_date", { ascending: false }),
@@ -167,6 +170,8 @@ export default async function AdminPage() {
     recentRunCount: recentRunsByCrew.get(c.id) ?? 0,
     recentKm: Math.round((recentKmByCrew.get(c.id) ?? 0) * 100) / 100,
     joinedSeason: joinedSet.has(c.id),
+    // 운영자 꾸미기 전체 해금(테스터 혜택) 상태 — MY CREW 카드 꾸미기 잠금 해제
+    cardUnlockAll: parseCrewCardCustomization(c.card_customization).adminUnlockAll === true,
   }));
 
   const memberRows = members.map((m) => {
@@ -192,6 +197,8 @@ export default async function AdminPage() {
       garminConnected: garminMemberIds.has(m.id),
       totalKm: Math.round((totalKmByMember.get(m.id) ?? 0) * 100) / 100,
       createdAt: m.created_at,
+      // 운영자 꾸미기 전체 해금(테스터 혜택) 상태 — MY CARD 꾸미기 잠금 해제
+      cardUnlockAll: parseCardCustomization(m.card_customization).adminUnlockAll === true,
     };
   });
 

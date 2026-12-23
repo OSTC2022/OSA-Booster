@@ -71,7 +71,7 @@ export function CreateCrewForm({
           <input
             data-testid="new-crew-name"
             className="field"
-            placeholder="새 크루 이름 (2~30자) — 예) 오산 러닝클럽"
+            placeholder="새 크루 이름 (2~30자) — 예) 어반 러닝클럽"
             value={crewName}
             onChange={(e) => setCrewName(e.target.value)}
             maxLength={30}

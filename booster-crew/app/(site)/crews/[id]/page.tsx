@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { AutoRefresh } from "@/components/auto-refresh";
+import { BackButton } from "@/components/back-button";
 import { CrewProfileHeader } from "@/components/crew-profile-header";
 import { MemberAvatarStack } from "@/components/crew-card";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -86,9 +87,7 @@ export default async function CrewPage({
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-[11px] font-bold">
-              <Link href="/board" className="text-slate-500 hover:text-blue-700">
-                ← 대항전 보드
-              </Link>
+              <BackButton fallbackHref="/board" testId="crew-page-back" />
               <span className="rounded-full px-2.5 py-1" style={{ background: `${crew.color}22`, color: crew.color }}>
                 {entry
                   ? seasonPhase === "ended"

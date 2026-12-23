@@ -323,7 +323,7 @@ function EventFormModal({
             id="event-title"
             data-testid="event-title"
             className="field"
-            placeholder="예: 2027 오산 마라톤"
+            placeholder="예: 2027 서울 국제마라톤"
             value={form.title}
             maxLength={100}
             onChange={(e) => patch({ title: e.target.value })}
@@ -371,7 +371,7 @@ function EventFormModal({
             id="event-location"
             data-testid="event-location"
             className="field"
-            placeholder="예: 오산종합운동장"
+            placeholder="예: 종합운동장"
             value={form.location_label}
             maxLength={100}
             onChange={(e) => patch({ location_label: e.target.value })}

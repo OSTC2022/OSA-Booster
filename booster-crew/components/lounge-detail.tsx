@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BackButton } from "@/components/back-button";
 import { ContentBody } from "@/components/content-body";
 import { ImageGallery } from "@/components/image-gallery";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -176,13 +177,7 @@ export function LoungeDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-4" data-testid="lounge-detail-page">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/lounge?tab=feed"
-          data-testid="lounge-back-list"
-          className="inline-flex items-center gap-1 rounded-xl border border-sky-100 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 transition-colors hover:border-sky-300 hover:text-blue-700"
-        >
-          ← 목록으로
-        </Link>
+        <BackButton fallbackHref="/lounge?tab=feed" testId="lounge-back-list" />
         {loggedIn && (
           <Link href={`/lounge/new?category=${post.category}`} className="btn-ghost !px-3 !py-1.5 !text-[12px]">
             ✏️ 새 글
@@ -371,14 +366,8 @@ export function LoungeDetail({
         )}
       </section>
 
-      <div className="pb-2 text-center">
-        <Link
-          href="/lounge?tab=feed"
-          data-testid="lounge-back-list-bottom"
-          className="inline-flex items-center gap-1 rounded-xl border border-sky-100 bg-white px-4 py-2 text-[12.5px] font-bold text-slate-600 transition-colors hover:border-sky-300 hover:text-blue-700"
-        >
-          ← 목록으로 돌아가기
-        </Link>
+      <div className="flex justify-center pb-2">
+        <BackButton fallbackHref="/lounge?tab=feed" testId="lounge-back-list-bottom" />
       </div>
     </div>
   );
