@@ -4,7 +4,7 @@ import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
-import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CompetitionStarButton } from "@/components/competition-star-button";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
@@ -62,6 +62,7 @@ export function CrewLiveHeroCard({
   stats,
   crewBadges,
   cardCustomization,
+  mileageStats,
   pending = false,
   isCompetitionCrew,
 }: {
@@ -90,6 +91,12 @@ export function CrewLiveHeroCard({
   crewBadges: CrewBadgeResult[];
   /** MY CREW 카드 꾸미기 저장값 (없으면 기본값) */
   cardCustomization?: CrewCardCustomization;
+  /** 마일리지 창 색상 해금 미션 진행률용 크루 통계 — 없으면 0으로 간주 */
+  mileageStats?: {
+    memberCount?: number;
+    attendanceCount?: number;
+    totalKm?: number;
+  };
   pending?: boolean;
   /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 별표를 그리지 않는다 */
   isCompetitionCrew?: boolean;
@@ -102,7 +109,12 @@ export function CrewLiveHeroCard({
   // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
   const cardCustom = resolveCrewCardCustomization(
     cardCustomization ?? parseCrewCardCustomization(null),
-    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+    {
+      earnedBadges: countEarnedCrewBadges(crewBadges),
+      memberCount: mileageStats?.memberCount ?? 0,
+      attendanceCount: mileageStats?.attendanceCount ?? 0,
+      totalKm: mileageStats?.totalKm ?? 0,
+    },
   );
   const glowValue = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : glow;
   // ⚙ 크루 설정 — 표시 항목 ON/OFF · 크루원 정보 공개 범위
@@ -319,13 +331,16 @@ export function CrewLiveHeroCard({
               </div>
               ) : null}
 
-              {/* 마일리지 게이지 — 카드 제일 하단 */}
+              {/* 마일리지 게이지 — 카드 제일 하단 (마일리지 창 색상 테마 적용) */}
               {monthlyTargetKm > 0 && !hideCrewItem("gauge") ? (
-                <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm">
-                  <div data-testid="crew-live-hero-gauge">
-                    <MonthlyMileageGauge km={monthlyKm} targetKm={monthlyTargetKm} variant="simple" />
-                  </div>
-                </div>
+                <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="crew-live-hero-gauge">
+                  <MonthlyMileageGauge
+                    km={monthlyKm}
+                    targetKm={monthlyTargetKm}
+                    variant="simple"
+                    theme={cardCustom.mileageTheme}
+                  />
+                </MileageThemeBox>
               ) : null}
               </div>
             </div>

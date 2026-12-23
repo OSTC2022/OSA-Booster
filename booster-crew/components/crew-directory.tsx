@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
-import { MemberAvatarStack, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { MemberAvatarStack, MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
@@ -40,6 +40,12 @@ export type CrewDirectoryViewer = {
 
 export type CrewIntroExtras = {
   badges: CrewBadgeResult[];
+  /** 크루 뱃지 실측 통계 — 마일리지 창 색상 해금 미션 진행률용 (memberCount 는 hidden 시 null) */
+  stats?: {
+    memberCount?: number | null;
+    attendanceCount?: number;
+    totalKm?: number;
+  } | null;
   /** 크루원 정보 공개 범위 반영 결과 (서버 응답 — 최신값) */
   memberCount?: number | null;
   memberAvatars?: { id: string; name: string; avatarUrl: string | null }[];
@@ -83,6 +89,10 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   const [coverOverrides, setCoverOverrides] = useState<Record<string, string | null>>({});
   // 원형 타일 ⚙ 모달의 대표 크루 뱃지(해금 조건) — 처음 열 때 크루별로 한 번만 불러온다
   const [tileBadges, setTileBadges] = useState<Record<string, CrewBadgeResult[]>>({});
+  // 원형 타일 ⚙ 모달의 마일리지 창 색상 해금 미션 진행률용 통계
+  const [tileStats, setTileStats] = useState<
+    Record<string, { memberCount?: number | null; attendanceCount?: number; totalKm?: number }>
+  >({});
   // 공개 범위(크루원 정보) 변경 직후 서버 디렉터리 TTL 캐시와 무관하게 타일 인원수·아바타를 즉시 맞춘다
   const [memberOverrides, setMemberOverrides] = useState<
     Record<string, { memberCount: number; memberAvatars: CrewDirectoryEntry["memberAvatars"] }>
@@ -158,6 +168,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
         (
           d: {
             badges?: CrewBadgeResult[];
+            stats?: { memberCount?: number | null; attendanceCount?: number; totalKm?: number };
             memberCount?: number | null;
             memberAvatars?: CrewDirectoryEntry["memberAvatars"];
             acceptingMembers?: boolean;
@@ -166,6 +177,9 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           if (!d) return;
           if (Array.isArray(d.badges)) {
             setTileBadges((cur) => ({ ...cur, [crewId]: d.badges as CrewBadgeResult[] }));
+          }
+          if (d.stats) {
+            setTileStats((cur) => ({ ...cur, [crewId]: d.stats ?? {} }));
           }
           setMemberOverrides((cur) => ({
             ...cur,
@@ -309,6 +323,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
               highlighted={topScoreIds.has(e.id)}
               viewer={viewer}
               crewBadges={tileBadges[e.id]}
+              mileageStats={tileStats[e.id]}
               onSelect={(entry) => setSelectedId(entry.id)}
               onOpenGear={loadTileBadges}
               onCardStyleSaved={handleTileStyleSaved}
@@ -341,6 +356,7 @@ function CrewSymbolTile({
   highlighted,
   viewer,
   crewBadges,
+  mileageStats,
   onSelect,
   onOpenGear,
   onCardStyleSaved,
@@ -351,6 +367,7 @@ function CrewSymbolTile({
   highlighted: boolean;
   viewer?: CrewDirectoryViewer;
   crewBadges?: CrewBadgeResult[];
+  mileageStats?: { memberCount?: number | null; attendanceCount?: number; totalKm?: number };
   onSelect: (entry: CrewDirectoryEntry) => void;
   onOpenGear: (crewId: string) => void;
   onCardStyleSaved: (crewId: string, next: CrewCardCustomization) => void;
@@ -446,6 +463,13 @@ function CrewSymbolTile({
             crewBorderClass={e.borderClass}
             crewFontClass={e.fontClass}
             cardCustomization={e.cardCustomization}
+            monthlyKm={e.monthlyKm}
+            monthlyTargetKm={e.monthlyTargetKm}
+            mileageStats={{
+              memberCount: mileageStats?.memberCount ?? e.memberCount,
+              attendanceCount: mileageStats?.attendanceCount ?? 0,
+              totalKm: mileageStats?.totalKm ?? 0,
+            }}
             onCardStyleSaved={(next) => onCardStyleSaved(e.id, next)}
             onCoverChange={(url) => onCoverChange(e.id, url)}
             onAvatarChange={(url) => onAvatarChange(e.id, url)}
@@ -528,7 +552,12 @@ export function CrewIntroModal({
   // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 · 대표 뱃지 (해금 해석: 불러오기 전에는 저장값 그대로)
   const cardCustom = resolveCrewCardCustomization(
     customOverride ?? entry.cardCustomization ?? parseCrewCardCustomization(null),
-    { earnedBadges: crewBadgeData ? countEarnedCrewBadges(crewBadgeData.badges) : 99 },
+    {
+      earnedBadges: crewBadgeData ? countEarnedCrewBadges(crewBadgeData.badges) : 99,
+      memberCount: extras?.stats?.memberCount ?? entry.memberCount,
+      attendanceCount: extras?.stats?.attendanceCount ?? 0,
+      totalKm: extras?.stats?.totalKm ?? 0,
+    },
   );
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
@@ -666,6 +695,13 @@ export function CrewIntroModal({
                     crewBorderClass={entry.borderClass}
                     crewFontClass={entry.fontClass}
                     cardCustomization={cardCustom}
+                    monthlyKm={entry.monthlyKm}
+                    monthlyTargetKm={entry.monthlyTargetKm}
+                    mileageStats={{
+                      memberCount: extras?.stats?.memberCount ?? entry.memberCount,
+                      attendanceCount: extras?.stats?.attendanceCount ?? 0,
+                      totalKm: extras?.stats?.totalKm ?? 0,
+                    }}
                     onCardStyleSaved={(next) => {
                       setCustomOverride(next);
                       onCardStyleSaved?.(entry.id, next);
@@ -804,14 +840,17 @@ export function CrewIntroModal({
                   </div>
                   ) : null}
 
-                  {/* 마일리지 게이지 — MY CREW 카드와 같은 2줄 표기 (마일리지 / 목표 Nkm · Nkm N%) */}
+                  {/* 마일리지 게이지 — MY CREW 카드와 같은 2줄 표기 (마일리지 / 목표 Nkm · Nkm N%) — 마일리지 창 색상 테마 적용 */}
                   {!hideCrewItem("gauge") ? (
-                    <div
-                      className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm"
-                      data-testid="crew-detail-gauge"
-                    >
-                      <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} large variant="simple" />
-                    </div>
+                    <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="crew-detail-gauge">
+                      <MonthlyMileageGauge
+                        km={entry.monthlyKm}
+                        targetKm={entry.monthlyTargetKm}
+                        large
+                        variant="simple"
+                        theme={cardCustom.mileageTheme}
+                      />
+                    </MileageThemeBox>
                   ) : null}
                   </div>
                 </div>

@@ -188,6 +188,7 @@ export default async function HomePage({
         teams: crewTeams,
         hero: heroRes ?? { ...emptyHero, coverImageUrl: c.cover_image_url ?? null },
         crewBadges: badgeRes.badges,
+        crewBadgeStats: badgeRes.stats,
         approvalMembers,
       };
     }),
@@ -399,7 +400,7 @@ export default async function HomePage({
           name: v.crew.name,
           node: (
             <HomeCrewCard
-              view={{ membership: v.ms, crew: v.crew, entry: v.entry, teams: v.teams, hero: v.hero, crewBadges: v.crewBadges }}
+              view={{ membership: v.ms, crew: v.crew, entry: v.entry, teams: v.teams, hero: v.hero, crewBadges: v.crewBadges, crewBadgeStats: v.crewBadgeStats }}
               index={idx}
               total={crewViews.length}
             />

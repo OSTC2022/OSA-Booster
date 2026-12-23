@@ -1,10 +1,13 @@
 "use client";
 
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { MemberAvatar } from "@/components/member-avatar";
 import { IconArrowRight } from "@/components/crewone-icons";
 import { InstagramIconButton } from "@/components/instagram-link";
+import { getCrewMileageTheme } from "@/lib/crew-mileage-themes";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -23,84 +26,144 @@ export function Sub3Badge({ count, compact = false }: { count: number; compact?:
   );
 }
 
-/** 이번 달 누적 마일리지 게이지 (블루 그라데이션) */
+/**
+ * 마일리지 창(박스) — 크루가 고른 마일리지 색상 테마(lib/crew-mileage-themes.ts)의
+ * 배경·테두리·그림자를 MY CREW 홈 · 크루방 히어로 · /crew 미리보기 · 광장 상세 모달 · ⚙ 미리보기에 공통 적용.
+ */
+export function MileageThemeBox({
+  theme,
+  className = "",
+  style,
+  children,
+  ...rest
+}: {
+  theme?: string | null;
+  className?: string;
+  style?: CSSProperties;
+  children: ReactNode;
+} & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "style">) {
+  const t = getCrewMileageTheme(theme);
+  return (
+    <div
+      {...rest}
+      data-mileage-box="true"
+      data-mileage-theme={t.id}
+      className={`relative mt-2.5 rounded-2xl border px-3.5 py-3 backdrop-blur-sm ${className}`}
+      style={{
+        background: t.boxBackground,
+        borderColor: t.boxBorder,
+        boxShadow: t.boxShadow,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** 이번 달 누적 마일리지 게이지 — 마일리지 창 색상 테마(theme) 적용 */
 export function MonthlyMileageGauge({
   km,
   targetKm,
   large = false,
   variant = "default",
+  theme = null,
 }: {
   km: number;
   targetKm: number;
   large?: boolean;
   /** "simple" — MY CREW·크루방 히어로 카드 하단용 초간결 표기: 마일리지 / 목표 300km 217km 72% / 게이지 바 */
   variant?: "default" | "simple";
+  /** 마일리지 창 색상 테마 id (lib/crew-mileage-themes.ts) — 기본 white */
+  theme?: string | null;
 }) {
+  const t = getCrewMileageTheme(theme);
   const pctRaw = targetKm > 0 ? (km / targetKm) * 100 : 0;
   const pct = Math.max(0, Math.min(100, Math.round(pctRaw)));
   const done = targetKm > 0 && km >= targetKm;
+  const barStyle: CSSProperties = {
+    width: `${km > 0 ? Math.max(pct, 4) : 0}%`,
+    background: t.barBackground,
+    ...(t.barGlow !== "none" ? { boxShadow: t.barGlow } : {}),
+  };
   if (variant === "simple") {
     const numCls = large ? "text-[15px]" : "text-[13px]";
     return (
-      <div data-testid="monthly-mileage-gauge">
+      <div data-testid="monthly-mileage-gauge" data-mileage-theme={t.id}>
         {/* 1줄 — 마일리지 */}
-        <div className={`font-semibold text-slate-500 ${large ? "text-[13px]" : "text-xs"}`}>마일리지</div>
+        <div
+          className={`font-semibold ${large ? "text-[13px]" : "text-xs"}`}
+          style={{ color: t.labelColor }}
+        >
+          마일리지
+        </div>
         {/* 2줄 — 좌: 목표 300km / 우: 217km 72% */}
         <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums">
           <span className={`flex items-baseline gap-1 whitespace-nowrap ${numCls}`}>
-            <span className="text-xs text-slate-500">목표</span>
-            <span className="font-extrabold text-slate-900">{formatKm(targetKm)}km</span>
+            <span className="text-xs" style={{ color: t.subColor }}>
+              목표
+            </span>
+            <span className="font-extrabold" style={{ color: t.targetColor }}>
+              {formatKm(targetKm)}km
+            </span>
           </span>
           <span className={`flex items-baseline gap-1.5 whitespace-nowrap ${numCls}`}>
-            <span className="font-extrabold text-emerald-600">{formatKm(km)}km</span>
-            <span className="font-extrabold text-blue-600">{pct}%</span>
+            <span className="font-extrabold" style={{ color: t.kmColor }}>
+              {formatKm(km)}km
+            </span>
+            <span className="font-extrabold" style={{ color: t.pctColor }}>
+              {pct}%
+            </span>
           </span>
         </div>
         {/* 3줄 — 게이지 바 */}
         <div
-          className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full bg-sky-100`}
+          className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full`}
+          style={{ background: t.trackColor }}
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
           aria-label="이번 달 누적 마일리지"
         >
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 transition-[width] duration-500"
-            style={{ width: `${km > 0 ? Math.max(pct, 4) : 0}%` }}
-          />
+          <div className="h-full rounded-full transition-[width] duration-500" style={barStyle} />
         </div>
       </div>
     );
   }
   return (
-    <div className={large ? "" : "mt-3"} data-testid="monthly-mileage-gauge">
+    <div className={large ? "" : "mt-3"} data-testid="monthly-mileage-gauge" data-mileage-theme={t.id}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-        <span className={`font-bold text-slate-500 ${large ? "text-[12px]" : "text-[11px]"}`}>
+        <span
+          className={`font-bold ${large ? "text-[12px]" : "text-[11px]"}`}
+          style={{ color: t.labelColor }}
+        >
           {large ? "이번 달 크루 누적 마일리지" : "이번 달 누적"}
         </span>
-        <span className={`font-extrabold tabular-nums text-blue-700 ${large ? "text-[15px]" : "text-[11.5px]"}`}>
-          {formatKm(km)}km{" "}
-          <span className="font-bold text-slate-400">/ 목표 {formatKm(targetKm)}km</span>
+        <span className={`font-extrabold tabular-nums ${large ? "text-[15px]" : "text-[11.5px]"}`}>
+          <span style={{ color: t.kmColor }}>{formatKm(km)}km</span>{" "}
+          <span style={{ color: t.subColor }}>/ 목표 {formatKm(targetKm)}km</span>
           {done ? (
-            <span className="ml-1 text-emerald-600">🎉 달성!</span>
+            <span className="ml-1" style={{ color: t.doneColor }}>
+              🎉 달성!
+            </span>
           ) : (
-            <span className="ml-1 text-blue-500">{pct}%</span>
+            <span className="ml-1" style={{ color: t.pctColor }}>
+              {pct}%
+            </span>
           )}
         </span>
       </div>
       <div
-        className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full bg-sky-100`}
+        className={`${large ? "mt-2 h-3" : "mt-1.5 h-2"} w-full overflow-hidden rounded-full`}
+        style={{ background: t.trackColor }}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}
         aria-label="이번 달 누적 마일리지"
       >
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 transition-[width] duration-500"
-          style={{ width: `${km > 0 ? Math.max(pct, 4) : 0}%` }}
-        />
+        <div className="h-full rounded-full transition-[width] duration-500" style={barStyle} />
       </div>
     </div>
   );

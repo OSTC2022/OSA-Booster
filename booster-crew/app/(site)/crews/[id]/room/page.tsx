@@ -270,6 +270,7 @@ export default async function CrewRoomPage({
             pending={(crew.approval_status ?? "approved") !== "approved"}
             hero={hero}
             crewBadges={crewBadgeTask.badges}
+            crewBadgeStats={crewBadgeTask.stats}
             canManage={canManage}
             isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
@@ -712,6 +713,7 @@ export default async function CrewRoomPage({
             pending={(crew.approval_status ?? "approved") !== "approved"}
             hero={hero}
             crewBadges={crewBadgeTask.badges}
+            crewBadgeStats={crewBadgeTask.stats}
             canManage={canManage}
             isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
@@ -853,6 +855,7 @@ export default async function CrewRoomPage({
             pending={(crew.approval_status ?? "approved") !== "approved"}
             hero={hero}
             crewBadges={crewBadgeTask.badges}
+            crewBadgeStats={crewBadgeTask.stats}
             canManage={canManage}
             isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
@@ -914,6 +917,7 @@ export default async function CrewRoomPage({
           pending={(crew.approval_status ?? "approved") !== "approved"}
           hero={hero}
           crewBadges={crewBadgeTask.badges}
+          crewBadgeStats={crewBadgeTask.stats}
           canManage={canManage}
           isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
         />

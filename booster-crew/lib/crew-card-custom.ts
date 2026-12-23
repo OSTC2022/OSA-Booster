@@ -13,6 +13,16 @@
  *  · 저장은 crews.card_customization JSONB — 잠긴 선택은 resolve 단계에서 기본값으로 되돌린다.
  */
 
+import {
+  crewMileageThemeProgress,
+  DEFAULT_CREW_MILEAGE_THEME_ID,
+  getCrewMileageTheme,
+  isCrewMileageThemeUnlocked,
+  normalizeCrewMileageThemeId,
+  resolveCrewMileageThemeId,
+  type CrewMileageMissionStats,
+} from "@/lib/crew-mileage-themes";
+
 export type CrewCardTier = 0 | 1 | 2 | 3;
 
 export type CrewCardUnlockStats = {
@@ -20,7 +30,24 @@ export type CrewCardUnlockStats = {
   earnedBadges: number;
   /** 운영자(총관리자)가 부여한 꾸미기 전체 해금(테스터 혜택) — 모든 티어 잠금 해제 */
   unlockAll?: boolean;
+  /** 크루 미션 해금(마일리지 창 색상)용 — 승인 크루원 수 (없으면 0으로 간주) */
+  memberCount?: number;
+  /** 크루 미션 해금용 — 정기런 누적 출석 인정 횟수 */
+  attendanceCount?: number;
+  /** 크루 미션 해금용 — 크루 누적 인정 마일리지(km) */
+  totalKm?: number;
 };
+
+/** CrewCardUnlockStats → 마일리지 창 색상 미션 통계 */
+export function crewCardMileageMissionStats(stats: CrewCardUnlockStats): CrewMileageMissionStats {
+  return {
+    memberCount: stats.memberCount ?? 0,
+    attendanceCount: stats.attendanceCount ?? 0,
+    totalKm: stats.totalKm ?? 0,
+    earnedBadges: stats.earnedBadges,
+    ...(stats.unlockAll ? { unlockAll: true } : {}),
+  };
+}
 
 export type CrewCardTopColorOption = {
   id: string;
@@ -96,6 +123,8 @@ export function crewMemberVisibilityLabel(id: string | null | undefined): string
 export type CrewCardCustomization = {
   topColor: string;
   glow: string;
+  /** 마일리지 창 색상 테마 id (lib/crew-mileage-themes.ts — 기본 white, 크루 미션 해금 7종) */
+  mileageTheme: string;
   /** 대표 크루 뱃지 최대 3개 (획득한 크루 뱃지 id) */
   badgeIds: string[];
   /** 숨긴 표시 항목 id 목록 (CREW_CARD_DISPLAY_ITEMS 중 끈 것) */
@@ -117,6 +146,7 @@ export const CREW_CARD_MIN_HEIGHT_CLASS = "min-h-[520px] sm:min-h-[532px]";
 export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
   topColor: "crew",
   glow: "none",
+  mileageTheme: DEFAULT_CREW_MILEAGE_THEME_ID,
   badgeIds: [],
   hidden: [],
   memberVisibility: "full",
@@ -143,6 +173,14 @@ export function getCrewTopColor(id: string | null | undefined): CrewCardTopColor
 
 export function getCrewGlow(id: string | null | undefined): CrewCardGlowOption {
   return CREW_CARD_GLOWS.find((o) => o.id === id) ?? CREW_CARD_GLOWS[0];
+}
+
+/** 잠긴 마일리지 테마 안내 문구 (서버 403 메시지·UI 공용) */
+export function crewMileageThemeLockLabel(id: string | null | undefined, stats: CrewCardUnlockStats): string {
+  const theme = getCrewMileageTheme(id);
+  if (isCrewMileageThemeUnlocked(theme, crewCardMileageMissionStats(stats))) return "";
+  const p = crewMileageThemeProgress(theme, crewCardMileageMissionStats(stats));
+  return `${theme.label} — ${p.label} (현재 ${p.currentText} / ${p.targetText}${p.unit})`;
 }
 
 /** 카드 상단 1.5px 포인트 바 그라데이션 — "crew" 는 크루 대표색 → 블루 */
@@ -183,6 +221,7 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
   const rec = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const topColor = typeof rec.topColor === "string" ? getCrewTopColor(rec.topColor).id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor;
   const glow = typeof rec.glow === "string" ? getCrewGlow(rec.glow).id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow;
+  const mileageTheme = normalizeCrewMileageThemeId(rec.mileageTheme);
   const rawIds = Array.isArray(rec.badgeIds) ? rec.badgeIds : [];
   const badgeIds: string[] = [];
   for (const item of rawIds) {
@@ -206,6 +245,7 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
   return {
     topColor,
     glow,
+    mileageTheme,
     badgeIds,
     hidden,
     memberVisibility,
@@ -225,6 +265,8 @@ export function resolveCrewCardCustomization(
   return {
     topColor: isCrewCardTierUnlocked(top.tier, effectiveStats) ? top.id : DEFAULT_CREW_CARD_CUSTOMIZATION.topColor,
     glow: isCrewCardTierUnlocked(glow.tier, effectiveStats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
+    // 마일리지 창 색상 — 크루 미션 미달성 시 기본값(클린 화이트)으로 되돌린다
+    mileageTheme: resolveCrewMileageThemeId(custom.mileageTheme, crewCardMileageMissionStats(effectiveStats)),
     badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CREW_CARD_DISPLAY_IDS.includes(id)) : [],
     memberVisibility: parseCrewMemberVisibility(custom.memberVisibility),

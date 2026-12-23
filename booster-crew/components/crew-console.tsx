@@ -478,7 +478,12 @@ export function CrewConsole({
   // MY CREW 카드 꾸미기 — ⚙ 저장 후 router.refresh() 로 내려오는 서버값을 해금 조건에 맞게 해석
   const cardCustom = resolveCrewCardCustomization(
     crew.cardCustomization ?? parseCrewCardCustomization(null),
-    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+    {
+      earnedBadges: countEarnedCrewBadges(crewBadges),
+      memberCount: crewBadgeStats.memberCount,
+      attendanceCount: crewBadgeStats.attendanceCount,
+      totalKm: crewBadgeStats.totalKm,
+    },
   );
   const subscribedForStyle = canUseCardStyles(crew.status);
 
@@ -891,6 +896,11 @@ export function CrewConsole({
               stats={liveHero.stats}
               crewBadges={crewBadges}
               cardCustomization={cardCustom}
+              mileageStats={{
+                memberCount: crewBadgeStats.memberCount,
+                attendanceCount: crewBadgeStats.attendanceCount,
+                totalKm: crewBadgeStats.totalKm,
+              }}
               pending={pending}
               isCompetitionCrew={liveHero.isCompetitionCrew}
             />

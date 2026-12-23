@@ -7,9 +7,17 @@ import { createPortal } from "react-dom";
 
 import { BadgeEmblem } from "@/components/badge-emblem";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { MileageThemeBox, MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
 import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
+import {
+  CREW_MILEAGE_THEMES,
+  crewMileageThemeProgress,
+  getCrewMileageTheme,
+  isCrewMileageThemeUnlocked,
+  type CrewMileageMissionStats,
+} from "@/lib/crew-mileage-themes";
 import {
   CREW_CARD_DISPLAY_ITEMS,
   CREW_CARD_GLOWS,
@@ -24,6 +32,7 @@ import {
   parseCrewCardCustomization,
   resolveCrewCardCustomization,
   type CrewCardCustomization,
+  type CrewCardUnlockStats,
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges, pickTopEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 
@@ -93,6 +102,15 @@ function LinkIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
+function LockIcon({ className = "h-3 w-3" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 /**
  * 크루방 히어로 카드 · MY CREW 카드 우측 상단 `⚙` 톱니바퀴 버튼 (크루장·운영진·플랫폼 관리자 전용)
  *  · MY CARD `⚙ 내 카드 설정` 처럼 — 상단 실시간 MY CREW 카드 미리보기 + 가로 슬라이드 꾸미기 옵션
@@ -115,6 +133,9 @@ export function CrewSettingsGear({
   crewBorderClass = "",
   crewFontClass = "",
   cardCustomization,
+  monthlyKm,
+  monthlyTargetKm,
+  mileageStats,
   onCardStyleSaved,
   onCoverChange,
   onAvatarChange,
@@ -135,6 +156,15 @@ export function CrewSettingsGear({
   crewBorderClass?: string;
   crewFontClass?: string;
   cardCustomization?: CrewCardCustomization;
+  /** 상단 미리보기 마일리지 창 값 (MY CREW 카드 하단과 동일 — 없으면 0 / 300km) */
+  monthlyKm?: number;
+  monthlyTargetKm?: number;
+  /** 마일리지 창 색상 해금 미션 진행률용 크루 통계 — 없으면 0으로 간주 */
+  mileageStats?: {
+    memberCount?: number;
+    attendanceCount?: number;
+    totalKm?: number;
+  };
   /** 광장 상세 모달 등 — 카드 꾸미기 저장 직후 부모 모달 카드에 즉시 반영용 콜백 */
   onCardStyleSaved?: (next: CrewCardCustomization) => void;
   /** 커버 사진 업로드·삭제 직후 부모 모달 앞·뒷면 즉시 반영용 콜백 */
@@ -151,6 +181,8 @@ export function CrewSettingsGear({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const symbolInputRef = useRef<HTMLInputElement>(null);
+  const lockedInfoRef = useRef<HTMLDivElement>(null);
+  const themeRowRef = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
 
@@ -165,6 +197,8 @@ export function CrewSettingsGear({
   const [busy, setBusy] = useState<"code" | "cover" | "delete" | "style" | "symbol" | "symbolDelete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [styleError, setStyleError] = useState<string | null>(null);
+  // 잠긴 마일리지 색상 칩을 누르면 아래 인라인 안내 카드로 해금 미션·진행률을 보여 준다
+  const [lockedThemeId, setLockedThemeId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
   const [style, setStyle] = useState<CrewCardCustomization>(() =>
     cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION },
@@ -174,8 +208,24 @@ export function CrewSettingsGear({
   const avatar = avatarOverride !== undefined ? avatarOverride : crewAvatarUrl;
 
   const earnedCount = countEarnedCrewBadges(crewBadges);
-  const unlockStats = { earnedBadges: earnedCount, unlockAll: Boolean(style.adminUnlockAll) };
+  const unlockStats: CrewCardUnlockStats = {
+    earnedBadges: earnedCount,
+    unlockAll: Boolean(style.adminUnlockAll),
+    memberCount: mileageStats?.memberCount ?? 0,
+    attendanceCount: mileageStats?.attendanceCount ?? 0,
+    totalKm: mileageStats?.totalKm ?? 0,
+  };
   const resolved = resolveCrewCardCustomization(style, unlockStats);
+  const missionStats: CrewMileageMissionStats = {
+    memberCount: unlockStats.memberCount,
+    attendanceCount: unlockStats.attendanceCount,
+    totalKm: unlockStats.totalKm,
+    earnedBadges: unlockStats.earnedBadges,
+    ...(unlockStats.unlockAll ? { unlockAll: true } : {}),
+  };
+  const unlockedThemeCount = CREW_MILEAGE_THEMES.filter((t) => isCrewMileageThemeUnlocked(t, missionStats)).length;
+  const lockedTheme = lockedThemeId ? getCrewMileageTheme(lockedThemeId) : null;
+  const lockedThemeProgress = lockedTheme ? crewMileageThemeProgress(lockedTheme, missionStats) : null;
   const previewGlowClass = crewCardGlowClass(resolved.glow) ?? "";
   const earnedBadges = crewBadges.filter((b) => b.earned);
   const pickedIds = resolved.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
@@ -193,6 +243,26 @@ export function CrewSettingsGear({
     },
     [],
   );
+
+  // 잠긴 테마 안내 카드가 모달 뷰포트 밖에 있으면 부드럽게 보이도록 스크롤
+  useEffect(() => {
+    if (!lockedThemeId) return;
+    const raf = window.requestAnimationFrame(() => {
+      lockedInfoRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [lockedThemeId]);
+
+  // ⚙ 모달을 열 때 현재 선택된 마일리지 색상 칩이 가로 슬라이드 가운데쯤 보이도록 맞춰 둔다
+  useEffect(() => {
+    if (!open) return;
+    const row = themeRowRef.current;
+    const active = row?.querySelector<HTMLElement>('[data-selected="true"]');
+    if (!row || !active) return;
+    const rowRect = row.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    row.scrollLeft += activeRect.left - rowRect.left - (rowRect.width - activeRect.width) / 2;
+  }, [open]);
 
   function showToast(text: string) {
     toastSeqRef.current += 1;
@@ -292,6 +362,7 @@ export function CrewSettingsGear({
           crewId,
           topColor: style.topColor,
           glow: style.glow,
+          mileageTheme: resolved.mileageTheme,
           badgeIds: style.badgeIds,
           hidden: style.hidden ?? [],
           memberVisibility: style.memberVisibility,
@@ -530,10 +601,18 @@ export function CrewSettingsGear({
                             </div>
                           ) : null}
                           {!resolved.hidden.includes("gauge") ? (
-                            <div className="mt-1.5 flex items-center gap-2 text-[9.5px] font-bold text-slate-400">
-                              마일리지
-                              <span className="ml-auto text-emerald-600">게이지</span>
-                            </div>
+                            <MileageThemeBox
+                              theme={resolved.mileageTheme}
+                              className="!mt-1.5 !rounded-xl !px-2.5 !py-2"
+                              data-testid={`${testIdPrefix}-style-preview-mileage`}
+                            >
+                              <MonthlyMileageGauge
+                                km={monthlyKm ?? 0}
+                                targetKm={monthlyTargetKm ?? 300}
+                                variant="simple"
+                                theme={resolved.mileageTheme}
+                              />
+                            </MileageThemeBox>
                           ) : null}
                         </div>
                       );
@@ -659,6 +738,194 @@ export function CrewSettingsGear({
                   );
                 })}
               </div>
+            </div>
+
+            {/* 마일리지 창 색상 — 1줄 가로 슬라이드 (10종: 기본 열림 3 + 크루 대형 미션 해금 7) */}
+            <div className="mt-2" data-testid={`${testIdPrefix}-mileage-theme-section`}>
+              <div className="mb-1.5 flex items-center justify-between gap-1">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 마일리지 창 색상</span>
+                <span
+                  className="text-[10.5px] font-semibold text-slate-400"
+                  data-testid={`${testIdPrefix}-mileage-theme-count`}
+                >
+                  {getCrewMileageTheme(resolved.mileageTheme).label} · {unlockedThemeCount}/{CREW_MILEAGE_THEMES.length} 해금
+                </span>
+              </div>
+              <div
+                ref={themeRowRef}
+                className={H_SLIDE_CLASS}
+                role="group"
+                aria-label="마일리지 창 색상"
+                data-testid={`${testIdPrefix}-mileage-theme-row`}
+              >
+                {CREW_MILEAGE_THEMES.map((theme) => {
+                  const themeProgress = crewMileageThemeProgress(theme, missionStats);
+                  const unlocked = themeProgress.unlocked;
+                  const active = resolved.mileageTheme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      data-testid={`${testIdPrefix}-mileage-theme-${theme.id}`}
+                      data-theme={theme.id}
+                      data-locked={unlocked ? "false" : "true"}
+                      data-selected={active ? "true" : "false"}
+                      aria-pressed={active}
+                      aria-disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? `${theme.label} — ${theme.desc}`
+                          : `${theme.label} — ${theme.mission?.label} 달성 시 해금`
+                      }
+                      onClick={() => {
+                        if (unlocked) {
+                          setStyle((cur) => ({ ...cur, mileageTheme: theme.id }));
+                          setLockedThemeId(null);
+                        } else {
+                          setLockedThemeId(theme.id);
+                        }
+                      }}
+                      className={`w-[100px] shrink-0 snap-start rounded-xl border px-1.5 py-1.5 text-left transition-colors ${
+                        active
+                          ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                          : unlocked
+                            ? "border-sky-100 bg-white hover:border-blue-300"
+                            : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="block rounded-lg border px-1.5 py-1"
+                        style={{
+                          background: theme.boxBackground,
+                          borderColor: theme.boxBorder,
+                          boxShadow: theme.boxShadow,
+                        }}
+                      >
+                        <span className="block text-[7px] leading-none font-bold" style={{ color: theme.labelColor }}>
+                          마일리지
+                        </span>
+                        <span
+                          className="mt-1 block h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ background: theme.trackColor }}
+                        >
+                          <span
+                            className="block h-full w-[68%] rounded-full"
+                            style={{ background: theme.barBackground }}
+                          />
+                        </span>
+                      </span>
+                      <span
+                        className={`mt-1 flex items-center justify-between gap-1 text-[10.5px] leading-tight font-extrabold ${
+                          active ? "text-blue-700" : unlocked ? "text-slate-700" : "text-slate-400"
+                        }`}
+                      >
+                        <span className="truncate">{theme.label}</span>
+                        {active ? (
+                          <span aria-hidden="true">✓</span>
+                        ) : !unlocked ? (
+                          <span
+                            aria-hidden="true"
+                            data-testid={`${testIdPrefix}-mileage-theme-lock-${theme.id}`}
+                            className="shrink-0 text-slate-400"
+                          >
+                            <LockIcon className="h-2.5 w-2.5" />
+                          </span>
+                        ) : null}
+                      </span>
+                      {!unlocked ? (
+                        <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
+                          {theme.mission?.short}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+              {lockedTheme && lockedThemeProgress && !lockedThemeProgress.unlocked ? (
+                <div
+                  ref={lockedInfoRef}
+                  role="status"
+                  data-testid={`${testIdPrefix}-mileage-theme-locked`}
+                  data-theme={lockedTheme.id}
+                  className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 flex h-8 w-12 shrink-0 flex-col justify-center rounded-lg border px-1.5"
+                      style={{
+                        background: lockedTheme.boxBackground,
+                        borderColor: lockedTheme.boxBorder,
+                        boxShadow: lockedTheme.boxShadow,
+                      }}
+                    >
+                      <span
+                        className="block h-1.5 w-full overflow-hidden rounded-full"
+                        style={{ background: lockedTheme.trackColor }}
+                      >
+                        <span
+                          className="block h-full w-1/3 rounded-full"
+                          style={{ background: lockedTheme.barBackground }}
+                        />
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1 text-[11.5px] leading-tight font-extrabold text-slate-800">
+                        <LockIcon className="h-3 w-3 shrink-0 text-amber-600" />
+                        <span className="truncate">{lockedTheme.label}</span>
+                        <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold text-amber-700">
+                          잠김
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-[10.5px] leading-snug font-semibold text-slate-500">
+                        해금 미션 · <b className="font-extrabold text-slate-700">{lockedThemeProgress.label}</b>
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="잠긴 테마 안내 닫기"
+                      data-testid={`${testIdPrefix}-mileage-theme-locked-close`}
+                      onClick={() => setLockedThemeId(null)}
+                      className="-mt-1 -mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-white hover:text-slate-600"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[10.5px] font-bold">
+                    <span className="text-slate-500">현재 진행률</span>
+                    <span
+                      className="tabular-nums text-slate-800"
+                      data-testid={`${testIdPrefix}-mileage-theme-locked-progress-text`}
+                    >
+                      {lockedThemeProgress.currentText} / {lockedThemeProgress.targetText}
+                      {lockedThemeProgress.unit}
+                      <span className="ml-1 text-amber-700">{lockedThemeProgress.pct}%</span>
+                    </span>
+                  </div>
+                  <div
+                    className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/80 ring-1 ring-amber-200"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={lockedThemeProgress.pct}
+                    aria-label={`${lockedTheme.label} 해금 진행률`}
+                    data-testid={`${testIdPrefix}-mileage-theme-locked-progress`}
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width] duration-500"
+                      style={{
+                        width: `${lockedThemeProgress.current > 0 ? Math.max(lockedThemeProgress.pct, 4) : 0}%`,
+                        background: lockedTheme.barBackground,
+                        ...(lockedTheme.barGlow !== "none" ? { boxShadow: lockedTheme.barGlow } : {}),
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-[9.5px] leading-snug font-semibold text-slate-400">
+                    미션을 달성하면 <b className="text-slate-600">{lockedTheme.label}</b> 색상이 자동으로 열려요.
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {/* 대표 크루 뱃지 선택 */}
@@ -792,7 +1059,7 @@ export function CrewSettingsGear({
             ) : null}
 
             <div className="mt-2 flex items-center justify-end gap-2">
-              <span className="text-[10px] text-slate-400">잠긴 옵션은 크루 뱃지 조건을 달성하면 열려요</span>
+              <span className="text-[10px] text-slate-400">잠긴 옵션은 크루 뱃지·미션을 달성하면 자동으로 열려요</span>
               <button
                 type="button"
                 data-testid={`${testIdPrefix}-style-save`}
@@ -1053,6 +1320,7 @@ export function CrewSettingsGear({
           if (stopPropagation) e.stopPropagation();
           setError(null);
           setStyleError(null);
+          setLockedThemeId(null);
           setEditingCode(false);
           setStyle(cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION });
           setAvatarOverride(undefined);

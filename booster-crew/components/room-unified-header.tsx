@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
-import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
+import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges } from "@/lib/crew-badges";
 import { resolveSiteUrl } from "@/lib/site-url";
-import type { CrewBadgeResult } from "@/lib/crew-badges";
+import type { CrewBadgeResult, CrewBadgeStats } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import type { RoomHeroExtras } from "@/lib/room-hero";
 
@@ -40,6 +40,7 @@ export function RoomUnifiedHeader({
   pending,
   hero,
   crewBadges,
+  crewBadgeStats,
   canManage = false,
   isCompetitionCrew = false,
 }: {
@@ -49,6 +50,8 @@ export function RoomUnifiedHeader({
   pending?: boolean;
   hero: RoomHeroExtras;
   crewBadges: CrewBadgeResult[];
+  /** 크루 미션 해금(마일리지 창 색상) 진행률용 — loadCrewBadges 실측 통계 */
+  crewBadgeStats?: CrewBadgeStats;
   canManage?: boolean;
   /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — 좌측 상단 별표(★/☆) */
   isCompetitionCrew?: boolean;
@@ -57,7 +60,12 @@ export function RoomUnifiedHeader({
   // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
   const cardCustom = resolveCrewCardCustomization(
     e.cardCustomization ?? parseCrewCardCustomization(null),
-    { earnedBadges: countEarnedCrewBadges(crewBadges) },
+    {
+      earnedBadges: countEarnedCrewBadges(crewBadges),
+      memberCount: crewBadgeStats?.memberCount ?? 0,
+      attendanceCount: crewBadgeStats?.attendanceCount ?? 0,
+      totalKm: crewBadgeStats?.totalKm ?? 0,
+    },
   );
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
@@ -165,6 +173,13 @@ export function RoomUnifiedHeader({
                 crewBorderClass={e.borderClass}
                 crewFontClass={e.fontClass}
                 cardCustomization={cardCustom}
+                monthlyKm={e.monthlyKm}
+                monthlyTargetKm={e.monthlyTargetKm}
+                mileageStats={{
+                  memberCount: crewBadgeStats?.memberCount ?? 0,
+                  attendanceCount: crewBadgeStats?.attendanceCount ?? 0,
+                  totalKm: crewBadgeStats?.totalKm ?? 0,
+                }}
                 testIdPrefix="room-hero-gear"
               />
             ) : null}
@@ -355,11 +370,17 @@ export function RoomUnifiedHeader({
         </div>
         ) : null}
 
-        {/* 마일리지 게이지 — 카드 제일 하단 */}
+        {/* 마일리지 게이지 — 카드 제일 하단 (마일리지 창 색상 테마 적용) */}
         {!hideCrewItem("gauge") ? (
-          <div className="relative mt-2.5 rounded-2xl border border-sky-100 bg-white/85 px-3.5 py-3 backdrop-blur-sm" data-testid="room-hero-gauge">
-            <MonthlyMileageGauge km={e.monthlyKm} targetKm={e.monthlyTargetKm} large variant="simple" />
-          </div>
+          <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="room-hero-gauge">
+            <MonthlyMileageGauge
+              km={e.monthlyKm}
+              targetKm={e.monthlyTargetKm}
+              large
+              variant="simple"
+              theme={cardCustom.mileageTheme}
+            />
+          </MileageThemeBox>
         ) : null}
         </div>
       </div>

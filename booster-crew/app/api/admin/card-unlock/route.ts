@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     const next = {
       topColor: base.topColor,
       glow: base.glow,
+      mileageTheme: base.mileageTheme,
       badgeIds: base.badgeIds,
       hidden: base.hidden,
       memberVisibility: base.memberVisibility,
