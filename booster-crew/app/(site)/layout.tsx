@@ -7,7 +7,7 @@ export default function SiteLayout({ children }: Readonly<{ children: React.Reac
     <div className="crewone-bg flex min-h-screen flex-col">
       <AppNavTracker />
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-5 sm:px-6 lg:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-7 sm:px-6 sm:pb-8 lg:px-8">{children}</main>
       <SiteFooter />
     </div>
   );
