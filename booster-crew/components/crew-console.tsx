@@ -1090,7 +1090,7 @@ export function CrewConsole({
           ) : null}
 
           {infoSub === "basic" ? (
-            <section className="panel space-y-2.5 p-4" data-testid="crew-info-basic-panel">
+            <section className="panel space-y-2 p-4" data-testid="crew-info-basic-panel">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[14px] font-extrabold text-slate-900">기본 정보</h2>
                 <button
@@ -1126,25 +1126,25 @@ export function CrewConsole({
                 </button>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div className="grid gap-1.5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-name">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-name">
                     크루 이름
                   </label>
                   <input
                     id="crew-edit-name"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-tagline">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-tagline">
                     한 줄 소개
                   </label>
                   <input
                     id="crew-edit-tagline"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     value={tagline}
                     onChange={(e) => setTagline(e.target.value)}
                   />
@@ -1163,14 +1163,14 @@ export function CrewConsole({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region">
                     활동 지역 · 시/도
                   </label>
                   <select
                     id="crew-edit-region"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     value={region}
                     onChange={(e) => {
                       setRegion(e.target.value);
@@ -1185,12 +1185,12 @@ export function CrewConsole({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region-city">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region-city">
                     시/군/구
                   </label>
                   <select
                     id="crew-edit-region-city"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     value={regionCity}
                     onChange={(e) => setRegionCity(e.target.value)}
                   >
@@ -1203,12 +1203,12 @@ export function CrewConsole({
                   </select>
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-main-spot">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-main-spot">
                     메인 활동 장소 <span className="font-normal text-slate-400">(선택)</span>
                   </label>
                   <input
                     id="crew-edit-main-spot"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     placeholder="예) 종합운동장"
                     value={mainSpot}
                     onChange={(e) => setMainSpot(e.target.value)}
@@ -1315,14 +1315,14 @@ export function CrewConsole({
                 ) : null}
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-1.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-run">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-run">
                     정기런 안내
                   </label>
                   <input
                     id="crew-edit-run"
-                    className="field !py-2"
+                    className="field !py-1.5"
                     placeholder="예) 매주 토요일 07:00 · 한강공원"
                     value={regularRunInfo}
                     onChange={(e) => setRegularRunInfo(e.target.value)}
@@ -1330,7 +1330,7 @@ export function CrewConsole({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-instagram">
+                  <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-instagram">
                     인스타그램 <span className="font-normal text-slate-400">(선택/공개)</span>
                   </label>
                   <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
@@ -1351,13 +1351,13 @@ export function CrewConsole({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-desc">
+                <label className="mb-0.5 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-desc">
                   크루 소개 <span className="font-normal text-slate-400">(선택 · {CREW_DESCRIPTION_MAX}자 이내)</span>
                 </label>
                 <textarea
                   id="crew-edit-desc"
                   rows={2}
-                  className="field resize-none"
+                  className="field resize-none !py-1.5"
                   placeholder="어떤 크루인지, 어떤 러닝을 함께하는지 소개해 주세요."
                   value={description}
                   onChange={(e) => setDescription(e.target.value.slice(0, CREW_DESCRIPTION_MAX))}
