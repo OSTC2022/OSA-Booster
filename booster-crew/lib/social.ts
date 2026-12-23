@@ -314,7 +314,7 @@ export async function notifySubscribers(input: {
 
 /**
  * 크루 가입 신청 알림 — 해당 크루의 크루장·운영진 전원에게 crew_notifications INSERT
- *  · type='join_request' · 클릭 시 /crew?crewId=...&tab=members (멤버·가입 승인 탭)
+ *  · type='join_request' · 클릭 시 /crew?crewId=...&tab=approvals#approvals (가입 승인 탭 직행)
  *  · 실패해도 가입 신청 자체에는 영향 없음(non-blocking)
  */
 export async function notifyCrewJoinRequest(input: {
@@ -348,7 +348,7 @@ export async function notifyCrewJoinRequest(input: {
       type: "join_request",
       title: `${input.actorName}님이 '${input.crewName}' 가입을 신청했습니다.`.slice(0, 120),
       body: "가입 승인 탭에서 승인·거절할 수 있어요.",
-      link_url: `/crew?crewId=${encodeURIComponent(input.crewId)}&tab=members`,
+      link_url: `/crew?crewId=${encodeURIComponent(input.crewId)}&tab=approvals#approvals`,
     }));
     const { error } = await db.from("crew_notifications").insert(rows);
     if (error) {

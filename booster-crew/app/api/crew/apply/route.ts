@@ -25,10 +25,14 @@ export async function POST(request: Request) {
 
   const db = getDb();
   const { data: targetCrew } = code
-    ? await db.from("crews").select("id, name, invite_code").eq("invite_code", code).maybeSingle()
-    : await db.from("crews").select("id, name, invite_code").eq("id", crewId).maybeSingle();
+    ? await db.from("crews").select("id, name, invite_code, is_recruiting").eq("invite_code", code).maybeSingle()
+    : await db.from("crews").select("id, name, invite_code, is_recruiting").eq("id", crewId).maybeSingle();
   if (!targetCrew) return jsonError(code ? "크루 코드가 맞지 않습니다." : "크루를 찾을 수 없습니다.", 404);
-  const target = targetCrew as { id: string; name: string; invite_code: string };
+  const target = targetCrew as { id: string; name: string; invite_code: string; is_recruiting?: boolean | null };
+  // 크루원 모집 마감(is_recruiting=false) 크루는 신규 가입 신청을 서버에서 차단
+  if (target.is_recruiting === false) {
+    return jsonError("현재 신규 크루원을 모집하지 않는 크루입니다.", 403);
+  }
 
   const alreadyMembership = await getCrewMembership(member.id, target.id);
   if (alreadyMembership) return jsonError("이미 이 크루에 속해 있어요.");

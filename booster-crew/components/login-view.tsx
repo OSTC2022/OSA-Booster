@@ -21,7 +21,7 @@ const COLOR_OPTIONS = ["#2563eb", "#0ea5e9", "#22c55e", "#a855f7", "#ec4899", "#
 
 
 type LookupCrew = {
-  crew: { id: string; name: string; tagline: string | null; color: string };
+  crew: { id: string; name: string; tagline: string | null; color: string; acceptingMembers?: boolean };
   teams: { id: string; name: string; color: string }[];
 };
 
@@ -321,6 +321,10 @@ export function LoginView({
       setError("크루 코드를 입력해 주세요.");
       return;
     }
+    if (mode === "join" && lookup && lookup.crew.acceptingMembers === false) {
+      setError("현재 신규 크루원을 모집하지 않는 크루입니다.");
+      return;
+    }
     if (mode === "create") {
       if (crewName.trim().length < 2) {
         setError("크루 이름을 2자 이상 입력해 주세요.");
@@ -444,8 +448,16 @@ export function LoginView({
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] text-slate-700">
               {lookup ? (
                 <>
-                  <b className="text-slate-900">{lookup.crew.name}</b> 초대 링크로 들어왔어요. 계정이 없으면
-                  [회원가입] 탭에서 코드가 미리 채워진 채로 가입할 수 있습니다.
+                  <b className="text-slate-900">{lookup.crew.name}</b> 초대 링크로 들어왔어요.
+                  {lookup.crew.acceptingMembers === false ? (
+                    <span
+                      data-testid="login-invite-closed"
+                      className="ml-1 inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-700"
+                    >
+                      모집 마감
+                    </span>
+                  ) : null}
+                  {" "}계정이 없으면 [회원가입] 탭에서 코드가 미리 채워진 채로 가입할 수 있습니다.
                 </>
               ) : (
                 "크루 초대 링크로 들어왔어요. 계정이 없으면 [회원가입] 탭에서 코드가 미리 채워진 채로 가입할 수 있습니다."
@@ -856,10 +868,23 @@ export function LoginView({
                     <div className="flex items-center gap-2">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: lookup.crew.color }} />
                       <span className="text-[13.5px] font-extrabold text-slate-900">{lookup.crew.name}</span>
+                      {lookup.crew.acceptingMembers === false ? (
+                        <span
+                          data-testid="signup-lookup-closed"
+                          className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-600 ring-1 ring-slate-200"
+                        >
+                          모집 마감
+                        </span>
+                      ) : null}
                       {lookup.crew.tagline && (
                         <span className="min-w-0 truncate text-[11.5px] text-slate-500">· {lookup.crew.tagline}</span>
                       )}
                     </div>
+                    {lookup.crew.acceptingMembers === false ? (
+                      <p data-testid="signup-lookup-closed-notice" className="mt-2 text-[11.5px] font-semibold text-rose-600">
+                        현재 신규 크루원을 모집하지 않는 크루입니다.
+                      </p>
+                    ) : null}
                     {lookup.teams.length > 0 && (
                       <div className="mt-2.5">
                         <label className="mb-1 block text-[11.5px] font-bold text-slate-600" htmlFor="signup-team">
@@ -1062,14 +1087,21 @@ export function LoginView({
               </span>
             </label>
 
-            <button id="signup-submit" type="submit" className="btn-primary w-full" disabled={busy}>
+            <button
+              id="signup-submit"
+              type="submit"
+              className="btn-primary w-full"
+              disabled={busy || (mode === "join" && lookup?.crew.acceptingMembers === false)}
+            >
               {busy
                 ? "가입 중…"
                 : mode === "solo"
                   ? "회원가입하고 크루원 시작하기"
                   : mode === "join"
                     ? lookup
-                      ? `${lookup.crew.name}에 가입 신청하기`
+                      ? lookup.crew.acceptingMembers === false
+                        ? "현재 모집 마감"
+                        : `${lookup.crew.name}에 가입 신청하기`
                       : "회원가입하고 크루에 가입 신청하기"
                     : "회원가입하고 새 크루 개설하기"}
             </button>

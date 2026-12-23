@@ -44,6 +44,8 @@ export type CrewIntroExtras = {
   memberCount?: number | null;
   memberAvatars?: { id: string; name: string; avatarUrl: string | null }[];
   memberVisibility?: string;
+  /** 신규 크루원 모집 여부 — false 면 '모집 마감' 배지 + 가입 신청 버튼 비활성화 */
+  acceptingMembers?: boolean;
   hero: {
     regionRank: number;
     regionCrewCount: number;
@@ -158,6 +160,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
             badges?: CrewBadgeResult[];
             memberCount?: number | null;
             memberAvatars?: CrewDirectoryEntry["memberAvatars"];
+            acceptingMembers?: boolean;
           } | null,
         ) => {
           if (!d) return;
@@ -412,6 +415,14 @@ function CrewSymbolTile({
           </span>
         </span>
       </button>
+      {!e.acceptingMembers ? (
+        <span
+          data-testid={`crew-symbol-closed-${e.id}`}
+          className="pointer-events-none absolute left-1/2 top-[69px] z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-700/90 px-1.5 py-[2px] text-[9px] leading-none font-extrabold text-white shadow-sm"
+        >
+          모집 마감
+        </span>
+      ) : null}
       {canManage ? (
         /* 원형 심볼(84×84) 우상단 모서리 — 링 중심에서 반지름 42px·45° 지점에 26×26 ⚙ 배지 중심을 둔다.
            바깥 래퍼 기준 left: calc(50% + 17px), top: 5px → 버튼 중심이 (타일 중앙 +30px, 18px) = 링 우상단 위.
@@ -512,6 +523,8 @@ export function CrewIntroModal({
 
   const crewBadgeData = extras;
   const achievementGlow = crewAchievementGlow(entry);
+  // 모집 마감 여부 — 최신 공개 API 응답(extras)을 우선 사용
+  const accepting = extras?.acceptingMembers ?? entry.acceptingMembers;
   // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 · 대표 뱃지 (해금 해석: 불러오기 전에는 저장값 그대로)
   const cardCustom = resolveCrewCardCustomization(
     customOverride ?? entry.cardCustomization ?? parseCrewCardCustomization(null),
@@ -709,6 +722,14 @@ export function CrewIntroModal({
                       <p className={`mt-0.5 text-[12.5px] text-slate-500 ${entry.fontClass}`}>
                         {entry.tagline ?? "같이 달리는 사람들"}
                       </p>
+                      {!accepting ? (
+                        <span
+                          data-testid="crew-detail-recruiting-closed"
+                          className="mt-1.5 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-600 ring-1 ring-slate-200"
+                        >
+                          모집 마감
+                        </span>
+                      ) : null}
                       <div
                         className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                         data-testid="crew-detail-members"
@@ -855,7 +876,12 @@ export function CrewIntroModal({
           {viewer?.loggedIn && viewer.myCrewId === entry.id ? null : (
             <div>
               {viewer?.loggedIn ? (
-                <CrewApplyBox entryId={entry.id} crewName={entry.name} canApply={(viewer.memberStatus ?? "approved") === "approved"} />
+                <CrewApplyBox
+                  entryId={entry.id}
+                  crewName={entry.name}
+                  canApply={(viewer.memberStatus ?? "approved") === "approved"}
+                  accepting={accepting}
+                />
               ) : (
                 <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
               )}
@@ -889,11 +915,22 @@ export function CrewIntroModal({
 }
 
 /** 크루 소개 모달 하단 — 로그인한 회원이 바로 가입 신청 (크루장·운영진 승인 대기) */
-function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewName: string; canApply: boolean }) {
+function CrewApplyBox({
+  entryId,
+  crewName,
+  canApply,
+  accepting,
+}: {
+  entryId: string;
+  crewName: string;
+  canApply: boolean;
+  accepting: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   async function apply() {
+    if (!accepting) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -915,8 +952,12 @@ function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewNa
   }
 
   return (
-    <div>
-      <p className="text-[12px] text-slate-500">가입 신청을 보내면 크루장·운영진이 확인 후 승인해 드려요.</p>
+    <div data-testid="crew-apply-box" data-accepting={accepting ? "true" : "false"}>
+      <p className="text-[12px] text-slate-500">
+        {accepting
+          ? "가입 신청을 보내면 크루장·운영진이 확인 후 승인해 드려요."
+          : "현재 신규 크루원을 모집하지 않는 크루입니다."}
+      </p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         {msg?.type === "ok" ? (
           <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] font-bold text-emerald-700" data-testid="crew-apply-message">
@@ -926,11 +967,17 @@ function CrewApplyBox({ entryId, crewName, canApply }: { entryId: string; crewNa
           <button
             type="button"
             data-testid={`crew-apply-btn-${entryId}`}
-            disabled={busy || !canApply}
+            disabled={busy || !canApply || !accepting}
             onClick={() => void apply()}
-            className="btn-primary w-full !py-2.5 !text-[13px]"
+            className="btn-primary w-full !py-2.5 !text-[13px] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {busy ? "신청 중…" : canApply ? "이 크루에 가입 신청하기" : "가입 승인 후 신청 가능"}
+            {busy
+              ? "신청 중…"
+              : !accepting
+                ? "현재 모집 마감"
+                : canApply
+                  ? "이 크루에 가입 신청하기"
+                  : "가입 승인 후 신청 가능"}
           </button>
         )}
       </div>

@@ -31,6 +31,14 @@ export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirecto
             >
               ⚡ 활성 {e.score}
             </span>
+            {!e.acceptingMembers ? (
+              <span
+                data-testid="crew-profile-recruiting-closed"
+                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-600 ring-1 ring-slate-200"
+              >
+                모집 마감
+              </span>
+            ) : null}
           </div>
           <p className="mt-0.5 text-[12.5px] text-slate-500">{e.tagline ?? "같이 달리는 사람들"}</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { CrewConsole } from "@/components/crew-console";
+import { CrewConsole, type ConsoleTab } from "@/components/crew-console";
 import { CrewCreateGate, CrewCreatePanel } from "@/components/crew-create-gate";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { getSession, isApprovedMember, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
@@ -27,6 +27,16 @@ export default async function CrewConsolePage({
   searchParams: Promise<{ created?: string; crewId?: string; create?: string; tab?: string }>;
 }) {
   const sp = await searchParams;
+  // /crew?tab=approvals(가입 승인 직행) · tab=badges 등 특정 탭으로 바로 열기
+  const initialTab: ConsoleTab | undefined =
+    sp.tab === "approvals" ||
+    sp.tab === "members" ||
+    sp.tab === "teams" ||
+    sp.tab === "badges" ||
+    sp.tab === "settings" ||
+    sp.tab === "info"
+      ? sp.tab
+      : undefined;
   const session = await getSession();
   if (!session) redirect("/login?next=/crew");
   if (isPendingCrewMember(session)) redirect("/home");
@@ -189,6 +199,7 @@ export default async function CrewConsolePage({
         currentPeriodEnd: crew.current_period_end,
         cancelAtPeriodEnd: crew.cancel_at_period_end,
         trialDaysLeft: null,
+        acceptingMembers: crew.is_recruiting !== false,
       }}
       siteUrl={siteUrl}
       teams={teamStats.map((t) => ({
@@ -262,7 +273,7 @@ export default async function CrewConsolePage({
           : null
       }
       justCreated={sp.created === "1"}
-      initialTab={sp.tab === "badges" ? "badges" : undefined}
+      initialTab={initialTab}
       viewerId={viewerMember.id}
       viewerRole={viewerMember.crew_role}
       viewerIsAdmin={platformAdmin}

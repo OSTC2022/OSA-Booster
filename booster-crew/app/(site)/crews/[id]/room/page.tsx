@@ -920,7 +920,7 @@ export default async function CrewRoomPage({
       ) : null}
       {canManage && pendingJoinCount > 0 ? (
         <Link
-          href="/crew#join-requests"
+          href={`/crew?crewId=${encodeURIComponent(crew.id)}&tab=approvals#approvals`}
           data-testid="room-pending-join-banner"
           className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-bold text-amber-800 transition hover:bg-amber-100"
         >

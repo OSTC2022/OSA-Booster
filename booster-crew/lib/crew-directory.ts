@@ -64,6 +64,8 @@ export type CrewDirectoryEntry = {
   extraRegions: CrewRegionEntry[];
   description: string | null;
   regularRunInfo: string | null;
+  /** 신규 크루원 모집 여부 — false 면 광장 카드·상세 모달·초대 링크에 '모집 마감' 배지 + 신청 버튼 비활성화 */
+  acceptingMembers: boolean;
   borderStyle: string;
   fontStyle: string;
   borderClass: string;
@@ -376,6 +378,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         extraRegions,
         description: crew.description ?? null,
         regularRunInfo: crew.regular_run_info ?? null,
+        acceptingMembers: crew.is_recruiting !== false,
         borderStyle,
         fontStyle,
         borderClass: cardBorderClass(borderStyle),

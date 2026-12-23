@@ -37,6 +37,10 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (!crewData) return jsonError("크루 코드가 맞지 않습니다.", 404);
   const crew = crewData as CrewRow;
+  // 크루원 모집 마감(is_recruiting=false) 크루는 크루 코드 합류 신청을 서버에서 차단
+  if (crew.is_recruiting === false) {
+    return jsonError("현재 신규 크루원을 모집하지 않는 크루입니다.", 403);
+  }
 
   let validTeamId: string | null = null;
   if (teamId) {

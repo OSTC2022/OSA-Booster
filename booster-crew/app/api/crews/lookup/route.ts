@@ -23,7 +23,13 @@ export async function GET(request: NextRequest) {
     .order("sort_order", { ascending: true });
 
   return jsonOk({
-    crew: { id: row.id, name: row.name, tagline: row.tagline, color: row.color },
+    crew: {
+      id: row.id,
+      name: row.name,
+      tagline: row.tagline,
+      color: row.color,
+      acceptingMembers: row.is_recruiting !== false,
+    },
     teams: ((teams as CrewTeamRow[]) ?? []).map((t) => ({ id: t.id, name: t.name, color: t.color })),
   });
 }

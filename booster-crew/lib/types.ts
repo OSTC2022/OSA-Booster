@@ -38,6 +38,8 @@ export type CrewRow = {
   room_tab_order?: unknown;
   /** MY CREW 카드 꾸미기 JSON — { topColor, glow, badgeIds[] } (크루 뱃지 해금형) */
   card_customization?: unknown;
+  /** 신규 크루원 모집 여부 — false(모집 마감)면 가입 신청 API 403 차단·광장/초대 링크에 모집 마감 표시 (기본 true) */
+  is_recruiting?: boolean;
 };
 
 export type CrewSubscriptionEventRow = {

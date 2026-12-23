@@ -72,6 +72,8 @@ type Props = {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
     trialDaysLeft: number | null;
+    /** 신규 크루원 모집 여부 — false 면 '모집 마감' 배지 + '크루원 다시 받기' 버튼 */
+    acceptingMembers: boolean;
   };
   siteUrl: string;
   teams: { id: string; name: string; color: string; memberCount: number; totalKm: number }[];
@@ -121,7 +123,7 @@ type Props = {
   canCreateCrew?: boolean;
   /** /crew?create=1 — 새 크루 개설 폼을 열어 둔 채 시작 */
   openCreateForm?: boolean;
-  /** /crew?tab=badges — 특정 탭을 연 상태로 시작 */
+  /** /crew?tab=approvals · tab=badges — 특정 탭을 연 상태로 시작 */
   initialTab?: ConsoleTab;
   /** 멤버·승인 탭의 가입 신청 관리 */
   pendingJoinRequests: PendingJoinItem[];
@@ -149,10 +151,11 @@ type Props = {
   };
 };
 
-export type ConsoleTab = "info" | "members" | "teams" | "badges" | "settings";
+export type ConsoleTab = "approvals" | "info" | "members" | "teams" | "badges" | "settings";
 const CONSOLE_TABS: readonly { key: ConsoleTab; icon: string; label: string }[] = [
+  { key: "approvals", icon: "📥", label: "가입 승인" },
   { key: "info", icon: "🪪", label: "기본정보·사진" },
-  { key: "members", icon: "👥", label: "멤버·승인" },
+  { key: "members", icon: "👥", label: "멤버·역할" },
   { key: "teams", icon: "⚔️", label: "팀·챌린지" },
   { key: "badges", icon: "🎖️", label: "뱃지" },
   { key: "settings", icon: "⚙️", label: "설정" },
@@ -198,19 +201,28 @@ export function CrewConsole({
   const earnedCrewBadgeCount = crewBadges.filter((b) => b.earned).length;
 
   // 한 줄 가로 슬라이드 설정 탭 — 클릭한 탭 섹션만 표시
-  const [tab, setTab] = useState<ConsoleTab>(initialTab ?? "info");
+  //  · ?tab=approvals(가입 승인 직행) · 대기 중인 가입 신청이 있으면 가입 승인 탭을 자동으로 연다
+  const [tab, setTab] = useState<ConsoleTab>(
+    initialTab ?? (pendingJoinRequests.length > 0 ? "approvals" : "info"),
+  );
+  // 신규 크루원 모집 여부 — 서버 props(crew.acceptingMembers)와 동기화, 토글 즉시 반영
+  const [accepting, setAccepting] = useState(crew.acceptingMembers);
+  useEffect(() => {
+    setAccepting(crew.acceptingMembers);
+  }, [crew.acceptingMembers]);
   // 새 크루 개설 폼 펼침 상태 — 다른 크루에 남은 자리(최대 2개)가 있을 때 `+ 크루 생성`으로 연다
   const [showCreateCrew, setShowCreateCrew] = useState(canCreateCrew && openCreateForm);
   const tabScrollerRef = useRef<HTMLDivElement>(null);
 
-  // 해시(#badges · #join-requests · #plans 등)로 들어오면 해당 탭을 바로 연다
+  // 해시(#approvals · #join-requests · #badges · #plans 등)로 들어오면 해당 탭을 바로 연다
   useEffect(() => {
     function applyHash() {
       const h = window.location.hash.replace(/^#/, "");
       if (!h) return;
       if (h === "badges" || h.startsWith("crew-badge")) setTab("badges");
       else if (h === "plans" || h === "settings" || h === "card-style") setTab("settings");
-      else if (h === "join-requests" || h === "approval-status" || h.startsWith("member")) setTab("members");
+      else if (h === "approvals" || h === "join-requests" || h === "join-request") setTab("approvals");
+      else if (h === "approval-status" || h.startsWith("member")) setTab("members");
       else if (h === "teams" || h === "season" || h === "challenge") setTab("teams");
       else if (h === "info" || h === "crew-info") setTab("info");
     }
@@ -218,6 +230,18 @@ export function CrewConsole({
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
+
+  // 가입 승인 탭이 열리면 탭 줄 + 승인 섹션을 화면 맨 위로 바로 보여 준다
+  //  · 알림(🔔) 클릭·?tab=approvals 로 들어온 경우 MY CREW 미리보기 카드에 밀리지 않게 승인 목록부터 노출
+  //  · 스크롤 기준을 탭 줄에 맞춰 스티키 헤더 아래에 탭·모집 상태·신청자 카드가 한 화면에 깔끔하게 들어온다
+  useEffect(() => {
+    if (tab !== "approvals") return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = document.getElementById("crew-console-tabs-wrap");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [tab]);
 
   // 활성 탭이 모바일 가로 스크롤 밖이면 가운데로 부드럽게 이동
   useEffect(() => {
@@ -322,6 +346,26 @@ export function CrewConsole({
       router.refresh();
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "오류가 발생했습니다." });
+    }
+  }
+
+  /** 크루원 모집 마감 / 다시 받기 — 즉시 API 반영 + 2.2초 플로팅 토스트 */
+  async function toggleRecruiting() {
+    if (busyKey === "recruiting") return;
+    const next = !accepting;
+    try {
+      await post("/api/crew/settings", { acceptingMembers: next }, "recruiting");
+      setAccepting(next);
+      setMessage({
+        type: "ok",
+        text: next ? "신규 가입 신청을 다시 받습니다." : "신규 가입 신청을 중단했습니다.",
+      });
+      router.refresh();
+    } catch (err) {
+      setMessage({
+        type: "err",
+        text: err instanceof Error ? err.message : "모집 상태를 바꾸지 못했습니다.",
+      });
     }
   }
 
@@ -625,7 +669,9 @@ export function CrewConsole({
         </section>
       )}
 
-      {/* 상단 — 실제 /home·크루방과 동일한 MY CREW 히어로 카드 라이브 미리보기 (수정·업로드 즉시 반영) */}
+      {/* 상단 — 실제 /home·크루방과 동일한 MY CREW 히어로 카드 라이브 미리보기 (수정·업로드 즉시 반영)
+          · 가입 승인 탭에서는 승인 목록이 첫 화면에 바로 보이도록 미리보기 카드를 접는다 */}
+      {tab !== "approvals" ? (
       <section data-testid="crew-live-preview-section" className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <p className="text-[11.5px] leading-relaxed font-bold text-slate-500">
@@ -664,6 +710,7 @@ export function CrewConsole({
           isCompetitionCrew={liveHero.isCompetitionCrew}
         />
       </section>
+      ) : null}
 
       {message?.type === "ok" && (
         <div
@@ -687,7 +734,7 @@ export function CrewConsole({
       )}
 
       {/* 카드 바로 아래 — 설정 메뉴 한 줄 가로 슬라이드 탭 (클릭한 탭 섹션만 표시) */}
-      <div className="space-y-1.5">
+      <div id="crew-console-tabs-wrap" className="scroll-mt-16 space-y-1.5">
         <div
           ref={tabScrollerRef}
           data-testid="crew-console-tabs"
@@ -710,8 +757,11 @@ export function CrewConsole({
               >
                 <span aria-hidden="true">{t.icon}</span>
                 {t.label}
-                {t.key === "members" && pendingJoinRequests.length > 0 ? (
-                  <span className="ml-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-800">
+                {t.key === "approvals" && pendingJoinRequests.length > 0 ? (
+                  <span
+                    data-testid="crew-console-tab-approvals-badge"
+                    className="ml-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-800"
+                  >
                     대기 {pendingJoinRequests.length}
                   </span>
                 ) : null}
@@ -732,12 +782,62 @@ export function CrewConsole({
             className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-left text-[12px] font-bold text-amber-800 transition hover:bg-amber-100"
           >
             <span>
-              ⏳ 크루 개설 승인 대기 중 (현재 {approvalCount} / {CREW_APPROVAL_THRESHOLD}명) — 멤버·승인 탭에서 확인
+              ⏳ 크루 개설 승인 대기 중 (현재 {approvalCount} / {CREW_APPROVAL_THRESHOLD}명) — 멤버·역할 탭에서 확인
             </span>
             <span className="shrink-0 text-blue-700">확인 →</span>
           </button>
         ) : null}
       </div>
+
+      {tab === "approvals" ? (
+        <div className="space-y-4" data-testid="crew-console-panel-approvals">
+          <section id="approvals" className="scroll-mt-24 space-y-3">
+            {/* 크루원 모집 상태 — 모집 중 / 모집 마감 토글 */}
+            <section
+              className={`panel flex flex-wrap items-center justify-between gap-2.5 p-4 ${
+                accepting ? "" : "border-slate-200 bg-slate-50/60"
+              }`}
+              data-testid="crew-recruiting-bar"
+              data-accepting={accepting ? "true" : "false"}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2 className="text-[15px] font-extrabold text-slate-900">📣 크루원 모집</h2>
+                  <span
+                    data-testid="crew-recruiting-status-badge"
+                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                      accepting
+                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        : "bg-slate-200 text-slate-700 ring-1 ring-slate-300"
+                    }`}
+                  >
+                    {accepting ? "모집 중" : "모집 마감"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
+                  {accepting
+                    ? "새 크루원의 가입 신청을 받고 있어요. 모집을 마감하면 크루 코드·광장·초대 링크의 가입 신청이 막힙니다."
+                    : "지금은 신규 크루원을 받지 않아요. 기존 크루원 활동·기록에는 영향이 없습니다."}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="crew-recruiting-toggle"
+                disabled={busyKey === "recruiting"}
+                onClick={() => void toggleRecruiting()}
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-extrabold transition active:scale-95 disabled:opacity-50 ${
+                  accepting
+                    ? "border border-sky-200 bg-white text-slate-700 hover:border-rose-200 hover:text-rose-600"
+                    : "btn-primary !px-3.5 !py-2 !text-[12px]"
+                }`}
+              >
+                {busyKey === "recruiting" ? "변경 중…" : accepting ? "크루원 더 이상 받지 않기" : "크루원 다시 받기"}
+              </button>
+            </section>
+            <JoinRequestsPanel requests={pendingJoinRequests} crewId={crew.id} />
+          </section>
+        </div>
+      ) : null}
 
       {tab === "info" ? (
         <div className="space-y-5" data-testid="crew-console-panel-info">
@@ -1260,7 +1360,6 @@ export function CrewConsole({
           </div>
         </section>
       )}
-          <JoinRequestsPanel requests={pendingJoinRequests} crewId={crew.id} />
       <section className="panel p-5" data-testid="crew-members-management">
         <h2 className="text-[15px] font-extrabold text-slate-900">👥 크루원 · 역할 관리</h2>
         <p className="mt-1 text-[11.5px] text-slate-500">크루원 팀 배정 · 운영진 선임/해임 · 크루장 양도 · 내보내기를 관리합니다.</p>

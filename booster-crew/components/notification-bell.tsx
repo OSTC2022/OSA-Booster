@@ -30,6 +30,24 @@ function relativeTime(iso: string): string {
 }
 
 /**
+ * 알림 링크 정규화 — 가입 신청(join_request) 알림은 DB에 예전 링크(tab=members)가 남아 있어도
+ * 클릭 즉시 크루 관리의 `가입 승인` 탭(#approvals)으로 직행하게 맞춰 준다.
+ */
+function resolveNotificationLink(item: NotificationItem): string | null {
+  if (item.type !== "join_request") return item.linkUrl;
+  const fallback = "/crew?tab=approvals#approvals";
+  if (!item.linkUrl) return fallback;
+  try {
+    const url = new URL(item.linkUrl, window.location.origin);
+    url.searchParams.set("tab", "approvals");
+    url.hash = "approvals";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
  * 헤더 인앱 알림 종(🔔) + 미읽음 빨간 점 → 드롭다운 알림함.
  *  · 목록은 열 때 /api/notifications 에서 최신 20개를 읽는다.
  *  · 항목을 누르면 읽음 처리 후 해당 글로 이동, [전체 읽음] 지원.
@@ -121,9 +139,10 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
         setBusy(null);
       }
     }
-    if (item.linkUrl) {
+    const link = resolveNotificationLink(item);
+    if (link) {
       setOpen(false);
-      router.push(item.linkUrl);
+      router.push(link);
     }
   }
 

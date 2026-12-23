@@ -178,6 +178,15 @@ export async function POST(request: Request) {
     update.room_tab_order = normalizeRoomTabOrder(body.roomTabOrder);
   }
 
+  // 크루원 모집 마감 / 다시 받기 — 크루장·운영진·플랫폼 총관리자
+  //  · true(모집 중) / false(모집 마감) → crews.is_recruiting
+  if (has("acceptingMembers")) {
+    if (typeof body.acceptingMembers !== "boolean") {
+      return jsonError("모집 상태 값을 확인해 주세요.");
+    }
+    update.is_recruiting = body.acceptingMembers;
+  }
+
   if (Object.keys(update).length <= 1) return jsonError("변경할 내용이 없습니다.");
 
   const { error } = await db.from("crews").update(update).eq("id", crew.id);
@@ -195,5 +204,9 @@ export async function POST(request: Request) {
   revalidatePath("/crew");
   revalidatePath(`/crews/${crew.id}`);
   revalidatePath(`/crews/${crew.id}/room`);
-  return jsonOk({ inviteCode: (update.invite_code as string | undefined) ?? crew.invite_code });
+  return jsonOk({
+    inviteCode: (update.invite_code as string | undefined) ?? crew.invite_code,
+    acceptingMembers:
+      typeof update.is_recruiting === "boolean" ? update.is_recruiting : crew.is_recruiting !== false,
+  });
 }

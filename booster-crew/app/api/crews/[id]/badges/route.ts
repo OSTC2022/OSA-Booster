@@ -40,6 +40,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     memberVisibility,
     memberCount: memberVisibility === "hidden" ? null : stats.memberCount,
     memberAvatars,
+    acceptingMembers: crew.is_recruiting !== false,
     hero: {
       regionRank: hero.regionRank,
       regionCrewCount: hero.regionCrewCount,
