@@ -26,7 +26,7 @@ function makeLabelIcon(label: string, background: string): L.DivIcon {
     className: "live-map-pin",
     iconSize: [0, 0],
     iconAnchor: [0, 0],
-    html: `<div style="transform:translate(-50%,-130%);background:${background};color:#fff;font-weight:800;font-size:10.5px;line-height:1;padding:4px 7px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.3);white-space:nowrap">${escapeHtml(label)}</div>`,
+    html: `<div style="transform:translate(-50%,-130%);display:inline-flex;align-items:center;justify-content:center;background:${background};color:#fff;font-weight:800;font-size:10.5px;line-height:1;padding:4px 7px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.3);white-space:nowrap">${escapeHtml(label)}</div>`,
   });
 }
 
@@ -148,7 +148,7 @@ export default function LiveCourseMap({
     if (fitKeyRef.current !== key) {
       fitKeyRef.current = key;
       const bounds = L.latLngBounds(latlngs);
-      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+      map.fitBounds(bounds, { padding: [36, 44], maxZoom: 15 });
     }
     map.invalidateSize();
   }, [points, runners, projections, selectedRunnerId]);

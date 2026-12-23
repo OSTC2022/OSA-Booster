@@ -607,12 +607,16 @@
 
 /* ── 라이브 트래킹 코스 지도 (Leaflet + OpenStreetMap) ─────────────────── */
 .live-map {
-  background: #eaf4ff;
+  background: #eef2f6;
 }
 .live-map .leaflet-container,
 .live-map.leaflet-container {
   font-family: inherit;
-  background: #eaf4ff;
+  background: #eef2f6;
+}
+/* 배경 타일만 저채도 라이트 그레이 — 오버레이·마커는 그대로 두어 파란 코스·배번 핀이 선명하게 */
+.live-map .leaflet-tile-pane {
+  filter: grayscale(100%) contrast(0.92) brightness(1.06);
 }
 .live-map .leaflet-control-attribution {
   font-size: 9.5px;
