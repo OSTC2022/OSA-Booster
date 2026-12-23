@@ -60,23 +60,15 @@ export const metadata: Metadata = {
   ...(NAVER_SITE_VERIFICATION
     ? { verification: { other: { "naver-site-verification": NAVER_SITE_VERIFICATION } } }
     : {}),
-  // 브라우저 파비콘 캐시에 예전 아이콘이 남지 않도록 버전 쿼리를 붙인다 (?v=9 — 크루원 ∞ 심볼 전면 교체)
+  // 파비콘·홈 화면 아이콘 — <head>에 같은 아이콘이 여러 번 요청되지 않도록 최소 3개만 출력한다.
+  //  · favicon.ico — app/favicon.ico 파일 규약으로 Next 가 자동 출력(브라우저 탭·직접 요청 /favicon.ico)
+  //  · favicon-32x32.png — 고해상도 브라우저 탭용 (?v=9 — 크루원 ∞ 심볼 캐시 갱신용 버전 쿼리)
+  //  · apple-touch-icon.png — iOS 홈 화면 아이콘 1개
+  //  · PWA 홈 화면 아이콘(192·512·maskable)은 app/manifest.ts(manifest.webmanifest)가 참조하고,
+  //    public/ 아이콘 파일은 그대로 유지한다.
   icons: {
-    icon: [
-      { url: "/favicon.ico?v=9", sizes: "any" },
-      { url: "/favicon-32x32.png?v=9", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-16x16.png?v=9", sizes: "16x16", type: "image/png" },
-      { url: "/favicon-48x48.png?v=9", sizes: "48x48", type: "image/png" },
-      { url: "/favicon-96x96.png?v=9", sizes: "96x96", type: "image/png" },
-      { url: "/crewone-icon.svg?v=9", type: "image/svg+xml", sizes: "any" },
-      { url: "/icon-192.png?v=9", type: "image/png", sizes: "192x192" },
-      { url: "/icon-512.png?v=9", type: "image/png", sizes: "512x512" },
-    ],
-    shortcut: [{ url: "/favicon.ico?v=9", sizes: "any" }],
-    apple: [
-      { url: "/apple-touch-icon.png?v=9", sizes: "180x180", type: "image/png" },
-      { url: "/apple-icon.png?v=9", sizes: "180x180", type: "image/png" },
-    ],
+    icon: [{ url: "/favicon-32x32.png?v=9", sizes: "32x32", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png?v=9", sizes: "180x180", type: "image/png" }],
   },
   manifest: "/manifest.webmanifest",
   openGraph: {
