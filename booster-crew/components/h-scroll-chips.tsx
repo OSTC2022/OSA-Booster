@@ -25,7 +25,8 @@ export const H_CHIP_IDLE = "border-sky-100 bg-white text-slate-700 shadow-none h
 
 export type HChipItem = {
   key: string;
-  href: string;
+  /** 이동 경로 — 없으면 onItemSelect 로 처리하는 버튼 칩(같은 페이지 안 탭 전환, 예: /account 하단 메뉴) */
+  href?: string;
   label: string;
   active?: boolean;
   testId?: string;
@@ -224,21 +225,41 @@ export function HChipStrip({
       }
     : undefined;
 
-  const chips = items.map((item) => (
-    <Link
-      key={item.key}
-      href={item.href}
-      prefetch={item.prefetch ?? true}
-      aria-current={item.active ? "page" : undefined}
-      data-testid={item.testId}
-      data-chip-key={item.key}
-      data-chip-active={item.active ? "true" : "false"}
-      onClick={() => onItemSelect?.(item.key)}
-      className={`${chipClass} ${item.active ? H_CHIP_ACTIVE : (item.className ?? H_CHIP_IDLE)}`}
-    >
-      {item.label}
-    </Link>
-  ));
+  const chips = items.map((item) => {
+    const className = `${chipClass} ${item.active ? H_CHIP_ACTIVE : (item.className ?? H_CHIP_IDLE)}`;
+    // 같은 페이지 안 탭 전환(버튼 칩) — 링크 이동 없이 onItemSelect 로만 처리한다
+    if (!item.href) {
+      return (
+        <button
+          key={item.key}
+          type="button"
+          aria-pressed={Boolean(item.active)}
+          data-testid={item.testId}
+          data-chip-key={item.key}
+          data-chip-active={item.active ? "true" : "false"}
+          onClick={() => onItemSelect?.(item.key)}
+          className={className}
+        >
+          {item.label}
+        </button>
+      );
+    }
+    return (
+      <Link
+        key={item.key}
+        href={item.href}
+        prefetch={item.prefetch ?? true}
+        aria-current={item.active ? "page" : undefined}
+        data-testid={item.testId}
+        data-chip-key={item.key}
+        data-chip-active={item.active ? "true" : "false"}
+        onClick={() => onItemSelect?.(item.key)}
+        className={className}
+      >
+        {item.label}
+      </Link>
+    );
+  });
 
   return (
     <div className={`relative min-w-0 ${className}`} data-testid={testId} data-two-row={twoRow ? "true" : "false"}>

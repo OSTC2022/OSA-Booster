@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AccountView } from "@/components/account-view";
 import { BlockedMembersPanel } from "@/components/blocked-members-panel";
 import { MyJoinApplications } from "@/components/my-join-applications";
+import { normalizeAccountTab } from "@/lib/account";
 import { getSession, isApprovedMember } from "@/lib/auth";
 import { countMemberCrews, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
 import { loadMemberBadges } from "@/lib/badges-server";
@@ -26,7 +27,13 @@ export const metadata: Metadata = { title: "프로필 · 기본정보 수정" };
 
 type TeamLite = { name: string; color: string };
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const sp = await searchParams;
+  const initialTab = normalizeAccountTab(sp.tab);
   const session = await getSession();
   if (!session) redirect("/login?next=/account");
   const { member } = session;
@@ -244,14 +251,17 @@ export default async function AccountPage() {
         }}
         suunto={suunto}
         coros={coros}
+        initialTab={initialTab}
+        joinPanel={
+          <MyJoinApplications
+            items={myJoin.applications}
+            canApply={isApprovedMember(member)}
+            showApplyForm
+            applyLimitReached={crewCount >= MAX_CREWS_PER_MEMBER}
+          />
+        }
+        blockedPanel={<BlockedMembersPanel items={blockedMembers} />}
       />
-      <MyJoinApplications
-        items={myJoin.applications}
-        canApply={isApprovedMember(member)}
-        showApplyForm
-        applyLimitReached={crewCount >= MAX_CREWS_PER_MEMBER}
-      />
-      <BlockedMembersPanel items={blockedMembers} />
     </div>
   );
 }

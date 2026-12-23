@@ -91,3 +91,28 @@ export function isValidInstagramHandle(handle: string): boolean {
 export function instagramProfileUrl(handle: string): string {
   return `https://www.instagram.com/${handle}`;
 }
+
+/**
+ * /account 하단 메뉴 — 가로 슬라이드 탭 6개(순서 고정)
+ *  · 내 프로필 → 기본 정보 → 로그인 계정 → 내 크루(안에 크루 나가기) → 내 가입 현황 → 차단 회원 관리
+ */
+export const ACCOUNT_TAB_KEYS = ["profile", "info", "account", "crew", "join", "blocked"] as const;
+export type AccountTabKey = (typeof ACCOUNT_TAB_KEYS)[number];
+
+export const ACCOUNT_TAB_LABELS: Record<AccountTabKey, string> = {
+  profile: "🙋 내 프로필",
+  info: "🪪 기본 정보",
+  account: "🔐 로그인 계정",
+  crew: "🏃 내 크루",
+  join: "📮 내 가입 현황",
+  blocked: "🚫 차단 회원 관리",
+};
+
+export function isAccountTabKey(value: unknown): value is AccountTabKey {
+  return typeof value === "string" && (ACCOUNT_TAB_KEYS as readonly string[]).includes(value);
+}
+
+/** ?tab= 값 정규화 — 알 수 없으면 첫 탭(내 프로필) */
+export function normalizeAccountTab(value: unknown): AccountTabKey {
+  return isAccountTabKey(value) ? value : "profile";
+}

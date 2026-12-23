@@ -7,10 +7,21 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { CrewCompetitionPanel, type CompetitionCrewItem } from "@/components/crew-competition-panel";
 import { CrewModal } from "@/components/crew-modal";
+import { HChipStrip } from "@/components/h-scroll-chips";
 import { compressCoverImage } from "@/components/image-uploader";
 import { MemberCard, type MemberCardVdot } from "@/components/member-card";
 import { MemberAvatar } from "@/components/member-avatar";
-import { genderDigitLabel, isValidBirthDate6, isValidGenderDigit, normalizeInstagramHandle } from "@/lib/account";
+import {
+  ACCOUNT_TAB_KEYS,
+  ACCOUNT_TAB_LABELS,
+  genderDigitLabel,
+  isAccountTabKey,
+  isValidBirthDate6,
+  isValidGenderDigit,
+  normalizeAccountTab,
+  normalizeInstagramHandle,
+  type AccountTabKey,
+} from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
   type CardUnlockStats,
@@ -97,78 +108,41 @@ type Props = {
     connected: boolean;
     connectedAt: string | null;
   };
+  /** URL ?tab= 값으로 처음 열 탭 — 없으면 첫 탭(내 프로필) */
+  initialTab?: AccountTabKey;
+  /** 내 가입 현황 탭 내용 (서버 컴포넌트 page.tsx 에서 주입) */
+  joinPanel?: ReactNode;
+  /** 차단 회원 관리 탭 내용 (서버 컴포넌트 page.tsx 에서 주입) */
+  blockedPanel?: ReactNode;
 };
 
-type AccordionKey = "info" | "profile" | "account";
-
-/** 하단 기본 접힘 아코디언 — 헤더 클릭으로 펼침/접힘 */
-function AccountAccordion({
-  id,
-  icon,
-  title,
-  subtitle,
-  summary,
-  open,
-  onToggle,
-  children,
-}: {
-  id: AccordionKey;
-  icon: string;
-  title: string;
-  subtitle?: string;
-  summary?: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} data-testid={`account-section-${id}`} className="panel scroll-mt-20 overflow-hidden">
-      <button
-        type="button"
-        data-testid={`account-section-toggle-${id}`}
-        aria-expanded={open}
-        aria-controls={`${id}-body`}
-        onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-sky-50/60"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="text-[15px] font-extrabold text-slate-900">
-            {icon} {title}
-          </span>
-          {subtitle ? (
-            <span className="hidden truncate text-[11.5px] font-semibold text-slate-400 sm:inline">{subtitle}</span>
-          ) : null}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {summary ? <span className="hidden text-[11px] font-bold text-slate-400 sm:inline">{summary}</span> : null}
-          <span
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-full border border-sky-100 bg-white text-[12px] font-extrabold text-slate-500 transition-transform ${
-              open ? "rotate-180" : ""
-            }`}
-            aria-hidden="true"
-          >
-            ▾
-          </span>
-        </span>
-      </button>
-      {open ? (
-        <div
-          id={`${id}-body`}
-          data-testid={`account-section-body-${id}`}
-          className="animate-pop border-t border-sky-100 px-5 pt-4 pb-5"
-        >
-          {children}
-        </div>
-      ) : null}
-    </section>
-  );
-}
+/** 해시 링크(#cover-photo · #records-visibility · #account 등) → 열 탭 매핑 */
+const ACCOUNT_HASH_TAB: Record<string, AccountTabKey> = {
+  profile: "profile",
+  "profile-inner": "profile",
+  "cover-photo": "profile",
+  "pb-details": "profile",
+  "pb-details-section": "profile",
+  info: "info",
+  "my-info": "info",
+  "records-visibility": "info",
+  account: "account",
+  "account-inner": "account",
+  crew: "crew",
+  crews: "crew",
+  "leave-crew": "crew",
+  join: "join",
+  "my-join-applications": "join",
+  blocked: "blocked",
+  "blocked-members-section": "blocked",
+};
 
 /**
  * /account — 프로필·기본정보·로그인 계정·PB·대표 PB·크루 나가기 설정 화면
  *  · 최상단: /home 과 동일한 실시간 MY CARD 미리보기 (꾸미기·소개·색상 변경 즉시 반영)
- *  · 바로 아래: ⌚ 가민 연동 바 → ✨ 카드 꾸미기 (뱃지 해금형)
- *  · 하단: 내 기본 정보 · 내 프로필(사진·배경·소개·PB) · 로그인 계정 — 모두 기본 접힘 아코디언
+ *  · 그 아래: 가로 슬라이드 탭 6개 — 내 프로필 · 기본 정보 · 로그인 계정 · 내 크루(크루 나가기 포함) · 내 가입 현황 · 차단 회원 관리
+ *  · 탭 전환은 HChipStrip(크루방 상단 탭과 같은 칩 규격·칩 자체 활성 표시)으로 하고, 페이지 이동 없이 즉시 패널을 바꾼다
+ *  · ?tab= 값과 해시 링크(#cover-photo 등)를 지원하고, 탭을 누르면 주소의 ?tab= 만 조용히 바꾼다
  */
 export function AccountView({
   member,
@@ -184,6 +158,9 @@ export function AccountView({
   garmin,
   suunto = { configured: false, connected: false, username: null, connectedAt: null },
   coros = { configured: false, connected: false, connectedAt: null },
+  initialTab = "profile",
+  joinPanel,
+  blockedPanel,
 }: Props) {
   const router = useRouter();
 
@@ -210,36 +187,57 @@ export function AccountView({
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
-  // 하단 아코디언 — 기본 접힘
-  const [openSections, setOpenSections] = useState<Record<AccordionKey, boolean>>({
-    info: false,
-    profile: false,
-    account: false,
-  });
-  function toggleSection(key: AccordionKey) {
-    setOpenSections((s) => ({ ...s, [key]: !s[key] }));
+  // 하단 가로 슬라이드 탭 6개 — 내 프로필 · 기본 정보 · 로그인 계정 · 내 크루 · 내 가입 현황 · 차단 회원 관리
+  const [tab, setTab] = useState<AccountTabKey>(initialTab);
+  // 해시 링크로 들어왔을 때 탭 전환이 화면에 반영된 뒤 스크롤할 대상 { 해시, 시도 번호 }
+  const [pendingHash, setPendingHash] = useState<{ id: string; seq: number } | null>(null);
+  const hashSeqRef = useRef(0);
+
+  /** 탭 선택 — 상태를 즉시 바꾸고 주소의 ?tab= 만 조용히 맞춘다(서버 재요청·화면 깜빡임 없음) */
+  function selectTab(next: AccountTabKey) {
+    setTab(next);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("tab") !== next || url.hash) {
+        url.searchParams.set("tab", next);
+        url.hash = "";
+        window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
+      }
+    } catch {
+      /* 주소를 못 바꿔도 이번 화면에서는 탭이 바로 바뀐다 */
+    }
   }
 
-  // #records-visibility · #cover-photo · #profile · #account 같은 해시 링크로 들어오면 해당 아코디언을 자동으로 펼친다
+  // #records-visibility · #cover-photo · #profile · #account 같은 해시 링크로 들어오면 해당 탭을 열고 그 위치로 스크롤한다
   useEffect(() => {
     function applyHash() {
       const h = window.location.hash.replace(/^#/, "");
       if (!h) return;
-      if (h === "records-visibility" || h === "my-info") {
-        setOpenSections((s) => ({ ...s, info: true }));
-      } else if (h === "profile" || h === "cover-photo" || h === "pb-details") {
-        setOpenSections((s) => ({ ...s, profile: true }));
-      } else if (h === "account") {
-        setOpenSections((s) => ({ ...s, account: true }));
-      }
-      window.setTimeout(() => {
-        document.getElementById(h)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 120);
+      // 요소가 들어 있는 패널을 먼저 찾고(숨겨진 패널도 DOM 에 있음), 없으면 해시 매핑을 따른다
+      const el = document.getElementById(h);
+      const panelAttr = el?.closest<HTMLElement>("[data-account-panel]")?.dataset.accountPanel;
+      const target = isAccountTabKey(panelAttr) ? panelAttr : ACCOUNT_HASH_TAB[h];
+      if (!target) return;
+      setTab(target);
+      hashSeqRef.current += 1;
+      setPendingHash({ id: h, seq: hashSeqRef.current });
     }
     applyHash();
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
+
+  // 탭 패널이 보이게 된 다음 프레임에 해시 대상으로 부드럽게 스크롤
+  useEffect(() => {
+    if (!pendingHash) return;
+    const { id: h, seq } = pendingHash;
+    const raf = window.requestAnimationFrame(() => {
+      const el = document.getElementById(h);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (hashSeqRef.current === seq) setPendingHash(null);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [pendingHash, tab]);
 
   // 로그인 계정
   const [accUsername, setAccUsername] = useState(account.username);
@@ -642,468 +640,636 @@ export function AccountView({
         {renderMyCard("account-my-card")}
       </section>
 
-      {/* 3-2) 🏃 내 크루 · 대항전 대표 크루 설정 (최대 2개 크루) */}
-      <CrewCompetitionPanel crews={crews ?? []} max={2} />
 
-      {/* 4-1) 하단 — 내 기본 정보 (기본 접힘) + 내 러닝 기록 공개 설정 */}
-      <AccountAccordion
-        id="info"
-        icon="🪪"
-        title="내 기본 정보"
-        subtitle="생년월일·성별·주소·이메일 · 본인만 확인"
-        summary="🔒 본인 전용"
-        open={openSections.info}
-        onToggle={() => toggleSection("info")}
+      {/* 하단 메뉴 — 가로 슬라이드 탭 6개: 내 프로필 · 기본 정보 · 로그인 계정 · 내 크루(크루 나가기 포함) · 내 가입 현황 · 차단 회원 관리 */}
+      <div className="relative" data-testid="account-tabs-wrap">
+        <HChipStrip
+          items={ACCOUNT_TAB_KEYS.map((key) => ({
+            key,
+            label: ACCOUNT_TAB_LABELS[key],
+            active: tab === key,
+            testId: `account-tab-${key}`,
+          }))}
+          ariaLabel="계정 설정 메뉴"
+          testId="account-tabs"
+          compact
+          rememberScrollKey="account-tabs"
+          centerActiveOnMount
+          onItemSelect={(key) => selectTab(normalizeAccountTab(key))}
+        />
+      </div>
+
+      {/* 탭 1) 내 프로필 — 사진·카드 배경·한 줄 소개·인스타·PB·대표 PB */}
+      <div
+        data-account-panel="profile"
+        data-testid="account-panel-profile"
+        className={tab === "profile" ? "animate-pop" : "hidden"}
       >
-        <section id="my-info" className="scroll-mt-20">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[14px] font-extrabold text-slate-900">🪪 내 기본 정보</h2>
-            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600">
-              🔒 본인에게만 보여요
-            </span>
-          </div>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
-            생년월일·성별·주소·이메일은 본인만 확인할 수 있고, 다른 크루원의 프로필 카드에는 공개되지 않습니다. 주소는 경품
-            이벤트·대회 안내에, 이메일은 비밀번호 찾기 안내에 활용됩니다.
-          </p>
-          <form onSubmit={onSaveInfo} className="mt-3 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="info-birth6" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  생년월일 <span className="font-normal text-slate-400">(앞 6자리 - 뒷자리 1자리 성별)</span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="info-birth6"
-                    className="field max-w-[150px] font-mono tracking-[0.18em]"
-                    placeholder="900101"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={infoBirth6}
-                    onChange={(e) => {
-                      const next = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
-                      setInfoBirth6(next);
-                      if (next.length === 6) genderRef.current?.focus();
-                    }}
-                    required
-                  />
-                  <span className="text-[18px] font-extrabold text-slate-400">-</span>
-                  <input
-                    ref={genderRef}
-                    id="info-gender"
-                    className="field w-[54px] max-w-[54px] text-center font-mono"
-                    style={{ width: 54, maxWidth: 54 }}
-                    placeholder="1"
-                    inputMode="numeric"
-                    maxLength={1}
-                    value={infoGender}
-                    onChange={(e) => setInfoGender(e.target.value.replace(/[^0-9]/g, "").slice(0, 1))}
-                    aria-label="주민등록번호 뒷자리 1자리 (성별)"
-                    required
-                  />
-                  <span className="text-[11.5px] text-slate-400">
-                    {genderDigitLabel(infoGender)} (1·3 남성 · 2·4 여성)
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="info-email" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  이메일 <span className="font-normal text-slate-400">(선택 · 비밀번호 찾기용)</span>
-                </label>
-                <input
-                  id="info-email"
-                  type="email"
-                  className="field"
-                  placeholder="예) runner@example.com"
-                  value={infoEmail}
-                  onChange={(e) => setInfoEmail(e.target.value)}
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="info-address" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  주소 <span className="font-normal text-slate-400">(선택)</span>
-                </label>
-                <input
-                  id="info-address"
-                  className="field"
-                  placeholder="예) 서울특별시 송파구 올림픽로 123"
-                  value={infoAddress}
-                  onChange={(e) => setInfoAddress(e.target.value)}
-                  autoComplete="street-address"
-                  maxLength={200}
-                />
-              </div>
-              <div>
-                <span className="mb-1 block text-[12px] font-bold text-slate-700">연락처</span>
-                <div className="field cursor-default bg-slate-50 font-mono text-slate-700">{formatPhone(member.phone)}</div>
-              </div>
-            </div>
-            {infoErr && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{infoErr}</div>
-            )}
-            <div className="flex justify-end">
-              <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={infoBusy}>
-                {infoBusy ? "저장 중…" : "내 정보 저장"}
-              </button>
-            </div>
-          </form>
-
-          {/* 내 러닝 기록 공개 설정 — 원클릭 토글 */}
-          <section
-            id="records-visibility"
-            className="mt-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 scroll-mt-20"
-            data-testid="account-records-visibility"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] font-extrabold text-slate-900">🔒 내 러닝 기록 공개 설정</h2>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
-                  비공개로 바꾸면 다른 크루원이 내 프로필 카드를 열었을 때{" "}
-                  <b className="text-slate-700">최근 러닝 기록</b>이 보이지 않아요. 내 <b className="text-slate-700">/me</b>{" "}
-                  화면·마일리지 합계·PB는 그대로 보입니다.
-                </p>
-              </div>
+        <section id="profile" data-testid="account-section-profile" className="panel scroll-mt-20 p-4 sm:p-5">
+          <section id="profile-inner" className="scroll-mt-20">
+            <h2 className="text-[14px] font-extrabold text-slate-900">
+              🙋 내 프로필{" "}
+              <span className="text-[11px] font-semibold text-slate-500">
+                — 크루원이 내 이름을 누르면 이 카드가 보입니다
+              </span>
+            </h2>
+            <form onSubmit={onSaveProfile} className="mt-3 space-y-3">
               <div
-                role="group"
-                aria-label="내 러닝 기록 공개 설정"
-                data-testid="account-records-visibility-toggle"
-                className="inline-flex shrink-0 items-center self-start rounded-full border border-sky-200 bg-white p-0.5 sm:self-auto"
+                className="flex flex-wrap items-center gap-4 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
+                data-testid="account-avatar-section"
               >
-                <button
-                  type="button"
-                  data-testid="account-records-visibility-public"
-                  aria-pressed={recordsPublic}
-                  disabled={recordsVisBusy}
-                  onClick={() => void onSetRecordsPublic(true)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
-                    recordsPublic ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
-                  }`}
-                >
-                  🌐 공개
-                </button>
-                <button
-                  type="button"
-                  data-testid="account-records-visibility-private"
-                  aria-pressed={!recordsPublic}
-                  disabled={recordsVisBusy}
-                  onClick={() => void onSetRecordsPublic(false)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
-                    !recordsPublic ? "bg-slate-700 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
-                  }`}
-                >
-                  🔒 비공개
-                </button>
-              </div>
-            </div>
-            <p
-              data-testid="account-records-visibility-status"
-              className={`mt-2 text-[11.5px] font-semibold ${recordsPublic ? "text-slate-400" : "text-slate-600"}`}
-            >
-              {recordsPublic
-                ? "🌐 공개 중 — 다른 크루원의 프로필 카드에 최근 러닝 기록이 보입니다."
-                : "🔒 비공개 — 다른 크루원의 프로필 카드에서 최근 러닝 기록이 숨겨집니다."}
-            </p>
-            {recordsVisErr && (
-              <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
-                {recordsVisErr}
-              </div>
-            )}
-          </section>
-        </section>
-      </AccountAccordion>
-
-      {/* 4-2) 하단 — 내 프로필 (다른 크루원에게 보이는 카드) + 대표 PB (기본 접힘) */}
-      <AccountAccordion
-        id="profile"
-        icon="🙋"
-        title="내 프로필"
-        subtitle="사진·카드 배경·한 줄 소개·인스타·PB"
-        summary="크루원에게 보이는 카드"
-        open={openSections.profile}
-        onToggle={() => toggleSection("profile")}
-      >
-        <section id="profile-inner" className="scroll-mt-20">
-          <h2 className="text-[14px] font-extrabold text-slate-900">
-            🙋 내 프로필{" "}
-            <span className="text-[11px] font-semibold text-slate-500">
-              — 크루원이 내 이름을 누르면 이 카드가 보입니다
-            </span>
-          </h2>
-          <form onSubmit={onSaveProfile} className="mt-3 space-y-3">
-            <div
-              className="flex flex-wrap items-center gap-4 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
-              data-testid="account-avatar-section"
-            >
-              <MemberAvatar name={member.name} avatarUrl={avatarUrl} size={76} testId="account-avatar-preview" />
-              <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] font-extrabold text-slate-900">📸 프로필 사진</div>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
-                  홈 마이 카드 · 공개 프로필 카드 · 멤버 목록 · 게시판 작성자에 표시됩니다. 원형 틀에서 드래그·줌으로
-                  크롭하면 256×256 JPEG로 저장돼요.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <input
-                    ref={avatarInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    data-testid="account-avatar-file"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      if (file) setAvatarFile(file);
-                      e.target.value = "";
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn-ghost !py-1.5 !text-[12px]"
-                    disabled={avatarBusy}
-                    data-testid="account-avatar-upload"
-                    onClick={() => avatarInputRef.current?.click()}
-                  >
-                    {avatarBusy ? "저장 중…" : avatarUrl ? "📷 프로필 사진 변경" : "📷 프로필 사진 등록"}
-                  </button>
-                  {avatarUrl ? (
-                    <button
-                      type="button"
-                      className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                      disabled={avatarBusy}
-                      data-testid="account-avatar-remove"
-                      onClick={() => void onSaveAvatar(null)}
-                    >
-                      🗑️ 사진 삭제
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            {/* 카드 배경 사진 (MY CARD 배경·뒷면) — 프로필 원 사진과 별개로 업로드/교체/삭제 */}
-            <div
-              id="cover-photo"
-              data-testid="account-cover-photo-section"
-              className="scroll-mt-20 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div
-                  data-testid="account-cover-photo-preview"
-                  className="relative aspect-[3/4] w-[108px] shrink-0 overflow-hidden rounded-xl border border-sky-200 bg-gradient-to-br from-sky-100 via-white to-blue-50"
-                >
-                  {coverPhotoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={coverPhotoUrl}
-                      alt="카드 배경 사진 미리보기"
-                      data-testid="account-cover-photo-img"
-                      className="h-full w-full object-cover object-center"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-[10.5px] font-bold text-slate-400">
-                      <span className="text-[20px] leading-none" aria-hidden="true">
-                        🖼️
-                      </span>
-                      미등록
-                    </div>
-                  )}
-                </div>
+                <MemberAvatar name={member.name} avatarUrl={avatarUrl} size={76} testId="account-avatar-preview" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-extrabold text-slate-900">
-                    🖼️ 카드 배경 사진{" "}
-                    <span className="text-[11px] font-semibold text-slate-500">(MY CARD 배경 · 뒷면)</span>
-                  </div>
+                  <div className="text-[12.5px] font-extrabold text-slate-900">📸 프로필 사진</div>
                   <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
-                    홈 MY CARD 앞면에 은은하게 깔리고, 카드를 뒤집으면 사진이 가득 크게 보여요. 프로필 원 사진과 별도로
-                    관리되며, 세로 사진을 권장합니다(최대 1600px 자동 압축 · JPG/PNG/WebP).
+                    홈 마이 카드 · 공개 프로필 카드 · 멤버 목록 · 게시판 작성자에 표시됩니다. 원형 틀에서 드래그·줌으로
+                    크롭하면 256×256 JPEG로 저장돼요.
                   </p>
-                  <input
-                    ref={coverInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    data-testid="account-cover-photo-file"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      e.target.value = "";
-                      if (file) void onUploadCoverPhoto(file);
-                    }}
-                  />
                   <div className="mt-2 flex flex-wrap gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      data-testid="account-avatar-file"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        if (file) setAvatarFile(file);
+                        e.target.value = "";
+                      }}
+                    />
                     <button
                       type="button"
                       className="btn-ghost !py-1.5 !text-[12px]"
-                      disabled={coverBusy != null}
-                      data-testid="account-cover-photo-upload"
-                      onClick={() => coverInputRef.current?.click()}
+                      disabled={avatarBusy}
+                      data-testid="account-avatar-upload"
+                      onClick={() => avatarInputRef.current?.click()}
                     >
-                      {coverBusy === "upload"
-                        ? "저장 중…"
-                        : coverPhotoUrl
-                          ? "📷 카드 배경 사진 변경"
-                          : "📷 카드 배경 사진 업로드"}
+                      {avatarBusy ? "저장 중…" : avatarUrl ? "📷 프로필 사진 변경" : "📷 프로필 사진 등록"}
                     </button>
-                    {coverPhotoUrl ? (
+                    {avatarUrl ? (
                       <button
                         type="button"
                         className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                        disabled={coverBusy != null}
-                        data-testid="account-cover-photo-remove"
-                        onClick={() => void onDeleteCoverPhoto()}
+                        disabled={avatarBusy}
+                        data-testid="account-avatar-remove"
+                        onClick={() => void onSaveAvatar(null)}
                       >
-                        {coverBusy === "delete" ? "삭제 중…" : "🗑️ 카드 배경 사진 삭제"}
+                        🗑️ 사진 삭제
                       </button>
                     ) : null}
                   </div>
-                  {coverErr ? (
-                    <p
-                      data-testid="account-cover-photo-error"
-                      className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600"
-                    >
-                      {coverErr}
-                    </p>
-                  ) : null}
                 </div>
               </div>
-            </div>
-            <div>
-              <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-700">
-                한 줄 소개
-              </label>
-              <input
-                id="prof-bio"
-                data-testid="account-bio"
-                className="field"
-                maxLength={200}
-                placeholder="예) 한강 10K 매일 뛰어요!"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-              />
-              <p className="mt-1 text-[11px] text-slate-400">입력하는 즉시 위 MY CARD에 미리 보입니다.</p>
-            </div>
-            <div>
-              <label htmlFor="prof-instagram" className="mb-1 block text-[12px] font-bold text-slate-700">
-                인스타그램 (선택/공개)
-              </label>
-              <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
-                <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3.5 text-[15px] font-extrabold text-blue-600">
-                  @
-                </span>
-                <input
-                  id="prof-instagram"
-                  className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
-                  maxLength={80}
-                  placeholder="아이디만 입력 (예: running_id)"
-                  value={instagramHandle}
-                  onChange={(e) => setInstagramHandle(e.target.value)}
-                  data-testid="account-instagram"
-                />
-              </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                앞의 @는 자동으로 붙습니다. 아이디만 입력하면 홈 마이 카드·공개 프로필 카드에 @아이디로 표시됩니다. 비워
-                두면 표시되지 않습니다.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div>
-                <label htmlFor="prof-pb5k" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  PB 5K
-                </label>
-                <input id="prof-pb5k" data-testid="account-pb5k" className="field" maxLength={20} placeholder="예) 19:30" value={pb5k} onChange={(e) => setPb5k(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="prof-pb10k" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  PB 10K
-                </label>
-                <input id="prof-pb10k" data-testid="account-pb10k" className="field" maxLength={20} placeholder="예) 41:20" value={pb10k} onChange={(e) => setPb10k(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="prof-pbhalf" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  PB 하프
-                </label>
-                <input id="prof-pbhalf" data-testid="account-pbhalf" className="field" maxLength={20} placeholder="예) 1:32:10" value={pbHalf} onChange={(e) => setPbHalf(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="prof-pbfull" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  PB 풀코스
-                </label>
-                <input id="prof-pbfull" data-testid="account-pbfull" className="field" maxLength={20} placeholder="예) 3:15:00" value={pbFull} onChange={(e) => setPbFull(e.target.value)} />
-              </div>
-            </div>
-            <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[12px] font-extrabold text-slate-800">🏅 대표 PB 선택</span>
-                <span className="text-[10.5px] text-slate-500">내 홈 카드·공개 프로필 상단에 크게 표시됩니다</span>
-              </div>
-              <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="대표 PB 선택">
-                {FEATURED_PB_OPTIONS.map((opt) => {
-                  const active = featuredPb === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`featured-pb-${opt.id}`}
-                      aria-pressed={active}
-                      onClick={() => setFeaturedPb(opt.id)}
-                      className={`rounded-xl border px-2 py-2 text-[12px] font-extrabold transition-colors ${
-                        active
-                          ? "border-blue-500 bg-blue-600 text-white shadow-sm"
-                          : "border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-3" data-testid="pb-details-section">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[12px] font-extrabold text-slate-800">🏁 PB 달성 대회 정보 <span className="font-normal text-slate-400">(선택)</span></span>
-                <span className="text-[10.5px] text-slate-500">홈 내 카드·공개 프로필의 대표 PB 카드를 누르면 뒤집히며 표시됩니다</span>
-              </div>
-              <div className="mt-2.5 space-y-2">
-                {FEATURED_PB_OPTIONS.map((opt) => (
-                  <div key={opt.id} className="grid gap-1.5 sm:grid-cols-[72px_1fr_170px] sm:items-center sm:gap-2">
-                    <span className="text-[11.5px] font-extrabold text-slate-600">PB {opt.label}</span>
-                    <input
-                      className="field !py-2"
-                      maxLength={80}
-                      placeholder="달성 대회명 (예: 2026 서울 국제마라톤)"
-                      value={pbDetails[opt.id]?.race ?? ""}
-                      onChange={(e) => updatePbDetail(opt.id, "race", e.target.value)}
-                      data-testid={`pb-detail-race-${opt.id}`}
-                      aria-label={`PB ${opt.label} 달성 대회명`}
-                    />
-                    <input
-                      type="date"
-                      className="field !py-2"
-                      value={pbDetails[opt.id]?.date ?? ""}
-                      onChange={(e) => updatePbDetail(opt.id, "date", e.target.value)}
-                      data-testid={`pb-detail-date-${opt.id}`}
-                      aria-label={`PB ${opt.label} 달성 일시`}
-                    />
+
+              {/* 카드 배경 사진 (MY CARD 배경·뒷면) — 프로필 원 사진과 별개로 업로드/교체/삭제 */}
+              <div
+                id="cover-photo"
+                data-testid="account-cover-photo-section"
+                className="scroll-mt-20 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div
+                    data-testid="account-cover-photo-preview"
+                    className="relative aspect-[3/4] w-[108px] shrink-0 overflow-hidden rounded-xl border border-sky-200 bg-gradient-to-br from-sky-100 via-white to-blue-50"
+                  >
+                    {coverPhotoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={coverPhotoUrl}
+                        alt="카드 배경 사진 미리보기"
+                        data-testid="account-cover-photo-img"
+                        className="h-full w-full object-cover object-center"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-[10.5px] font-bold text-slate-400">
+                        <span className="text-[20px] leading-none" aria-hidden="true">
+                          🖼️
+                        </span>
+                        미등록
+                      </div>
+                    )}
                   </div>
-                ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-extrabold text-slate-900">
+                      🖼️ 카드 배경 사진{" "}
+                      <span className="text-[11px] font-semibold text-slate-500">(MY CARD 배경 · 뒷면)</span>
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+                      홈 MY CARD 앞면에 은은하게 깔리고, 카드를 뒤집으면 사진이 가득 크게 보여요. 프로필 원 사진과 별도로
+                      관리되며, 세로 사진을 권장합니다(최대 1600px 자동 압축 · JPG/PNG/WebP).
+                    </p>
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      data-testid="account-cover-photo-file"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        e.target.value = "";
+                        if (file) void onUploadCoverPhoto(file);
+                      }}
+                    />
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="btn-ghost !py-1.5 !text-[12px]"
+                        disabled={coverBusy != null}
+                        data-testid="account-cover-photo-upload"
+                        onClick={() => coverInputRef.current?.click()}
+                      >
+                        {coverBusy === "upload"
+                          ? "저장 중…"
+                          : coverPhotoUrl
+                            ? "📷 카드 배경 사진 변경"
+                            : "📷 카드 배경 사진 업로드"}
+                      </button>
+                      {coverPhotoUrl ? (
+                        <button
+                          type="button"
+                          className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                          disabled={coverBusy != null}
+                          data-testid="account-cover-photo-remove"
+                          onClick={() => void onDeleteCoverPhoto()}
+                        >
+                          {coverBusy === "delete" ? "삭제 중…" : "🗑️ 카드 배경 사진 삭제"}
+                        </button>
+                      ) : null}
+                    </div>
+                    {coverErr ? (
+                      <p
+                        data-testid="account-cover-photo-error"
+                        className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600"
+                      >
+                        {coverErr}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                대회명·날짜 모두 비워 두면 “달성 대회 정보 미입력”으로 표시됩니다. 공식기록 랭킹에 해당 종목 기록을 등록해 두었다면 자동으로 참고해 채워집니다.
+              <div>
+                <label htmlFor="prof-bio" className="mb-1 block text-[12px] font-bold text-slate-700">
+                  한 줄 소개
+                </label>
+                <input
+                  id="prof-bio"
+                  data-testid="account-bio"
+                  className="field"
+                  maxLength={200}
+                  placeholder="예) 한강 10K 매일 뛰어요!"
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                />
+                <p className="mt-1 text-[11px] text-slate-400">입력하는 즉시 위 MY CARD에 미리 보입니다.</p>
+              </div>
+              <div>
+                <label htmlFor="prof-instagram" className="mb-1 block text-[12px] font-bold text-slate-700">
+                  인스타그램 (선택/공개)
+                </label>
+                <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
+                  <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3.5 text-[15px] font-extrabold text-blue-600">
+                    @
+                  </span>
+                  <input
+                    id="prof-instagram"
+                    className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
+                    maxLength={80}
+                    placeholder="아이디만 입력 (예: running_id)"
+                    value={instagramHandle}
+                    onChange={(e) => setInstagramHandle(e.target.value)}
+                    data-testid="account-instagram"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                  앞의 @는 자동으로 붙습니다. 아이디만 입력하면 홈 마이 카드·공개 프로필 카드에 @아이디로 표시됩니다. 비워
+                  두면 표시되지 않습니다.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="prof-pb5k" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    PB 5K
+                  </label>
+                  <input id="prof-pb5k" data-testid="account-pb5k" className="field" maxLength={20} placeholder="예) 19:30" value={pb5k} onChange={(e) => setPb5k(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="prof-pb10k" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    PB 10K
+                  </label>
+                  <input id="prof-pb10k" data-testid="account-pb10k" className="field" maxLength={20} placeholder="예) 41:20" value={pb10k} onChange={(e) => setPb10k(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="prof-pbhalf" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    PB 하프
+                  </label>
+                  <input id="prof-pbhalf" data-testid="account-pbhalf" className="field" maxLength={20} placeholder="예) 1:32:10" value={pbHalf} onChange={(e) => setPbHalf(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="prof-pbfull" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    PB 풀코스
+                  </label>
+                  <input id="prof-pbfull" data-testid="account-pbfull" className="field" maxLength={20} placeholder="예) 3:15:00" value={pbFull} onChange={(e) => setPbFull(e.target.value)} />
+                </div>
+              </div>
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[12px] font-extrabold text-slate-800">🏅 대표 PB 선택</span>
+                  <span className="text-[10.5px] text-slate-500">내 홈 카드·공개 프로필 상단에 크게 표시됩니다</span>
+                </div>
+                <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="대표 PB 선택">
+                  {FEATURED_PB_OPTIONS.map((opt) => {
+                    const active = featuredPb === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`featured-pb-${opt.id}`}
+                        aria-pressed={active}
+                        onClick={() => setFeaturedPb(opt.id)}
+                        className={`rounded-xl border px-2 py-2 text-[12px] font-extrabold transition-colors ${
+                          active
+                            ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                            : "border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-3" data-testid="pb-details-section">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[12px] font-extrabold text-slate-800">🏁 PB 달성 대회 정보 <span className="font-normal text-slate-400">(선택)</span></span>
+                  <span className="text-[10.5px] text-slate-500">홈 내 카드·공개 프로필의 대표 PB 카드를 누르면 뒤집히며 표시됩니다</span>
+                </div>
+                <div className="mt-2.5 space-y-2">
+                  {FEATURED_PB_OPTIONS.map((opt) => (
+                    <div key={opt.id} className="grid gap-1.5 sm:grid-cols-[72px_1fr_170px] sm:items-center sm:gap-2">
+                      <span className="text-[11.5px] font-extrabold text-slate-600">PB {opt.label}</span>
+                      <input
+                        className="field !py-2"
+                        maxLength={80}
+                        placeholder="달성 대회명 (예: 2026 서울 국제마라톤)"
+                        value={pbDetails[opt.id]?.race ?? ""}
+                        onChange={(e) => updatePbDetail(opt.id, "race", e.target.value)}
+                        data-testid={`pb-detail-race-${opt.id}`}
+                        aria-label={`PB ${opt.label} 달성 대회명`}
+                      />
+                      <input
+                        type="date"
+                        className="field !py-2"
+                        value={pbDetails[opt.id]?.date ?? ""}
+                        onChange={(e) => updatePbDetail(opt.id, "date", e.target.value)}
+                        data-testid={`pb-detail-date-${opt.id}`}
+                        aria-label={`PB ${opt.label} 달성 일시`}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                  대회명·날짜 모두 비워 두면 “달성 대회 정보 미입력”으로 표시됩니다. 공식기록 랭킹에 해당 종목 기록을 등록해 두었다면 자동으로 참고해 채워집니다.
+                </p>
+              </div>
+              {profileErr && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
+                  {profileErr}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button type="submit" data-testid="account-profile-save" className="btn-primary !py-2 !text-[13px]" disabled={profileBusy}>
+                  {profileBusy ? "저장 중…" : "프로필 저장"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </section>
+      </div>
+
+      {/* 탭 2) 기본 정보 — 생년월일·성별·주소·이메일 + 내 러닝 기록 공개 설정 */}
+      <div
+        data-account-panel="info"
+        data-testid="account-panel-info"
+        className={tab === "info" ? "animate-pop" : "hidden"}
+      >
+        <section id="info" data-testid="account-section-info" className="panel scroll-mt-20 p-4 sm:p-5">
+          <section id="my-info" className="scroll-mt-20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[14px] font-extrabold text-slate-900">🪪 내 기본 정보</h2>
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                🔒 본인에게만 보여요
+              </span>
+            </div>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+              생년월일·성별·주소·이메일은 본인만 확인할 수 있고, 다른 크루원의 프로필 카드에는 공개되지 않습니다. 주소는 경품
+              이벤트·대회 안내에, 이메일은 비밀번호 찾기 안내에 활용됩니다.
+            </p>
+            <form onSubmit={onSaveInfo} className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="info-birth6" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    생년월일 <span className="font-normal text-slate-400">(앞 6자리 - 뒷자리 1자리 성별)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="info-birth6"
+                      className="field max-w-[150px] font-mono tracking-[0.18em]"
+                      placeholder="900101"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={infoBirth6}
+                      onChange={(e) => {
+                        const next = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
+                        setInfoBirth6(next);
+                        if (next.length === 6) genderRef.current?.focus();
+                      }}
+                      required
+                    />
+                    <span className="text-[18px] font-extrabold text-slate-400">-</span>
+                    <input
+                      ref={genderRef}
+                      id="info-gender"
+                      className="field w-[54px] max-w-[54px] text-center font-mono"
+                      style={{ width: 54, maxWidth: 54 }}
+                      placeholder="1"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={infoGender}
+                      onChange={(e) => setInfoGender(e.target.value.replace(/[^0-9]/g, "").slice(0, 1))}
+                      aria-label="주민등록번호 뒷자리 1자리 (성별)"
+                      required
+                    />
+                    <span className="text-[11.5px] text-slate-400">
+                      {genderDigitLabel(infoGender)} (1·3 남성 · 2·4 여성)
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="info-email" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    이메일 <span className="font-normal text-slate-400">(선택 · 비밀번호 찾기용)</span>
+                  </label>
+                  <input
+                    id="info-email"
+                    type="email"
+                    className="field"
+                    placeholder="예) runner@example.com"
+                    value={infoEmail}
+                    onChange={(e) => setInfoEmail(e.target.value)}
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="info-address" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    주소 <span className="font-normal text-slate-400">(선택)</span>
+                  </label>
+                  <input
+                    id="info-address"
+                    className="field"
+                    placeholder="예) 서울특별시 송파구 올림픽로 123"
+                    value={infoAddress}
+                    onChange={(e) => setInfoAddress(e.target.value)}
+                    autoComplete="street-address"
+                    maxLength={200}
+                  />
+                </div>
+                <div>
+                  <span className="mb-1 block text-[12px] font-bold text-slate-700">연락처</span>
+                  <div className="field cursor-default bg-slate-50 font-mono text-slate-700">{formatPhone(member.phone)}</div>
+                </div>
+              </div>
+              {infoErr && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{infoErr}</div>
+              )}
+              <div className="flex justify-end">
+                <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={infoBusy}>
+                  {infoBusy ? "저장 중…" : "내 정보 저장"}
+                </button>
+              </div>
+            </form>
+
+            {/* 내 러닝 기록 공개 설정 — 원클릭 토글 */}
+            <section
+              id="records-visibility"
+              className="mt-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 scroll-mt-20"
+              data-testid="account-records-visibility"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[14px] font-extrabold text-slate-900">🔒 내 러닝 기록 공개 설정</h2>
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+                    비공개로 바꾸면 다른 크루원이 내 프로필 카드를 열었을 때{" "}
+                    <b className="text-slate-700">최근 러닝 기록</b>이 보이지 않아요. 내 <b className="text-slate-700">/me</b>{" "}
+                    화면·마일리지 합계·PB는 그대로 보입니다.
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="내 러닝 기록 공개 설정"
+                  data-testid="account-records-visibility-toggle"
+                  className="inline-flex shrink-0 items-center self-start rounded-full border border-sky-200 bg-white p-0.5 sm:self-auto"
+                >
+                  <button
+                    type="button"
+                    data-testid="account-records-visibility-public"
+                    aria-pressed={recordsPublic}
+                    disabled={recordsVisBusy}
+                    onClick={() => void onSetRecordsPublic(true)}
+                    className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
+                      recordsPublic ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+                    }`}
+                  >
+                    🌐 공개
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="account-records-visibility-private"
+                    aria-pressed={!recordsPublic}
+                    disabled={recordsVisBusy}
+                    onClick={() => void onSetRecordsPublic(false)}
+                    className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold transition-colors ${
+                      !recordsPublic ? "bg-slate-700 text-white shadow-sm" : "text-slate-500 hover:text-blue-700"
+                    }`}
+                  >
+                    🔒 비공개
+                  </button>
+                </div>
+              </div>
+              <p
+                data-testid="account-records-visibility-status"
+                className={`mt-2 text-[11.5px] font-semibold ${recordsPublic ? "text-slate-400" : "text-slate-600"}`}
+              >
+                {recordsPublic
+                  ? "🌐 공개 중 — 다른 크루원의 프로필 카드에 최근 러닝 기록이 보입니다."
+                  : "🔒 비공개 — 다른 크루원의 프로필 카드에서 최근 러닝 기록이 숨겨집니다."}
+              </p>
+              {recordsVisErr && (
+                <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
+                  {recordsVisErr}
+                </div>
+              )}
+            </section>
+          </section>
+        </section>
+      </div>
+
+      {/* 탭 3) 로그인 계정 — 레거시 회원도 여기서 아이디·비밀번호를 등록한다 */}
+      <div
+        data-account-panel="account"
+        data-testid="account-panel-account"
+        className={tab === "account" ? "animate-pop" : "hidden"}
+      >
+        <section id="account" data-testid="account-section-account" className="panel scroll-mt-20 p-4 sm:p-5">
+          <section id="account-inner" className="scroll-mt-20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[14px] font-extrabold text-slate-900">🔐 로그인 계정</h2>
+              {accHasPassword ? (
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
+                  아이디 로그인 사용 중
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                  아이디·비밀번호 미등록
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
+              {accHasPassword
+                ? "아이디와 비밀번호를 바꾸려면 현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."
+                : "아직 아이디·비밀번호가 등록되지 않았어요. 아이디와 비밀번호를 한 번 등록해 두면 다음부터 아이디로 간편하게 로그인할 수 있습니다."}
+            </p>
+            <form onSubmit={onSaveAccount} className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="acc-username" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    아이디 (이메일 가능)
+                  </label>
+                  <input
+                    id="acc-username"
+                    className="field"
+                    placeholder="영문·숫자 4자 이상"
+                    value={accUsername}
+                    onChange={(e) => setAccUsername(e.target.value)}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="acc-password" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    {accHasPassword ? "새 비밀번호" : "비밀번호"}
+                  </label>
+                  <input
+                    id="acc-password"
+                    type="password"
+                    className="field"
+                    placeholder="6자 이상"
+                    value={accPassword}
+                    onChange={(e) => setAccPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="acc-password2" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    비밀번호 확인
+                  </label>
+                  <input
+                    id="acc-password2"
+                    type="password"
+                    className="field"
+                    placeholder="다시 입력"
+                    value={accPassword2}
+                    onChange={(e) => setAccPassword2(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              </div>
+              {accHasPassword && (
+                <div className="sm:max-w-xs">
+                  <label htmlFor="acc-current" className="mb-1 block text-[12px] font-bold text-slate-700">
+                    현재 비밀번호
+                  </label>
+                  <input
+                    id="acc-current"
+                    type="password"
+                    className="field"
+                    placeholder="현재 비밀번호"
+                    value={accCurrent}
+                    onChange={(e) => setAccCurrent(e.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
+              )}
+              {accErr && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{accErr}</div>
+              )}
+              <div className="flex justify-end">
+                <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={accBusy}>
+                  {accBusy ? "저장 중…" : accHasPassword ? "계정 변경" : "아이디·비밀번호 등록"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </section>
+      </div>
+
+      {/* 탭 4) 내 크루 — 대항전 대표 크루 설정(최대 2개 크루) + 크루 나가기 */}
+      <div
+        data-account-panel="crew"
+        data-testid="account-panel-crew"
+        className={tab === "crew" ? "animate-pop space-y-4" : "hidden"}
+      >
+        <CrewCompetitionPanel crews={crews ?? []} max={2} />
+        {!crewless && (
+          <section
+            id="leave-crew"
+            className="panel flex scroll-mt-20 flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            data-testid="leave-crew-section"
+          >
+            <div>
+              <h2 className="text-[14px] font-extrabold text-slate-900">🚪 크루 나가기</h2>
+              <p className="mt-0.5 text-[12px] text-slate-500">
+                크루를 나가면 무소속 회원이 되어 광장·홈에서 다른 크루를 찾아 가입 신청할 수 있어요.
               </p>
             </div>
-            {profileErr && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
-                {profileErr}
-              </div>
-            )}
-            <div className="flex justify-end">
-              <button type="submit" data-testid="account-profile-save" className="btn-primary !py-2 !text-[13px]" disabled={profileBusy}>
-                {profileBusy ? "저장 중…" : "프로필 저장"}
-              </button>
-            </div>
-          </form>
-        </section>
-      </AccountAccordion>
+            <button
+              type="button"
+              data-testid="leave-crew-btn"
+              onClick={() => {
+                setLeaveErr(null);
+                setLeaveOpen(true);
+              }}
+              className="shrink-0 rounded-xl border border-rose-200 bg-white px-4 py-2 text-[12.5px] font-bold text-rose-600 transition hover:bg-rose-50"
+            >
+              크루 나가기
+            </button>
+          </section>
+        )}
+      </div>
+
+      {/* 탭 5) 내 가입 현황 */}
+      <div
+        data-account-panel="join"
+        data-testid="account-panel-join"
+        className={tab === "join" ? "animate-pop" : "hidden"}
+      >
+        {joinPanel}
+      </div>
+
+      {/* 탭 6) 차단 회원 관리 */}
+      <div
+        data-account-panel="blocked"
+        data-testid="account-panel-blocked"
+        className={tab === "blocked" ? "animate-pop" : "hidden"}
+      >
+        {blockedPanel}
+      </div>
 
       <AvatarCropModal
         file={avatarFile}
@@ -1117,138 +1283,6 @@ export function AccountView({
           void onSaveAvatar(dataUrl);
         }}
       />
-
-      {/* 4-3) 하단 — 로그인 계정 (레거시 회원도 여기서 아이디·비밀번호를 등록한다 · 기본 접힘) */}
-      <AccountAccordion
-        id="account"
-        icon="🔐"
-        title="로그인 계정"
-        subtitle="아이디·비밀번호 변경"
-        summary={accHasPassword ? "아이디 로그인 사용 중" : "아이디·비밀번호 미등록"}
-        open={openSections.account}
-        onToggle={() => toggleSection("account")}
-      >
-        <section id="account-inner" className="scroll-mt-20">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[14px] font-extrabold text-slate-900">🔐 로그인 계정</h2>
-            {accHasPassword ? (
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
-                아이디 로그인 사용 중
-              </span>
-            ) : (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
-                아이디·비밀번호 미등록
-              </span>
-            )}
-          </div>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">
-            {accHasPassword
-              ? "아이디와 비밀번호를 바꾸려면 현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."
-              : "아직 아이디·비밀번호가 등록되지 않았어요. 아이디와 비밀번호를 한 번 등록해 두면 다음부터 아이디로 간편하게 로그인할 수 있습니다."}
-          </p>
-          <form onSubmit={onSaveAccount} className="mt-3 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="acc-username" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  아이디 (이메일 가능)
-                </label>
-                <input
-                  id="acc-username"
-                  className="field"
-                  placeholder="영문·숫자 4자 이상"
-                  value={accUsername}
-                  onChange={(e) => setAccUsername(e.target.value)}
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="acc-password" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  {accHasPassword ? "새 비밀번호" : "비밀번호"}
-                </label>
-                <input
-                  id="acc-password"
-                  type="password"
-                  className="field"
-                  placeholder="6자 이상"
-                  value={accPassword}
-                  onChange={(e) => setAccPassword(e.target.value)}
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="acc-password2" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  비밀번호 확인
-                </label>
-                <input
-                  id="acc-password2"
-                  type="password"
-                  className="field"
-                  placeholder="다시 입력"
-                  value={accPassword2}
-                  onChange={(e) => setAccPassword2(e.target.value)}
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
-            </div>
-            {accHasPassword && (
-              <div className="sm:max-w-xs">
-                <label htmlFor="acc-current" className="mb-1 block text-[12px] font-bold text-slate-700">
-                  현재 비밀번호
-                </label>
-                <input
-                  id="acc-current"
-                  type="password"
-                  className="field"
-                  placeholder="현재 비밀번호"
-                  value={accCurrent}
-                  onChange={(e) => setAccCurrent(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
-            )}
-            {accErr && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">{accErr}</div>
-            )}
-            <div className="flex justify-end">
-              <button type="submit" className="btn-primary !py-2 !text-[13px]" disabled={accBusy}>
-                {accBusy ? "저장 중…" : accHasPassword ? "계정 변경" : "아이디·비밀번호 등록"}
-              </button>
-            </div>
-          </form>
-        </section>
-      </AccountAccordion>
-
-      {/* 크루 나가기 */}
-      {!crewless && (
-        <section
-          className="panel flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-          data-testid="leave-crew-section"
-        >
-          <div>
-            <h2 className="text-[14px] font-extrabold text-slate-900">🚪 크루 나가기</h2>
-            <p className="mt-0.5 text-[12px] text-slate-500">
-              크루를 나가면 무소속 회원이 되어 광장·홈에서 다른 크루를 찾아 가입 신청할 수 있어요.
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="leave-crew-btn"
-            onClick={() => {
-              setLeaveErr(null);
-              setLeaveOpen(true);
-            }}
-            className="shrink-0 rounded-xl border border-rose-200 bg-white px-4 py-2 text-[12.5px] font-bold text-rose-600 transition hover:bg-rose-50"
-          >
-            크루 나가기
-          </button>
-        </section>
-      )}
 
       <CrewModal
         open={leaveOpen}
