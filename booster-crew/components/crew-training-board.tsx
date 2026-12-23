@@ -752,12 +752,18 @@ export function CrewTrainingBoard({
               📤 공유 시트
             </button>
           ) : null}
-          <span className="ml-auto text-[10.5px] font-bold text-slate-400">
-            {contentDayCount}일 입력 · 참여 {totalSignups}명
+          <span className="ml-auto text-[10.5px] font-bold text-slate-400" aria-live="polite">
+            {loadingWeek ? (
+              <span data-testid="training-week-loading" className="text-blue-700">
+                불러오는 중…
+              </span>
+            ) : (
+              <>
+                {contentDayCount}일 입력 · 참여 {totalSignups}명
+              </>
+            )}
           </span>
         </div>
-
-        {loadingWeek ? <p className="mt-2 text-[11.5px] font-bold text-blue-700">불러오는 중…</p> : null}
 
         {message ? (
           <div

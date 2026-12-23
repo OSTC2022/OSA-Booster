@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { CrewTrainingBoard } from "@/components/crew-training-board";
-import { approvedMemberships, getSession, isCrewAdmin, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
+import { getSession, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
 import { loadTrainingWeekBundle } from "@/lib/crew-training-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -63,25 +62,9 @@ export default async function CrewTrainingPage({
 
   const viewer = scoped.member;
   const bundle = await loadTrainingWeekBundle(crew, viewer, sp.week ?? null);
-  const switchCrews = approvedMemberships(session).map((m) => ({
-    id: m.crewId,
-    name: m.crew.name,
-    color: m.crew.color,
-    role: m.role,
-    isPrimary: m.isPrimary,
-    isCompetitionCrew: m.isCompetitionCrew,
-  }));
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs
-        crewId={crew.id}
-        active="training"
-        canManage={isCrewAdmin(viewer)}
-        tabOrder={crew.room_tab_order}
-        switchCrews={switchCrews}
-        activeCrewId={crew.id}
-      />
       <CrewTrainingBoard initialBundle={bundle} />
     </div>
   );

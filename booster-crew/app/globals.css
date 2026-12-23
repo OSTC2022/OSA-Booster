@@ -142,6 +142,8 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* 스크롤바 유무(페이지 높이 차이)로 본문 가로 폭이 밀리지 않게 자리를 항상 확보 */
+    scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
     color-scheme: light;
   }
@@ -449,6 +451,21 @@
 }
 .pb-flip-back {
   transform: rotateY(180deg);
+}
+
+/* ── 크루방 탭 본문 전환 — 상단 메뉴 탭 줄은 고정된 채 본문만 살짝 떠오르며 바뀐다 ───── */
+@keyframes room-tab-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.room-tab-content {
+  animation: room-tab-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ── /me 2장 전환 카드 (페이스표 ↔ 러닝 기록) 슬라이드 인 ───────── */

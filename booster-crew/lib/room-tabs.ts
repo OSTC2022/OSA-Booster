@@ -15,6 +15,12 @@ export const ROOM_TAB_KEYS = [
   "attendance",
 ] as const;
 
+/**
+ * 크루방 상단 탭 1줄/2줄 설정 쿠키 — 서버가 첫 HTML부터 같은 줄 수로 그려야
+ * 하이드레이션 직후 1줄→2줄 높이 점프(CLS)가 생기지 않는다. 값은 "2"(2줄) 또는 "1"(1줄).
+ */
+export const ROOM_TABS_TWO_ROW_COOKIE = "crewone_room_tabs_rows";
+
 export type RoomTabKey = (typeof ROOM_TAB_KEYS)[number];
 
 export const DEFAULT_ROOM_TAB_ORDER: RoomTabKey[] = [

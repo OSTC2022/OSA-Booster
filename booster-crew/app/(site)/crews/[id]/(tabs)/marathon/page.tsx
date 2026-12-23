@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
-import { approvedMemberships, getSession, isCrewAdmin, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
+import { getSession, isPendingCrewMember, sessionMemberForCrew } from "@/lib/auth";
 import { loadSharedMarathonBundle } from "@/lib/shared-marathon-data";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -59,25 +58,9 @@ export default async function CrewMarathonPage({ params }: { params: Promise<{ i
 
   const viewer = scoped.member;
   const bundle = await loadSharedMarathonBundle(viewer, crew);
-  const switchCrews = approvedMemberships(session).map((m) => ({
-    id: m.crewId,
-    name: m.crew.name,
-    color: m.crew.color,
-    role: m.role,
-    isPrimary: m.isPrimary,
-    isCompetitionCrew: m.isCompetitionCrew,
-  }));
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs
-        crewId={crew.id}
-        active="marathon"
-        canManage={isCrewAdmin(viewer)}
-        tabOrder={crew.room_tab_order}
-        switchCrews={switchCrews}
-        activeCrewId={crew.id}
-      />
       <SharedMarathonBoard initialBundle={bundle} />
     </div>
   );

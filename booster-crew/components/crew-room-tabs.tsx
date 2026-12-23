@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { HChipStrip, type HChipItem } from "@/components/h-scroll-chips";
 import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import {
   normalizeRoomTabOrder,
+  ROOM_TABS_TWO_ROW_COOKIE,
   roomTabHref,
   roomTabLabel,
   ROOM_TAB_SHORT_LABEL,
@@ -15,20 +16,14 @@ import {
 
 export type CrewRoomTab = RoomTabKey;
 
-/** 상단 탭 1줄/2줄 슬라이드 선택 — localStorage 에 기억해 새로고침·재접속에도 유지 */
+/** 상단 탭 1줄/2줄 슬라이드 선택 — 쿠키(서버 렌더용) + localStorage(구버전 호환·즉시 반영)에 함께 기억한다 */
 const TAB_ROWS_STORAGE_KEY = "crewone.roomTabs.twoRow";
-const rowsListeners = new Set<() => void>();
-function subscribeRows(cb: () => void) {
-  rowsListeners.add(cb);
-  return () => {
-    rowsListeners.delete(cb);
-  };
-}
-function readRowsPreference(): boolean {
+const TAB_ROWS_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1년
+function writeTwoRowCookie(twoRow: boolean) {
   try {
-    return window.localStorage.getItem(TAB_ROWS_STORAGE_KEY) === "1";
+    document.cookie = `${ROOM_TABS_TWO_ROW_COOKIE}=${twoRow ? "2" : "1"}; path=/; max-age=${TAB_ROWS_COOKIE_MAX_AGE}; samesite=lax`;
   } catch {
-    return false;
+    /* 쿠키를 못 써도 이번 화면에서는 적용 */
   }
 }
 
@@ -46,6 +41,7 @@ export function CrewRoomTabs({
   tabOrder,
   switchCrews,
   activeCrewId,
+  initialTwoRow = false,
 }: {
   crewId: string;
   active: CrewRoomTab;
@@ -55,6 +51,8 @@ export function CrewRoomTabs({
   /** 소속 크루가 2개일 때 크루방에서 바로 다른 크루방으로 전환하는 칩 */
   switchCrews?: SwitchCrewItem[];
   activeCrewId?: string | null;
+  /** 서버에서 쿠키로 읽은 1줄/2줄 설정 — 서버 렌더와 하이드레이션 결과가 같아져 1줄→2줄 높이 튐(CLS)이 없다 */
+  initialTwoRow?: boolean;
 }) {
   const router = useRouter();
   const serverOrder = useMemo(() => normalizeRoomTabOrder(tabOrder), [tabOrder]);
@@ -67,8 +65,11 @@ export function CrewRoomTabs({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
-  // 상단 탭 1줄(기본) ↔ 2줄 가로 슬라이드 — 우측 끝 아이콘으로 전환, localStorage 에 저장 (서버 렌더 기본 1줄)
-  const twoRow = useSyncExternalStore(subscribeRows, readRowsPreference, () => false);
+  // 상단 탭 1줄(기본) ↔ 2줄 가로 슬라이드 — 우측 끝 아이콘으로 전환, 쿠키+localStorage 에 저장
+  const [twoRow, setTwoRow] = useState<boolean>(initialTwoRow);
+  // 누른 순간 바로 활성 표시를 옮기는 낙관적(optimistic) 탭 — 서버 응답을 기다리지 않고 하이라이트가 즉시 따라온다
+  const [optimisticKey, setOptimisticKey] = useState<RoomTabKey | "manage" | null>(null);
+  const optimisticTimerRef = useRef<number | null>(null);
   // 포인터(터치·마우스) 기반 드래그 앤 드롭 — 편집 모드 칩을 눌러 끌면 지나가는 칩과 실시간으로 자리를 바꾼다
   const [pointerDragKey, setPointerDragKey] = useState<RoomTabKey | null>(null);
   const pointerDragRef = useRef<{
@@ -92,25 +93,79 @@ export function CrewRoomTabs({
   useEffect(() => {
     return () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      if (optimisticTimerRef.current !== null) window.clearTimeout(optimisticTimerRef.current);
       dragCleanupRef.current?.();
     };
   }, []);
 
+  // 실제 활성 탭이 서버(주소)에서 바뀌면 낙관적 표시는 비운다 — 렌더 중 동기화(같은 값이라 깜빡임 없음)
+  const [prevActive, setPrevActive] = useState<RoomTabKey>(active);
+  if (prevActive !== active) {
+    setPrevActive(active);
+    if (optimisticKey !== null) setOptimisticKey(null);
+  }
+  // 활성 탭이 바뀌면 이전 낙관적 표시의 안전 타이머는 정리
+  useEffect(() => {
+    return () => {
+      if (optimisticTimerRef.current !== null) {
+        window.clearTimeout(optimisticTimerRef.current);
+        optimisticTimerRef.current = null;
+      }
+    };
+  }, [active]);
+
+  // 예전 localStorage 설정만 있던 기기 1회 마이그레이션 — 쿠키에도 기록해 다음 새로고침부터 서버가 바로 같은 줄 모드로 그린다
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(TAB_ROWS_STORAGE_KEY);
+      if (stored === null) {
+        window.localStorage.setItem(TAB_ROWS_STORAGE_KEY, initialTwoRow ? "1" : "0");
+        return;
+      }
+      const storedTwoRow = stored === "1";
+      if (storedTwoRow !== Boolean(initialTwoRow)) {
+        writeTwoRowCookie(storedTwoRow);
+        // 효과 본문에서 바로 setState하지 않고 다음 프레임에 반영(기존 설정을 한 번만 따라잡는 마이그레이션)
+        const id = window.requestAnimationFrame(() => setTwoRow(storedTwoRow));
+        return () => window.cancelAnimationFrame(id);
+      }
+    } catch {
+      /* localStorage 를 못 읽으면 쿠키 설정(initialTwoRow)을 그대로 쓴다 */
+    }
+  }, [initialTwoRow]);
+
   function toggleTwoRow() {
     const next = !twoRow;
+    setTwoRow(next);
     try {
       window.localStorage.setItem(TAB_ROWS_STORAGE_KEY, next ? "1" : "0");
     } catch {
       /* 저장 실패해도 이번 화면에서는 적용 */
     }
-    rowsListeners.forEach((listener) => listener());
+    writeTwoRowCookie(next);
   }
+
+  /** 칩을 누른 순간 활성 표시를 먼저 옮긴다 — 페이지 이동(response)을 기다리지 않아 메뉴가 즉시 반응한다 */
+  function handleItemSelect(key: string) {
+    if (key === active) {
+      setOptimisticKey(null);
+      return;
+    }
+    setOptimisticKey(key as RoomTabKey | "manage");
+    if (optimisticTimerRef.current !== null) window.clearTimeout(optimisticTimerRef.current);
+    optimisticTimerRef.current = window.setTimeout(() => {
+      optimisticTimerRef.current = null;
+      setOptimisticKey(null);
+    }, 5000);
+  }
+
+  const effectiveActive: RoomTabKey | "manage" = optimisticKey ?? active;
 
   const items: HChipItem[] = order.map((key) => ({
     key,
     href: roomTabHref(crewId, key),
     label: roomTabLabel(key, key === "members" ? memberCount : undefined),
-    active: key === active,
+    active: key === effectiveActive,
     testId: `crew-tab-${key}`,
   }));
   // `⚙️ 크루 관리`는 오른쪽 끝 혼자 떠 있지 않고 탭 그리드 안 마지막 탭으로 들어간다 — 1줄·2줄 모드 모두 다른 탭과 줄이 맞는다
@@ -119,6 +174,7 @@ export function CrewRoomTabs({
       key: "manage",
       href: `/api/crew/switch?crewId=${encodeURIComponent(crewId)}&next=/crew`,
       label: "⚙️ 크루 관리",
+      active: effectiveActive === "manage",
       testId: "crew-tab-manage",
       prefetch: false,
       // 색·테두리·높이·간격 모두 다른 탭과 같은 규격(H_CHIP_CLASS_COMPACT + H_CHIP_IDLE)을 그대로 쓴다
@@ -404,6 +460,9 @@ export function CrewRoomTabs({
         testId="crew-room-tabs"
         compact
         twoRow={twoRow}
+        indicator
+        rememberScrollKey={`crew-room-tabs:${crewId}`}
+        onItemSelect={handleItemSelect}
         leading={
           switchCrews && switchCrews.length > 1 ? (
             <CrewSwitcher crews={switchCrews} activeCrewId={activeCrewId ?? crewId} variant="chips" />

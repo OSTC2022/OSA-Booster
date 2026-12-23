@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { CrewChallengeBoard } from "@/components/crew-challenge-board";
-import { CrewRoomTabs } from "@/components/crew-room-tabs";
-import { approvedMemberships, getSession, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
+import { getSession, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
 import {
   buildChallengeBoard,
   getChallengeAdjustmentsByCrew,
@@ -76,26 +75,9 @@ export default async function CrewChallengePage({ params }: { params: Promise<{ 
   );
   const viewer = scoped.member;
   const canManage = isCrewAdmin(viewer) || isPlatformAdmin(viewer);
-  const switchCrews = approvedMemberships(session).map((m) => ({
-    id: m.crewId,
-    name: m.crew.name,
-    color: m.crew.color,
-    role: m.role,
-    isPrimary: m.isPrimary,
-    isCompetitionCrew: m.isCompetitionCrew,
-  }));
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs
-        crewId={crew.id}
-        active="challenge"
-        canManage={canManage}
-        memberCount={members.length}
-        tabOrder={crew.room_tab_order}
-        switchCrews={switchCrews}
-        activeCrewId={crew.id}
-      />
       <CrewChallengeBoard
         crewId={crew.id}
         viewerId={viewer.id}

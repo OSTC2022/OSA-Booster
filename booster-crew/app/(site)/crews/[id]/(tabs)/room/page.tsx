@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import {
-  approvedMemberships,
   getSession,
   isCrewAdmin,
   isPendingCrewMember,
@@ -14,7 +13,6 @@ import { CrewAttendancePanel, type AttendanceMemberItem, type AttendanceRunItem 
 import { CrewAttendanceStats, type AttendanceStatsRow } from "@/components/crew-attendance-stats";
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
-import { CrewRoomTabs } from "@/components/crew-room-tabs";
 import { HChipStrip } from "@/components/h-scroll-chips";
 import { MemberAvatar } from "@/components/member-avatar";
 import { MemberNameButton } from "@/components/member-profile-modal";
@@ -89,14 +87,6 @@ export default async function CrewRoomPage({
   const viewerMember = viewerScoped?.member ?? session.member;
   const isMember = Boolean(crewMembership && (crewMembership.joinStatus ?? "approved") === "approved");
   const isPendingApplicant = Boolean(crewMembership && (crewMembership.joinStatus ?? "approved") !== "approved");
-  const switchCrews = approvedMemberships(session).map((m) => ({
-    id: m.crewId,
-    name: m.crew.name,
-    color: m.crew.color,
-    role: m.role,
-    isPrimary: m.isPrimary,
-    isCompetitionCrew: m.isCompetitionCrew,
-  }));
 
   if (isPendingApplicant && session) {
     const pendingStatus = crewMembership?.joinStatus === "rejected" ? "거절" : "승인 대기";
@@ -248,15 +238,6 @@ export default async function CrewRoomPage({
 
     return (
       <div className="space-y-5">
-        <CrewRoomTabs
-          crewId={crew.id}
-          active="ranking"
-          canManage={canManage}
-          tabOrder={tabOrder}
-          memberCount={crewEntry?.memberCount ?? membersList.length}
-          switchCrews={switchCrews}
-          activeCrewId={crew.id}
-        />
         {crewEntry ? (
           <RoomUnifiedHeader
             entry={crewEntry}
@@ -691,15 +672,6 @@ export default async function CrewRoomPage({
 
     return (
       <div className="space-y-5">
-        <CrewRoomTabs
-          crewId={crew.id}
-          active="attendance"
-          canManage={canManage}
-          tabOrder={tabOrder}
-          switchCrews={switchCrews}
-          activeCrewId={crew.id}
-          memberCount={crewEntry?.memberCount ?? membersList.length}
-        />
         {crewEntry ? (
           <RoomUnifiedHeader
             entry={crewEntry}
@@ -833,15 +805,6 @@ export default async function CrewRoomPage({
     });
     return (
       <div className="space-y-5">
-        <CrewRoomTabs
-          crewId={crew.id}
-          active="members"
-          canManage={canManage}
-          tabOrder={tabOrder}
-          switchCrews={switchCrews}
-          activeCrewId={crew.id}
-          memberCount={crewEntry?.memberCount ?? membersList.length}
-        />
         {crewEntry ? (
           <RoomUnifiedHeader
             entry={crewEntry}
@@ -895,15 +858,6 @@ export default async function CrewRoomPage({
 
   return (
     <div className="space-y-5">
-      <CrewRoomTabs
-        crewId={crew.id}
-        active="board"
-        canManage={canManage}
-        tabOrder={tabOrder}
-        switchCrews={switchCrews}
-        activeCrewId={crew.id}
-        memberCount={crewEntry?.memberCount}
-      />
       {crewEntry ? (
         <RoomUnifiedHeader
           entry={crewEntry}
