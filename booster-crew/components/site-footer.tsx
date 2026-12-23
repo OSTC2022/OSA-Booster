@@ -32,6 +32,9 @@ export function SiteFooter() {
               <Link href="/lounge?tab=marathon" className="transition hover:text-blue-700">
                 대회 일정
               </Link>
+              <Link href="/live" className="transition hover:text-blue-700">
+                라이브 트래킹
+              </Link>
               <Link href="/hall" className="transition hover:text-blue-700">
                 명예의 전당
               </Link>

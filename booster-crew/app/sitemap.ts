@@ -12,6 +12,7 @@ type SitemapEntry = {
 const PUBLIC_PAGES: SitemapEntry[] = [
   { path: "/", changeFrequency: "daily", priority: 1.0 },
   { path: "/lounge", changeFrequency: "daily", priority: 0.8 },
+  { path: "/live", changeFrequency: "daily", priority: 0.7 },
   { path: "/ranking", changeFrequency: "daily", priority: 0.8 },
   { path: "/board", changeFrequency: "daily", priority: 0.7 },
   { path: "/shop", changeFrequency: "weekly", priority: 0.6 },

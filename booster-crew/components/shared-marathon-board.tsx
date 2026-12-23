@@ -450,6 +450,13 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
                 ⭐ 우리 크루 고정 <b className="text-amber-700">{crewPinnedCount}</b>개
               </span>
             ) : null}
+            <Link
+              href="/live"
+              data-testid="shared-marathon-live-link"
+              className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white px-3 py-1.5 text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
+            >
+              📡 라이브 트래킹 <span className="text-blue-400">→</span>
+            </Link>
           </div>
         </div>
 

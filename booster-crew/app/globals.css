@@ -604,3 +604,28 @@
     opacity: 1;
   }
 }
+
+/* ── 라이브 트래킹 코스 지도 (Leaflet + OpenStreetMap) ─────────────────── */
+.live-map {
+  background: #eaf4ff;
+}
+.live-map .leaflet-container,
+.live-map.leaflet-container {
+  font-family: inherit;
+  background: #eaf4ff;
+}
+.live-map .leaflet-control-attribution {
+  font-size: 9.5px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #64748b;
+  border-top-left-radius: 8px;
+}
+/* divIcon 커스텀 핀 — Leaflet 기본 흰 박스/테두리 제거 */
+.live-map-pin {
+  background: transparent !important;
+  border: 0 !important;
+}
+.live-map-pin .leaflet-tooltip {
+  font-weight: 700;
+}
+
