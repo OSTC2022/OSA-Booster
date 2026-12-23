@@ -22,6 +22,7 @@ import { RoomBoardList } from "@/components/room-board-list";
 import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
+import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
@@ -208,7 +209,11 @@ export default async function CrewRoomPage({
       attendanceByMember.set(row.member_id, (attendanceByMember.get(row.member_id) ?? 0) + 1);
     }
     const garminIds = new Set(((connsRes.data as { member_id: string }[] | null) ?? []).map((c) => c.member_id));
-    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+    const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = crewEntryRaw
+      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
+      : null;
 
     const ranked = membersList
       .map((m) => ({
@@ -677,7 +682,11 @@ export default async function CrewRoomPage({
     const topRow =
       [...statRows].sort((a, b) => b.attended - a.attended || a.name.localeCompare(b.name, "ko"))[0] ?? null;
     const topAttender = topRow && topRow.attended > 0 ? { name: topRow.name, count: topRow.attended } : null;
-    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+    const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = crewEntryRaw
+      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
+      : null;
 
     return (
       <div className="space-y-5">
@@ -783,7 +792,11 @@ export default async function CrewRoomPage({
             .in("member_id", memberIds)
             .eq("mileage_counted", true)
         : { data: [] as { member_id: string; credited_km: number | string }[], error: null };
-    const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+    const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = crewEntryRaw
+      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
+      : null;
     const monthly = new Map<string, number>();
     for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
       monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + Number(log.credited_km ?? 0));
@@ -866,7 +879,10 @@ export default async function CrewRoomPage({
     loadRoomHeroExtras(crew),
     loadCrewBadges(db, crew),
   ]);
-  const crewEntry = directory.entries.find((e) => e.id === crew.id) ?? null;
+  const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
+  const crewEntry = crewEntryRaw
+    ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
+    : null;
   const boardHref = (params: { category?: string | null; q?: string | null }) => {
     const search = new URLSearchParams({ tab: "board" });
     if (params.category) search.set("category", params.category);

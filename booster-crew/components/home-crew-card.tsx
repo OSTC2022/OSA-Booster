@@ -55,10 +55,10 @@ export function HomeCrewCard({
   const fontClass = entry?.fontClass ?? cardFontClass(c.card_font_style);
   const achievementGlow = entry ? crewAchievementGlow(entry) : null;
   // MY CREW 카드 꾸미기 — 크루 뱃지 해금 해석 후 상단 바·글로우·대표 뱃지에 반영
-  const cardCustom = resolveCrewCardCustomization(
-    entry?.cardCustomization ?? parseCrewCardCustomization(c.card_customization),
-    { earnedBadges: countEarnedCrewBadges(crewBadges) },
-  );
+  // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+  const cardCustom = resolveCrewCardCustomization(parseCrewCardCustomization(c.card_customization), {
+    earnedBadges: countEarnedCrewBadges(crewBadges),
+  });
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const isPendingCrew = (c.approval_status ?? "approved") !== "approved";

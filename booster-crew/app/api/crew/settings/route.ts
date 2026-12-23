@@ -11,6 +11,7 @@ import {
 import { validateCustomCrewCode } from "@/lib/crew-code";
 import { isValidProvince, isValidProvinceCity, MAX_EXTRA_REGIONS } from "@/lib/regions";
 import { normalizeRoomTabOrder } from "@/lib/room-tabs";
+import { invalidateTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -187,6 +188,7 @@ export async function POST(request: Request) {
     return jsonError(error.message, 500);
   }
   // 홈·광장 크루 탐색·크루 소개 모달·크루방 헤더·크루 관리가 같은 최신 crews 값을 즉시 다시 읽도록 캐시 무효화
+  invalidateTtlCache("crew-directory");
   revalidatePath("/", "layout");
   revalidatePath("/home");
   revalidatePath("/lounge");

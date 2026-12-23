@@ -11,6 +11,7 @@ import {
   isCrewCardTierUnlocked,
   parseCrewCardCustomization,
 } from "@/lib/crew-card-custom";
+import { invalidateTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -82,5 +83,7 @@ export async function POST(request: Request) {
   revalidatePath("/hall");
   revalidatePath(`/crews/${crew.id}`);
   revalidatePath(`/crews/${crew.id}/room`);
+  // 같은 인스턴스의 TTL 디렉터리 캐시도 즉시 비워 /home · 크루방 · 광장이 저장 직후 최신 꾸미기로 보이게 한다
+  invalidateTtlCache("crew-directory");
   return jsonOk({ cardCustomization: next, stats });
 }

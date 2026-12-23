@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSession, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import { CREW_MEDIA_BUCKET, deleteMediaUrls } from "@/lib/media-server";
 import { MAX_IMAGE_BYTES_SERVER } from "@/lib/media-shared";
+import { invalidateTtlCache } from "@/lib/server-cache";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -43,6 +44,7 @@ const EXT_BY_MIME: Record<string, string> = {
 };
 
 function revalidateCrewPages(crewId: string) {
+  invalidateTtlCache("crew-directory");
   revalidatePath("/", "layout");
   revalidatePath("/home");
   revalidatePath("/lounge");
