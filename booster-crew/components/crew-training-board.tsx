@@ -810,7 +810,7 @@ export function CrewTrainingBoard({ initialBundle }: { initialBundle: TrainingWe
                             </span>
                             <div
                               data-testid={`place-chip-row-${day.weekday}`}
-                              className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 snap-x snap-proximity [overflow-anchor:none]"
+                              className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 [overflow-anchor:none]"
                             >
                               {places.map((place, index) => (
                                 <button
