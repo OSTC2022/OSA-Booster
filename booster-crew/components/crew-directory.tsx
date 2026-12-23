@@ -40,6 +40,10 @@ export type CrewDirectoryViewer = {
 
 export type CrewIntroExtras = {
   badges: CrewBadgeResult[];
+  /** 크루원 정보 공개 범위 반영 결과 (서버 응답 — 최신값) */
+  memberCount?: number | null;
+  memberAvatars?: { id: string; name: string; avatarUrl: string | null }[];
+  memberVisibility?: string;
   hero: {
     regionRank: number;
     regionCrewCount: number;
@@ -344,6 +348,14 @@ export function CrewIntroModal({
 
   // MY CREW 카드와 동일한 크루 뱃지 아이콘 줄 · 3칸 지표 — 모달이 열릴 때 공개 API 로 불러온다
   const [extras, setExtras] = useState<CrewIntroExtras | null>(null);
+  const reloadExtras = () => {
+    fetch(`/api/crews/${encodeURIComponent(entry.id)}/badges`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: (CrewIntroExtras & { ok?: boolean }) | null) => {
+        if (d && d.ok !== false && Array.isArray(d.badges)) setExtras(d);
+      })
+      .catch(() => {});
+  };
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/crews/${encodeURIComponent(entry.id)}/badges`, { cache: "no-store" })
@@ -355,6 +367,7 @@ export function CrewIntroModal({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry.id]);
 
   // ⚙ 크루 설정 저장 · 커버 업로드 즉시 모달 카드에 반영하기 위한 로컬 오버라이드 (모달은 크루 id 로 key 리마운트)
@@ -382,12 +395,16 @@ export function CrewIntroModal({
   const showAbout = !hideCrewItem("about");
   const showRegularRun = !hideCrewItem("regularRun");
   const showSeason = !hideCrewItem("season");
-  // 크루원 정보 공개 범위 (full · avatars · count · hidden)
+  // 크루원 정보 공개 범위 (full · avatars · count · hidden) — 최신 API 응답(extras)의 인원수·아바타를 우선 사용
   const memberVis = cardCustom.memberVisibility;
+  const memberCountEff =
+    extras && extras.memberCount !== undefined ? (extras.memberCount ?? 0) : entry.memberCount;
+  const memberAvatarsEff =
+    extras && Array.isArray(extras.memberAvatars) ? extras.memberAvatars : (entry.memberAvatars ?? []);
   const showMembersBlock = !hideCrewItem("members") && memberVis !== "hidden";
   const showMemberCount = showMembersBlock && (memberVis === "full" || memberVis === "avatars" || memberVis === "count");
   const showMemberAvatars =
-    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && (entry.memberAvatars ?? []).length > 0;
+    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && memberAvatarsEff.length > 0;
   const showMemberNames = memberVis === "full";
   // 해당 크루의 크루장·운영진(또는 총관리자)에게만 ⚙ 노출
   const manageable = viewer?.manageableCrews?.[entry.id] ?? null;
@@ -425,7 +442,7 @@ export function CrewIntroModal({
       hideKey: "badgeCount",
       label: "크루 뱃지",
       value: heroExtras ? `총 ${heroExtras.memberBadgeTotal}개` : "—",
-      sub: memberVis === "hidden" ? "전체 합계" : `크루원 ${entry.memberCount}명 합계`,
+      sub: memberVis === "hidden" ? "전체 합계" : `크루원 ${memberCountEff}명 합계`,
       title: "크루원 전체가 획득한 뱃지 수 합계",
       testId: "crew-detail-stat-member-badges",
     },
@@ -502,7 +519,11 @@ export function CrewIntroModal({
                     crewBorderClass={entry.borderClass}
                     crewFontClass={entry.fontClass}
                     cardCustomization={cardCustom}
-                    onCardStyleSaved={(next) => setCustomOverride(next)}
+                    onCardStyleSaved={(next) => {
+                      setCustomOverride(next);
+                      // 공개 범위 변경 직후 최신 서버 응답(인원수·아바타)으로 다시 불러온다
+                      window.setTimeout(reloadExtras, 150);
+                    }}
                     onCoverChange={(url) => setCoverOverride(url)}
                     testIdPrefix="crew-detail-gear"
                   />
@@ -561,15 +582,15 @@ export function CrewIntroModal({
                         {showMemberCount ? (
                           <div className="flex items-end gap-1.5">
                             <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
-                              {entry.memberCount}
+                              {memberCountEff}
                             </span>
                             <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                           </div>
                         ) : null}
                         {showMemberAvatars ? (
                           <MemberAvatarStack
-                            avatars={entry.memberAvatars ?? []}
-                            total={entry.memberCount}
+                            avatars={memberAvatarsEff}
+                            total={memberCountEff}
                             size={24}
                             testIdPrefix="crew-detail"
                             hideNames={!showMemberNames}
@@ -586,9 +607,9 @@ export function CrewIntroModal({
                           data-testid="crew-detail-member-names"
                           className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-slate-500"
                         >
-                          {(entry.memberAvatars ?? []).map((m) => m.name).join(" · ")}
-                          {entry.memberCount > (entry.memberAvatars ?? []).length
-                            ? ` 외 ${entry.memberCount - (entry.memberAvatars ?? []).length}명`
+                          {memberAvatarsEff.map((m) => m.name).join(" · ")}
+                          {memberCountEff > memberAvatarsEff.length
+                            ? ` 외 ${memberCountEff - memberAvatarsEff.length}명`
                             : ""}
                         </p>
                       ) : null}
@@ -646,6 +667,7 @@ export function CrewIntroModal({
                 coverUrl={coverUrl}
                 crewName={entry.name}
                 canManage={canManage}
+                onCoverChange={(url) => setCoverOverride(url)}
                 testIdPrefix="crew-detail"
                 emptyTitle="등록된 커버 사진이 없어요"
                 emptyHint={

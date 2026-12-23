@@ -20,6 +20,7 @@ export function CrewCardFlipBack({
   testIdPrefix,
   emptyTitle = "등록된 커버 사진이 없어요",
   emptyHint = "크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.",
+  onCoverChange,
 }: {
   crewId: string;
   coverUrl: string | null | undefined;
@@ -28,10 +29,17 @@ export function CrewCardFlipBack({
   testIdPrefix: string;
   emptyTitle?: string;
   emptyHint?: string;
+  /** 업로드 성공 직후 부모 모달의 앞면 커버·hasCover 즉시 반영용 콜백 */
+  onCoverChange?: (url: string) => void;
 }) {
   const [override, setOverride] = useState<string | undefined>(undefined);
   const src = override !== undefined ? override : coverUrl ?? "";
   const hasCover = Boolean(src);
+
+  function handleUploaded(url: string) {
+    setOverride(url);
+    onCoverChange?.(url);
+  }
 
   if (hasCover) {
     return (
@@ -42,7 +50,7 @@ export function CrewCardFlipBack({
             crewId={crewId}
             hasCover
             testIdPrefix={`${testIdPrefix}-back`}
-            onUploaded={(url) => setOverride(url)}
+            onUploaded={handleUploaded}
             variant="overlay"
           />
         ) : null}
@@ -62,7 +70,7 @@ export function CrewCardFlipBack({
           crewId={crewId}
           hasCover={false}
           testIdPrefix={`${testIdPrefix}-back`}
-          onUploaded={(url) => setOverride(url)}
+          onUploaded={handleUploaded}
           variant="empty"
         />
       ) : null}
