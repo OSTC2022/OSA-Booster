@@ -10,7 +10,7 @@ import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeBoard } from "@/components/crew-badge-board";
 import { CrewLiveHeroCard, type CrewLiveHeroStat } from "@/components/crew-live-hero-card";
-import { H_CHIP_ACTIVE, H_CHIP_CLASS, H_CHIP_IDLE } from "@/components/h-scroll-chips";
+import { H_CHIP_ACTIVE, H_CHIP_CLASS_COMPACT, H_CHIP_IDLE } from "@/components/h-scroll-chips";
 import { JoinRequestsPanel } from "@/components/join-requests-panel";
 import { MemberAvatar } from "@/components/member-avatar";
 import { compressCoverImage } from "@/components/image-uploader";
@@ -152,13 +152,20 @@ type Props = {
 };
 
 export type ConsoleTab = "approvals" | "info" | "members" | "teams" | "badges" | "settings";
-const CONSOLE_TABS: readonly { key: ConsoleTab; icon: string; label: string }[] = [
-  { key: "approvals", icon: "📥", label: "가입 승인" },
-  { key: "info", icon: "🪪", label: "기본정보·사진" },
-  { key: "members", icon: "👥", label: "멤버·역할" },
-  { key: "teams", icon: "⚔️", label: "팀·챌린지" },
-  { key: "badges", icon: "🎖️", label: "뱃지" },
-  { key: "settings", icon: "⚙️", label: "설정" },
+const CONSOLE_TABS: readonly { key: ConsoleTab; label: string }[] = [
+  { key: "approvals", label: "가입 승인" },
+  { key: "info", label: "기본정보·사진" },
+  { key: "members", label: "멤버·역할" },
+  { key: "teams", label: "팀·챌린지" },
+  { key: "badges", label: "뱃지" },
+  { key: "settings", label: "설정" },
+];
+
+type InfoSubTab = "code" | "photo" | "basic";
+const INFO_SUBTABS: readonly { key: InfoSubTab; label: string }[] = [
+  { key: "code", label: "코드·링크" },
+  { key: "photo", label: "사진·커버" },
+  { key: "basic", label: "기본 정보" },
 ];
 
 const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
@@ -212,6 +219,10 @@ export function CrewConsole({
   }, [crew.acceptingMembers]);
   // 새 크루 개설 폼 펼침 상태 — 다른 크루에 남은 자리(최대 2개)가 있을 때 `+ 크루 생성`으로 연다
   const [showCreateCrew, setShowCreateCrew] = useState(canCreateCrew && openCreateForm);
+  // 기본정보·사진 탭 안쪽 — 가로 슬라이드 서브탭(코드·링크 / 사진·커버 / 기본 정보)
+  const [infoSub, setInfoSub] = useState<InfoSubTab>("code");
+  // MY CREW 카드 라이브 미리보기는 기본 접힘 — 상단 `카드 미리보기` 칩으로 펼친다
+  const [showLivePreview, setShowLivePreview] = useState(false);
   const tabScrollerRef = useRef<HTMLDivElement>(null);
 
   // 해시(#approvals · #join-requests · #badges · #plans 등)로 들어오면 해당 탭을 바로 연다
@@ -540,64 +551,91 @@ export function CrewConsole({
   }
 
   return (
-    <div className="space-y-5">
-      {/* 상단 — 운영자 콘솔에서 넘어온 경우 현재 어느 크루를 수정 중인지 한눈에 보이게 */}
-      {adminViewingCrew ? (
-        <div
-          data-testid="crew-admin-view-banner"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] font-bold text-blue-800"
-        >
-          <div className="flex items-center gap-2">
+    <div className="space-y-3">
+      {/* 상단 — 컴팩트 헤더: ← 크루 관리 + 크루명·플랜 배지 + 한 줄 바로가기 슬라이드 칩 */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          {adminViewingCrew ? (
             <BackButton href="/admin" fallbackHref="/admin" testId="crew-admin-back-link" />
-            <span data-testid="crew-admin-back-label">크루 관리 (총관리자 보기: {adminViewingCrew})</span>
-          </div>
-          <span className="hidden text-[11px] font-semibold text-blue-600 sm:inline">
-            플랫폼 총관리자 권한으로 이 크루의 정보를 바로 수정·저장할 수 있습니다
-          </span>
-        </div>
-      ) : null}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          ) : (
+            <BackButton fallbackHref="/home" testId="crew-console-back" />
+          )}
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">크루 관리</h1>
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
             <span
-              className="rounded-full px-2.5 py-1"
+              className="max-w-[120px] truncate rounded-full px-2.5 py-1 text-[11px] font-extrabold"
               style={{ background: `${crew.color}22`, color: crew.color }}
             >
               {crew.name}
             </span>
-            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-slate-700">
-              {plan.name} 플랜 · {plan.free ? "무료" : "오픈 예정"}
+            <span className="shrink-0 rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+              {plan.name}
             </span>
             {pending && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">개설 승인 대기</span>
+              <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                승인 대기
+              </span>
             )}
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루 관리</h1>
-          <p className="mt-1 text-[12px] text-slate-500">
-            크루 정보 · 요금제 · 시즌 참전과 크루 룰 · 팀과 크루원을 관리합니다.
-          </p>
-          <p className="mt-0.5 text-[11.5px] text-slate-400">
-            크루방 상단 탭 줄의 <b className="font-bold text-blue-600">⇄ 순서 편집</b>에서 탭 순서를 그
-            자리에서 바로 바꿀 수 있어요.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href={`/crews/${crew.id}/training`} className="btn-primary !px-3 !py-1.5 !text-[12px]">
-            🏃 주간 훈련표 관리 →
+        {/* 운영자 콘솔에서 넘어온 경우 현재 어느 크루를 수정 중인지 한 줄로 표시 */}
+        {adminViewingCrew ? (
+          <div
+            data-testid="crew-admin-view-banner"
+            className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11.5px] font-bold text-blue-800"
+          >
+            <span data-testid="crew-admin-back-label">총관리자 보기: {adminViewingCrew}</span>
+          </div>
+        ) : null}
+        {/* 바로가기 — 한 줄 가로 슬라이드 컴팩트 칩 */}
+        <div
+          data-testid="crew-console-shortcuts"
+          className="no-scrollbar -mx-0.5 flex flex-nowrap items-center gap-1.5 snap-x snap-proximity overflow-x-auto px-0.5 py-0.5"
+        >
+          <a
+            href={`/crews/${crew.id}/training`}
+            data-testid="crew-shortcut-training"
+            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_ACTIVE}`}
+          >
+            주간 훈련표 →
           </a>
-          <a href={`/crews/${crew.id}/marathon`} className="btn-primary !px-3 !py-1.5 !text-[12px]">
-            🏆 대회 일정 관리 →
+          <a
+            href={`/crews/${crew.id}/marathon`}
+            data-testid="crew-shortcut-marathon"
+            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_ACTIVE}`}
+          >
+            대회 일정 →
           </a>
-          <a href={`/crews/${crew.id}`} className="btn-ghost !text-[12px]">
-            공개 크루 페이지 보기 →
+          <a
+            href={`/crews/${crew.id}`}
+            data-testid="crew-shortcut-public"
+            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_IDLE}`}
+          >
+            공개 페이지
           </a>
+          <a
+            href={`/crews/${crew.id}/room`}
+            data-testid="crew-shortcut-room"
+            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_IDLE}`}
+          >
+            크루방
+          </a>
+          <button
+            type="button"
+            data-testid="crew-live-preview-toggle"
+            aria-expanded={showLivePreview}
+            onClick={() => setShowLivePreview((v) => !v)}
+            className={`${H_CHIP_CLASS_COMPACT} ${showLivePreview ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+          >
+            {showLivePreview ? "카드 미리보기 접기" : "카드 미리보기 보기"}
+          </button>
           {canCreateCrew ? (
             <button
               type="button"
               data-testid="console-create-crew-link"
               aria-expanded={showCreateCrew}
               onClick={() => setShowCreateCrew((v) => !v)}
-              className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-blue-600 transition hover:bg-blue-50 hover:text-blue-700"
+              className={`${H_CHIP_CLASS_COMPACT} border-blue-200 bg-white text-blue-600 hover:bg-blue-50 hover:text-blue-700`}
             >
               + 크루 생성
             </button>
@@ -669,18 +707,10 @@ export function CrewConsole({
         </section>
       )}
 
-      {/* 상단 — 실제 /home·크루방과 동일한 MY CREW 히어로 카드 라이브 미리보기 (수정·업로드 즉시 반영)
+      {/* 상단 — MY CREW 히어로 카드 라이브 미리보기(기본 접힘 · 상단 `카드 미리보기 보기` 칩으로 펼침)
           · 가입 승인 탭에서는 승인 목록이 첫 화면에 바로 보이도록 미리보기 카드를 접는다 */}
-      {tab !== "approvals" ? (
+      {showLivePreview && tab !== "approvals" ? (
       <section data-testid="crew-live-preview-section" className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <p className="text-[11.5px] leading-relaxed font-bold text-slate-500">
-            👀 <b className="text-slate-700">MY CREW 카드 라이브 미리보기</b> — 아래 탭에서 이름·소개·색상·지역·사진을 바꾸면 저장 전에도 카드에 바로 반영됩니다.
-          </p>
-          <a href={`/crews/${crew.id}/room`} className="shrink-0 text-[11px] font-extrabold text-blue-600 hover:underline">
-            크루방에서 보기 →
-          </a>
-        </div>
         <CrewLiveHeroCard
           crewId={crew.id}
           name={name}
@@ -753,9 +783,8 @@ export function CrewConsole({
                 data-testid={`crew-console-tab-${t.key}`}
                 data-console-tab-active={active ? "true" : "false"}
                 onClick={() => setTab(t.key)}
-                className={`${H_CHIP_CLASS} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+                className={`${H_CHIP_CLASS_COMPACT} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
               >
-                <span aria-hidden="true">{t.icon}</span>
                 {t.label}
                 {t.key === "approvals" && pendingJoinRequests.length > 0 ? (
                   <span
@@ -840,45 +869,151 @@ export function CrewConsole({
       ) : null}
 
       {tab === "info" ? (
-        <div className="space-y-5" data-testid="crew-console-panel-info">
-      {/* 크루 코드 & 크루 정보 */}
-      <section className="panel p-5">
-        <h2 className="text-[15px] font-extrabold text-slate-900">🔑 크루 코드 &amp; 크루 정보</h2>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-            <CrewCodeReveal
-              code={liveInviteCode}
-              testIdPrefix="console-crew-code"
-              label="🔑 크루 코드"
-              buttonClassName="btn-ghost !px-3 !py-1.5 !text-[12px]"
-            />
+        <div className="space-y-3" data-testid="crew-console-panel-info">
+          {/* 기본정보·사진 — 가로 슬라이드 서브탭 (세로로 늘어지지 않게 한 화면 단위로 나눔) */}
+          <div
+            data-testid="crew-info-subtabs"
+            role="tablist"
+            aria-label="기본정보·사진 메뉴"
+            className="no-scrollbar -mx-0.5 flex flex-nowrap items-center gap-1.5 snap-x snap-proximity overflow-x-auto px-0.5 py-0.5"
+          >
+            {INFO_SUBTABS.map((s) => {
+              const active = infoSub === s.key;
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`crew-info-subtab-${s.key}`}
+                  data-info-subtab-active={active ? "true" : "false"}
+                  onClick={() => setInfoSub(s.key)}
+                  className={`${H_CHIP_CLASS_COMPACT} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
           </div>
-          {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
-          <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div data-testid="console-crew-avatar-preview" className="flex shrink-0">
-                <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={56} />
+
+          {infoSub === "code" ? (
+            <section className="panel space-y-2.5 p-4" data-testid="crew-info-code-panel">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[14px] font-extrabold text-slate-900">크루 코드</h2>
+                <CrewCodeReveal
+                  code={liveInviteCode}
+                  testIdPrefix="console-crew-code"
+                  label="코드 보기 · 복사"
+                  buttonClassName="btn-ghost !px-3 !py-1.5 !text-[11.5px]"
+                />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-extrabold text-slate-800">크루 대표 사진</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">크루장·운영진이 등록·변경할 수 있어요 · 카드 상단 원형 프로필</div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
-                    📷 사진 업로드
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      data-testid="crew-avatar-file"
-                      onChange={(e) => {
-                        void handleAvatarFile(e);
-                      }}
-                    />
+              <div
+                data-testid="crew-invite-code-editor"
+                className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="crew-edit-invite-code" className="text-[11.5px] font-extrabold text-slate-800">
+                    크루 코드 변경
                   </label>
+                  <span className="text-[10.5px] text-slate-500">영문·숫자 6~8자 · 대문자 자동 변환</span>
+                </div>
+                <div className="mt-1.5 flex flex-nowrap items-center gap-1.5">
+                  <input
+                    id="crew-edit-invite-code"
+                    data-testid="crew-invite-code-input"
+                    className="field min-w-0 flex-1 !py-1.5 font-mono tracking-[0.16em] uppercase"
+                    value={inviteCodeInput}
+                    onChange={(e) => setInviteCodeInput(normalizeCrewCodeInput(e.target.value))}
+                    placeholder="예) RUNNING"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="크루 코드 (영문·숫자 6~8자)"
+                  />
+                  <button
+                    type="button"
+                    data-testid="crew-invite-code-save"
+                    className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]"
+                    disabled={busyKey === "invite-code"}
+                    onClick={() => void saveInviteCode()}
+                  >
+                    {busyKey === "invite-code" ? "저장 중…" : "코드 저장"}
+                  </button>
+                </div>
+                <p className="mt-1 text-[10.5px] text-slate-500">
+                  바꾸면 입장 링크가 바로{" "}
+                  <b className="font-mono text-slate-700">/login?code={liveInviteCode}</b> 로 적용됩니다.
+                </p>
+              </div>
+              <div
+                data-testid="crew-invite-link-bar"
+                className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5"
+              >
+                <div className="text-[10.5px] font-bold text-slate-500">크루 입장 링크</div>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-slate-800">
+                    {inviteLink}
+                  </span>
+                  <CopyButton
+                    value={inviteLink}
+                    label="링크 복사"
+                    className="btn-ghost shrink-0 !px-2.5 !py-1.5 !text-[11.5px]"
+                  />
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {infoSub === "photo" ? (
+            <section className="panel space-y-2.5 p-4" data-testid="crew-info-photo-panel">
+              {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
+              <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div data-testid="console-crew-avatar-preview" className="flex shrink-0">
+                    <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={52} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-extrabold text-slate-800">크루 대표 사진</div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-500">카드 상단 원형 프로필</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
+                        📷 사진 업로드
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          data-testid="crew-avatar-file"
+                          onChange={(e) => {
+                            void handleAvatarFile(e);
+                          }}
+                        />
+                      </label>
+                      {avatarUrl ? (
+                        <button
+                          type="button"
+                          data-testid="crew-avatar-clear"
+                          disabled={busyKey === "avatar"}
+                          onClick={() => {
+                            setAvatarUrl("");
+                            void run("avatar", "/api/crew/settings", { avatarUrl: "" }, "크루 대표 사진을 삭제했습니다.");
+                          }}
+                          className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+                        >
+                          삭제
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-1.5">
                   <input
                     data-testid="crew-avatar-url"
-                    className="field !w-auto min-w-[170px] flex-1 !py-1.5 !text-[11.5px]"
-                    placeholder={avatarUrl.startsWith("data:") ? "사진 업로드됨 · 바꿀 이미지 주소(https://…)" : "또는 이미지 주소(https://…)"}
+                    className="field min-w-0 flex-1 !py-1.5 !text-[11.5px]"
+                    placeholder={
+                      avatarUrl.startsWith("data:")
+                        ? "사진 업로드됨 · 바꿀 이미지 주소(https://…)"
+                        : "또는 이미지 주소(https://…)"
+                    }
                     value={avatarUrl.startsWith("data:") ? "" : avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
                   />
@@ -889,413 +1024,351 @@ export function CrewConsole({
                     onClick={() =>
                       run("avatar", "/api/crew/settings", { avatarUrl }, "크루 대표 사진을 저장했습니다.")
                     }
-                    className="btn-primary !px-3 !py-1.5 !text-[11.5px]"
+                    className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]"
                   >
                     {busyKey === "avatar" ? "저장 중…" : "적용"}
                   </button>
-                  {avatarUrl ? (
-                    <button
-                      type="button"
-                      data-testid="crew-avatar-clear"
-                      disabled={busyKey === "avatar"}
-                      onClick={() => {
-                        setAvatarUrl("");
-                        void run("avatar", "/api/crew/settings", { avatarUrl: "" }, "크루 대표 사진을 삭제했습니다.");
-                      }}
-                      className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
-                    >
-                      삭제
-                    </button>
-                  ) : null}
                 </div>
               </div>
-            </div>
-          </div>
-          <div className="min-w-0 flex-1 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
-            <div className="text-[10px] font-bold text-slate-500">크루 입장 링크</div>
-            <div className="truncate text-[12px] text-slate-800">{inviteLink}</div>
-            <div className="mt-1.5">
-              <CopyButton value={inviteLink} label="링크 복사" />
-            </div>
-          </div>
-        </div>
 
-        {/* 크루 코드 변경 — 크루장·운영진이 언제든 6~8자 영문·숫자로 바꿀 수 있다 (대문자 자동 변환 · 중복 차단) */}
-        <div
-          data-testid="crew-invite-code-editor"
-          className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <label htmlFor="crew-edit-invite-code" className="text-[12px] font-extrabold text-slate-800">
-              🔑 크루 코드 변경
-            </label>
-            <span className="text-[10.5px] text-slate-500">
-              영문·숫자 6~8자 · 대문자 자동 변환 · 입장 링크가 바로 바뀝니다
-            </span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <input
-              id="crew-edit-invite-code"
-              data-testid="crew-invite-code-input"
-              className="field !w-[170px] !py-1.5 font-mono tracking-[0.16em] uppercase"
-              value={inviteCodeInput}
-              onChange={(e) => setInviteCodeInput(normalizeCrewCodeInput(e.target.value))}
-              placeholder="예) RUNNING"
-              autoCapitalize="characters"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label="크루 코드 (영문·숫자 6~8자)"
-            />
-            <button
-              type="button"
-              data-testid="crew-invite-code-save"
-              className="btn-primary !px-3 !py-1.5 !text-[11.5px]"
-              disabled={busyKey === "invite-code"}
-              onClick={() => void saveInviteCode()}
-            >
-              {busyKey === "invite-code" ? "저장 중…" : "코드 저장"}
-            </button>
-            <span className="text-[11px] text-slate-500">
-              입장 링크 <b className="font-mono text-slate-700">/login?code={liveInviteCode}</b>
-            </span>
-          </div>
-        </div>
+              {/* 크루방 히어로 카드 커버(단체사진) — 크루장·운영진이 업로드/교체/삭제 */}
+              <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5" data-testid="console-crew-cover">
+                <div className="flex items-center gap-3">
+                  <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg border border-sky-100 bg-gradient-to-br from-sky-100 to-blue-50">
+                    {coverUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={coverUrl}
+                        alt="크루방 커버 사진 미리보기"
+                        className="h-full w-full object-cover object-center"
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-slate-400">
+                        커버 없음
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-extrabold text-slate-800">
+                      크루방 커버 사진 <span className="font-bold text-slate-400">(단체사진)</span>
+                    </div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-500">
+                      크루방 상단 히어로 카드 배경에 은은하게 깔려요
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
+                        📷 {coverUrl ? "커버 교체" : "커버 업로드"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          data-testid="crew-cover-file"
+                          disabled={busyKey === "cover"}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) void handleCoverFile(file);
+                          }}
+                        />
+                      </label>
+                      {coverUrl ? (
+                        <button
+                          type="button"
+                          data-testid="crew-cover-clear"
+                          disabled={busyKey === "cover"}
+                          onClick={() => void removeCover()}
+                          className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+                        >
+                          {busyKey === "cover" ? "저장 중…" : "삭제"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
-        {/* 크루방 히어로 카드 커버(단체사진) — 크루장·운영진이 업로드/교체/삭제 */}
-        <div
-          className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-3"
-          data-testid="console-crew-cover"
-        >
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg border border-sky-100 bg-gradient-to-br from-sky-100 to-blue-50">
-              {coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={coverUrl}
-                  alt="크루방 커버 사진 미리보기"
-                  className="h-full w-full object-cover object-center"
-                />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-slate-400">
-                  커버 없음
-                </span>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-extrabold text-slate-800">
-                크루방 커버 사진 <span className="font-bold text-slate-400">(단체사진)</span>
+          {infoSub === "basic" ? (
+            <section className="panel space-y-2.5 p-4" data-testid="crew-info-basic-panel">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-extrabold text-slate-900">기본 정보</h2>
+                <button
+                  type="button"
+                  data-testid="crew-settings-save"
+                  className="btn-primary shrink-0 !px-3.5 !py-1.5 !text-[12px]"
+                  disabled={busyKey === "settings"}
+                  onClick={() => {
+                    void run(
+                      "settings",
+                      "/api/crew/settings",
+                      {
+                        name,
+                        tagline,
+                        color,
+                        region,
+                        regionCity,
+                        mainSpot,
+                        extraRegions: extraRegions.map((r) => ({
+                          region: r.region,
+                          regionCity: r.regionCity ?? "",
+                          mainSpot: r.mainSpot ?? "",
+                        })),
+                        description,
+                        regularRunInfo,
+                        instagramHandle,
+                      },
+                      "크루 정보를 저장했습니다.",
+                    ).then(() => setInstagramHandle(normalizeInstagramHandle(instagramHandle)));
+                  }}
+                >
+                  {busyKey === "settings" ? "저장 중…" : "정보 저장"}
+                </button>
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
-                크루방 상단 히어로 카드 배경에 은은하게 깔려요 · 없으면 대표 색상 + 블루 그라데이션
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <label className="btn-ghost cursor-pointer !py-1.5 !text-[11.5px]">
-                  📷 {coverUrl ? "커버 교체" : "커버 업로드"}
+
+              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-name">
+                    크루 이름
+                  </label>
                   <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    data-testid="crew-cover-file"
-                    disabled={busyKey === "cover"}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) void handleCoverFile(file);
-                    }}
+                    id="crew-edit-name"
+                    className="field !py-2"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                   />
-                </label>
-                {coverUrl ? (
-                  <button
-                    type="button"
-                    data-testid="crew-cover-clear"
-                    disabled={busyKey === "cover"}
-                    onClick={() => void removeCover()}
-                    className="btn-ghost !px-2.5 !py-1.5 !text-[11.5px]"
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-tagline">
+                    한 줄 소개
+                  </label>
+                  <input
+                    id="crew-edit-tagline"
+                    className="field !py-2"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center gap-2 sm:flex-col sm:items-start sm:gap-1">
+                  <label className="text-[11.5px] font-bold text-slate-700 sm:mb-1" htmlFor="crew-edit-color">
+                    대표 색상
+                  </label>
+                  <input
+                    id="crew-edit-color"
+                    type="color"
+                    className="h-9 w-14 cursor-pointer rounded-lg border border-sky-200 bg-transparent"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region">
+                    활동 지역 · 시/도
+                  </label>
+                  <select
+                    id="crew-edit-region"
+                    className="field !py-2"
+                    value={region}
+                    onChange={(e) => {
+                      setRegion(e.target.value);
+                      setRegionCity("");
+                    }}
                   >
-                    {busyKey === "cover" ? "저장 중…" : "삭제"}
-                  </button>
+                    {PROVINCES.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-region-city">
+                    시/군/구
+                  </label>
+                  <select
+                    id="crew-edit-region-city"
+                    className="field !py-2"
+                    value={regionCity}
+                    onChange={(e) => setRegionCity(e.target.value)}
+                  >
+                    <option value="">선택해 주세요</option>
+                    {cityOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-main-spot">
+                    메인 활동 장소 <span className="font-normal text-slate-400">(선택)</span>
+                  </label>
+                  <input
+                    id="crew-edit-main-spot"
+                    className="field !py-2"
+                    placeholder="예) 종합운동장"
+                    value={mainSpot}
+                    onChange={(e) => setMainSpot(e.target.value)}
+                    maxLength={60}
+                  />
+                </div>
+              </div>
+
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/40 px-3 py-2"
+                data-testid="crew-extra-regions"
+              >
+                <span className="text-[11.5px] font-extrabold text-slate-800">
+                  추가 활동 지역 <span className="font-semibold text-slate-400">(선택 · 최대 {MAX_EXTRA_REGIONS}곳)</span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="crew-extra-region-add"
+                  className="btn-ghost !px-2.5 !py-1 !text-[11px]"
+                  disabled={extraRegions.length >= MAX_EXTRA_REGIONS}
+                  onClick={() =>
+                    setExtraRegions((cur) =>
+                      cur.length >= MAX_EXTRA_REGIONS
+                        ? cur
+                        : [...cur, { region: PROVINCES[0].name, regionCity: "", mainSpot: "" }],
+                    )
+                  }
+                >
+                  ＋ 지역 추가 ({extraRegions.length}/{MAX_EXTRA_REGIONS})
+                </button>
+                {extraRegions.length > 0 ? (
+                  <div className="w-full space-y-1.5">
+                    {extraRegions.map((r, i) => {
+                      const cities = citiesOfProvince(r.region);
+                      return (
+                        <div
+                          key={i}
+                          data-testid={`crew-extra-region-row-${i}`}
+                          className="grid gap-1.5 sm:grid-cols-[1fr_1fr_1.2fr_auto]"
+                        >
+                          <select
+                            data-testid={`crew-extra-region-province-${i}`}
+                            aria-label={`추가 활동 지역 ${i + 1} 시/도`}
+                            className="field !py-1.5 !text-[12px]"
+                            value={r.region}
+                            onChange={(e) => {
+                              const nextRegion = e.target.value;
+                              setExtraRegions((cur) =>
+                                cur.map((x, xi) =>
+                                  xi === i ? { ...x, region: nextRegion, regionCity: "" } : x,
+                                ),
+                              );
+                            }}
+                          >
+                            {PROVINCES.map((p) => (
+                              <option key={p.name} value={p.name}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            data-testid={`crew-extra-region-city-${i}`}
+                            aria-label={`추가 활동 지역 ${i + 1} 시/군/구`}
+                            className="field !py-1.5 !text-[12px]"
+                            value={r.regionCity ?? ""}
+                            onChange={(e) =>
+                              setExtraRegions((cur) =>
+                                cur.map((x, xi) => (xi === i ? { ...x, regionCity: e.target.value } : x)),
+                              )
+                            }
+                          >
+                            <option value="">시/군/구 선택</option>
+                            {cities.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            data-testid={`crew-extra-region-spot-${i}`}
+                            aria-label={`추가 활동 지역 ${i + 1} 메인 활동 장소`}
+                            className="field !py-1.5 !text-[12px]"
+                            placeholder="메인 활동 장소 (선택 · 예: 동탄 호수공원)"
+                            value={r.mainSpot ?? ""}
+                            maxLength={60}
+                            onChange={(e) =>
+                              setExtraRegions((cur) =>
+                                cur.map((x, xi) => (xi === i ? { ...x, mainSpot: e.target.value } : x)),
+                              )
+                            }
+                          />
+                          <button
+                            type="button"
+                            data-testid={`crew-extra-region-remove-${i}`}
+                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+                            onClick={() => setExtraRegions((cur) => cur.filter((_, xi) => xi !== i))}
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : null}
               </div>
-            </div>
-          </div>
-        </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-name">
-              크루 이름
-            </label>
-            <input
-              id="crew-edit-name"
-              className="field"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-tagline">
-              한 줄 소개
-            </label>
-            <input
-              id="crew-edit-tagline"
-              className="field"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-color">
-              대표 색상
-            </label>
-            <input
-              id="crew-edit-color"
-              type="color"
-              className="h-10 w-14 cursor-pointer rounded-lg border border-sky-200 bg-transparent"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-            />
-          </div>
-          <button
-            type="button"
-            data-testid="crew-settings-save"
-            className="btn-primary"
-            disabled={busyKey === "settings"}
-            onClick={() => {
-              void run(
-                "settings",
-                "/api/crew/settings",
-                {
-                  name,
-                  tagline,
-                  color,
-                  region,
-                  regionCity,
-                  mainSpot,
-                  extraRegions: extraRegions.map((r) => ({
-                    region: r.region,
-                    regionCity: r.regionCity ?? "",
-                    mainSpot: r.mainSpot ?? "",
-                  })),
-                  description,
-                  regularRunInfo,
-                  instagramHandle,
-                },
-                "크루 정보를 저장했습니다.",
-              ).then(() => setInstagramHandle(normalizeInstagramHandle(instagramHandle)));
-            }}
-          >
-            {busyKey === "settings" ? "저장 중…" : "정보 저장"}
-          </button>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-region">
-              활동 지역 1단계 · 시/도
-            </label>
-            <select
-              id="crew-edit-region"
-              className="field"
-              value={region}
-              onChange={(e) => {
-                setRegion(e.target.value);
-                setRegionCity("");
-              }}
-            >
-              {PROVINCES.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-region-city">
-              활동 지역 2단계 · 시/군/구
-            </label>
-            <select
-              id="crew-edit-region-city"
-              className="field"
-              value={regionCity}
-              onChange={(e) => setRegionCity(e.target.value)}
-            >
-              <option value="">선택해 주세요</option>
-              {cityOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-main-spot">
-              활동 지역 3단계 · 메인 활동 장소 <span className="font-normal text-slate-400">(선택)</span>
-            </label>
-            <input
-              id="crew-edit-main-spot"
-              className="field"
-              placeholder="예) 종합운동장"
-              value={mainSpot}
-              onChange={(e) => setMainSpot(e.target.value)}
-              maxLength={60}
-            />
-          </div>
-        </div>
-        <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3" data-testid="crew-extra-regions">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-[12px] font-extrabold text-slate-800">추가 활동 지역 (선택)</div>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                크루가 여러 지역에서 활동한다면 최대 {MAX_EXTRA_REGIONS}곳까지 추가할 수 있어요. 대표 지역과 함께 크루
-                카드·크루 소개·광장 지역 필터와 검색에 모두 반영됩니다.
-              </p>
-            </div>
-            <button
-              type="button"
-              data-testid="crew-extra-region-add"
-              className="btn-ghost !px-3 !py-1.5 !text-[11.5px]"
-              disabled={extraRegions.length >= MAX_EXTRA_REGIONS}
-              onClick={() =>
-                setExtraRegions((cur) =>
-                  cur.length >= MAX_EXTRA_REGIONS
-                    ? cur
-                    : [...cur, { region: PROVINCES[0].name, regionCity: "", mainSpot: "" }],
-                )
-              }
-            >
-              ＋ 활동 지역 추가 ({extraRegions.length}/{MAX_EXTRA_REGIONS})
-            </button>
-          </div>
-          {extraRegions.length > 0 ? (
-            <div className="mt-2.5 space-y-2">
-              {extraRegions.map((r, i) => {
-                const cities = citiesOfProvince(r.region);
-                return (
-                  <div
-                    key={i}
-                    data-testid={`crew-extra-region-row-${i}`}
-                    className="grid gap-2 sm:grid-cols-[1fr_1fr_1.2fr_auto]"
-                  >
-                    <select
-                      data-testid={`crew-extra-region-province-${i}`}
-                      aria-label={`추가 활동 지역 ${i + 1} 시/도`}
-                      className="field !py-1.5 !text-[12px]"
-                      value={r.region}
-                      onChange={(e) => {
-                        const nextRegion = e.target.value;
-                        setExtraRegions((cur) =>
-                          cur.map((x, xi) =>
-                            xi === i ? { ...x, region: nextRegion, regionCity: "" } : x,
-                          ),
-                        );
-                      }}
-                    >
-                      {PROVINCES.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      data-testid={`crew-extra-region-city-${i}`}
-                      aria-label={`추가 활동 지역 ${i + 1} 시/군/구`}
-                      className="field !py-1.5 !text-[12px]"
-                      value={r.regionCity ?? ""}
-                      onChange={(e) =>
-                        setExtraRegions((cur) =>
-                          cur.map((x, xi) => (xi === i ? { ...x, regionCity: e.target.value } : x)),
-                        )
-                      }
-                    >
-                      <option value="">시/군/구 선택</option>
-                      {cities.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-run">
+                    정기런 안내
+                  </label>
+                  <input
+                    id="crew-edit-run"
+                    className="field !py-2"
+                    placeholder="예) 매주 토요일 07:00 · 한강공원"
+                    value={regularRunInfo}
+                    onChange={(e) => setRegularRunInfo(e.target.value)}
+                    maxLength={120}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-instagram">
+                    인스타그램 <span className="font-normal text-slate-400">(선택/공개)</span>
+                  </label>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
+                    <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3 text-[13px] font-extrabold text-blue-600">
+                      @
+                    </span>
                     <input
-                      data-testid={`crew-extra-region-spot-${i}`}
-                      aria-label={`추가 활동 지역 ${i + 1} 메인 활동 장소`}
-                      className="field !py-1.5 !text-[12px]"
-                      placeholder="메인 활동 장소 (선택 · 예: 동탄 호수공원)"
-                      value={r.mainSpot ?? ""}
-                      maxLength={60}
-                      onChange={(e) =>
-                        setExtraRegions((cur) =>
-                          cur.map((x, xi) => (xi === i ? { ...x, mainSpot: e.target.value } : x)),
-                        )
-                      }
+                      id="crew-edit-instagram"
+                      className="w-full bg-transparent px-2.5 py-2 text-[0.875rem] text-slate-900 outline-none placeholder:text-slate-400"
+                      maxLength={80}
+                      placeholder="아이디만 입력 (예: runningcrew)"
+                      value={instagramHandle}
+                      onChange={(e) => setInstagramHandle(e.target.value)}
+                      data-testid="crew-instagram"
                     />
-                    <button
-                      type="button"
-                      data-testid={`crew-extra-region-remove-${i}`}
-                      className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
-                      onClick={() => setExtraRegions((cur) => cur.filter((_, xi) => xi !== i))}
-                    >
-                      삭제
-                    </button>
                   </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
+                </div>
+              </div>
 
-        <div className="mt-3">
-          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-run">
-            정기런 안내
-          </label>
-          <input
-            id="crew-edit-run"
-            className="field"
-            placeholder="예) 매주 토요일 07:00 · 한강공원"
-            value={regularRunInfo}
-            onChange={(e) => setRegularRunInfo(e.target.value)}
-            maxLength={120}
-          />
-        </div>
-        <div className="mt-3">
-          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-instagram">
-            인스타그램 <span className="font-normal text-slate-400">(선택/공개)</span>
-          </label>
-          <div className="flex items-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-white transition-colors focus-within:border-blue-500 focus-within:ring-[3px] focus-within:ring-blue-500/15">
-            <span className="flex shrink-0 items-center justify-center self-stretch border-r border-sky-100 bg-sky-50 px-3.5 text-[15px] font-extrabold text-blue-600">
-              @
-            </span>
-            <input
-              id="crew-edit-instagram"
-              className="w-full bg-transparent px-3 py-2.5 text-[0.925rem] text-slate-900 outline-none placeholder:text-slate-400"
-              maxLength={80}
-              placeholder="아이디만 입력 (예: runningcrew)"
-              value={instagramHandle}
-              onChange={(e) => setInstagramHandle(e.target.value)}
-              data-testid="crew-instagram"
-            />
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            앞의 @는 자동으로 붙습니다. 등록하면 크루 카드·크루 소개 모달·크루방 상단 카드의 상단 아이콘으로 표시되고,
-            누르면 인스타그램으로 바로 연결됩니다. 비워 두면 표시되지 않습니다.
-          </p>
-        </div>
-        <div className="mt-3">
-          <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="crew-edit-desc">
-            크루 소개 <span className="font-normal text-slate-400">(선택 · {CREW_DESCRIPTION_MAX}자 이내)</span>
-          </label>
-          <textarea
-            id="crew-edit-desc"
-            rows={2}
-            className="field resize-none"
-            placeholder="어떤 크루인지, 어떤 러닝을 함께하는지 소개해 주세요."
-            value={description}
-            onChange={(e) => setDescription(e.target.value.slice(0, CREW_DESCRIPTION_MAX))}
-            maxLength={CREW_DESCRIPTION_MAX}
-          />
-          <div className="mt-1 text-right text-[10.5px] font-semibold text-slate-500">
-            {description.length}/{CREW_DESCRIPTION_MAX}자
-          </div>
-        </div>
-      </section>
+              <div>
+                <label className="mb-1 block text-[11.5px] font-bold text-slate-700" htmlFor="crew-edit-desc">
+                  크루 소개 <span className="font-normal text-slate-400">(선택 · {CREW_DESCRIPTION_MAX}자 이내)</span>
+                </label>
+                <textarea
+                  id="crew-edit-desc"
+                  rows={2}
+                  className="field resize-none"
+                  placeholder="어떤 크루인지, 어떤 러닝을 함께하는지 소개해 주세요."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value.slice(0, CREW_DESCRIPTION_MAX))}
+                  maxLength={CREW_DESCRIPTION_MAX}
+                />
+                <div className="mt-0.5 text-right text-[10.5px] font-semibold text-slate-500">
+                  {description.length}/{CREW_DESCRIPTION_MAX}자
+                </div>
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -1360,7 +1433,7 @@ export function CrewConsole({
           </div>
         </section>
       )}
-      <section className="panel p-5" data-testid="crew-members-management">
+      <section className="panel p-4" data-testid="crew-members-management">
         <h2 className="text-[15px] font-extrabold text-slate-900">👥 크루원 · 역할 관리</h2>
         <p className="mt-1 text-[11.5px] text-slate-500">크루원 팀 배정 · 운영진 선임/해임 · 크루장 양도 · 내보내기를 관리합니다.</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 text-[12px]">
@@ -1647,12 +1720,12 @@ export function CrewConsole({
       {tab === "teams" ? (
         <div className="space-y-5" data-testid="crew-console-panel-teams">
       {/* 팀 & 크루원 */}
-      <section className="panel p-5">
+      <section className="panel p-4">
         <h2 className="text-[15px] font-extrabold text-slate-900">⚔️ 팀 &amp; 크루원</h2>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="no-scrollbar mt-3 flex snap-x snap-proximity gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">
           {teams.map((t) => (
-            <div key={t.id} className="panel-soft p-3.5">
+            <div key={t.id} className="panel-soft min-w-[160px] shrink-0 snap-start p-3.5 sm:min-w-0">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-[14px] font-extrabold text-slate-900">
                   <span className="h-3 w-3 rounded-full" style={{ background: t.color }} />
@@ -1725,7 +1798,7 @@ export function CrewConsole({
         </div>
       </section>
       {/* 시즌 참전 + 크루 룰 */}
-      <section className="panel p-5">
+      <section className="panel p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-extrabold text-slate-900">🏁 시즌 참전 &amp; 크루 룰</h2>
           {season && (
@@ -2004,7 +2077,7 @@ export function CrewConsole({
       {tab === "settings" ? (
         <div className="space-y-5" data-testid="crew-console-panel-settings">
       {/* 크루 소개 카드 꾸미기 */}
-      <section className="panel p-5">
+      <section className="panel p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-extrabold text-slate-900">🎨 크루 소개 카드 꾸미기</h2>
           <span
@@ -2116,7 +2189,7 @@ export function CrewConsole({
         </div>
       </section>
       {/* 요금제 */}
-      <section className="panel p-5" id="plans">
+      <section className="panel p-4" id="plans">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-extrabold text-slate-900">💳 요금제</h2>
           <span className="chip text-slate-700">
@@ -2127,7 +2200,7 @@ export function CrewConsole({
           지금은 모든 크루가 <b className="text-slate-800">베이직(무료)</b> 플랜을 인원 제한 없이 자유롭게 이용할 수
           있어요. 추가 플랜은 오픈 예정입니다.
         </p>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="no-scrollbar mt-3 flex snap-x snap-proximity gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible">
           {CREW_PLANS.map((p) => {
             const current = p.id === crew.plan;
             const locked = !p.available;
@@ -2135,7 +2208,7 @@ export function CrewConsole({
               <div
                 key={p.id}
                 id={`plan-card-${p.id}`}
-                className={`rounded-xl border p-4 ${
+                className={`min-w-[230px] shrink-0 snap-start rounded-xl border p-3.5 md:min-w-0 ${
                   current
                     ? "border-blue-400 bg-blue-50"
                     : locked
