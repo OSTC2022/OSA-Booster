@@ -333,12 +333,13 @@ export function CrewIntroModal({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         // ⚙ 크루 설정 모달(위에 열린 모달)이 있으면 그 모달만 Esc 로 닫는다
+        // capture 단계에서 먼저 검사해야 ⚙ 모달이 닫히기 전에 DOM 상태를 확인할 수 있다
         if (document.querySelector('[data-testid$="-gear-modal"]')) return;
         onClose();
       }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
   // MY CREW 카드와 동일한 크루 뱃지 아이콘 줄 · 3칸 지표 — 모달이 열릴 때 공개 API 로 불러온다
