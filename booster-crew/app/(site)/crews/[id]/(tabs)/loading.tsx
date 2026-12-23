@@ -3,7 +3,7 @@
  */
 export default function CrewTabsLoading() {
   return (
-    <div className="space-y-5" data-testid="site-loading" aria-busy="true" aria-label="불러오는 중">
+    <div className="min-h-[85vh] space-y-5" data-testid="site-loading" aria-busy="true" aria-label="불러오는 중">
       <div className="panel animate-pulse p-3.5 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="h-7 w-32 rounded-xl bg-sky-100" />
