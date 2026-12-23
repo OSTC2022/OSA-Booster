@@ -8,6 +8,7 @@ export function MemberAvatar({
   ring = true,
   className = "",
   testId,
+  hideName = false,
 }: {
   name: string;
   avatarUrl?: string | null;
@@ -15,6 +16,8 @@ export function MemberAvatar({
   ring?: boolean;
   className?: string;
   testId?: string;
+  /** 크루원 정보 공개 범위 '아바타만' — 사진 alt 에 이름을 넣지 않는다 */
+  hideName?: boolean;
 }) {
   const initial = (name.trim().slice(0, 1) || "R").toUpperCase();
   // 정원 고정 — 어떤 flex/grid 압박·인라인 줄상자에서도 |width - height| = 0px 보장
@@ -42,7 +45,7 @@ export function MemberAvatar({
         <img
           key={avatarUrl}
           src={avatarUrl}
-          alt={`${name} 프로필 사진`}
+          alt={hideName ? "" : `${name} 프로필 사진`}
           className="block aspect-square h-full w-full shrink-0 object-cover object-center"
         />
       ) : (

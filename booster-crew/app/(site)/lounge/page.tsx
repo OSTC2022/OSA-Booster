@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { CrewDirectory } from "@/components/crew-directory";
 import { LoungeBoard } from "@/components/lounge-board";
 import { SharedMarathonBoard } from "@/components/shared-marathon-board";
-import { getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { approvedMemberships, getSession, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
+import { getDb } from "@/lib/supabase";
 import { SITE_NAME } from "@/lib/site-brand";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { LOUNGE_CATEGORIES, isLoungeCategory } from "@/lib/lounge";
@@ -47,6 +48,25 @@ export default async function LoungePage({
     { id: "marathon", href: "/lounge?tab=marathon", label: "🏆 대회 일정", testId: "lounge-tab-marathon" },
     { id: "feed", href: "/lounge?tab=feed", label: "💬 소통 피드", testId: "lounge-tab-feed" },
   ];
+
+  // 광장 크루 상세 모달 ⚙ 크루 설정 — 해당 크루의 크루장·운영진(또는 플랫폼 총관리자)에게만 노출된다.
+  // 관리할 수 있는 크루 id → 초대 코드(로그인한 본인에게만 서버 렌더로 전달 — 페이지 소스에도 관리 크루만 포함)
+  const platformAdmin = Boolean(session && isPlatformAdmin(session.member));
+  const manageableCrews: Record<string, { inviteCode: string }> = {};
+  if (session) {
+    if (platformAdmin) {
+      const { data: crewRows } = await getDb().from("crews").select("id, invite_code");
+      for (const row of (crewRows ?? []) as { id: string; invite_code: string }[]) {
+        manageableCrews[row.id] = { inviteCode: row.invite_code };
+      }
+    } else {
+      for (const ms of approvedMemberships(session)) {
+        if (ms.role === "owner" || ms.role === "manager") {
+          manageableCrews[ms.crewId] = { inviteCode: ms.crew.invite_code };
+        }
+      }
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -97,6 +117,8 @@ export default async function LoungePage({
             loggedIn: Boolean(session),
             myCrewId: session?.crew?.id ?? null,
             memberStatus: session?.member.join_status ?? "approved",
+            isPlatformAdmin: platformAdmin,
+            manageableCrews,
           }}
         />
       ) : null}

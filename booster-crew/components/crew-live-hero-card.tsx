@@ -2,15 +2,16 @@
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
+import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
-import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { CompetitionStarButton } from "@/components/competition-star-button";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import {
+  CREW_CARD_MIN_HEIGHT_CLASS,
   crewCardGlowClass,
   crewCardTopBarBackground,
   parseCrewCardCustomization,
@@ -104,8 +105,13 @@ export function CrewLiveHeroCard({
     { earnedBadges: countEarnedCrewBadges(crewBadges) },
   );
   const glowValue = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : glow;
-  // ⚙ 크루 설정 — 표시 항목 ON/OFF
+  // ⚙ 크루 설정 — 표시 항목 ON/OFF · 크루원 정보 공개 범위
   const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
+  const memberVis = cardCustom.memberVisibility;
+  const showMembersBlock = !hideCrewItem("members") && memberVis !== "hidden";
+  const showMemberCount = showMembersBlock && (memberVis === "full" || memberVis === "avatars" || memberVis === "count");
+  const showMemberAvatars =
+    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && memberAvatars.length > 0;
   const visibleStats = stats.filter((st) =>
     !hideCrewItem(st.key === "region-rank" ? "regionRank" : st.key === "monthly-attendance" ? "attendance" : "badgeCount"),
   );
@@ -133,6 +139,7 @@ export function CrewLiveHeroCard({
       />
       <RoomHeroFlip
         testIdPrefix="crew-live-hero"
+        clickToFlip
         className="flex flex-1 flex-col"
         innerClassName="flex flex-1 flex-col"
         frontClassName="flex flex-1 flex-col"
@@ -173,7 +180,7 @@ export function CrewLiveHeroCard({
               </>
             )}
 
-            <div className="relative flex flex-1 flex-col p-5 sm:p-6">
+            <div className={`relative flex flex-1 flex-col p-5 sm:p-6 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
               {/* 상단 액션 행 — 우측 `↻`(+인스타 아이콘) 자리 확보 후 크루 코드·입장 링크 오른쪽 정렬 */}
               <div
                 className={`flex min-h-[30px] items-center justify-end ${instagramHandle ? "pr-[68px] sm:pr-[64px]" : "pr-[44px]"}`}
@@ -233,8 +240,8 @@ export function CrewLiveHeroCard({
                   </p>
 
                   {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 */}
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="crew-live-hero-members">
-                    {!hideCrewItem("members") ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="crew-live-hero-members" data-member-visibility={memberVis}>
+                    {showMemberCount ? (
                     <div className="flex items-end gap-1.5">
                       <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
                         {memberCount}
@@ -242,11 +249,11 @@ export function CrewLiveHeroCard({
                       <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                     </div>
                     ) : null}
-                    {!hideCrewItem("members") && memberAvatars.length > 0 ? (
+                    {showMemberAvatars ? (
                       <div
                         className="flex items-center"
                         data-testid="crew-live-hero-avatar-stack"
-                        title={memberAvatars.map((m) => m.name).join(", ")}
+                        title={memberVis === "full" ? memberAvatars.map((m) => m.name).join(", ") : undefined}
                       >
                         <div className="flex -space-x-2">
                           {memberAvatars.slice(0, 5).map((m, i) => (
@@ -256,6 +263,7 @@ export function CrewLiveHeroCard({
                               avatarUrl={m.avatarUrl}
                               size={24}
                               testId={`crew-live-hero-avatar-${i}`}
+                              hideName={memberVis !== "full"}
                             />
                           ))}
                           {memberAvatars.length > 5 ? (
@@ -324,19 +332,14 @@ export function CrewLiveHeroCard({
           </>
         }
         back={
-          hasCover ? (
-            <FlipPhotoBack src={coverUrl} alt={`${displayName} 크루 단체사진`} testId="crew-live-hero-back-cover" />
-          ) : (
-            <div
-              data-testid="crew-live-hero-back-empty"
-              className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
-            >
-              <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
-              <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                기본정보·사진 탭에서 크루 단체사진을 올리면 카드 배경과 뒷면에 즉시 보입니다.
-              </p>
-            </div>
-          )
+          <CrewCardFlipBack
+            crewId={crewId}
+            coverUrl={coverUrl}
+            crewName={displayName}
+            canManage={false}
+            testIdPrefix="crew-live-hero"
+            emptyHint="기본정보·사진 탭에서 크루 단체사진을 올리면 카드 배경과 뒷면에 즉시 보입니다."
+          />
         }
       />
     </article>

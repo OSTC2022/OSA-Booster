@@ -6,19 +6,23 @@ import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
+import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { MemberAvatarStack, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
-import { FlipPhotoBack } from "@/components/flip-photo-back";
+import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import {
+  CREW_CARD_MIN_HEIGHT_CLASS,
   crewCardGlowClass,
   crewCardTopBarBackground,
+  parseCrewCardCustomization,
   resolveCrewCardCustomization,
+  type CrewCardCustomization,
 } from "@/lib/crew-card-custom";
-import { regionEntryLabel, type CrewRegionEntry } from "@/lib/regions";
+import { regionLabel, type CrewRegionEntry } from "@/lib/regions";
 import type { CrewDirectoryData, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -28,6 +32,10 @@ export type CrewDirectoryViewer = {
   loggedIn: boolean;
   myCrewId: string | null;
   memberStatus?: string;
+  /** 플랫폼 총관리자 — 어느 크루든 ⚙ 크루 설정 가능 */
+  isPlatformAdmin?: boolean;
+  /** 이 회원이 크루장·운영진으로 관리할 수 있는 크루 id → 초대 코드 (해당 크루 상세 모달에만 ⚙ 노출) */
+  manageableCrews?: Record<string, { inviteCode: string }>;
 };
 
 export type CrewIntroExtras = {
@@ -62,7 +70,8 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   const [region, setRegion] = useState<RegionFilter>("전체");
   const [sort, setSort] = useState<SortKey>("score");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<CrewDirectoryEntry | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = selectedId ? (data.entries.find((e) => e.id === selectedId) ?? null) : null;
 
   const counts = new Map<string, number>();
   for (const e of data.entries) {
@@ -226,19 +235,20 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           data-testid="crew-symbol-grid"
         >
           {filtered.map((e) => (
-            <CrewSymbolTile key={e.id} entry={e} highlighted={topScoreIds.has(e.id)} onSelect={setSelected} />
+            <CrewSymbolTile key={e.id} entry={e} highlighted={topScoreIds.has(e.id)} onSelect={(entry) => setSelectedId(entry.id)} />
           ))}
         </div>
       )}
 
       {selected && (
         <CrewIntroModal
+          key={selected.id}
           entry={selected}
           seasonName={data.seasonName}
           seasonCrewCount={data.seasonCrewCount}
           windowDays={data.windowDays}
           viewer={viewer}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
         />
       )}
     </section>
@@ -256,7 +266,13 @@ function CrewSymbolTile({
   onSelect: (entry: CrewDirectoryEntry) => void;
 }) {
   const glow = crewAchievementGlow(e);
-  const subLabel = `${e.regionCity ?? e.region} · ${e.memberCount}명`;
+  // ⚙ 크루 설정 — 지역 · 크루원 정보 공개 범위를 원형 타일 한 줄 설명에도 반영
+  const tileShowRegion = !e.cardCustomization.hidden.includes("region");
+  const tileShowCount = e.cardCustomization.memberVisibility !== "hidden";
+  const subLabel =
+    [tileShowRegion ? (e.regionCity ?? e.region) : null, tileShowCount ? `${e.memberCount}명` : null]
+      .filter(Boolean)
+      .join(" · ") || "크루 상세";
   return (
     <button
       type="button"
@@ -315,7 +331,11 @@ export function CrewIntroModal({
 }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        // ⚙ 크루 설정 모달(위에 열린 모달)이 있으면 그 모달만 Esc 로 닫는다
+        if (document.querySelector('[data-testid$="-gear-modal"]')) return;
+        onClose();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -336,34 +356,57 @@ export function CrewIntroModal({
     };
   }, [entry.id]);
 
+  // ⚙ 크루 설정 저장 · 커버 업로드 즉시 모달 카드에 반영하기 위한 로컬 오버라이드 (모달은 크루 id 로 key 리마운트)
+  const [customOverride, setCustomOverride] = useState<CrewCardCustomization | null>(null);
+  const [coverOverride, setCoverOverride] = useState<string | undefined>(undefined);
+
   if (typeof document === "undefined") return null;
 
   const crewBadgeData = extras;
   const achievementGlow = crewAchievementGlow(entry);
   // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 · 대표 뱃지 (해금 해석: 불러오기 전에는 저장값 그대로)
-  const cardCustom = resolveCrewCardCustomization(entry.cardCustomization, {
-    earnedBadges: crewBadgeData ? countEarnedCrewBadges(crewBadgeData.badges) : 99,
-  });
+  const cardCustom = resolveCrewCardCustomization(
+    customOverride ?? entry.cardCustomization ?? parseCrewCardCustomization(null),
+    { earnedBadges: crewBadgeData ? countEarnedCrewBadges(crewBadgeData.badges) : 99 },
+  );
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
-  const hasCover = Boolean(entry.coverImageUrl);
+  const coverUrl = coverOverride !== undefined ? coverOverride : (entry.coverImageUrl ?? "");
+  const hasCover = Boolean(coverUrl);
   const heroExtras = crewBadgeData?.hero ?? null;
   // ⚙ 크루 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 모달 카드에서도 숨김)
   const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
+  const showRegion = !hideCrewItem("region");
+  const showPlace = !hideCrewItem("place");
+  const showAbout = !hideCrewItem("about");
+  const showRegularRun = !hideCrewItem("regularRun");
+  const showSeason = !hideCrewItem("season");
+  // 크루원 정보 공개 범위 (full · avatars · count · hidden)
+  const memberVis = cardCustom.memberVisibility;
+  const showMembersBlock = !hideCrewItem("members") && memberVis !== "hidden";
+  const showMemberCount = showMembersBlock && (memberVis === "full" || memberVis === "avatars" || memberVis === "count");
+  const showMemberAvatars =
+    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && (entry.memberAvatars ?? []).length > 0;
+  const showMemberNames = memberVis === "full";
+  // 해당 크루의 크루장·운영진(또는 총관리자)에게만 ⚙ 노출
+  const manageable = viewer?.manageableCrews?.[entry.id] ?? null;
+  const canManage = Boolean(viewer?.loggedIn && (viewer.isPlatformAdmin || manageable));
   const rankAlone = heroExtras ? heroExtras.regionCrewCount <= 1 && heroExtras.regionRank === 1 : false;
   const allDetailStats = [
     {
       key: "region-rank",
       hideKey: "regionRank",
       label: "지역 순위",
-      value: heroExtras ? (rankAlone ? `${entry.region} 1위` : `${heroExtras.regionRank}위`) : "—",
+      value: heroExtras ? (rankAlone ? (showRegion ? `${entry.region} 1위` : "1위") : `${heroExtras.regionRank}위`) : "—",
       sub: heroExtras
         ? rankAlone
           ? `전국 ${heroExtras.nationalRank}위 · ${heroExtras.nationalCrewCount}크루`
-          : `${entry.region} ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위`
+          : showRegion
+            ? `${entry.region} ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위`
+            : `${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위`
         : "",
       title: heroExtras
-        ? `${entry.region} ${heroExtras.regionRank}위 / ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위 / ${heroExtras.nationalCrewCount}크루 (이번 달 마일리지 기준)`
+        ? `${showRegion ? `${entry.region} ` : ""}${heroExtras.regionRank}위 / ${heroExtras.regionCrewCount}크루 · 전국 ${heroExtras.nationalRank}위 / ${heroExtras.nationalCrewCount}크루 (이번 달 마일리지 기준)`
         : "지역 순위",
       testId: "crew-detail-stat-region-rank",
     },
@@ -381,7 +424,7 @@ export function CrewIntroModal({
       hideKey: "badgeCount",
       label: "크루 뱃지",
       value: heroExtras ? `총 ${heroExtras.memberBadgeTotal}개` : "—",
-      sub: `크루원 ${entry.memberCount}명 합계`,
+      sub: memberVis === "hidden" ? "전체 합계" : `크루원 ${entry.memberCount}명 합계`,
       title: "크루원 전체가 획득한 뱃지 수 합계",
       testId: "crew-detail-stat-member-badges",
     },
@@ -393,12 +436,24 @@ export function CrewIntroModal({
     { region: entry.region, regionCity: entry.regionCity, mainSpot: entry.mainSpot },
     ...(entry.extraRegions ?? []),
   ];
-  if (allRegions.length > 1) {
-    infoRows.push({ label: "활동 지역", value: allRegions.map(regionEntryLabel).join(" / ") });
-  } else if (entry.mainSpot) {
-    infoRows.push({ label: "메인 활동 장소", value: entry.mainSpot });
+  if (showRegion) {
+    const regionText = allRegions
+      .map((r) => regionLabel(r.region, r.regionCity))
+      .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+      .join(" / ");
+    if (regionText) infoRows.push({ label: "활동 지역", value: regionText });
   }
-  if (entry.regularRunInfo) infoRows.push({ label: "정기런 안내", value: entry.regularRunInfo });
+  if (showPlace) {
+    const spots = allRegions
+      .map((r) => (r.mainSpot ?? "").trim())
+      .filter((s, i, arr) => Boolean(s) && arr.indexOf(s) === i);
+    if (spots.length > 0) infoRows.push({ label: "활동 장소", value: spots.join(" / ") });
+  }
+  if (showRegularRun && entry.regularRunInfo) infoRows.push({ label: "정기런 안내", value: entry.regularRunInfo });
+
+  const inviteLink = manageable?.inviteCode
+    ? `${typeof window !== "undefined" ? window.location.origin : "https://crewone.co.kr"}/login?code=${manageable.inviteCode}`
+    : "";
 
   return createPortal(
     <div
@@ -416,6 +471,7 @@ export function CrewIntroModal({
         <article
           data-testid="crew-detail-card"
           data-has-cover={hasCover ? "true" : "false"}
+          data-member-visibility={memberVis}
           className={`crew-card ${entry.borderClass} ${glowClass} relative overflow-hidden !rounded-b-none !border-0 !border-b !border-b-sky-100 !p-0 !shadow-none [perspective:1600px]`}
         >
           <span
@@ -426,9 +482,31 @@ export function CrewIntroModal({
           />
           <RoomHeroFlip
             testIdPrefix="crew-detail"
-            showFlipButton={hasCover}
+            showFlipButton={hasCover || canManage}
+            clickToFlip
             frontActions={
-              <InstagramIconButton handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
+              <>
+                <InstagramIconButton handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
+                {canManage ? (
+                  <CrewSettingsGear
+                    crewId={entry.id}
+                    inviteCode={manageable?.inviteCode ?? ""}
+                    inviteLink={inviteLink}
+                    coverUrl={coverUrl}
+                    crewBadges={crewBadgeData?.badges ?? []}
+                    crewName={entry.name}
+                    crewTagline={entry.tagline ?? "같이 달리는 사람들"}
+                    crewColor={entry.color}
+                    crewAvatarUrl={entry.avatarUrl}
+                    crewBorderClass={entry.borderClass}
+                    crewFontClass={entry.fontClass}
+                    cardCustomization={cardCustom}
+                    onCardStyleSaved={(next) => setCustomOverride(next)}
+                    onCoverChange={(url) => setCoverOverride(url)}
+                    testIdPrefix="crew-detail-gear"
+                  />
+                ) : null}
+              </>
             }
             flipAriaLabel="카드 뒤집기"
             flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
@@ -439,7 +517,7 @@ export function CrewIntroModal({
                   <div className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="crew-detail-cover">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={entry.coverImageUrl ?? ""}
+                      src={coverUrl}
                       alt=""
                       className="h-full w-full object-cover object-center"
                     />
@@ -456,8 +534,8 @@ export function CrewIntroModal({
                   </>
                 )}
 
-                <div className="relative flex flex-col p-5">
-                  {/* 상단 여백 — 우측 상단 [인스타] [↻] 아이콘 자리 */}
+                <div className={`relative flex flex-1 flex-col p-5 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
+                  {/* 상단 여백 — 우측 상단 [인스타] [⚙] [↻] 아이콘 자리 */}
                   <div className="flex min-h-[30px] items-center justify-end pr-[84px]" />
 
                   <div className="mt-1 flex items-start gap-3">
@@ -477,22 +555,24 @@ export function CrewIntroModal({
                       <div
                         className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                         data-testid="crew-detail-members"
+                        data-member-visibility={memberVis}
                       >
-                        {!hideCrewItem("members") ? (
-                          <>
-                            <div className="flex items-end gap-1.5">
-                              <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
-                                {entry.memberCount}
-                              </span>
-                              <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
-                            </div>
-                            <MemberAvatarStack
-                              avatars={entry.memberAvatars ?? []}
-                              total={entry.memberCount}
-                              size={24}
-                              testIdPrefix="crew-detail"
-                            />
-                          </>
+                        {showMemberCount ? (
+                          <div className="flex items-end gap-1.5">
+                            <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
+                              {entry.memberCount}
+                            </span>
+                            <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
+                          </div>
+                        ) : null}
+                        {showMemberAvatars ? (
+                          <MemberAvatarStack
+                            avatars={entry.memberAvatars ?? []}
+                            total={entry.memberCount}
+                            size={24}
+                            testIdPrefix="crew-detail"
+                            hideNames={!showMemberNames}
+                          />
                         ) : null}
                         {!hideCrewItem("sub3") && entry.sub3Count > 0 ? (
                           <span data-testid="crew-sub3-banner" className="inline-flex">
@@ -500,6 +580,17 @@ export function CrewIntroModal({
                           </span>
                         ) : null}
                       </div>
+                      {showMemberNames && showMemberAvatars ? (
+                        <p
+                          data-testid="crew-detail-member-names"
+                          className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-slate-500"
+                        >
+                          {(entry.memberAvatars ?? []).map((m) => m.name).join(" · ")}
+                          {entry.memberCount > (entry.memberAvatars ?? []).length
+                            ? ` 외 ${entry.memberCount - (entry.memberAvatars ?? []).length}명`
+                            : ""}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
@@ -513,9 +604,11 @@ export function CrewIntroModal({
                     />
                   ) : null}
 
+                  {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 고정) */}
+                  <div className="mt-auto pt-3" data-testid="crew-detail-bottom">
                   {/* 하단 3칸 지표 — 지역 순위 · 이달 출석 · 크루 뱃지 (MY CREW 카드와 동일) */}
                   {detailStats.length > 0 ? (
-                  <div className={`mt-3 grid ${detailStatCols} gap-1.5`} data-testid="crew-detail-stats">
+                  <div className={`grid ${detailStatCols} gap-1.5`} data-testid="crew-detail-stats">
                     {detailStats.map((s) => (
                       <div
                         key={s.key}
@@ -542,25 +635,37 @@ export function CrewIntroModal({
                       <MonthlyMileageGauge km={entry.monthlyKm} targetKm={entry.monthlyTargetKm} large variant="simple" />
                     </div>
                   ) : null}
+                  </div>
                 </div>
               </>
             }
             back={
-              hasCover ? (
-                <FlipPhotoBack
-                  src={entry.coverImageUrl ?? ""}
-                  alt={`${entry.name} 크루 단체사진`}
-                  testId="crew-detail-back-cover"
-                />
-              ) : null
+              <CrewCardFlipBack
+                crewId={entry.id}
+                coverUrl={coverUrl}
+                crewName={entry.name}
+                canManage={canManage}
+                testIdPrefix="crew-detail"
+                emptyTitle="등록된 커버 사진이 없어요"
+                emptyHint={
+                  canManage
+                    ? "아래 [📷 사진 넣기]로 크루 단체사진을 올리면 카드 앞면 배경과 뒷면에 크게 보입니다."
+                    : "크루 단체사진을 올리면 카드 뒷면에 크게 보입니다."
+                }
+              />
             }
           />
         </article>
 
         <div className="space-y-3 bg-white px-5 py-4">
-          <p className={`text-[13px] leading-[1.75] whitespace-pre-line text-slate-700 ${entry.fontClass}`}>
-            {entry.description ?? "아직 소개글이 없어요. 함께 달리다 보면 채워질 거예요."}
-          </p>
+          {showAbout ? (
+            <p
+              data-testid="crew-detail-about"
+              className={`text-[13px] leading-[1.75] whitespace-pre-line text-slate-700 ${entry.fontClass}`}
+            >
+              {entry.description ?? "아직 소개글이 없어요. 함께 달리다 보면 채워질 거예요."}
+            </p>
+          ) : null}
 
           {infoRows.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -573,7 +678,7 @@ export function CrewIntroModal({
             </div>
           ) : null}
 
-          {entry.seasonTotalKm !== null ? (
+          {showSeason && entry.seasonTotalKm !== null ? (
             <div
               data-testid="crew-detail-season-line"
               className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-1.5 text-[11.5px] font-bold text-slate-700"

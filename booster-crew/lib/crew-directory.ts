@@ -344,6 +344,12 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       const fontStyle = normalizeFontStyle(crew.card_font_style);
       const monthlyKm = round1(monthlyKmByCrew.get(crew.id) ?? 0);
       const totalKm = totalKmByCrew.get(crew.id) ?? 0;
+      const cardCustomization = parseCrewCardCustomization(crew.card_customization);
+      // 크루원 정보 공개 범위 — count/hidden 이면 공개 디렉터리 응답에서 아바타·이름을 내려보내지 않는다
+      const memberAvatarsPublic =
+        cardCustomization.memberVisibility === "count" || cardCustomization.memberVisibility === "hidden"
+          ? []
+          : (memberAvatarsByCrew.get(crew.id) ?? []);
       const regionNorm = normalizeRegion(crew.region);
       const regionCityRaw = crew.region_city ?? null;
       const mainSpotRaw = crew.main_spot ?? null;
@@ -362,7 +368,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         color: crew.color,
         avatarUrl: crew.avatar_url ?? null,
         coverImageUrl: crew.cover_image_url ?? null,
-        memberAvatars: memberAvatarsByCrew.get(crew.id) ?? [],
+        memberAvatars: memberAvatarsPublic,
         instagramHandle: crew.instagram_handle ?? null,
         region: regionNorm,
         regionCity: regionCityRaw,
@@ -374,8 +380,9 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         fontStyle,
         borderClass: cardBorderClass(borderStyle),
         fontClass: cardFontClass(fontStyle),
-        cardCustomization: parseCrewCardCustomization(crew.card_customization),
-        memberCount,
+        cardCustomization,
+        // 크루원 정보 비공개(hidden) — 공개 디렉터리 응답에서 인원수도 0으로 가린다
+        memberCount: cardCustomization.memberVisibility === "hidden" ? 0 : memberCount,
         recentRunCount,
         recentKm,
         recentPostCount,

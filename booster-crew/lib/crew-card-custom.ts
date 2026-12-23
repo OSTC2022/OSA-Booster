@@ -59,10 +59,37 @@ export const CREW_CARD_DISPLAY_ITEMS = [
   { id: "members", label: "크루원 수" },
   { id: "sub3", label: "Sub-3 배지" },
   { id: "active", label: "활성 지표" },
+  // 광장 상세 모달 · 크루 소개 카드에서 빼고 넣을 수 있는 항목
+  { id: "region", label: "지역" },
+  { id: "place", label: "활동 장소" },
+  { id: "about", label: "소개글" },
+  { id: "regularRun", label: "정기런 안내" },
+  { id: "season", label: "시즌 기록" },
 ] as const;
 
 export type CrewCardDisplayItemId = (typeof CREW_CARD_DISPLAY_ITEMS)[number]["id"];
 const CREW_CARD_DISPLAY_IDS: readonly string[] = CREW_CARD_DISPLAY_ITEMS.map((i) => i.id);
+
+/** 크루원 정보 공개 범위 — 카드·광장 상세 모달·공개 API 응답에 반영 */
+export const CREW_MEMBER_VISIBILITIES = [
+  { id: "full", label: "전체 공개", desc: "아바타 + 이름 · 크루원 수" },
+  { id: "avatars", label: "아바타만", desc: "아바타 · 인원수만 (이름 숨김)" },
+  { id: "count", label: "인원수만", desc: "크루원 수 숫자만" },
+  { id: "hidden", label: "비공개", desc: "크루원 정보 숨김" },
+] as const;
+
+export type CrewMemberVisibility = (typeof CREW_MEMBER_VISIBILITIES)[number]["id"];
+const CREW_MEMBER_VISIBILITY_IDS: readonly string[] = CREW_MEMBER_VISIBILITIES.map((v) => v.id);
+
+export function parseCrewMemberVisibility(raw: unknown): CrewMemberVisibility {
+  return typeof raw === "string" && CREW_MEMBER_VISIBILITY_IDS.includes(raw)
+    ? (raw as CrewMemberVisibility)
+    : "full";
+}
+
+export function crewMemberVisibilityLabel(id: string | null | undefined): string {
+  return CREW_MEMBER_VISIBILITIES.find((v) => v.id === id)?.label ?? "전체 공개";
+}
 
 export type CrewCardCustomization = {
   topColor: string;
@@ -71,15 +98,22 @@ export type CrewCardCustomization = {
   badgeIds: string[];
   /** 숨긴 표시 항목 id 목록 (CREW_CARD_DISPLAY_ITEMS 중 끈 것) */
   hidden: string[];
+  /** 크루원 정보 공개 범위 (기본 full) */
+  memberVisibility: CrewMemberVisibility;
 };
 
 export const CREW_CARD_MAX_PICKED_BADGES = 3;
+
+/** 공용 MY CREW 카드(/home · 크루방 · 광장 상세 모달 · LIVE 미리보기) 공통 최소 높이 —
+ *  항목을 꺼도 빈 공간만큼 카드가 줄지 않도록 모든 MY CREW 카드에 같은 최소 높이를 준다 */
+export const CREW_CARD_MIN_HEIGHT_CLASS = "min-h-[520px] sm:min-h-[532px]";
 
 export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
   topColor: "crew",
   glow: "none",
   badgeIds: [],
   hidden: [],
+  memberVisibility: "full",
 };
 
 export function isCrewCardTierUnlocked(tier: CrewCardTier, stats: CrewCardUnlockStats): boolean {
@@ -160,7 +194,8 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
     if (!CREW_CARD_DISPLAY_IDS.includes(id) || hidden.includes(id)) continue;
     hidden.push(id);
   }
-  return { topColor, glow, badgeIds, hidden };
+  const memberVisibility = parseCrewMemberVisibility(rec.memberVisibility);
+  return { topColor, glow, badgeIds, hidden, memberVisibility };
 }
 
 /** 해금하지 못한 선택은 기본값으로 되돌려 실제 표시용 설정을 계산한다 */
@@ -175,5 +210,6 @@ export function resolveCrewCardCustomization(
     glow: isCrewCardTierUnlocked(glow.tier, stats) ? glow.id : DEFAULT_CREW_CARD_CUSTOMIZATION.glow,
     badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CREW_CARD_DISPLAY_IDS.includes(id)) : [],
+    memberVisibility: parseCrewMemberVisibility(custom.memberVisibility),
   };
 }

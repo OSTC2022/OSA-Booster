@@ -1,6 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+
+/** 카드 본문 클릭으로 뒤집기는 버튼·링크·입력 등 인터랙티브 요소 클릭을 제외한다 */
+const FLIP_CLICK_IGNORE_SELECTOR =
+  'button, a, input, textarea, select, label, [role="button"], [data-no-flip], [data-testid$="-cover-upload-button"]';
 
 /**
  * 3D 카드 플립 래퍼 (크루방 히어로 카드 · /home MY CREW · MY CARD · 프로필 모달 공용)
@@ -24,6 +28,7 @@ export function RoomHeroFlip({
   flipAriaLabel = "카드 뒤집기",
   flipTitle = "카드 뒤집기",
   backAriaLabel = "앞면으로 돌아가기",
+  clickToFlip = false,
 }: {
   front: ReactNode;
   back: ReactNode;
@@ -42,8 +47,26 @@ export function RoomHeroFlip({
   flipAriaLabel?: string;
   flipTitle?: string;
   backAriaLabel?: string;
+  /** 카드 본문(글자·여백)을 눌러도 앞면↔뒷면으로 뒤집기 — 버튼·링크·입력 등은 제외, 드래그(스와이프)는 무시 */
+  clickToFlip?: boolean;
 }) {
   const [flipped, setFlipped] = useState(false);
+  const pressRef = useRef<{ x: number; y: number } | null>(null);
+
+  function rememberPress(e: ReactPointerEvent<HTMLDivElement>) {
+    pressRef.current = { x: e.clientX, y: e.clientY };
+  }
+
+  function handleBodyClick(e: ReactMouseEvent<HTMLDivElement>, targetFlipped: boolean) {
+    if (!clickToFlip) return;
+    if (flipped !== targetFlipped) return;
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest(FLIP_CLICK_IGNORE_SELECTOR)) return;
+    const start = pressRef.current;
+    pressRef.current = null;
+    if (start && (Math.abs(e.clientX - start.x) > 8 || Math.abs(e.clientY - start.y) > 8)) return;
+    setFlipped(!targetFlipped);
+  }
 
   return (
     <div
@@ -61,7 +84,9 @@ export function RoomHeroFlip({
           data-testid={`${testIdPrefix}-front`}
           inert={flipped}
           aria-hidden={flipped}
-          className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""} ${frontClassName}`}
+          onPointerDown={rememberPress}
+          onClick={(e) => handleBodyClick(e, false)}
+          className={`relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""} ${clickToFlip ? "cursor-pointer" : ""} ${frontClassName}`}
         >
           {front}
           {frontLeftAction ? (
@@ -112,7 +137,9 @@ export function RoomHeroFlip({
           data-testid={`${testIdPrefix}-back`}
           inert={!flipped}
           aria-hidden={!flipped}
-          className={`absolute inset-0 overflow-hidden [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${flipped ? "" : "pointer-events-none"} ${backClassName}`}
+          onPointerDown={rememberPress}
+          onClick={(e) => handleBodyClick(e, true)}
+          className={`absolute inset-0 overflow-hidden [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${flipped ? "" : "pointer-events-none"} ${clickToFlip ? "cursor-pointer" : ""} ${backClassName}`}
         >
           {back}
           {showFlipButton ? (

@@ -5,13 +5,14 @@ import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
-import { FlipPhotoBack } from "@/components/flip-photo-back";
+import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CompetitionStarButton } from "@/components/competition-star-button";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { cardBorderClass, cardFontClass } from "@/lib/card-styles";
 import {
+  CREW_CARD_MIN_HEIGHT_CLASS,
   crewCardGlowClass,
   crewCardTopBarBackground,
   parseCrewCardCustomization,
@@ -65,12 +66,20 @@ export function HomeCrewCard({
   const memberCountValue = entry?.memberCount ?? hero.memberAvatars.length;
   const crewRegionKey = entry?.region ?? c.region;
   const crewRankAlone = hero.regionCrewCount <= 1 && hero.regionRank === 1;
-  const crewRegionRankValue = crewRankAlone ? `${crewRegionKey} 1위` : `${hero.regionRank}위`;
-  const crewRegionRankSub = crewRankAlone
-    ? `전국 ${hero.nationalRank}위 · ${hero.nationalCrewCount}크루`
-    : `${crewRegionKey} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
   // ⚙ 크루 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 카드에서 숨김)
   const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
+  const showRegion = !hideCrewItem("region");
+  const memberVis = cardCustom.memberVisibility;
+  const showMembersBlock = !hideCrewItem("members") && memberVis !== "hidden";
+  const showMemberCount = showMembersBlock && (memberVis === "full" || memberVis === "avatars" || memberVis === "count");
+  const showMemberAvatars =
+    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && hero.memberAvatars.length > 0;
+  const crewRegionRankValue = crewRankAlone ? (showRegion ? `${crewRegionKey} 1위` : "1위") : `${hero.regionRank}위`;
+  const crewRegionRankSub = crewRankAlone
+    ? `전국 ${hero.nationalRank}위 · ${hero.nationalCrewCount}크루`
+    : showRegion
+      ? `${crewRegionKey} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`
+      : `${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
   const crewHeroStats = [
     {
       key: "region-rank",
@@ -79,7 +88,7 @@ export function HomeCrewCard({
       label: "지역 순위",
       value: crewRegionRankValue,
       sub: crewRegionRankSub,
-      title: `${crewRegionKey} ${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`,
+      title: `${showRegion ? `${crewRegionKey} ` : ""}${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`,
       testId: "home-crew-stat-region-rank",
     },
     {
@@ -98,7 +107,7 @@ export function HomeCrewCard({
       icon: "",
       label: "크루 뱃지",
       value: `총 ${hero.memberBadgeTotal}개`,
-      sub: `크루원 ${memberCountValue}명 합계`,
+      sub: memberVis === "hidden" ? "전체 합계" : `크루원 ${memberCountValue}명 합계`,
       title: "크루원 전체가 획득한 뱃지 수 합계",
       testId: "home-crew-stat-member-badges",
     },
@@ -129,6 +138,7 @@ export function HomeCrewCard({
           />
           <RoomHeroFlip
             testIdPrefix="home-my-crew"
+            clickToFlip
             className="flex flex-1 flex-col"
             innerClassName="flex flex-1 flex-col"
             frontClassName="flex flex-1 flex-col"
@@ -189,7 +199,7 @@ export function HomeCrewCard({
                 )}
 
                 {/* MY CARD 와 동일한 패딩(p-5 / sm:p-6)·상단 액션 행(30px)으로 아바타·라인을 픽셀 단위 정렬 */}
-                <div className="relative flex flex-1 flex-col p-5 sm:p-6">
+                <div className={`relative flex flex-1 flex-col p-5 sm:p-6 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
                   {/* 상단 액션 행 — 좌상단 ★ 별 오른쪽 gap-2로 `MY CREW` 라벨 · 우측 `⚙`·`↻` 아이콘(32px) 자리 — MY CARD 와 픽셀 정렬 */}
                   <div
                     className="flex min-h-[30px] items-center pr-[44px] pl-[26px] sm:pl-[22px]"
@@ -233,20 +243,20 @@ export function HomeCrewCard({
                       <p className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>{c.tagline ?? "같이 달리는 사람들"}</p>
 
                       {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 (크루방 히어로 카드와 동일) */}
-                      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="home-crew-members">
-                        {!hideCrewItem("members") ? (
-                          <>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="home-crew-members" data-member-visibility={memberVis}>
+                        {showMemberCount ? (
                         <div className="flex items-end gap-1.5">
                           <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
                             {memberCountValue}
                           </span>
                           <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                         </div>
-                        {hero.memberAvatars.length > 0 ? (
+                        ) : null}
+                        {showMemberAvatars ? (
                           <div
                             className="flex items-center"
                             data-testid="home-crew-avatar-stack"
-                            title={hero.memberAvatars.map((m) => m.name).join(", ")}
+                            title={memberVis === "full" ? hero.memberAvatars.map((m) => m.name).join(", ") : undefined}
                           >
                             <div className="flex -space-x-2">
                               {hero.memberAvatars.slice(0, 5).map((m, i) => (
@@ -256,6 +266,7 @@ export function HomeCrewCard({
                                   avatarUrl={m.avatarUrl}
                                   size={24}
                                   testId={`home-crew-avatar-${i}`}
+                                  hideName={memberVis !== "full"}
                                 />
                               ))}
                               {hero.memberAvatars.length > 5 ? (
@@ -265,8 +276,6 @@ export function HomeCrewCard({
                               ) : null}
                             </div>
                           </div>
-                        ) : null}
-                          </>
                         ) : null}
                         {hero.todayRunnerCount > 0 ? (
                           <span
@@ -326,23 +335,13 @@ export function HomeCrewCard({
               </>
             }
             back={
-              hero.coverImageUrl ? (
-                <FlipPhotoBack
-                  src={hero.coverImageUrl}
-                  alt={`${c.name} 크루 단체사진`}
-                  testId="home-my-crew-back-cover"
-                />
-              ) : (
-                <div
-                  data-testid="home-my-crew-back-empty"
-                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
-                >
-                  <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
-                  <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                    크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
-                  </p>
-                </div>
-              )
+              <CrewCardFlipBack
+                crewId={c.id}
+                coverUrl={hero.coverImageUrl}
+                crewName={c.name}
+                canManage={canManageCrew}
+                testIdPrefix="home-my-crew"
+              />
             }
           />
         </article>

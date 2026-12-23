@@ -57,7 +57,13 @@ export async function POST(request: Request) {
     if (badgeIds.length >= CREW_CARD_MAX_PICKED_BADGES) break;
   }
 
-  const next = { topColor: top.id, glow: glow.id, badgeIds, hidden: parsed.hidden };
+  const next = {
+    topColor: top.id,
+    glow: glow.id,
+    badgeIds,
+    hidden: parsed.hidden,
+    memberVisibility: parsed.memberVisibility,
+  };
 
   const { error } = await db
     .from("crews")

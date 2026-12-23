@@ -5,12 +5,13 @@ import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
-import { FlipPhotoBack } from "@/components/flip-photo-back";
+import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CompetitionStarButton } from "@/components/competition-star-button";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { MemberAvatar } from "@/components/member-avatar";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import {
+  CREW_CARD_MIN_HEIGHT_CLASS,
   crewCardGlowClass,
   crewCardTopBarBackground,
   parseCrewCardCustomization,
@@ -62,14 +63,21 @@ export function RoomUnifiedHeader({
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
   const hasCover = Boolean(hero.coverImageUrl);
   const rankAlone = hero.regionCrewCount <= 1 && hero.regionRank === 1;
-  const regionRankValue = rankAlone ? `${e.region} 1위` : `${hero.regionRank}위`;
-  const regionRankSub = rankAlone
-    ? `전국 ${hero.nationalRank}위 · ${hero.nationalCrewCount}크루`
-    : `${e.region} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
-  const regionRankTitle = `${e.region} ${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`;
-
   // ⚙ 크루 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 히어로에서 숨김)
   const hideCrewItem = (id: string) => cardCustom.hidden.includes(id);
+  const showRegion = !hideCrewItem("region");
+  const memberVis = cardCustom.memberVisibility;
+  const showMembersBlock = !hideCrewItem("members") && memberVis !== "hidden";
+  const showMemberCount = showMembersBlock && (memberVis === "full" || memberVis === "avatars" || memberVis === "count");
+  const showMemberAvatars =
+    showMembersBlock && (memberVis === "full" || memberVis === "avatars") && hero.memberAvatars.length > 0;
+  const regionRankValue = rankAlone ? (showRegion ? `${e.region} 1위` : "1위") : `${hero.regionRank}위`;
+  const regionRankSub = rankAlone
+    ? `전국 ${hero.nationalRank}위 · ${hero.nationalCrewCount}크루`
+    : showRegion
+      ? `${e.region} ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`
+      : `${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위`;
+  const regionRankTitle = `${showRegion ? `${e.region} ` : ""}${hero.regionRank}위 / ${hero.regionCrewCount}크루 · 전국 ${hero.nationalRank}위 / ${hero.nationalCrewCount}크루 (이번 달 마일리지 기준)`;
   const stats = [
     {
       key: "region-rank",
@@ -97,7 +105,7 @@ export function RoomUnifiedHeader({
       icon: "",
       label: "크루 뱃지",
       value: `총 ${hero.memberBadgeTotal}개`,
-      sub: `크루원 ${e.memberCount}명 합계`,
+      sub: memberVis === "hidden" ? "전체 합계" : `크루원 ${e.memberCount}명 합계`,
       title: "크루원 전체가 획득한 뱃지 수 합계",
       testId: "room-stat-member-badges",
     },
@@ -130,6 +138,7 @@ export function RoomUnifiedHeader({
       />
       <RoomHeroFlip
         className="flex flex-1 flex-col"
+        clickToFlip
         innerClassName="flex flex-1 flex-col"
         frontClassName="flex flex-1 flex-col"
         frontLeftAction={
@@ -187,7 +196,7 @@ export function RoomUnifiedHeader({
         </>
       )}
 
-      <div className="relative flex flex-1 flex-col p-4 pt-12 sm:p-5 sm:pt-12">
+      <div className={`relative flex flex-1 flex-col p-4 pt-12 sm:p-5 sm:pt-12 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
@@ -202,20 +211,24 @@ export function RoomUnifiedHeader({
               <p className={`mt-0.5 text-[12px] text-slate-500 ${e.fontClass}`}>
                 {e.tagline ?? "공지 · 정기런 · 훈련인증을 이곳에 쌓아 둡니다"}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                {!hideCrewItem("members") ? (
-                  <div className="flex items-end gap-1.5" data-testid="room-header-members">
-                    <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
-                      {e.memberCount}
-                    </span>
-                    <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="room-header-members" data-member-visibility={memberVis}>
+                {showMembersBlock ? (
+                  <div className="flex items-end gap-1.5" data-testid="room-header-member-count">
+                    {showMemberCount ? (
+                      <>
+                        <span className="text-[18px] leading-none font-extrabold tabular-nums text-slate-900">
+                          {e.memberCount}
+                        </span>
+                        <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
-                {!hideCrewItem("members") && hero.memberAvatars.length > 0 ? (
+                {showMemberAvatars ? (
                   <div
                     className="flex items-center"
                     data-testid="room-header-avatar-stack"
-                    title={hero.memberAvatars.map((m) => m.name).join(", ")}
+                    title={memberVis === "full" ? hero.memberAvatars.map((m) => m.name).join(", ") : undefined}
                   >
                     <div className="flex -space-x-2">
                       {hero.memberAvatars.slice(0, 5).map((m, i) => (
@@ -225,6 +238,7 @@ export function RoomUnifiedHeader({
                           avatarUrl={m.avatarUrl}
                           size={24}
                           testId={`room-header-avatar-${i}`}
+                          hideName={memberVis !== "full"}
                         />
                       ))}
                       {hero.memberAvatars.length > 5 ? (
@@ -352,23 +366,18 @@ export function RoomUnifiedHeader({
           </>
         }
         back={
-          hasCover ? (
-            <FlipPhotoBack
-              src={hero.coverImageUrl ?? ""}
-              alt={`${e.name} 크루 단체사진`}
-              testId="room-hero-back-cover"
-            />
-          ) : (
-            <div
-              data-testid="room-hero-back-empty"
-              className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-100 via-white to-blue-50 px-4 text-center"
-            >
-              <p className="text-[13px] font-extrabold text-slate-700">등록된 커버 사진이 없어요</p>
-              <p className="text-[11px] leading-relaxed font-semibold text-slate-500">
-                크루 단체사진을 올리면 카드 뒷면에 크게 보입니다.
-              </p>
-            </div>
-          )
+          <CrewCardFlipBack
+            crewId={crew.id}
+            coverUrl={hero.coverImageUrl}
+            crewName={e.name}
+            canManage={canManage}
+            testIdPrefix="room-hero"
+            emptyHint={
+              canManage
+                ? "아래 [📷 사진 넣기]로 크루 단체사진을 올리면 카드 앞면 배경과 뒷면에 크게 보입니다."
+                : "크루 단체사진을 올리면 카드 뒷면에 크게 보입니다."
+            }
+          />
         }
       />
     </section>

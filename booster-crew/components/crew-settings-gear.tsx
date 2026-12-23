@@ -15,6 +15,7 @@ import {
   CREW_CARD_GLOWS,
   CREW_CARD_MAX_PICKED_BADGES,
   CREW_CARD_TOP_COLORS,
+  CREW_MEMBER_VISIBILITIES,
   DEFAULT_CREW_CARD_CUSTOMIZATION,
   crewCardGlowClass,
   crewCardTierLockLabel,
@@ -114,6 +115,8 @@ export function CrewSettingsGear({
   crewBorderClass = "",
   crewFontClass = "",
   cardCustomization,
+  onCardStyleSaved,
+  onCoverChange,
 }: {
   crewId: string;
   inviteCode: string;
@@ -128,6 +131,10 @@ export function CrewSettingsGear({
   crewBorderClass?: string;
   crewFontClass?: string;
   cardCustomization?: CrewCardCustomization;
+  /** 광장 상세 모달 등 — 카드 꾸미기 저장 직후 부모 모달 카드에 즉시 반영용 콜백 */
+  onCardStyleSaved?: (next: CrewCardCustomization) => void;
+  /** 커버 사진 업로드·삭제 직후 부모 모달 앞·뒷면 즉시 반영용 콜백 */
+  onCoverChange?: (url: string) => void;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -273,13 +280,18 @@ export function CrewSettingsGear({
           glow: style.glow,
           badgeIds: style.badgeIds,
           hidden: style.hidden ?? [],
+          memberVisibility: style.memberVisibility,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "카드 꾸미기를 저장하지 못했습니다.");
       }
-      if (data.cardCustomization) setStyle(parseCrewCardCustomization(data.cardCustomization));
+      if (data.cardCustomization) {
+        const saved = parseCrewCardCustomization(data.cardCustomization);
+        setStyle(saved);
+        onCardStyleSaved?.(saved);
+      }
       showToast("MY CREW 카드 꾸미기를 저장했습니다.");
       router.refresh();
     } catch (err) {
@@ -345,7 +357,10 @@ export function CrewSettingsGear({
       if (!res.ok || data.ok !== true) {
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 저장하지 못했습니다.");
       }
-      if (typeof data.url === "string") setCoverOverride(data.url);
+      if (typeof data.url === "string") {
+        setCoverOverride(data.url);
+        onCoverChange?.(data.url);
+      }
       setOpen(false);
       showToast("커버 사진을 저장했습니다.");
       router.refresh();
@@ -366,6 +381,7 @@ export function CrewSettingsGear({
         throw new Error(typeof data.error === "string" ? data.error : "커버 사진을 삭제하지 못했습니다.");
       }
       setCoverOverride("");
+      onCoverChange?.("");
       setOpen(false);
       showToast("커버 사진을 삭제했습니다.");
       router.refresh();
@@ -433,9 +449,25 @@ export function CrewSettingsGear({
                         </div>
                       </div>
                     </div>
-                    {!resolved.hidden.includes("members") ? (
-                      <div className="mt-1.5 text-[10.5px] font-bold text-slate-400" data-testid={`${testIdPrefix}-style-preview-members`}>
-                        크루원 수 · 아바타 {!resolved.hidden.includes("sub3") ? "· Sub-3 배지" : ""}
+                    {!resolved.hidden.includes("members") && resolved.memberVisibility !== "hidden" ? (
+                      <div className="mt-1.5 text-[10.5px] font-bold text-slate-400" data-testid={`${testIdPrefix}-style-preview-members`} data-visibility={resolved.memberVisibility}>
+                        {resolved.memberVisibility === "full"
+                          ? "아바타 + 이름 · 크루원 수"
+                          : resolved.memberVisibility === "avatars"
+                            ? "아바타 · 인원수"
+                            : "크루원 수만"}
+                        {!resolved.hidden.includes("sub3") ? " · Sub-3 배지" : ""}
+                      </div>
+                    ) : null}
+                    {!resolved.hidden.includes("region") || !resolved.hidden.includes("place") || !resolved.hidden.includes("about") ? (
+                      <div className="mt-1 text-[9.5px] font-semibold text-slate-400" data-testid={`${testIdPrefix}-style-preview-extra`}>
+                        {[
+                          !resolved.hidden.includes("region") ? "지역" : null,
+                          !resolved.hidden.includes("place") ? "활동 장소" : null,
+                          !resolved.hidden.includes("about") ? "소개글" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     ) : null}
                     {!resolved.hidden.includes("badges") ? (
@@ -687,6 +719,52 @@ export function CrewSettingsGear({
               </div>
             </div>
 
+            {/* 크루원 정보 공개 범위 — 카드 · 광장 상세 모달 · 공개 API 응답에 반영 */}
+            <div className="mt-2" data-testid={`${testIdPrefix}-visibility-section`}>
+              <div className="mb-1.5 flex items-center justify-between gap-1">
+                <span className="text-[11.5px] font-extrabold text-slate-700">👥 크루원 정보 공개 범위</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_MEMBER_VISIBILITIES.find((v) => v.id === resolved.memberVisibility)?.label ?? "전체 공개"}
+                </span>
+              </div>
+              <div
+                className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+                role="radiogroup"
+                aria-label="크루원 정보 공개 범위"
+                data-testid={`${testIdPrefix}-visibility-row`}
+              >
+                {CREW_MEMBER_VISIBILITIES.map((v) => {
+                  const active = resolved.memberVisibility === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`${testIdPrefix}-visibility-${v.id}`}
+                      data-selected={active ? "true" : "false"}
+                      onClick={() => setStyle((cur) => ({ ...cur, memberVisibility: v.id }))}
+                      className={`rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                        active
+                          ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                          : "border-sky-100 bg-white hover:border-blue-300"
+                      }`}
+                    >
+                      <span
+                        className={`flex items-center gap-1 text-[10.5px] leading-tight font-extrabold ${
+                          active ? "text-blue-700" : "text-slate-700"
+                        }`}
+                      >
+                        {active ? <span aria-hidden="true">✓</span> : null}
+                        {v.label}
+                      </span>
+                      <span className="mt-0.5 block text-[9px] leading-tight font-semibold text-slate-400">{v.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {styleError ? (
               <p role="alert" data-testid={`${testIdPrefix}-style-error`} className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600">
                 {styleError}
@@ -927,7 +1005,7 @@ export function CrewSettingsGear({
 
       {toast ? (
         <div
-          className="pointer-events-none fixed inset-x-0 top-20 z-[60] flex justify-center px-4"
+          className="pointer-events-none fixed inset-x-0 top-20 z-[96] flex justify-center px-4"
           role="status"
           aria-live="polite"
         >

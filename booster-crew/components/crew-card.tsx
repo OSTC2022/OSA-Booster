@@ -139,12 +139,15 @@ export function MemberAvatarStack({
   size = 24,
   max = 5,
   testIdPrefix = "crew-stack",
+  hideNames = false,
 }: {
   avatars: { id: string; name: string; avatarUrl: string | null }[];
   total: number;
   size?: number;
   max?: number;
   testIdPrefix?: string;
+  /** 크루원 정보 공개 범위 '아바타만' — 이름(title·alt) 숱김 */
+  hideNames?: boolean;
 }) {
   if (avatars.length === 0) return null;
   const shown = avatars.slice(0, max);
@@ -153,7 +156,7 @@ export function MemberAvatarStack({
     <div
       className="flex items-center"
       data-testid={`${testIdPrefix}-avatar-stack`}
-      title={avatars.map((m) => m.name).join(", ")}
+      title={hideNames ? undefined : avatars.map((m) => m.name).join(", ")}
     >
       <div className="flex -space-x-2">
         {shown.map((m, i) => (
@@ -163,6 +166,7 @@ export function MemberAvatarStack({
             avatarUrl={m.avatarUrl}
             size={size}
             testId={`${testIdPrefix}-avatar-${i}`}
+            hideName={hideNames}
           />
         ))}
         {rest > 0 ? (
