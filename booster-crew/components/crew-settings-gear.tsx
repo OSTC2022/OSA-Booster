@@ -117,6 +117,10 @@ export function CrewSettingsGear({
   cardCustomization,
   onCardStyleSaved,
   onCoverChange,
+  onAvatarChange,
+  onOpen,
+  compact = false,
+  stopPropagation = false,
 }: {
   crewId: string;
   inviteCode: string;
@@ -135,6 +139,14 @@ export function CrewSettingsGear({
   onCardStyleSaved?: (next: CrewCardCustomization) => void;
   /** 커버 사진 업로드·삭제 직후 부모 모달 앞·뒷면 즉시 반영용 콜백 */
   onCoverChange?: (url: string) => void;
+  /** 크루 심볼 업로드·삭제 직후 부모(광장 원형 그리드 등) 즉시 반영용 콜백 */
+  onAvatarChange?: (url: string | null) => void;
+  /** ⚙ 모달을 여는 순간 부모가 뱃지 등 데이터를 미리 불러올 수 있게 알린다 */
+  onOpen?: () => void;
+  /** 광장 원형 그리드 타일용 — 26×26 정원 ⚙ 배지(흰 배경·얇은 테두리·부드러운 그림자) */
+  compact?: boolean;
+  /** 타일·카드 클릭과 충돌하지 않도록 ⚙ 클릭 이벤트 전파를 중단한다 */
+  stopPropagation?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -234,6 +246,7 @@ export function CrewSettingsGear({
         throw new Error(typeof data.error === "string" ? data.error : "크루 심볼을 저장하지 못했습니다.");
       }
       setAvatarOverride(dataUrl);
+      onAvatarChange?.(dataUrl);
       showToast("크루 심볼을 저장했습니다.");
       router.refresh();
     } catch (err) {
@@ -257,6 +270,7 @@ export function CrewSettingsGear({
         throw new Error(typeof data.error === "string" ? data.error : "크루 심볼을 삭제하지 못했습니다.");
       }
       setAvatarOverride(null);
+      onAvatarChange?.(null);
       showToast("크루 심볼을 삭제했습니다.");
       router.refresh();
     } catch (err) {
@@ -394,6 +408,12 @@ export function CrewSettingsGear({
 
   const iconBtnClass =
     "inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-lg border border-sky-200 bg-white p-0 text-slate-600 transition-colors hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700 disabled:opacity-50";
+
+  // ⚙ 트리거 버튼 — 기본(크루방·홈·광장 상세 모달)은 32×32, 광장 원형 그리드 타일은 26×26 정원 배지
+  //  (compact 는 탭 편의를 위해 보이지 않는 40×40 히트 영역을 after 로 덧댄다)
+  const triggerBtnClass = compact
+    ? "relative inline-flex h-[26px] w-[26px] shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-white p-0 text-slate-600 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.45)] transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700 active:scale-95 after:absolute after:-inset-[7px] after:content-['']"
+    : "inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95";
 
   // 히어로 카드는 3D 플립(perspective·transform-style)과 overflow-hidden 안이라 fixed 모달이 갇힌다
   // → 모달·토스트는 body 로 포털 렌더링해 뷰포트 기준으로 띄운다
@@ -1029,19 +1049,21 @@ export function CrewSettingsGear({
         aria-label="크루 설정 — 카드 꾸미기 · 크루 심볼 · 크루 코드 · 초대링크 · 커버 사진"
         aria-haspopup="dialog"
         title="크루 설정 — 카드 꾸미기 · 크루 심볼 · 크루 코드 · 초대링크 · 커버 사진"
-        onClick={() => {
+        onClick={(e) => {
+          if (stopPropagation) e.stopPropagation();
           setError(null);
           setStyleError(null);
           setEditingCode(false);
           setStyle(cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION });
           setAvatarOverride(undefined);
           setOpen(true);
+          onOpen?.();
         }}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+        className={triggerBtnClass}
       >
         <svg
           viewBox="0 0 24 24"
-          className="h-4 w-4"
+          className={compact ? "h-3.5 w-3.5" : "h-4 w-4"}
           fill="none"
           stroke="currentColor"
           strokeWidth={2.1}

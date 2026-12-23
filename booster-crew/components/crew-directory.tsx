@@ -75,7 +75,16 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   const [sort, setSort] = useState<SortKey>("score");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = selectedId ? (data.entries.find((e) => e.id === selectedId) ?? null) : null;
+  // ⚙ 크루 설정 저장 직후 서버 refresh 를 기다리지 않고 그리드 타일·상세 모달에 즉시 반영하는 로컬 오버라이드
+  const [customOverrides, setCustomOverrides] = useState<Record<string, CrewCardCustomization>>({});
+  const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string | null>>({});
+  const [coverOverrides, setCoverOverrides] = useState<Record<string, string | null>>({});
+  // 원형 타일 ⚙ 모달의 대표 크루 뱃지(해금 조건) — 처음 열 때 크루별로 한 번만 불러온다
+  const [tileBadges, setTileBadges] = useState<Record<string, CrewBadgeResult[]>>({});
+  // 공개 범위(크루원 정보) 변경 직후 서버 디렉터리 TTL 캐시와 무관하게 타일 인원수·아바타를 즉시 맞춘다
+  const [memberOverrides, setMemberOverrides] = useState<
+    Record<string, { memberCount: number; memberAvatars: CrewDirectoryEntry["memberAvatars"] }>
+  >({});
 
   const counts = new Map<string, number>();
   for (const e of data.entries) {
@@ -121,6 +130,62 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
     sort,
   );
 
+  const decorate = (e: CrewDirectoryEntry): CrewDirectoryEntry => {
+    const hasCustom = Object.prototype.hasOwnProperty.call(customOverrides, e.id);
+    const hasAvatar = Object.prototype.hasOwnProperty.call(avatarOverrides, e.id);
+    const hasCover = Object.prototype.hasOwnProperty.call(coverOverrides, e.id);
+    const hasMembers = Object.prototype.hasOwnProperty.call(memberOverrides, e.id);
+    if (!hasCustom && !hasAvatar && !hasCover && !hasMembers) return e;
+    return {
+      ...e,
+      ...(hasCustom ? { cardCustomization: customOverrides[e.id] } : null),
+      ...(hasAvatar ? { avatarUrl: avatarOverrides[e.id] } : null),
+      ...(hasCover ? { coverImageUrl: coverOverrides[e.id] || null } : null),
+      ...(hasMembers ? memberOverrides[e.id] : null),
+    };
+  };
+  const shown = filtered.map(decorate);
+  const selectedRaw = selectedId ? (data.entries.find((e) => e.id === selectedId) ?? null) : null;
+  const selected = selectedRaw ? decorate(selectedRaw) : null;
+
+  // 공개 API 로 크루 뱃지 + 최신 크루원 공개 정보(인원수·아바타)를 받아 타일·모달에 즉시 반영
+  const refreshCrewPublicInfo = (crewId: string) => {
+    fetch(`/api/crews/${encodeURIComponent(crewId)}/badges`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: {
+            badges?: CrewBadgeResult[];
+            memberCount?: number | null;
+            memberAvatars?: CrewDirectoryEntry["memberAvatars"];
+          } | null,
+        ) => {
+          if (!d) return;
+          if (Array.isArray(d.badges)) {
+            setTileBadges((cur) => ({ ...cur, [crewId]: d.badges as CrewBadgeResult[] }));
+          }
+          setMemberOverrides((cur) => ({
+            ...cur,
+            [crewId]: {
+              memberCount: typeof d.memberCount === "number" ? d.memberCount : 0,
+              memberAvatars: Array.isArray(d.memberAvatars) ? d.memberAvatars : [],
+            },
+          }));
+        },
+      )
+      .catch(() => {});
+  };
+
+  const loadTileBadges = (crewId: string) => {
+    if (tileBadges[crewId]) return;
+    refreshCrewPublicInfo(crewId);
+  };
+  const handleTileStyleSaved = (crewId: string, next: CrewCardCustomization) => {
+    setCustomOverrides((cur) => ({ ...cur, [crewId]: next }));
+    // 공개 범위 변경 직후 타일 인원수·아바타도 새로고침 없이 즉시 맞춘다
+    refreshCrewPublicInfo(crewId);
+  };
+
   return (
     <section id="crews" className="panel relative overflow-hidden p-5 sm:p-6">
       <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
@@ -163,7 +228,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
               aria-label="크루 검색"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="크루명 · 지역(시/도·시/군/구) · 메인 활동 장소 · 소개로 검색"
+              placeholder="크루명·지역·장소 검색"
               className="field !pl-3.5 !py-2 !text-[13px]"
             />
             {query ? (
@@ -238,8 +303,19 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           className="relative mt-5 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8"
           data-testid="crew-symbol-grid"
         >
-          {filtered.map((e) => (
-            <CrewSymbolTile key={e.id} entry={e} highlighted={topScoreIds.has(e.id)} onSelect={(entry) => setSelectedId(entry.id)} />
+          {shown.map((e) => (
+            <CrewSymbolTile
+              key={e.id}
+              entry={e}
+              highlighted={topScoreIds.has(e.id)}
+              viewer={viewer}
+              crewBadges={tileBadges[e.id]}
+              onSelect={(entry) => setSelectedId(entry.id)}
+              onOpenGear={loadTileBadges}
+              onCardStyleSaved={handleTileStyleSaved}
+              onCoverChange={(crewId, url) => setCoverOverrides((cur) => ({ ...cur, [crewId]: url }))}
+              onAvatarChange={(crewId, url) => setAvatarOverrides((cur) => ({ ...cur, [crewId]: url }))}
+            />
           ))}
         </div>
       )}
@@ -252,6 +328,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           seasonCrewCount={data.seasonCrewCount}
           windowDays={data.windowDays}
           viewer={viewer}
+          onCardStyleSaved={handleTileStyleSaved}
           onClose={() => setSelectedId(null)}
         />
       )}
@@ -259,17 +336,35 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   );
 }
 
-/** 지역별 인기 크루 — 원형 로고 심볼 타일 (클릭 시 크루 상세 카드 모달) */
+/** 지역별 인기 크루 — 원형 로고 심볼 타일 (클릭 시 크루 상세 카드 모달 · 관리 크루는 우상단 ⚙ 배지로 바로 설정) */
 function CrewSymbolTile({
   entry: e,
   highlighted,
+  viewer,
+  crewBadges,
   onSelect,
+  onOpenGear,
+  onCardStyleSaved,
+  onCoverChange,
+  onAvatarChange,
 }: {
   entry: CrewDirectoryEntry;
   highlighted: boolean;
+  viewer?: CrewDirectoryViewer;
+  crewBadges?: CrewBadgeResult[];
   onSelect: (entry: CrewDirectoryEntry) => void;
+  onOpenGear: (crewId: string) => void;
+  onCardStyleSaved: (crewId: string, next: CrewCardCustomization) => void;
+  onCoverChange: (crewId: string, url: string) => void;
+  onAvatarChange: (crewId: string, url: string | null) => void;
 }) {
   const glow = crewAchievementGlow(e);
+  // ⚙ 크루 설정 — 크루장·운영진(본인이 관리하는 크루) 또는 총관리자에게만 원형 심볼 우상단 ⚙ 배지 노출
+  const manageable = viewer?.manageableCrews?.[e.id] ?? null;
+  const canManage = Boolean(viewer?.loggedIn && (viewer.isPlatformAdmin || manageable));
+  const inviteLink = manageable?.inviteCode
+    ? `${typeof window !== "undefined" ? window.location.origin : "https://crewone.co.kr"}/login?code=${manageable.inviteCode}`
+    : "";
   // ⚙ 크루 설정 — 지역 · 크루원 정보 공개 범위를 원형 타일 한 줄 설명에도 반영
   const tileShowRegion = !e.cardCustomization.hidden.includes("region");
   const tileShowCount = e.cardCustomization.memberVisibility !== "hidden";
@@ -278,43 +373,83 @@ function CrewSymbolTile({
       .filter(Boolean)
       .join(" · ") || "크루 상세";
   return (
-    <button
-      type="button"
-      data-testid={`crew-symbol-${e.id}`}
-      data-crew-id={e.id}
-      data-highlighted={highlighted ? "true" : "false"}
-      title={`${e.name} — ${subLabel}`}
-      aria-label={`${e.name} 크루 상세 카드 열기 (${subLabel})`}
-      onClick={() => onSelect(e)}
-      className="group flex min-w-0 flex-col items-center justify-start gap-2 rounded-2xl px-1 py-1.5 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-blue-300"
-    >
-      {/* 정원 고정: 링 84×84(테두리 3px+2px+아바타 74px) — 이름 줄 수와 무관하게 상단 y좌표·정원 동일 */}
-      <span
-        data-testid={`crew-symbol-ring-${e.id}`}
-        className={`relative flex h-[84px] w-[84px] shrink-0 aspect-square items-center justify-center rounded-full p-[3px] transition duration-200 group-hover:-translate-y-0.5 ${
-          highlighted
-            ? "bg-gradient-to-br from-amber-300 via-yellow-200 to-sky-300 shadow-[0_12px_24px_-14px_rgba(245,158,11,0.75)]"
-            : glow
-              ? "bg-gradient-to-br from-sky-200 to-blue-300 shadow-[0_12px_24px_-14px_rgba(37,99,235,0.65)]"
-              : "bg-white ring-1 ring-sky-100 shadow-[0_10px_22px_-14px_rgba(37,99,235,0.5)]"
-        }`}
+    <div className="group relative min-w-0" data-testid={`crew-symbol-tile-${e.id}`}>
+      <button
+        type="button"
+        data-testid={`crew-symbol-${e.id}`}
+        data-crew-id={e.id}
+        data-highlighted={highlighted ? "true" : "false"}
+        title={`${e.name} — ${subLabel}`}
+        aria-label={`${e.name} 크루 상세 카드 열기 (${subLabel})`}
+        onClick={() => onSelect(e)}
+        className="flex w-full min-w-0 flex-col items-center justify-start gap-2 rounded-2xl px-1 py-1.5 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-blue-300"
       >
+        {/* 정원 고정: 링 84×84(테두리 3px+2px+아바타 74px) — 이름 줄 수와 무관하게 상단 y좌표·정원 동일 */}
         <span
-          data-testid={`crew-symbol-ring-inner-${e.id}`}
-          className="flex h-full w-full shrink-0 aspect-square items-center justify-center rounded-full bg-white p-[2px]"
+          data-testid={`crew-symbol-ring-${e.id}`}
+          className={`relative flex h-[84px] w-[84px] shrink-0 aspect-square items-center justify-center rounded-full p-[3px] transition duration-200 group-hover:-translate-y-0.5 ${
+            highlighted
+              ? "bg-gradient-to-br from-amber-300 via-yellow-200 to-sky-300 shadow-[0_12px_24px_-14px_rgba(245,158,11,0.75)]"
+              : glow
+                ? "bg-gradient-to-br from-sky-200 to-blue-300 shadow-[0_12px_24px_-14px_rgba(37,99,235,0.65)]"
+                : "bg-white ring-1 ring-sky-100 shadow-[0_10px_22px_-14px_rgba(37,99,235,0.5)]"
+          }`}
         >
-          <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={74} ring={false} />
+          <span
+            data-testid={`crew-symbol-ring-inner-${e.id}`}
+            className="flex h-full w-full shrink-0 aspect-square items-center justify-center rounded-full bg-white p-[2px]"
+          >
+            <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={74} ring={false} />
+          </span>
         </span>
-      </span>
-      <span className="flex w-full min-w-0 flex-col items-center gap-0.5">
-        <span
-          className={`line-clamp-2 w-full break-words text-[12.5px] leading-snug font-extrabold text-slate-900 transition-colors group-hover:text-blue-700 ${e.fontClass}`}
+        <span className="flex w-full min-w-0 flex-col items-center gap-0.5">
+          <span
+            className={`line-clamp-2 w-full break-words text-[12.5px] leading-snug font-extrabold text-slate-900 transition-colors group-hover:text-blue-700 ${e.fontClass}`}
+          >
+            {e.name}
+          </span>
+          <span
+            data-testid={`crew-symbol-sublabel-${e.id}`}
+            className="w-full truncate text-[10px] leading-tight font-bold text-slate-400"
+          >
+            {subLabel}
+          </span>
+        </span>
+      </button>
+      {canManage ? (
+        /* 원형 심볼(84×84) 우상단 모서리 — 링 중심에서 반지름 42px·45° 지점에 26×26 ⚙ 배지 중심을 둔다.
+           바깥 래퍼 기준 left: calc(50% + 17px), top: 5px → 버튼 중심이 (타일 중앙 +30px, 18px) = 링 우상단 위.
+           절대 배치라 원형 심볼 크기·정원(0.00px 오차)에는 전혀 영향을 주지 않고, 클릭은 stopPropagation 으로 상세 모달을 열지 않는다. */
+        <div
+          className="absolute z-10 transition duration-200 group-hover:-translate-y-0.5"
+          style={{ left: "calc(50% + 17px)", top: 5 }}
+          onClick={(ev) => ev.stopPropagation()}
+          data-testid={`crew-symbol-gear-slot-${e.id}`}
         >
-          {e.name}
-        </span>
-        <span className="w-full truncate text-[10px] leading-tight font-bold text-slate-400">{subLabel}</span>
-      </span>
-    </button>
+          <CrewSettingsGear
+            crewId={e.id}
+            inviteCode={manageable?.inviteCode ?? ""}
+            inviteLink={inviteLink}
+            coverUrl={e.coverImageUrl ?? ""}
+            crewBadges={crewBadges ?? []}
+            crewName={e.name}
+            crewTagline={e.tagline ?? "같이 달리는 사람들"}
+            crewColor={e.color}
+            crewAvatarUrl={e.avatarUrl}
+            crewBorderClass={e.borderClass}
+            crewFontClass={e.fontClass}
+            cardCustomization={e.cardCustomization}
+            onCardStyleSaved={(next) => onCardStyleSaved(e.id, next)}
+            onCoverChange={(url) => onCoverChange(e.id, url)}
+            onAvatarChange={(url) => onAvatarChange(e.id, url)}
+            onOpen={() => onOpenGear(e.id)}
+            testIdPrefix={`crew-symbol-${e.id}-gear`}
+            compact
+            stopPropagation
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -324,6 +459,7 @@ export function CrewIntroModal({
   seasonCrewCount,
   windowDays,
   viewer,
+  onCardStyleSaved,
   onClose,
 }: {
   entry: CrewDirectoryEntry;
@@ -331,6 +467,8 @@ export function CrewIntroModal({
   seasonCrewCount: number;
   windowDays: number;
   viewer?: CrewDirectoryViewer;
+  /** 상세 모달 ⚙ 설정 저장 직후 광장 그리드 타일에도 즉시 반영하고 싶을 때 (크루 id, 저장된 꾸미기) */
+  onCardStyleSaved?: (crewId: string, next: CrewCardCustomization) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -521,6 +659,7 @@ export function CrewIntroModal({
                     cardCustomization={cardCustom}
                     onCardStyleSaved={(next) => {
                       setCustomOverride(next);
+                      onCardStyleSaved?.(entry.id, next);
                       // 공개 범위 변경 직후 최신 서버 응답(인원수·아바타)으로 다시 불러온다
                       window.setTimeout(reloadExtras, 150);
                     }}
