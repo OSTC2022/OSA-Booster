@@ -151,22 +151,41 @@ type Props = {
   };
 };
 
-export type ConsoleTab = "approvals" | "info" | "members" | "teams" | "badges" | "settings";
+export type ConsoleTab = "info" | "members" | "teams" | "approvals" | "badges" | "settings";
+/** 크루 관리 2번 칸(메인 탭) 기본 순서 — ⇄ 편집으로 바꾼 순서는 localStorage 에 저장된다 */
 const CONSOLE_TABS: readonly { key: ConsoleTab; label: string }[] = [
-  { key: "approvals", label: "가입 승인" },
-  { key: "info", label: "기본정보·사진" },
+  { key: "info", label: "기본정보" },
   { key: "members", label: "멤버·역할" },
   { key: "teams", label: "팀·챌린지" },
+  { key: "approvals", label: "가입 승인" },
   { key: "badges", label: "뱃지" },
-  { key: "settings", label: "설정" },
+  { key: "settings", label: "멤버십" },
 ];
+const CONSOLE_TAB_KEYS: readonly ConsoleTab[] = CONSOLE_TABS.map((t) => t.key);
+const CONSOLE_TAB_LABELS = Object.fromEntries(CONSOLE_TABS.map((t) => [t.key, t.label])) as Record<ConsoleTab, string>;
 
-type InfoSubTab = "code" | "photo" | "basic";
+/** 기본정보 탭 안쪽 3번 칸(서브탭) 기본 순서 — 사진·커버·꾸미기 안에 '크루 소개 카드 꾸미기' 포함 */
+type InfoSubTab = "basic" | "photo" | "code";
 const INFO_SUBTABS: readonly { key: InfoSubTab; label: string }[] = [
-  { key: "code", label: "코드·링크" },
-  { key: "photo", label: "사진·커버" },
   { key: "basic", label: "기본 정보" },
+  { key: "photo", label: "사진·커버·꾸미기" },
+  { key: "code", label: "코드·링크" },
 ];
+const INFO_SUBTAB_KEYS: readonly InfoSubTab[] = INFO_SUBTABS.map((s) => s.key);
+const INFO_SUBTAB_LABELS = Object.fromEntries(INFO_SUBTABS.map((s) => [s.key, s.label])) as Record<InfoSubTab, string>;
+
+/** ⇄ 순서 편집 저장 키 — 기기(브라우저)별로 기억한다 */
+const CONSOLE_TAB_ORDER_KEY = "crewone.crewConsole.tabOrder.v1";
+const CONSOLE_SUBTAB_ORDER_KEY = "crewone.crewConsole.subTabOrder.v1";
+
+/** 저장된 순서를 기본 목록 기준으로 정규화 — 알 수 없는 값·중복은 버리고 빠진 항목은 뒤에 붙인다 */
+function normalizeTabOrder<T extends string>(raw: unknown, all: readonly T[]): T[] {
+  const list = Array.isArray(raw)
+    ? raw.filter((x): x is T => typeof x === "string" && (all as readonly string[]).includes(x))
+    : [];
+  const uniq = Array.from(new Set(list));
+  return [...uniq, ...all.filter((k) => !uniq.includes(k))];
+}
 
 const TEAM_COLORS = ["#2563eb", "#3b82f6", "#22c55e", "#a855f7", "#ec4899", "#06b6d4"];
 
@@ -212,6 +231,14 @@ export function CrewConsole({
   const [tab, setTab] = useState<ConsoleTab>(
     initialTab ?? (pendingJoinRequests.length > 0 ? "approvals" : "info"),
   );
+  // 2번 칸(메인 탭) · 3번 칸(기본정보 서브탭) 순서 — 기본 순서로 시작, 저장된 순서는 마운트 후 localStorage 에서 복원
+  const [tabOrder, setTabOrder] = useState<ConsoleTab[]>([...CONSOLE_TAB_KEYS]);
+  const [subOrder, setSubOrder] = useState<InfoSubTab[]>([...INFO_SUBTAB_KEYS]);
+  // ⇄ 순서 편집 모드(그 자리에서 ‹ › 로 좌/우 이동 후 저장)
+  const [orderEdit, setOrderEdit] = useState<"tabs" | "sub" | null>(null);
+  const [orderDraft, setOrderDraft] = useState<string[]>([]);
+  // 🔔 알림 링크(?tab=approvals#approvals)로 직접 들어온 경우에만 승인 패널로 바로 스크롤한다
+  const approvalsJumpRef = useRef(initialTab === "approvals");
   // 신규 크루원 모집 여부 — 서버 props(crew.acceptingMembers)와 동기화, 토글 즉시 반영
   const [accepting, setAccepting] = useState(crew.acceptingMembers);
   useEffect(() => {
@@ -219,11 +246,27 @@ export function CrewConsole({
   }, [crew.acceptingMembers]);
   // 새 크루 개설 폼 펼침 상태 — 다른 크루에 남은 자리(최대 2개)가 있을 때 `+ 크루 생성`으로 연다
   const [showCreateCrew, setShowCreateCrew] = useState(canCreateCrew && openCreateForm);
-  // 기본정보·사진 탭 안쪽 — 가로 슬라이드 서브탭(코드·링크 / 사진·커버 / 기본 정보)
-  const [infoSub, setInfoSub] = useState<InfoSubTab>("code");
-  // MY CREW 카드 라이브 미리보기는 기본 접힘 — 상단 `카드 미리보기` 칩으로 펼친다
-  const [showLivePreview, setShowLivePreview] = useState(false);
+  // 기본정보 탭 안쪽 — 가로 슬라이드 서브탭(기본 정보 / 사진·커버·꾸미기 / 코드·링크)
+  const [infoSub, setInfoSub] = useState<InfoSubTab>("basic");
+  // MY CREW 카드 라이브 미리보기는 기본 펼침 — 상단 `카드 미리보기` 토글로 접을 수 있다
+  const [showLivePreview, setShowLivePreview] = useState(true);
   const tabScrollerRef = useRef<HTMLDivElement>(null);
+
+  // 저장된 탭·서브탭 순서 복원 (기기별 localStorage)
+  useEffect(() => {
+    try {
+      const savedTabs = window.localStorage.getItem(CONSOLE_TAB_ORDER_KEY);
+      if (savedTabs) setTabOrder(normalizeTabOrder<ConsoleTab>(JSON.parse(savedTabs), CONSOLE_TAB_KEYS));
+    } catch {
+      /* 손상된 값이면 기본 순서 유지 */
+    }
+    try {
+      const savedSubs = window.localStorage.getItem(CONSOLE_SUBTAB_ORDER_KEY);
+      if (savedSubs) setSubOrder(normalizeTabOrder<InfoSubTab>(JSON.parse(savedSubs), INFO_SUBTAB_KEYS));
+    } catch {
+      /* 손상된 값이면 기본 순서 유지 */
+    }
+  }, []);
 
   // 해시(#approvals · #join-requests · #badges · #plans 등)로 들어오면 해당 탭을 바로 연다
   useEffect(() => {
@@ -231,9 +274,14 @@ export function CrewConsole({
       const h = window.location.hash.replace(/^#/, "");
       if (!h) return;
       if (h === "badges" || h.startsWith("crew-badge")) setTab("badges");
-      else if (h === "plans" || h === "settings" || h === "card-style") setTab("settings");
-      else if (h === "approvals" || h === "join-requests" || h === "join-request") setTab("approvals");
-      else if (h === "approval-status" || h.startsWith("member")) setTab("members");
+      else if (h === "card-style") {
+        setTab("info");
+        setInfoSub("photo");
+      } else if (h === "plans" || h === "settings") setTab("settings");
+      else if (h === "approvals" || h === "join-requests" || h === "join-request") {
+        approvalsJumpRef.current = true;
+        setTab("approvals");
+      } else if (h === "approval-status" || h.startsWith("member")) setTab("members");
       else if (h === "teams" || h === "season" || h === "challenge") setTab("teams");
       else if (h === "info" || h === "crew-info") setTab("info");
     }
@@ -242,11 +290,12 @@ export function CrewConsole({
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
 
-  // 가입 승인 탭이 열리면 탭 줄 + 승인 섹션을 화면 맨 위로 바로 보여 준다
-  //  · 알림(🔔) 클릭·?tab=approvals 로 들어온 경우 MY CREW 미리보기 카드에 밀리지 않게 승인 목록부터 노출
+  // 가입 승인 탭으로 '직접 진입'한 경우에만(?tab=approvals 또는 #approvals — 🔔 알림 링크) 승인 패널로 바로 스크롤
+  //  · 탭을 직접 눌러 가입 승인을 고를 때는 다른 탭처럼 그 자리에 그대로 띄운다 — scrollIntoView·해시 점프 금지
   //  · 스크롤 기준을 탭 줄에 맞춰 스티키 헤더 아래에 탭·모집 상태·신청자 카드가 한 화면에 깔끔하게 들어온다
   useEffect(() => {
-    if (tab !== "approvals") return;
+    if (tab !== "approvals" || !approvalsJumpRef.current) return;
+    approvalsJumpRef.current = false;
     const raf = window.requestAnimationFrame(() => {
       const el = document.getElementById("crew-console-tabs-wrap");
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -263,7 +312,132 @@ export function CrewConsole({
     const max = Math.max(0, el.scrollWidth - el.clientWidth);
     const target = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
     el.scrollTo({ left: Math.max(0, Math.min(max, Math.round(target))), behavior: "smooth" });
-  }, [tab]);
+  }, [tab, tabOrder]);
+
+  // ⇄ 순서 편집 — 현재 순서를 초안으로 복사해 ‹ › 로 이동, 저장 시 localStorage 에 기록
+  function startOrderEdit(kind: "tabs" | "sub") {
+    setOrderDraft(kind === "tabs" ? [...tabOrder] : [...subOrder]);
+    setOrderEdit(kind);
+  }
+  function cancelOrderEdit() {
+    setOrderEdit(null);
+    setOrderDraft([]);
+  }
+  function moveOrderDraft(from: number, to: number) {
+    setOrderDraft((cur) => {
+      if (from < 0 || from >= cur.length || to < 0 || to >= cur.length || from === to) return cur;
+      const next = [...cur];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+  function saveOrderEdit() {
+    if (orderEdit === "tabs") {
+      const next = normalizeTabOrder<ConsoleTab>(orderDraft, CONSOLE_TAB_KEYS);
+      setTabOrder(next);
+      try {
+        window.localStorage.setItem(CONSOLE_TAB_ORDER_KEY, JSON.stringify(next));
+      } catch {
+        /* 저장 실패해도 이번 화면에서는 적용 */
+      }
+      setMessage({ type: "ok", text: "탭 순서를 저장했습니다." });
+    } else if (orderEdit === "sub") {
+      const next = normalizeTabOrder<InfoSubTab>(orderDraft, INFO_SUBTAB_KEYS);
+      setSubOrder(next);
+      try {
+        window.localStorage.setItem(CONSOLE_SUBTAB_ORDER_KEY, JSON.stringify(next));
+      } catch {
+        /* 저장 실패해도 이번 화면에서는 적용 */
+      }
+      setMessage({ type: "ok", text: "서브탭 순서를 저장했습니다." });
+    }
+    setOrderEdit(null);
+    setOrderDraft([]);
+  }
+  function renderOrderEditor(kind: "tabs" | "sub") {
+    const prefix = kind === "tabs" ? "crew-console-tab-order" : "crew-info-subtab-order";
+    const labelOf = (key: string) =>
+      kind === "tabs"
+        ? (CONSOLE_TAB_LABELS[key as ConsoleTab] ?? key)
+        : (INFO_SUBTAB_LABELS[key as InfoSubTab] ?? key);
+    return (
+      <div
+        data-testid={`${prefix}-editor`}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") cancelOrderEdit();
+        }}
+        className="rounded-2xl border border-blue-200 bg-blue-50/60 p-2"
+      >
+        <div
+          role="list"
+          aria-label={kind === "tabs" ? "크루 관리 탭 순서 편집" : "기본정보 서브탭 순서 편집"}
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {orderDraft.map((key, index) => (
+            <div
+              key={key}
+              role="listitem"
+              data-testid={`${prefix}-chip-${key}`}
+              data-index={index}
+              className={`inline-flex select-none items-center gap-0.5 rounded-xl border bg-white py-1 pl-2 pr-1 ${
+                index === 0 ? "border-blue-300" : "border-sky-200"
+              }`}
+            >
+              <span className="pl-0.5 text-[12px] font-extrabold leading-none text-slate-800">{labelOf(key)}</span>
+              <button
+                type="button"
+                data-testid={`${prefix}-left-${key}`}
+                aria-label={`${labelOf(key)} 왼쪽으로 이동`}
+                disabled={index === 0}
+                onClick={() => moveOrderDraft(index, index - 1)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-testid={`${prefix}-right-${key}`}
+                aria-label={`${labelOf(key)} 오른쪽으로 이동`}
+                disabled={index === orderDraft.length - 1}
+                onClick={() => moveOrderDraft(index, index + 1)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-sky-200 bg-sky-50/70 text-slate-600 transition hover:border-blue-300 hover:bg-sky-100 hover:text-blue-700 disabled:opacity-30"
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="px-1 text-[10.5px] leading-relaxed text-slate-500">
+            <b className="text-slate-700">‹ ›</b> 로 순서를 바꾸고 저장하세요.
+          </p>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-testid={`${prefix}-cancel`}
+              onClick={cancelOrderEdit}
+              className="inline-flex h-8 items-center justify-center rounded-xl border border-sky-200 bg-white px-3 text-[11.5px] font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              data-testid={`${prefix}-save`}
+              onClick={saveOrderEdit}
+              className="btn-primary !h-8 !px-3.5 !py-0 !text-[11.5px]"
+            >
+              저장
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -587,60 +761,6 @@ export function CrewConsole({
             <span data-testid="crew-admin-back-label">총관리자 보기: {adminViewingCrew}</span>
           </div>
         ) : null}
-        {/* 바로가기 — 한 줄 가로 슬라이드 컴팩트 칩 */}
-        <div
-          data-testid="crew-console-shortcuts"
-          className="no-scrollbar -mx-0.5 flex flex-nowrap items-center gap-1.5 snap-x snap-proximity overflow-x-auto px-0.5 py-0.5"
-        >
-          <a
-            href={`/crews/${crew.id}/training`}
-            data-testid="crew-shortcut-training"
-            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_ACTIVE}`}
-          >
-            주간 훈련표 →
-          </a>
-          <a
-            href={`/crews/${crew.id}/marathon`}
-            data-testid="crew-shortcut-marathon"
-            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_ACTIVE}`}
-          >
-            대회 일정 →
-          </a>
-          <a
-            href={`/crews/${crew.id}`}
-            data-testid="crew-shortcut-public"
-            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_IDLE}`}
-          >
-            공개 페이지
-          </a>
-          <a
-            href={`/crews/${crew.id}/room`}
-            data-testid="crew-shortcut-room"
-            className={`${H_CHIP_CLASS_COMPACT} ${H_CHIP_IDLE}`}
-          >
-            크루방
-          </a>
-          <button
-            type="button"
-            data-testid="crew-live-preview-toggle"
-            aria-expanded={showLivePreview}
-            onClick={() => setShowLivePreview((v) => !v)}
-            className={`${H_CHIP_CLASS_COMPACT} ${showLivePreview ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
-          >
-            {showLivePreview ? "카드 미리보기 접기" : "카드 미리보기 보기"}
-          </button>
-          {canCreateCrew ? (
-            <button
-              type="button"
-              data-testid="console-create-crew-link"
-              aria-expanded={showCreateCrew}
-              onClick={() => setShowCreateCrew((v) => !v)}
-              className={`${H_CHIP_CLASS_COMPACT} border-blue-200 bg-white text-blue-600 hover:bg-blue-50 hover:text-blue-700`}
-            >
-              + 크루 생성
-            </button>
-          ) : null}
-        </div>
       </div>
 
       {canCreateCrew && showCreateCrew ? (
@@ -707,40 +827,76 @@ export function CrewConsole({
         </section>
       )}
 
-      {/* 상단 — MY CREW 히어로 카드 라이브 미리보기(기본 접힘 · 상단 `카드 미리보기 보기` 칩으로 펼침)
-          · 가입 승인 탭에서는 승인 목록이 첫 화면에 바로 보이도록 미리보기 카드를 접는다 */}
-      {showLivePreview && tab !== "approvals" ? (
-      <section data-testid="crew-live-preview-section" className="space-y-2">
-        <CrewLiveHeroCard
-          crewId={crew.id}
-          name={name}
-          tagline={tagline}
-          color={color}
-          avatarUrl={avatarUrl}
-          coverUrl={coverUrl}
-          inviteCode={liveInviteCode}
-          inviteLink={inviteLink}
-          instagramHandle={instagramHandle}
-          cardBorderStyle={cardBorder}
-          cardFontStyle={cardFont}
-          glow={liveHero.glow}
-          teamName={liveHero.teamName}
-          teamColor={liveHero.teamColor}
-          roleLabel={liveHero.roleLabel}
-          memberCount={liveHero.memberCount}
-          memberAvatars={liveHero.memberAvatars}
-          todayRunnerCount={liveHero.todayRunnerCount}
-          sub3Count={liveHero.sub3Count}
-          monthlyKm={liveHero.monthlyKm}
-          monthlyTargetKm={liveHero.monthlyTargetKm}
-          stats={liveHero.stats}
-          crewBadges={crewBadges}
-          cardCustomization={cardCustom}
-          pending={pending}
-          isCompetitionCrew={liveHero.isCompetitionCrew}
-        />
+      {/* 1번 칸 — MY CREW 히어로 카드 라이브 미리보기 (기본 펼침 · 상단 컴팩트 토글로 접기/펼치기) */}
+      <section data-testid="crew-live-preview-block" className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            data-testid="crew-live-preview-toggle"
+            aria-expanded={showLivePreview}
+            aria-label={showLivePreview ? "카드 미리보기 접기" : "카드 미리보기 펼치기"}
+            onClick={() => setShowLivePreview((v) => !v)}
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-sky-200 bg-white px-3 text-[11.5px] font-bold text-slate-700 transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700"
+          >
+            <span>카드 미리보기</span>
+            <svg
+              viewBox="0 0 24 24"
+              className={`h-3.5 w-3.5 text-blue-600 transition-transform ${showLivePreview ? "" : "rotate-180"}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+          </button>
+          {canCreateCrew ? (
+            <button
+              type="button"
+              data-testid="console-create-crew-link"
+              aria-expanded={showCreateCrew}
+              onClick={() => setShowCreateCrew((v) => !v)}
+              className="inline-flex h-8 shrink-0 items-center rounded-full border border-blue-200 bg-white px-3 text-[11.5px] font-extrabold text-blue-600 transition hover:bg-blue-50 hover:text-blue-700"
+            >
+              + 크루 생성
+            </button>
+          ) : null}
+        </div>
+        {showLivePreview ? (
+          <div data-testid="crew-live-preview-section">
+            <CrewLiveHeroCard
+              crewId={crew.id}
+              name={name}
+              tagline={tagline}
+              color={color}
+              avatarUrl={avatarUrl}
+              coverUrl={coverUrl}
+              inviteCode={liveInviteCode}
+              inviteLink={inviteLink}
+              instagramHandle={instagramHandle}
+              cardBorderStyle={cardBorder}
+              cardFontStyle={cardFont}
+              glow={liveHero.glow}
+              teamName={liveHero.teamName}
+              teamColor={liveHero.teamColor}
+              roleLabel={liveHero.roleLabel}
+              memberCount={liveHero.memberCount}
+              memberAvatars={liveHero.memberAvatars}
+              todayRunnerCount={liveHero.todayRunnerCount}
+              sub3Count={liveHero.sub3Count}
+              monthlyKm={liveHero.monthlyKm}
+              monthlyTargetKm={liveHero.monthlyTargetKm}
+              stats={liveHero.stats}
+              crewBadges={crewBadges}
+              cardCustomization={cardCustom}
+              pending={pending}
+              isCompetitionCrew={liveHero.isCompetitionCrew}
+            />
+          </div>
+        ) : null}
       </section>
-      ) : null}
 
       {message?.type === "ok" && (
         <div
@@ -763,46 +919,79 @@ export function CrewConsole({
         </div>
       )}
 
-      {/* 카드 바로 아래 — 설정 메뉴 한 줄 가로 슬라이드 탭 (클릭한 탭 섹션만 표시) */}
+      {/* 2번 칸 — 메인 탭 줄: 기본정보 · 멤버·역할 · 팀·챌린지 · 가입 승인 · 뱃지 · 멤버십 (우측 끝 ⇄ 로 순서 편집) */}
       <div id="crew-console-tabs-wrap" className="scroll-mt-16 space-y-1.5">
-        <div
-          ref={tabScrollerRef}
-          data-testid="crew-console-tabs"
-          role="tablist"
-          aria-label="크루 관리 메뉴"
-          className="no-scrollbar -mx-0.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity"
-        >
-          {CONSOLE_TABS.map((t) => {
-            const active = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`crew-console-tab-${t.key}`}
-                data-console-tab-active={active ? "true" : "false"}
-                onClick={() => setTab(t.key)}
-                className={`${H_CHIP_CLASS_COMPACT} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
-              >
-                {t.label}
-                {t.key === "approvals" && pendingJoinRequests.length > 0 ? (
-                  <span
-                    data-testid="crew-console-tab-approvals-badge"
-                    className="ml-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-800"
+        {orderEdit === "tabs" ? (
+          renderOrderEditor("tabs")
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <div
+              ref={tabScrollerRef}
+              data-testid="crew-console-tabs"
+              role="tablist"
+              aria-label="크루 관리 메뉴"
+              className="no-scrollbar -ml-0.5 flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto scroll-smooth px-0.5 py-0.5 pb-1 snap-x snap-proximity"
+            >
+              {tabOrder.map((key) => {
+                const t = CONSOLE_TABS.find((x) => x.key === key);
+                if (!t) return null;
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`crew-console-tab-${t.key}`}
+                    data-console-tab-active={active ? "true" : "false"}
+                    onClick={() => setTab(t.key)}
+                    className={`${H_CHIP_CLASS_COMPACT} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
                   >
-                    대기 {pendingJoinRequests.length}
-                  </span>
-                ) : null}
-                {t.key === "badges" ? (
-                  <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-blue-700">
-                    {earnedCrewBadgeCount}/{crewBadges.length}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+                    {t.label}
+                    {t.key === "approvals" && pendingJoinRequests.length > 0 ? (
+                      <span
+                        data-testid="crew-console-tab-approvals-badge"
+                        className="ml-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-800"
+                      >
+                        대기 {pendingJoinRequests.length}
+                      </span>
+                    ) : null}
+                    {t.key === "badges" ? (
+                      <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-blue-700">
+                        {earnedCrewBadgeCount}/{crewBadges.length}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            {/* 우측 끝 고정 — 글자 없는 ⇄ 순서 이동 아이콘 버튼 */}
+            <button
+              type="button"
+              data-testid="crew-console-tab-order-edit"
+              aria-label="탭 순서 편집"
+              title="순서 편집"
+              onClick={() => startOrderEdit("tabs")}
+              className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 8h13" />
+                <path d="M14 5l3 3-3 3" />
+                <path d="M20 16H7" />
+                <path d="M10 13l-3 3 3 3" />
+              </svg>
+            </button>
+          </div>
+        )}
         {pending && tab !== "members" ? (
           <button
             type="button"
@@ -870,31 +1059,68 @@ export function CrewConsole({
 
       {tab === "info" ? (
         <div className="space-y-3" data-testid="crew-console-panel-info">
-          {/* 기본정보·사진 — 가로 슬라이드 서브탭 (세로로 늘어지지 않게 한 화면 단위로 나눔) */}
-          <div
-            data-testid="crew-info-subtabs"
-            role="tablist"
-            aria-label="기본정보·사진 메뉴"
-            className="no-scrollbar -mx-0.5 flex flex-nowrap items-center gap-1.5 snap-x snap-proximity overflow-x-auto px-0.5 py-0.5"
-          >
-            {INFO_SUBTABS.map((s) => {
-              const active = infoSub === s.key;
-              return (
-                <button
-                  key={s.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`crew-info-subtab-${s.key}`}
-                  data-info-subtab-active={active ? "true" : "false"}
-                  onClick={() => setInfoSub(s.key)}
-                  className={`${H_CHIP_CLASS_COMPACT} ${active ? H_CHIP_ACTIVE : H_CHIP_IDLE}`}
+          {/* 3번 칸 — 기본정보 서브탭: 기본 정보 · 사진·커버·꾸미기 · 코드·링크 (우측 끝 ⇄ 로 순서 편집) */}
+          {orderEdit === "sub" ? (
+            renderOrderEditor("sub")
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <div
+                data-testid="crew-info-subtabs"
+                role="tablist"
+                aria-label="기본정보 메뉴"
+                className="no-scrollbar -ml-0.5 flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 snap-x snap-proximity overflow-x-auto px-0.5 py-0.5"
+              >
+                {subOrder.map((key) => {
+                  const s = INFO_SUBTABS.find((x) => x.key === key);
+                  if (!s) return null;
+                  const active = infoSub === s.key;
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`crew-info-subtab-${s.key}`}
+                      data-info-subtab-active={active ? "true" : "false"}
+                      onClick={() => setInfoSub(s.key)}
+                      className={`inline-flex h-9 shrink-0 snap-start items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-[12px] leading-none transition-none ${
+                        active
+                          ? "border-blue-500 bg-blue-50 font-extrabold text-blue-700 ring-1 ring-inset ring-blue-500"
+                          : "border-sky-100 bg-white font-bold text-slate-700 [@media(hover:hover)]:hover:border-sky-300 [@media(hover:hover)]:hover:bg-sky-50"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {/* 우측 끝 고정 — 글자 없는 ⇄ 순서 이동 아이콘 버튼 */}
+              <button
+                type="button"
+                data-testid="crew-info-subtab-order-edit"
+                aria-label="서브탭 순서 편집"
+                title="순서 편집"
+                onClick={() => startOrderEdit("sub")}
+                className="inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full border border-sky-200 bg-sky-50 p-0 text-blue-700 transition-colors hover:border-blue-300 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
+                  <path d="M4 8h13" />
+                  <path d="M14 5l3 3-3 3" />
+                  <path d="M20 16H7" />
+                  <path d="M10 13l-3 3 3 3" />
+                </svg>
+              </button>
+            </div>
+          )}
 
           {infoSub === "code" ? (
             <section className="panel space-y-2.5 p-4" data-testid="crew-info-code-panel">
@@ -965,7 +1191,8 @@ export function CrewConsole({
           ) : null}
 
           {infoSub === "photo" ? (
-            <section className="panel space-y-2.5 p-4" data-testid="crew-info-photo-panel">
+            <div className="space-y-3" data-testid="crew-info-photo-panel">
+            <section className="panel space-y-2.5 p-4">
               {/* 크루 대표 사진 — 크루장·운영진 모두 등록·변경 가능 */}
               <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5">
                 <div className="flex items-center gap-3">
@@ -1087,6 +1314,119 @@ export function CrewConsole({
                 </div>
               </div>
             </section>
+            {/* 크루 소개 카드 꾸미기 — 멤버십(구 설정) 탭에서 사진·커버·꾸미기 서브탭으로 이동 */}
+            <section className="panel p-4" data-testid="crew-card-style-section">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-extrabold text-slate-900">🎨 크루 소개 카드 꾸미기</h2>
+            <span
+              className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
+                subscribedForStyle
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-sky-50 text-slate-500"
+              }`}
+            >
+              {subscribedForStyle ? "이용 중인 크루 사용 가능" : "🔒 현재 이용 불가"}
+            </span>
+          </div>
+          <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+            광장의 크루 탐색 카드와 크루 소개 카드에 적용됩니다.{" "}
+            {subscribedForStyle
+              ? "테두리와 글씨체를 골라 우리 크루만의 분위기를 만들어 보세요."
+              : "이용 중인 크루만 적용할 수 있어요."}
+          </p>
+  
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <div>
+              <div className="mb-1.5 text-[10.5px] font-bold tracking-wide text-slate-500">미리보기</div>
+              <div className={`crew-card ${cardBorderClass(cardBorder)} p-4`}>
+                <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-500">
+                  <span>
+                    📍 {regionLabel(region, regionCity)}
+                    {extraRegions.length > 0 ? ` 외 ${extraRegions.length}곳` : ""}
+                  </span>
+                  <span className="text-blue-700">⚡ 활성 점수</span>
+                </div>
+                <div className={`mt-2 truncate text-[18px] font-extrabold text-slate-900 ${cardFontClass(cardFont)}`}>
+                  {name || crew.name}
+                </div>
+                <div className="mt-0.5 truncate text-[12px] text-slate-500">{tagline || "한 줄 소개"}</div>
+                <div className="mt-3 border-t border-sky-100 pt-2.5 text-[11px] text-slate-500">
+                  크루원 {members.length}명 · 정기런 {regularRunInfo || "미등록"}
+                </div>
+              </div>
+            </div>
+  
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">테두리 테마</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {CARD_BORDER_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      disabled={!subscribedForStyle}
+                      onClick={() => setCardBorder(st.id)}
+                      className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        cardBorder === st.id
+                          ? "border-blue-500 bg-blue-50"
+                          : "border-sky-100 bg-sky-50 hover:border-sky-300"
+                      }`}
+                    >
+                      <span className="block text-[12px] font-extrabold text-slate-900">{st.label}</span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{st.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">글씨체 스타일</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {CARD_FONT_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      disabled={!subscribedForStyle}
+                      onClick={() => setCardFont(st.id)}
+                      className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        cardFont === st.id
+                          ? "border-blue-500 bg-blue-50"
+                          : "border-sky-100 bg-sky-50 hover:border-sky-300"
+                      }`}
+                    >
+                      <span className={`block truncate text-[13px] font-extrabold text-slate-900 ${cardFontClass(st.id)}`}>
+                        {st.sample}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">
+                        {st.label} · {st.desc}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                {!subscribedForStyle && (
+                  <span className="text-[11px] font-semibold text-amber-600">🔒 적용 불가</span>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary !py-2 !text-[12.5px]"
+                  disabled={!subscribedForStyle || busyKey === "card-style"}
+                  onClick={() =>
+                    run(
+                      "card-style",
+                      "/api/crew/settings",
+                      { cardBorderStyle: cardBorder, cardFontStyle: cardFont },
+                      "크루 소개 카드 스타일을 저장했습니다.",
+                    )
+                  }
+                >
+                  {busyKey === "card-style" ? "저장 중…" : "꾸미기 저장"}
+                </button>
+              </div>
+            </div>
+          </div>
+            </section>
+            </div>
           ) : null}
 
           {infoSub === "basic" ? (
@@ -2076,122 +2416,10 @@ export function CrewConsole({
 
       {tab === "settings" ? (
         <div className="space-y-5" data-testid="crew-console-panel-settings">
-      {/* 크루 소개 카드 꾸미기 */}
-      <section className="panel p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-slate-900">🎨 크루 소개 카드 꾸미기</h2>
-          <span
-            className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
-              subscribedForStyle
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-sky-50 text-slate-500"
-            }`}
-          >
-            {subscribedForStyle ? "이용 중인 크루 사용 가능" : "🔒 현재 이용 불가"}
-          </span>
-        </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
-          광장의 크루 탐색 카드와 크루 소개 카드에 적용됩니다.{" "}
-          {subscribedForStyle
-            ? "테두리와 글씨체를 골라 우리 크루만의 분위기를 만들어 보세요."
-            : "이용 중인 크루만 적용할 수 있어요."}
-        </p>
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <div>
-            <div className="mb-1.5 text-[10.5px] font-bold tracking-wide text-slate-500">미리보기</div>
-            <div className={`crew-card ${cardBorderClass(cardBorder)} p-4`}>
-              <div className="flex items-center justify-between text-[10.5px] font-bold text-slate-500">
-                <span>
-                  📍 {regionLabel(region, regionCity)}
-                  {extraRegions.length > 0 ? ` 외 ${extraRegions.length}곳` : ""}
-                </span>
-                <span className="text-blue-700">⚡ 활성 점수</span>
-              </div>
-              <div className={`mt-2 truncate text-[18px] font-extrabold text-slate-900 ${cardFontClass(cardFont)}`}>
-                {name || crew.name}
-              </div>
-              <div className="mt-0.5 truncate text-[12px] text-slate-500">{tagline || "한 줄 소개"}</div>
-              <div className="mt-3 border-t border-sky-100 pt-2.5 text-[11px] text-slate-500">
-                크루원 {members.length}명 · 정기런 {regularRunInfo || "미등록"}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">테두리 테마</div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {CARD_BORDER_STYLES.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    disabled={!subscribedForStyle}
-                    onClick={() => setCardBorder(st.id)}
-                    className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      cardBorder === st.id
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-sky-100 bg-sky-50 hover:border-sky-300"
-                    }`}
-                  >
-                    <span className="block text-[12px] font-extrabold text-slate-900">{st.label}</span>
-                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{st.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <div className="mb-1.5 text-[11.5px] font-bold text-slate-700">글씨체 스타일</div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {CARD_FONT_STYLES.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    disabled={!subscribedForStyle}
-                    onClick={() => setCardFont(st.id)}
-                    className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      cardFont === st.id
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-sky-100 bg-sky-50 hover:border-sky-300"
-                    }`}
-                  >
-                    <span className={`block truncate text-[13px] font-extrabold text-slate-900 ${cardFontClass(st.id)}`}>
-                      {st.sample}
-                    </span>
-                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">
-                      {st.label} · {st.desc}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              {!subscribedForStyle && (
-                <span className="text-[11px] font-semibold text-amber-600">🔒 적용 불가</span>
-              )}
-              <button
-                type="button"
-                className="btn-primary !py-2 !text-[12.5px]"
-                disabled={!subscribedForStyle || busyKey === "card-style"}
-                onClick={() =>
-                  run(
-                    "card-style",
-                    "/api/crew/settings",
-                    { cardBorderStyle: cardBorder, cardFontStyle: cardFont },
-                    "크루 소개 카드 스타일을 저장했습니다.",
-                  )
-                }
-              >
-                {busyKey === "card-style" ? "저장 중…" : "꾸미기 저장"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
       {/* 요금제 */}
       <section className="panel p-4" id="plans">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-extrabold text-slate-900">💳 요금제</h2>
+          <h2 className="text-[15px] font-extrabold text-slate-900">💳 멤버십 · 요금제</h2>
           <span className="chip text-slate-700">
             {plan.name} 플랜 · {plan.free ? "무료" : "오픈 예정"}
           </span>
