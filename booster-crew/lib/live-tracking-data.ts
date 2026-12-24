@@ -185,10 +185,23 @@ export async function loadLiveRoomList(): Promise<LiveRoomListItem[]> {
   if (rooms.length === 0) return [];
   const roomIds = rooms.map((r) => r.id);
 
-  const [runnersRes, cheersRes] = await Promise.all([
+  const raceIds = [...new Set(rooms.map((r) => r.race_id).filter((id): id is string => Boolean(id)))];
+  const [runnersRes, cheersRes, racesRes] = await Promise.all([
     db.from("live_runners").select("room_id").in("room_id", roomIds),
     db.from("live_cheers").select("room_id").in("room_id", roomIds),
+    raceIds.length > 0
+      ? db.from("crew_shared_marathons").select("id, region, location_label").in("id", raceIds)
+      : Promise.resolve({ data: [] as RawRow[], error: null }),
   ]);
+  const raceById = new Map<string, { region: string | null; location: string | null }>();
+  for (const row of ((racesRes.data ?? []) as RawRow[])) {
+    const id = asString(row.id);
+    if (!id) continue;
+    raceById.set(id, {
+      region: row.region ? asString(row.region).trim() || null : null,
+      location: row.location_label ? asString(row.location_label).trim() || null : null,
+    });
+  }
   const runnerCounts = new Map<string, number>();
   for (const row of (runnersRes.data ?? []) as { room_id: string }[]) {
     runnerCounts.set(row.room_id, (runnerCounts.get(row.room_id) ?? 0) + 1);
@@ -207,11 +220,16 @@ export async function loadLiveRoomList(): Promise<LiveRoomListItem[]> {
     return b.created_at.localeCompare(a.created_at);
   });
 
-  return rooms.map((room) => ({
-    room,
-    runnerCount: runnerCounts.get(room.id) ?? 0,
-    cheerCount: cheerCounts.get(room.id) ?? 0,
-  }));
+  return rooms.map((room) => {
+    const race = room.race_id ? raceById.get(room.race_id) ?? null : null;
+    return {
+      room,
+      runnerCount: runnerCounts.get(room.id) ?? 0,
+      cheerCount: cheerCounts.get(room.id) ?? 0,
+      raceRegion: race?.region ?? null,
+      raceLocation: race?.location ?? null,
+    };
+  });
 }
 
 /** 응원방 만들기 드롭다운용 — 오늘 이후 기존 대회 일정(최대 60개) */

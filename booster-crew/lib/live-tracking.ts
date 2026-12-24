@@ -78,6 +78,9 @@ export type LiveRoomListItem = {
   room: LiveRoom;
   runnerCount: number;
   cheerCount: number;
+  /** 연결된 공용 대회 일정(crew_shared_marathons)의 지역 · 장소 — 목록 지역 필터·지역 배지용 (없으면 null) */
+  raceRegion?: string | null;
+  raceLocation?: string | null;
 };
 
 /** 응원방 만들기에서 선택할 수 있는 기존 대회 일정(crew_shared_marathons) 항목 */

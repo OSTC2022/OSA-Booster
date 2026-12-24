@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { LiveCreateRoom } from "@/components/live-create-room";
-import { LiveDistanceChip, LiveStatusPill } from "@/components/live-badges";
+import { LiveRoomDirectory } from "@/components/live-room-directory";
 import { getSession, isPendingCrewMember } from "@/lib/auth";
-import { formatKoreanDate, todayKstDateKey } from "@/lib/kst";
+import { todayKstDateKey } from "@/lib/kst";
 import {
   SITE_KEYWORDS,
   SITE_LOCALE,
@@ -105,16 +104,15 @@ export default async function LiveListPage() {
         </p>
       </section>
 
-      {/* 응원방 목록 */}
-      <section className="space-y-2.5" data-testid="live-room-list-section">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-[14px] font-extrabold text-slate-800">
-            응원방 <span className="text-blue-600">{rooms.length}</span>
-          </h2>
-          <span className="text-[11px] font-bold text-slate-400">D-Day · LIVE · 종료</span>
-        </div>
-
-        {rooms.length === 0 ? (
+      {/* 응원방 목록 — 검색창 + 지역별 필터 칩 + 카드 지역 배지 (클라이언트 필터) */}
+      {rooms.length === 0 ? (
+        <section className="space-y-2.5" data-testid="live-room-list-section">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[14px] font-extrabold text-slate-800">
+              응원방 <span className="text-blue-600">0</span>
+            </h2>
+            <span className="text-[11px] font-bold text-slate-400">D-Day · LIVE · 종료</span>
+          </div>
           <div className="panel flex flex-col items-center gap-3 px-5 py-10 text-center" data-testid="live-empty">
             <div className="text-[30px]" aria-hidden="true">
               📡
@@ -127,45 +125,10 @@ export default async function LiveListPage() {
             </div>
             <LiveCreateRoom loggedIn={loggedIn} races={races} variant="empty" />
           </div>
-        ) : (
-          <ul className="grid gap-2.5" data-testid="live-room-list">
-            {rooms.map(({ room, runnerCount, cheerCount }) => (
-              <li key={room.id}>
-                <Link
-                  href={`/live/${room.share_code}`}
-                  data-testid={`live-room-card-${room.share_code}`}
-                  className="panel group flex items-center gap-3 p-3.5 transition hover:border-blue-300 hover:shadow-[0_18px_40px_-24px_rgba(37,99,235,0.4)] sm:p-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <LiveStatusPill room={room} todayKey={todayKey} />
-                      <LiveDistanceChip distanceKm={room.distance_km} />
-                      <span className="text-[11px] font-bold text-slate-400">
-                        러너 {runnerCount}명 · 응원 {cheerCount}
-                      </span>
-                    </div>
-                    <h3 className="mt-1.5 truncate text-[15px] font-extrabold tracking-tight text-slate-900 group-hover:text-blue-700 sm:text-[16.5px]">
-                      {room.title}
-                    </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] font-semibold text-slate-500">
-                      <span>
-                        {formatKoreanDate(room.race_date)} {room.start_time} 출발
-                      </span>
-                      {room.course_gpx_json ? <span className="text-blue-600">🗺 코스 지도</span> : <span>📏 진행 레일</span>}
-                    </div>
-                  </div>
-                  <span
-                    className="shrink-0 text-[20px] leading-none text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500"
-                    aria-hidden="true"
-                  >
-                    ›
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </section>
+      ) : (
+        <LiveRoomDirectory items={rooms} todayKey={todayKey} />
+      )}
 
       <p className="px-1 text-center text-[10.5px] text-slate-400">
         공유 링크를 받은 사람은 로그인 없이도 응원방을 보고 응원을 남길 수 있어요.
