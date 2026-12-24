@@ -36,7 +36,7 @@ const H_SLIDE_CLASS =
  * MY CARD 꾸미기 (공용 — /home MY CARD ⚙ 내 카드 설정 모달 · /account)
  *  · MY CREW ⚙ 설정 모달(crew-settings-gear)과 같은 배치 순서:
  *    헤더(✨ 카드 꾸미기 + 실시간 미리보기 라벨 + 요약 배지) → 단일 실시간 MY CARD 미리보기(preview) →
- *    [슬림 원형 프로필 사진 [교체][삭제] 줄] → 🎨 포인트 색상 · 상단 바 → 🖼️ 원형 프로필 테두리(신규 68px 슬라이드 · 개인 업적 해금제 12종) →
+ *    🎨 포인트 색상 · 상단 바 → 🖼️ 원형 프로필 테두리(신규 68px 슬라이드 · 개인 업적 해금제 12종) →
  *    🖼️ 카드 테두리 · 글로우 → 🏅 대표 PB 배너 톤 → 대표 뱃지 → 표시할 항목 → 꾸미기 저장
  *  · 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지·원형 프로필 테두리가 저장 전 즉시 미리보기에 반영
  *  · 4개 옵션(포인트 색상 / 카드 테두리 / 대표 PB 배너 톤 / 대표 뱃지)은 세로 그리드 대신 1줄 가로 슬라이드
@@ -55,7 +55,6 @@ export function CardCustomizer({
   badges,
   embedded = false,
   preview,
-  avatarRow,
   avatarSample,
   onAvatarFramePreviewChange,
 }: {
@@ -71,8 +70,6 @@ export function CardCustomizer({
   embedded?: boolean;
   /** 상단에 놓을 실시간 MY CARD 미리보기 (부모가 현재 선택값으로 렌더링해 전달) */
   preview?: ReactNode;
-  /** 미리보기 바로 아래 · 포인트 색상 위에 놓을 슬림 원형 프로필 사진 [교체][삭제] 줄 (⚙ 모달에서 전달) */
-  avatarRow?: ReactNode;
   /** 원형 프로필 테두리 칩 미리보기에 쓸 본인 이름·프로필 사진 */
   avatarSample?: { name: string; avatarUrl: string | null };
   /** 잠긴 테두리 미리보기까지 포함해 미리보기 테두리가 바뀔 때마다 부모 미리보기 카드에 알린다 */
@@ -175,9 +172,6 @@ export function CardCustomizer({
           </div>
         </div>
       ) : null}
-
-      {/* 1-1) 슬림 원형 프로필 사진 [교체] [삭제] 버튼 줄 — 포인트 색상 위, 미리보기 카드 안 원형과 중복 이미지 없이 버튼만 */}
-      {avatarRow ? <div data-testid="card-avatar-row-wrap">{avatarRow}</div> : null}
 
       {/* 2) 포인트 색상 · 상단 바: 컴팩트 가로 슬라이드 바 (9종 · 해금 먼저 · 잠김 뒤) */}
       <div className="mt-2.5">

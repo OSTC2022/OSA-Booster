@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { CardCustomizer } from "@/components/card-customizer";
 import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
+import { MemberAvatar } from "@/components/member-avatar";
 import { MemberCard, type MemberCardVdot } from "@/components/member-card";
 import { normalizeInstagramHandle } from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
@@ -333,7 +334,7 @@ export function MemberSettingsGear({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3.5" data-testid={`${testIdPrefix}-modal`}>
-          {/* 1) ✨ 카드 꾸미기 — 단일 MY CARD 미리보기 → 슬림 원형 프로필 사진 [교체][삭제] 줄 → 포인트 색상 → 원형 프로필 테두리 → 카드 테두리·글로우 → PB 배너 톤 → 대표 뱃지 → 표시 항목 → 저장 */}
+          {/* 1) ✨ 카드 꾸미기 — 단일 MY CARD 미리보기 → 포인트 색상 → 원형 프로필 테두리 → 카드 테두리·글로우 → PB 배너 톤 → 대표 뱃지 → 표시 항목 → 꾸미기 저장 */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3.5" data-testid={`${testIdPrefix}-style-section`}>
             <CardCustomizer
               embedded
@@ -350,48 +351,6 @@ export function MemberSettingsGear({
                 setAvatarFramePreview((prev) =>
                   prev && prev.id === frameId && prev.locked === locked ? prev : { id: frameId, locked },
                 )
-              }
-              avatarRow={
-                <div
-                  className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/40 px-2.5 py-1.5"
-                  data-testid={`${testIdPrefix}-avatar-section`}
-                >
-                  <span className="min-w-0 truncate text-[11.5px] font-extrabold text-slate-700">🖼️ 원형 프로필 사진</span>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid={`${testIdPrefix}-avatar-upload`}
-                      disabled={busy != null}
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="btn-ghost !px-2.5 !py-1 !text-[11px] disabled:opacity-50"
-                    >
-                      {busy === "avatar" ? "저장 중…" : avatar ? "교체" : "업로드"}
-                    </button>
-                    {avatar ? (
-                      <button
-                        type="button"
-                        data-testid={`${testIdPrefix}-avatar-delete`}
-                        disabled={busy != null}
-                        onClick={() => void removeAvatar()}
-                        className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                      >
-                        {busy === "avatarDelete" ? "삭제 중…" : "삭제"}
-                      </button>
-                    ) : null}
-                  </div>
-                  <input
-                    ref={avatarInputRef}
-                    type="file"
-                    accept="image/*"
-                    data-testid={`${testIdPrefix}-avatar-file`}
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) void uploadAvatar(file);
-                    }}
-                  />
-                </div>
               }
               preview={
                 <MemberCard
@@ -420,9 +379,67 @@ export function MemberSettingsGear({
             />
           </section>
 
+          {/* 1-2) 원형 프로필 사진 — ⚙ 크루 설정의 `원형 크루 심볼` 카드와 동일한 모양: 원형 미리보기 + 제목·설명 + [교체] [🗑️ 삭제] (꾸미기 저장 아래, 커버 배경 사진 위) */}
+          <section
+            className="rounded-2xl border border-sky-100 bg-white p-3"
+            data-testid={`${testIdPrefix}-avatar-section`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <MemberAvatar
+                  name={previewData.name}
+                  avatarUrl={avatar ?? null}
+                  size={36}
+                  frame={previewCardCustomization.avatarFrame}
+                  testId={`${testIdPrefix}-avatar-preview`}
+                />
+                <span className="min-w-0">
+                  <span className="block text-[11.5px] font-extrabold whitespace-nowrap text-slate-700">🖼️ 원형 프로필 사진</span>
+                  <span className="block truncate text-[10px] font-semibold text-slate-400">
+                    홈 · 프로필 · 크루원 목록에 표시
+                  </span>
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-avatar-upload`}
+                  disabled={busy != null}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                >
+                  {busy === "avatar" ? "저장 중…" : avatar ? "교체" : "업로드"}
+                </button>
+                {avatar ? (
+                  <button
+                    type="button"
+                    data-testid={`${testIdPrefix}-avatar-delete`}
+                    disabled={busy != null}
+                    onClick={() => void removeAvatar()}
+                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    {busy === "avatarDelete" ? "삭제 중…" : "🗑️ 삭제"}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              data-testid={`${testIdPrefix}-avatar-file`}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadAvatar(file);
+              }}
+            />
+          </section>
+
           {/* 2) 커버 배경 사진 — 간소화·하단 이동: 작은 썸네일 + [교체][삭제] + 안내 한 줄 (큰 이미지 박스 제거) */}
           <section
-            className="rounded-2xl border border-sky-100 bg-white px-3.5 py-2.5"
+            className="rounded-2xl border border-sky-100 bg-white p-3"
             data-testid={`${testIdPrefix}-cover-section`}
           >
             <div className="flex items-center gap-2.5">
