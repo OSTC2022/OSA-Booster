@@ -543,7 +543,26 @@ export function CrewSettingsGear({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3" data-testid={`${testIdPrefix}-modal`}>
-          {/* 1) 카드 꾸미기 — 맨 위 컴팩트 포인트 색상 슬라이드 바 → 실시간 MY CREW 미리보기 → 가로 슬라이드 옵션 */}
+          {/* 0) 원형 크루 엠블럼 테두리 — 모달 최상단 (MY CREW 카드 꾸미기 · 포인트 색상보다 위). 크루 업적 해금 프리셋 12종 컴팩트 가로 슬라이드 바 */}
+          <section
+            className="rounded-2xl border border-sky-100 bg-white p-3"
+            data-testid={`${testIdPrefix}-emblem-frame-wrap`}
+          >
+            <CrewEmblemFramePicker
+              crewId={crewId}
+              crewName={crewName || "크루"}
+              crewColor={crewColor}
+              crewAvatarUrl={avatar}
+              initialFrame={emblemFrame}
+              stats={emblemStatsEff}
+              highlighted={emblemHighlighted}
+              glow={emblemGlow}
+              onSaved={(next, stats) => onEmblemFrameSaved?.(next, stats)}
+              testIdPrefix={`${testIdPrefix}-emblem-frame`}
+            />
+          </section>
+
+          {/* 1) 카드 꾸미기 — 컴팩트 포인트 색상 슬라이드 바 → 실시간 MY CREW 미리보기 → 가로 슬라이드 옵션 */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-style-section`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11.5px] font-extrabold text-slate-700">✨ MY CREW 카드 꾸미기</span>
@@ -1112,26 +1131,7 @@ export function CrewSettingsGear({
             </div>
           </section>
 
-          {/* 1-2) 원형 크루 엠블럼 테두리 — 크루 업적 해금 프리셋 12종 (기본 2 + 업적 10) */}
-          <section
-            className="rounded-2xl border border-sky-100 bg-white p-3"
-            data-testid={`${testIdPrefix}-emblem-frame-wrap`}
-          >
-            <CrewEmblemFramePicker
-              crewId={crewId}
-              crewName={crewName || "크루"}
-              crewColor={crewColor}
-              crewAvatarUrl={avatar}
-              initialFrame={emblemFrame}
-              stats={emblemStatsEff}
-              highlighted={emblemHighlighted}
-              glow={emblemGlow}
-              onSaved={(next, stats) => onEmblemFrameSaved?.(next, stats)}
-              testIdPrefix={`${testIdPrefix}-emblem-frame`}
-            />
-          </section>
-
-          {/* 2) 크루 코드 · 초대링크 — 아이콘 + 짧은 라벨의 1줄 컴팩트 바 */}
+          {/* 크루 코드 · 초대링크 — 아이콘 + 짧은 라벨의 1줄 컴팩트 바 */}
           <section className="space-y-1.5 rounded-2xl border border-sky-100 bg-sky-50/50 p-2.5">
             <div className="flex items-center gap-1.5 rounded-xl border border-sky-100 bg-white px-2 py-1" data-testid={`${testIdPrefix}-code-section`}>
               <KeyIcon className="h-4 w-4 shrink-0 text-blue-600" />

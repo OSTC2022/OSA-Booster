@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CrewEmblem } from "@/components/crew-emblem";
 import { UnlockInfoBox } from "@/components/unlock-info";
@@ -17,10 +17,13 @@ import {
 
 /**
  * 원형 크루 엠블럼 테두리 선택 (크루장·운영진 전용) — 광장 ⚙ 설정 모달 · /crew 크루 관리 공용
- *  · 12종 프리셋(기본 무료 2 + 업적 해금 10)을 원형 미리보기 + 이름 + 상태(적용 중 / 해금됨 / 잠김)로 한눈에 표시
- *  · 잠긴 프리셋도 탭하면 미리보기가 바뀌고 아래 안내 박스에 "해금 조건 + 현재 진행률 + 남은 수치"가 즉시 보인다
+ *  · 컴팩트 가로 슬라이드 바: 1줄 가로 스크롤(flex-nowrap overflow-x-auto snap-x · 스크롤바 숨김)에
+ *    칩(너비 68px · 원형 미리보기 46px + 짧은 이름 1줄 + 아주 짧은 상태 1줄)을 나란히 — 390px 모바일에서 4개 이상 + 다음 칩 일부가 보인다
+ *  · 맨 위 미리보기는 슬림 1줄 바(원형 42px + 이름·상태 배지 + [적용] 버튼)로 압축해 모달 스크롤을 최소화
+ *  · 12종 프리셋(기본 무료 2 + 업적 해금 10) — 해금된 테두리 먼저 · 잠긴 테두리 뒤(lib/unlocked-first.ts)
+ *  · 잠긴 프리셋도 탭하면 미리보기가 바뀌고 바 바로 아래 안내 박스에 "해금 조건 + 현재 진행률 + 남은 수치"가 즉시 보인다
  *    (disabled 가 아니므로 모바일 터치에서도 탭 한 번으로 확인 가능 · 저장은 불가)
- *  · [테두리 적용] → POST /api/crew/emblem-frame — 서버가 실제 크루 업적을 재검증해 잠긴 프리셋은 403 으로 차단
+ *  · [적용] → POST /api/crew/emblem-frame — 서버가 실제 크루 업적을 재검증해 잠긴 프리셋은 403 으로 차단
  */
 export function CrewEmblemFramePicker({
   crewId,
@@ -74,6 +77,8 @@ export function CrewEmblemFramePicker({
     setStats(statsProp);
   }
 
+  const rowRef = useRef<HTMLDivElement>(null);
+
   const savedDisplay = useMemo(
     () =>
       resolveCrewEmblemDisplay({
@@ -105,6 +110,21 @@ export function CrewEmblemFramePicker({
   const pickedFrame = picked ? (CREW_EMBLEM_FRAMES.find((f) => f.id === picked) ?? null) : null;
   const pickedLocked = pickedFrame ? !crewEmblemFrameProgress(pickedFrame, stats).unlocked : false;
   const canApply = dirty && !pickedLocked && !busy;
+
+  // 현재(미리보기) 칩이 가로 화면 밖이면 첫 표시 때만 최소 거리로 끌어와 보이게 한다
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const activeEl = el.querySelector<HTMLElement>('[data-active="true"]');
+    if (!activeEl) return;
+    const r = el.getBoundingClientRect();
+    const a = activeEl.getBoundingClientRect();
+    if (r.width === 0 || a.width === 0) return;
+    if (a.left < r.left + 4 || a.right > r.right - 4) {
+      const max = Math.max(0, el.scrollWidth - el.clientWidth);
+      el.scrollLeft = Math.max(0, Math.min(max, el.scrollLeft + (a.left - r.left) - 8));
+    }
+  }, []);
 
   // 잠긴 프리셋 안내 박스가 모달 뷰포트 밖이면 부드럽게 보이도록 스크롤
   useEffect(() => {
@@ -169,7 +189,7 @@ export function CrewEmblemFramePicker({
       <div className="flex items-center justify-between gap-1">
         <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 원형 크루 엠블럼 테두리</span>
         <span
-          className="text-[10.5px] font-semibold text-slate-400"
+          className="truncate text-[10.5px] font-semibold text-slate-400"
           data-testid={`${testIdPrefix}-current`}
         >
           {savedDisplay.source === "selected"
@@ -182,9 +202,9 @@ export function CrewEmblemFramePicker({
         </span>
       </div>
 
-      {/* 현재(미리보기) 엠블럼 — 잠긴 프리셋을 탭하면 그 링으로 미리보기 */}
+      {/* 슬림 1줄 미리보기 바 — 현재(미리보기) 원형 + 이름·상태 배지 + [적용] */}
       <div
-        className="mt-1.5 flex items-center gap-3 rounded-xl border border-sky-100 bg-gradient-to-b from-sky-50/70 to-white px-3 py-2.5"
+        className="mt-1.5 flex items-center gap-2 rounded-xl border border-sky-100 bg-gradient-to-b from-sky-50/70 to-white px-2.5 py-1.5"
         data-testid={`${testIdPrefix}-preview`}
         data-preview-frame={previewVisualId}
       >
@@ -193,46 +213,54 @@ export function CrewEmblemFramePicker({
           color={crewColor}
           avatarUrl={crewAvatarUrl ?? null}
           visualId={previewVisualId}
-          size={60}
+          size={34}
           outerTestId={`${testIdPrefix}-preview-ring`}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[12.5px] font-extrabold text-slate-900">{previewFrame.label}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[12px] leading-tight font-extrabold text-slate-900">{previewFrame.label}</span>
             {lockedFrame ? (
               <span
-                className="rounded-full bg-amber-100 px-2 py-0.5 text-[9.5px] font-extrabold text-amber-700"
+                className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-amber-700"
                 data-testid={`${testIdPrefix}-preview-badge`}
               >
-                🔒 잠김 · 미리보기 전용
+                🔒 잠김 · 미리보기
               </span>
             ) : dirty ? (
               <span
-                className="rounded-full bg-blue-100 px-2 py-0.5 text-[9.5px] font-extrabold text-blue-700"
+                className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-blue-700"
                 data-testid={`${testIdPrefix}-preview-badge`}
               >
                 선택됨 · 적용 전
               </span>
             ) : (
               <span
-                className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-extrabold text-emerald-700"
+                className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-emerald-700"
                 data-testid={`${testIdPrefix}-preview-badge`}
               >
                 {autoSource ? "자동 적용 중" : "적용 중"}
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-[10.5px] leading-snug font-semibold text-slate-500">
-            {lockedFrame
-              ? `해금 조건 · ${lockedProgress?.condition} (${lockedProgress?.progressText})`
-              : previewFrame.desc}
+          <p className="mt-0.5 truncate text-[10px] leading-snug font-semibold text-slate-500">
+            {lockedFrame ? `해금 조건 · ${lockedProgress?.condition}` : previewFrame.desc}
           </p>
         </div>
+        <button
+          type="button"
+          data-testid={`${testIdPrefix}-apply`}
+          disabled={!canApply}
+          onClick={() => void applyFrame()}
+          className="btn-primary shrink-0 !h-7 !px-2.5 !py-0 !text-[11px] disabled:opacity-45"
+        >
+          {busy ? "저장 중…" : lockedFrame || pickedLocked ? "🔒 잠김" : dirty ? "적용" : "적용 중"}
+        </button>
       </div>
 
-      {/* 프리셋 12종 — 원형 미니 미리보기 + 이름 + 상태 (해금 먼저 · 잠김 뒤) */}
+      {/* 프리셋 12종 — 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) */}
       <div
-        className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-4"
+        ref={rowRef}
+        className="mt-2 flex flex-nowrap items-stretch gap-1.5 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="group"
         aria-label="원형 크루 엠블럼 테두리 선택"
         data-testid={`${testIdPrefix}-grid`}
@@ -258,8 +286,13 @@ export function CrewEmblemFramePicker({
                   ? `${frame.label} 테두리${isSaved ? " (적용 중)" : ""}`
                   : `${frame.label} 테두리 — 잠김. ${progress.condition} 달성 시 해금 (${progress.progressText})`
               }
+              title={
+                unlocked
+                  ? `${frame.label}${isSaved ? " · 적용 중" : ""}`
+                  : `${frame.label} — 잠김 · ${progress.condition} 달성 시 해금 (${progress.progressText})`
+              }
               onClick={() => pickFrame(frame.id)}
-              className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 pt-2 pb-1.5 text-center transition-colors ${
+              className={`flex w-[68px] shrink-0 snap-start flex-col items-center gap-0.5 rounded-xl border px-1 pt-1.5 pb-1 text-center transition-colors ${
                 isActive
                   ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                   : unlocked
@@ -272,11 +305,11 @@ export function CrewEmblemFramePicker({
                 color={crewColor}
                 avatarUrl={crewAvatarUrl ?? null}
                 visualId={frame.id}
-                size={40}
+                size={38}
                 className={unlocked ? "" : "opacity-75"}
               />
               <span
-                className={`mt-0.5 w-full truncate text-[10.5px] leading-tight font-extrabold ${
+                className={`mt-0.5 w-full truncate text-[10px] leading-tight font-extrabold ${
                   isActive ? "text-blue-700" : unlocked ? "text-slate-800" : "text-slate-400"
                 }`}
               >
@@ -285,21 +318,21 @@ export function CrewEmblemFramePicker({
               <span
                 data-testid={`${testIdPrefix}-status-${frame.id}`}
                 className={`w-full truncate text-[9px] leading-tight font-bold ${
-                  isSaved
-                    ? "text-emerald-600"
-                    : unlocked
-                      ? "text-slate-400"
-                      : "text-amber-600"
+                  isSaved ? "text-emerald-600" : unlocked ? "text-slate-400" : "text-amber-600"
                 }`}
               >
                 {!unlocked ? (
-                  <>🔒 {progress.condition.replace(" 이상", "").replace(" 진입", "")}</>
+                  <>🔒 잠김</>
                 ) : isSaved ? (
-                  autoSource ? "자동 적용 중" : "적용 중"
+                  autoSource ? (
+                    "자동"
+                  ) : (
+                    "적용"
+                  )
                 ) : isActive ? (
-                  "선택됨"
+                  "선택"
                 ) : (
-                  "해금됨"
+                  "해금"
                 )}
               </span>
             </button>
@@ -307,7 +340,7 @@ export function CrewEmblemFramePicker({
         })}
       </div>
 
-      {/* 잠긴 프리셋 탭 → 해금 조건 + 현재 진행률 안내 */}
+      {/* 잠긴 프리셋 탭 → 해금 조건 + 현재 진행률 안내 (슬라이드 바 바로 아래) */}
       {lockedFrame && lockedProgress ? (
         <UnlockInfoBox
           testId={`${testIdPrefix}-locked-info`}
@@ -345,28 +378,15 @@ export function CrewEmblemFramePicker({
       {savedMsg ? (
         <p
           data-testid={`${testIdPrefix}-msg`}
-          className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700"
+          className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700"
         >
           {savedMsg}
         </p>
       ) : null}
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="min-w-0 text-[10px] leading-snug font-semibold text-slate-400">
-          잠긴 테두리를 누르면 해금 조건과 진행률을 볼 수 있어요 · 잠금은 저장되지 않아요
-        </span>
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-apply`}
-          disabled={!canApply}
-          onClick={() => void applyFrame()}
-          className="btn-primary shrink-0 !h-8 !px-3.5 !py-0 !text-[12px] disabled:opacity-45"
-        >
-          {busy ? "저장 중…" : pickedLocked ? "🔒 잠김 — 선택 불가" : dirty ? "테두리 적용" : "적용 중"}
-        </button>
-      </div>
       <p className="mt-1 text-[9.5px] leading-snug font-semibold text-slate-400">
-        고르지 않으면 기존처럼 활성 점수 TOP 3 골드 · 목표 달성 글로우 · 기본 화이트로 자동 표시돼요.
+        잠긴 테두리를 누르면 해금 조건·진행률을 볼 수 있어요(저장되지 않음) · 고르지 않으면 활성 점수 TOP 3 골드 · 목표 달성
+        글로우 · 기본 화이트로 자동 표시돼요.
       </p>
     </div>
   );
