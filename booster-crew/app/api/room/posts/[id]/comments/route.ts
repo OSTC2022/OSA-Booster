@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
+import { after } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, scopedApprovedMember, str } from "@/lib/api";
 import { checkCommentRateLimit } from "@/lib/anti-spam";
 import { isCrewAdmin } from "@/lib/auth";
+import { notifyMembers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostCommentRow, CrewPostRow } from "@/lib/types";
 
@@ -43,6 +45,22 @@ export async function POST(
     .single();
   if (error || !data) return jsonError(error?.message ?? "댓글을 저장하지 못했습니다.", 500);
   const row = data as CrewPostCommentRow;
+  // 글 작성자에게 댓글 알림 (social 카테고리 · 인앱+웹 푸시 · 본인 댓글 제외)
+  const postAuthorId = post.author_id;
+  if (postAuthorId && postAuthorId !== member.id) {
+    after(async () => {
+      await notifyMembers({
+        memberIds: [postAuthorId],
+        category: "social",
+        type: "post_comment",
+        title: `${member.name} 님이 댓글을 남겼어요`,
+        body: content,
+        linkUrl: `/crews/${post.crew_id}/room/${post.id}`,
+        actorMemberId: member.id,
+        pushTag: `post_comment:${post.id}`,
+      });
+    });
+  }
   return jsonOk({
     comment: {
       id: row.id,

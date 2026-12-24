@@ -83,7 +83,7 @@ export async function loadSharedMarathonBundle(
   const todayKey = todayKstDateKey();
   const mode: "crew" | "lounge" = crew ? "crew" : "lounge";
 
-  const [eventsRes, signupsRes, pinsRes, crewsData] = await Promise.all([
+  const [eventsRes, signupsRes, pinsRes, crewsData, alertsRes] = await Promise.all([
     db.from("crew_shared_marathons").select("*").eq("is_hidden", false).order("event_date", { ascending: true }),
     db
       .from("crew_shared_marathon_signups")
@@ -93,15 +93,20 @@ export async function loadSharedMarathonBundle(
       ? db.from("crew_pinned_marathons").select("event_id").eq("crew_id", crew.id)
       : Promise.resolve({ data: [], error: null }),
     db.from("crews").select("id, name, color"),
+    viewer
+      ? db.from("marathon_alert_subscriptions").select("event_id").eq("member_id", viewer.id)
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (eventsRes.error) console.error("[shared-marathon] load events", eventsRes.error.message);
   if (signupsRes.error) console.error("[shared-marathon] load signups", signupsRes.error.message);
   if (pinsRes.error) console.error("[shared-marathon] load pins", pinsRes.error.message);
+  if (alertsRes.error) console.error("[shared-marathon] load alerts", alertsRes.error.message);
 
   const crewLookup = new Map(
     ((crewsData.data as { id: string; name: string; color: string }[]) ?? []).map((c) => [c.id, c]),
   );
   const pinnedIds = new Set(((pinsRes.data as { event_id: string }[]) ?? []).map((p) => p.event_id));
+  const alertIds = new Set(((alertsRes.data as { event_id: string }[]) ?? []).map((a) => a.event_id));
 
   const signupsByEvent = new Map<string, SharedMarathonSignupView[]>();
   for (const row of (signupsRes.data ?? []) as SignupJoinRow[]) {
@@ -164,6 +169,7 @@ export async function loadSharedMarathonBundle(
         signups,
         is_signed_up: Boolean(mine),
         my_distances: mine?.distances ?? [],
+        is_alert_subscribed: alertIds.has(row.id),
       };
     })
     .sort(compareSharedMarathonEvents);
@@ -274,6 +280,38 @@ export async function toggleSharedMarathonSignup(
     memberId: actor.id,
     memberName: actor.name,
   };
+}
+
+export async function toggleSharedMarathonAlert(
+  actor: CrewMemberRow,
+  eventId: string,
+): Promise<SharedMarathonResult<{ subscribed: boolean }>> {
+  const db = getDb();
+  const event = await loadEventForSignup(eventId);
+  if (!event) return { ok: false, error: "대회를 찾을 수 없습니다." };
+  if (event.is_hidden || normalizeStatus(event.status) === "cancelled") {
+    return { ok: false, error: "알림을 받을 수 없는 대회입니다." };
+  }
+  const { data: existing } = await db
+    .from("marathon_alert_subscriptions")
+    .select("id")
+    .eq("event_id", event.id)
+    .eq("member_id", actor.id)
+    .maybeSingle();
+  if (existing?.id) {
+    const { error } = await db.from("marathon_alert_subscriptions").delete().eq("id", existing.id);
+    if (error) return { ok: false, error: "접수 알림 해제에 실패했습니다." };
+    return { ok: true, subscribed: false };
+  }
+  const { error } = await db.from("marathon_alert_subscriptions").insert({
+    event_id: event.id,
+    member_id: actor.id,
+  });
+  if (error && error.code !== "23505") {
+    console.error("[shared-marathon] alert insert", error.message);
+    return { ok: false, error: "접수 알림 신청에 실패했습니다." };
+  }
+  return { ok: true, subscribed: true };
 }
 
 export async function updateSharedMarathonSignupDistances(

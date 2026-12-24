@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { getSession, sessionMemberForCrew } from "@/lib/auth";
 import {
@@ -14,6 +16,7 @@ import {
   toggleTrainingSignup,
   updateTrainingPlace,
 } from "@/lib/crew-training-data";
+import { getCrewApprovedMemberIds, notifyMembers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -82,6 +85,20 @@ export async function POST(request: Request) {
     case "save-week": {
       const result = await saveTrainingWeek(crewId, member, weekParam, body.days);
       if (!result.ok) return jsonError(result.error);
+      // 주간 훈련표 등록·수정 — 크루 승인 크루원 전체에게 (작성자 제외 · training ON/OFF 필터 · 인앱+웹 푸시)
+      after(async () => {
+        const memberIds = await getCrewApprovedMemberIds(crewId);
+        await notifyMembers({
+          memberIds,
+          category: "training",
+          type: "crew_training",
+          title: `🏃 '${crew.name}' 주간 훈련표가 업데이트됐어요`,
+          body: `${result.weekStart} 주간 훈련표를 확인해 보세요.`,
+          linkUrl: `/crews/${crewId}/training`,
+          actorMemberId: member.id,
+          pushTag: `crew_training:${crewId}:${result.weekStart}`,
+        });
+      });
       const bundle = await loadTrainingWeekBundle(crew, member, result.weekStart);
       return jsonOk({ bundle });
     }

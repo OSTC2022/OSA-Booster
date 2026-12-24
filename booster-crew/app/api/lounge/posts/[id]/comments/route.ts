@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
+import { after } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { checkCommentRateLimit } from "@/lib/anti-spam";
 import { isPlatformAdmin } from "@/lib/auth";
+import { notifyMembers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +20,9 @@ export async function POST(
   const { member, crew } = auth.session;
 
   const db = getDb();
-  const { data: post } = await db.from("crew_lounge_posts").select("id").eq("id", id).maybeSingle();
+  const { data: post } = await db.from("crew_lounge_posts").select("id, author_id, title").eq("id", id).maybeSingle();
   if (!post) return jsonError("글을 찾을 수 없습니다.", 404);
+  const postRow = post as { id: string; author_id: string | null; title?: string | null };
 
   const body = await readJsonBody(request);
   const content = str(body.content);
@@ -38,6 +41,21 @@ export async function POST(
     .single();
   if (error || !data) return jsonError(error?.message ?? "댓글을 저장하지 못했습니다.", 500);
   const row = data as { id: string; author_id: string | null; content: string; created_at: string };
+  // 글 작성자에게 댓글 알림 (social 카테고리 · 인앱+웹 푸시 · 본인 댓글 제외)
+  if (postRow.author_id && postRow.author_id !== member.id) {
+    after(async () => {
+      await notifyMembers({
+        memberIds: [postRow.author_id as string],
+        category: "social",
+        type: "post_comment",
+        title: `${member.name} 님이 광장 글에 댓글을 남겼어요`,
+        body: content,
+        linkUrl: `/lounge/${id}`,
+        actorMemberId: member.id,
+        pushTag: `lounge_comment:${id}`,
+      });
+    });
+  }
   return jsonOk({
     comment: {
       id: row.id,

@@ -196,6 +196,8 @@ export type SharedMarathonEventView = {
   signups: SharedMarathonSignupView[];
   is_signed_up: boolean;
   my_distances: string[];
+  /** 🔔 접수 알림 구독 여부 (접수 시작 D-1/당일 + 신청 대회 D-7/D-1 알림) */
+  is_alert_subscribed: boolean;
 };
 
 export type SharedMarathonBundle = {

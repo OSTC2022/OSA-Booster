@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isCrewAdmin, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/crew-events";
 import { loadCrewCalendarMonth, loadCrewDdayContext, withDdaySetting } from "@/lib/crew-events-server";
 import { invalidateTtlCache } from "@/lib/server-cache";
+import { getCrewApprovedMemberIds, notifyMembers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
 
   let previous: EventRow | null = null;
   let saved: EventRow | null = null;
+  let createdNew = false;
 
   if (id) {
     const { data: existingRow, error: fetchErr } = await db
@@ -188,6 +191,7 @@ export async function POST(request: Request) {
       return jsonError("일정을 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
     }
     saved = data as EventRow;
+    createdNew = true;
   }
 
   /* ── 크루 카드 D-Day 고정 연동 ── */
@@ -240,6 +244,27 @@ export async function POST(request: Request) {
     loadCrewDdayContext(updatedCrew),
   ]);
   revalidateCrewCards(crew.id);
+
+  // 새 일정 등록 — 크루 승인 크루원 전체에게 (작성자 제외 · schedule ON/OFF 필터 · 인앱+웹 푸시)
+  if (createdNew) {
+    after(async () => {
+      const memberIds = await getCrewApprovedMemberIds(crew.id);
+      const bodyParts = [
+        `[${eventTypeRaw}] ${eventDate}${startTime ? ` ${startTime}` : ""}`,
+        location ? `📍 ${location}` : "",
+      ].filter(Boolean);
+      await notifyMembers({
+        memberIds,
+        category: "schedule",
+        type: "crew_schedule",
+        title: `📅 '${crew.name}' 새 일정: ${title}`,
+        body: bodyParts.join(" · "),
+        linkUrl: `/crews/${crew.id}/calendar`,
+        actorMemberId: member.id,
+        pushTag: `crew_schedule:${saved?.id ?? "new"}`,
+      });
+    });
+  }
 
   return jsonOk({
     event: monthData.events.find((e) => e.id === saved.id) ?? null,

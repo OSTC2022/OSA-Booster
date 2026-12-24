@@ -5,7 +5,7 @@ import { checkPostRateLimit } from "@/lib/anti-spam";
 import { isCrewAdmin } from "@/lib/auth";
 import { nextPinOrder } from "@/lib/pin-order";
 import { parseRoomPostBody } from "@/lib/room-validate";
-import { notifySubscribers } from "@/lib/social";
+import { getCrewApprovedMemberIds, notifyMembers, notifySubscribers } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewPostRow } from "@/lib/types";
 
@@ -54,6 +54,22 @@ export async function POST(request: Request) {
       body: created.title,
       linkUrl: `/crews/${crewId}/room/${created.id}`,
     });
+    // 크루 공지(notice) — 크루 승인 크루원 전체에게 (작성자 제외 · notice ON/OFF 필터 · 인앱+웹 푸시)
+    if (value.category === "notice") {
+      const { data: crewRow } = await db.from("crews").select("name").eq("id", crewId).maybeSingle();
+      const crewName = (crewRow as { name?: string } | null)?.name ?? "크루";
+      const memberIds = await getCrewApprovedMemberIds(crewId);
+      await notifyMembers({
+        memberIds,
+        category: "notice",
+        type: "crew_notice",
+        title: `📢 '${crewName}' 새 공지: ${created.title}`,
+        body: created.content ? created.content.slice(0, 140) : null,
+        linkUrl: `/crews/${crewId}/room/${created.id}`,
+        actorMemberId: member.id,
+        pushTag: `crew_notice:${created.id}`,
+      });
+    }
   });
 
   return jsonOk({ post: created });

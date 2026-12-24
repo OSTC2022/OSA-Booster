@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { clearSessionCookie, isApprovedMember, isCrewAdmin, isPlatformAdmin, resolveManagedCrew } from "@/lib/auth";
 import {
@@ -9,6 +11,7 @@ import {
   MAX_CREWS_PER_MEMBER,
 } from "@/lib/crew-memberships";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
+import { notifyCrewApproved, notifyCrewJoinDecision } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -117,7 +120,22 @@ export async function POST(request: Request) {
       .eq("crew_id", actorCrew.id)
       .eq("join_status", "pending");
     if (error) return jsonError(error.message, 500);
+    // 신청자 본인에게 승인/거절 알림 (join 카테고리 · 인앱 + 웹 푸시 · 비차단)
+    after(async () => {
+      await notifyCrewJoinDecision({
+        crewId: actorCrew.id,
+        crewName: actorCrew.name,
+        applicantMemberId: id,
+        approved: nextStatus === "approved",
+        actorMemberId: actorMember.id,
+      });
+    });
     const autoApprovedCrew = nextStatus === "approved" ? await maybeAutoApproveCrew(actorCrew.id, actorCrew.plan) : false;
+    if (autoApprovedCrew) {
+      after(async () => {
+        await notifyCrewApproved({ crewId: actorCrew.id, crewName: actorCrew.name });
+      });
+    }
     return jsonOk({ status: nextStatus, autoApprovedCrew });
   }
 
@@ -138,6 +156,15 @@ export async function POST(request: Request) {
       .update({ status: "rejected", decided_at: nowIso, decided_by: actorMember.id })
       .eq("id", id);
     if (error) return jsonError(error.message, 500);
+    after(async () => {
+      await notifyCrewJoinDecision({
+        crewId: actorCrew.id,
+        crewName: actorCrew.name,
+        applicantMemberId: appRow.member_id,
+        approved: false,
+        actorMemberId: actorMember.id,
+      });
+    });
     return jsonOk({ status: "rejected", autoApprovedCrew: false });
   }
 
@@ -170,5 +197,17 @@ export async function POST(request: Request) {
     .eq("id", id);
   if (appError) return jsonError(appError.message, 500);
   const autoApprovedCrew = await maybeAutoApproveCrew(actorCrew.id, actorCrew.plan);
+  after(async () => {
+    await notifyCrewJoinDecision({
+      crewId: actorCrew.id,
+      crewName: actorCrew.name,
+      applicantMemberId: appRow.member_id,
+      approved: true,
+      actorMemberId: actorMember.id,
+    });
+    if (autoApprovedCrew) {
+      await notifyCrewApproved({ crewId: actorCrew.id, crewName: actorCrew.name });
+    }
+  });
   return jsonOk({ status: "approved", autoApprovedCrew });
 }

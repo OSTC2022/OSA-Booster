@@ -1,4 +1,5 @@
 import { randomInt } from "crypto";
+import { after } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { validateCustomCrewCode } from "@/lib/crew-code";
@@ -7,6 +8,7 @@ import { isValidPhone, normalizePhone } from "@/lib/format";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
+import { notifyCrewApprovalRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -130,6 +132,18 @@ export async function POST(request: Request) {
       ? "베이직(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인"
       : `베이직(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
   });
+
+  // 개설 승인 대기(pending) 크루 → 플랫폼 총관리자에게 승인 요청 알림 (join 카테고리 · 인앱+웹 푸시)
+  if ((crew.approval_status ?? "approved") === "pending") {
+    after(async () => {
+      await notifyCrewApprovalRequest({
+        crewId: crew.id,
+        crewName: crew.name,
+        actorMemberId: memberData.id,
+        actorName: name,
+      });
+    });
+  }
 
   const response = jsonOk({
     crew: { id: crew.id, name: crew.name, inviteCode: crew.invite_code, approvalStatus: crew.approval_status },

@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import {
   toggleCrewPinnedMarathon,
+  toggleSharedMarathonAlert,
   toggleSharedMarathonSignup,
   updateSharedMarathonSignupDistances,
 } from "@/lib/shared-marathon-data";
@@ -30,6 +31,12 @@ export async function POST(request: Request) {
         memberId: result.memberId,
         memberName: result.memberName,
       });
+    }
+    case "toggle-alert": {
+      if (!eventId) return jsonError("대회를 선택해 주세요.");
+      const result = await toggleSharedMarathonAlert(member, eventId);
+      if (!result.ok) return jsonError(result.error);
+      return jsonOk({ subscribed: result.subscribed });
     }
     case "update-distances": {
       if (!eventId) return jsonError("대회를 선택해 주세요.");

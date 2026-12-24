@@ -141,6 +141,8 @@ export type CrewMemberRow = {
   pb_details?: unknown;
   /** 내 러닝 기록 공개 여부 — true 공개(기본) / false 비공개(다른 크루원 프로필 카드에서 최근 러닝 기록 숨김) */
   records_public?: boolean | null;
+  /** 알림 종류별 ON/OFF JSONB — lib/notification-shared.ts (기본 '{}'=전부 ON) */
+  notification_prefs?: unknown;
   created_at: string;
   updated_at: string;
 };
@@ -310,6 +312,7 @@ export type CrewSharedMarathonRow = {
   location_label: string;
   region: string;
   registration_url: string | null;
+  registration_start_date?: string | null;
   registration_end_date: string | null;
   registration_period: string | null;
   distances: string[] | null;

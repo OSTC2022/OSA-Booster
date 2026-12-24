@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { validateCustomCrewCode } from "@/lib/crew-code";
 import {
@@ -7,6 +9,7 @@ import {
   MAX_CREWS_PER_MEMBER,
 } from "@/lib/crew-memberships";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
+import { notifyCrewApprovalRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
 
@@ -113,5 +116,16 @@ export async function POST(request: Request) {
       ? "베이직(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인"
       : "베이직(무료) 플랜으로 크루 개설 · 첫 신청자 포함 10명 도달 시 자동 승인",
   });
+  // 개설 승인 대기(pending) 크루 → 플랫폼 총관리자에게 승인 요청 알림 (join 카테고리 · 인앱+웹 푸시)
+  if ((crew.approval_status ?? "approved") === "pending") {
+    after(async () => {
+      await notifyCrewApprovalRequest({
+        crewId: crew.id,
+        crewName: crew.name,
+        actorMemberId: member.id,
+        actorName: member.name,
+      });
+    });
+  }
   return jsonOk({ crew: { id: crew.id, name: crew.name, inviteCode: crew.invite_code }, redirect: "/crew?created=1" });
 }

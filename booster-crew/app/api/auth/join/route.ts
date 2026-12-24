@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
@@ -73,12 +75,14 @@ export async function POST(request: Request) {
 
   // 가입 승인제 — 코드로 신청한 크루원은 크루장·운영진 승인 후 정식 합류
   const approvedNow = false;
-  // 크루장·운영진 우측 상단 🔔 알림
-  await notifyCrewJoinRequest({
-    crewId: crew.id,
-    crewName: crew.name,
-    actorMemberId: (created as CrewMemberRow).id,
-    actorName: name,
+  // 크루장·운영진 우측 상단 🔔 알림 (join 카테고리 · 인앱+웹 푸시)
+  after(async () => {
+    await notifyCrewJoinRequest({
+      crewId: crew.id,
+      crewName: crew.name,
+      actorMemberId: (created as CrewMemberRow).id,
+      actorName: name,
+    });
   });
 
   const response = jsonOk({

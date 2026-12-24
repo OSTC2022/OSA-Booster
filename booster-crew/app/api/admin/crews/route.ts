@@ -1,8 +1,10 @@
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isPlatformAdmin } from "@/lib/auth";
 import { isPlanAvailable } from "@/lib/plans";
+import { notifyCrewApproved } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewApprovalStatus, CrewMemberRow, CrewRow, CrewSubscriptionStatus } from "@/lib/types";
 
@@ -165,6 +167,13 @@ export async function POST(request: Request) {
     plan: patch.plan ?? crew.plan,
     note: eventNote,
   });
+
+  // 개설 승인 대기 → 승인으로 바뀌면 크루장·운영진에게 알림 (join 카테고리 · 인앱+웹 푸시)
+  if (patch.approval_status === "approved" && (crew.approval_status ?? "approved") === "pending") {
+    after(async () => {
+      await notifyCrewApproved({ crewId, crewName: crew.name, actorMemberId: auth.session.member.id });
+    });
+  }
 
   return jsonOk({ approvalStatus: patch.approval_status ?? crew.approval_status });
 }

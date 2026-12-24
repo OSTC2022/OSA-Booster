@@ -282,6 +282,24 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
     });
   }
 
+  async function toggleAlert(event: SharedMarathonEventView) {
+    setBusy(`alert-${event.id}`);
+    setMessage(null);
+    const result = await post<{ subscribed: boolean }>({ action: "toggle-alert", eventId: event.id });
+    setBusy(null);
+    if (!result.ok) {
+      setMessage({ type: "err", text: result.error });
+      return;
+    }
+    patchEvent(event.id, { is_alert_subscribed: result.subscribed });
+    setMessage({
+      type: "ok",
+      text: result.subscribed
+        ? `[${event.title}] 접수 시작 D-1·당일에 알림으로 알려 드려요.`
+        : `[${event.title}] 접수 알림을 해제했습니다.`,
+    });
+  }
+
   async function submitJoin(event: SharedMarathonEventView, distances: string[]) {
     const wasSignedUp = event.is_signed_up;
     const prevSnapshot = event;
@@ -715,6 +733,23 @@ export function SharedMarathonBoard({ initialBundle }: { initialBundle: SharedMa
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+                    {bundle.isLoggedIn ? (
+                      <button
+                        type="button"
+                        data-testid={`shared-marathon-alert-${event.id}`}
+                        aria-pressed={event.is_alert_subscribed}
+                        disabled={busy === `alert-${event.id}`}
+                        onClick={() => void toggleAlert(event)}
+                        title="대회 접수 시작 D-1·당일과 내 참여 대회 D-7·D-1에 알려 드려요"
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold transition-colors ${
+                          event.is_alert_subscribed
+                            ? "border-blue-300 bg-blue-50 text-blue-700"
+                            : "border-sky-100 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                        }`}
+                      >
+                        {event.is_alert_subscribed ? "🔔 접수 알림 중" : "🔔 접수 알림"}
+                      </button>
+                    ) : null}
                     {isCrewMode && canPinCrew ? (
                       <button
                         type="button"

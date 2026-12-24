@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/sync-marathons",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/cron/send-notifications",
+      "schedule": "0 0 * * *"
     }
   ]
 }

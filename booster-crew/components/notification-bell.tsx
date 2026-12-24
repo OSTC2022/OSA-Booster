@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MemberAvatar } from "@/components/member-avatar";
+import { NOTIFICATION_CATEGORIES } from "@/lib/notification-shared";
 
 type NotificationItem = {
   id: string;
@@ -15,6 +16,25 @@ type NotificationItem = {
   createdAt: string;
   actorName: string | null;
   actorAvatarUrl: string | null;
+};
+
+type PushState =
+  | "loading"
+  | "unsupported"
+  | "ios_install"
+  | "server_disabled"
+  | "denied"
+  | "subscribed"
+  | "unsubscribed";
+
+const PUSH_STATE_TEXT: Record<PushState, string> = {
+  loading: "확인 중…",
+  unsupported: "이 브라우저는 휴대폰 알림 미지원",
+  ios_install: "홈 화면에 추가 후 켤 수 있어요",
+  server_disabled: "알림 서버 준비 중",
+  denied: "차단됨 · 브라우저 설정에서 허용 필요",
+  subscribed: "구독중 · 이 기기로 알림이 와요",
+  unsubscribed: "꺼짐",
 };
 
 function relativeTime(iso: string): string {
@@ -47,11 +67,49 @@ function resolveNotificationLink(item: NotificationItem): string | null {
   }
 }
 
+function isIosDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+function isStandaloneMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.matchMedia?.("(display-mode: standalone)").matches) return true;
+  } catch {
+    /* ignore */
+  }
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+function isPushSupported(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window
+  );
+}
+
+/** VAPID 공개키(base64url) → Uint8Array */
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
 /**
  * 헤더 인앱 알림 종(🔔) + 미읽음 빨간 점 → 드롭다운 알림함.
  *  · 목록은 열 때 /api/notifications 에서 최신 20개를 읽는다.
  *  · 항목을 누르면 읽음 처리 후 해당 글로 이동, [전체 읽음] 지원.
  *  · 60초마다(화면이 보일 때) 미읽음 개수를 가볍게 동기화한다.
+ *  · 상단 컴팩트 바: [휴대폰 알림 받기] 웹 푸시 토글 + [⚙️ 설정] 종류별 ON/OFF 6종
  */
 export function NotificationBell({ initialUnread = 0, testId = "notification-bell" }: { initialUnread?: number; testId?: string }) {
   const router = useRouter();
@@ -62,6 +120,22 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  // 웹 푸시(휴대폰 알림) 상태
+  const [pushState, setPushState] = useState<PushState>("loading");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState<string | null>(null);
+
+  // 종류별 ON/OFF 설정
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [prefsError, setPrefsError] = useState<string | null>(null);
+  const [prefsBusy, setPrefsBusy] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const c of NOTIFICATION_CATEGORIES) initial[c.id] = true;
+    return initial;
+  });
 
   useEffect(() => {
     setUnread(initialUnread);
@@ -85,10 +159,65 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
     }
   }, []);
 
+  const loadPrefs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/notifications/preferences", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; preferences?: Record<string, boolean>; error?: string };
+      if (!res.ok || data.ok !== true || !data.preferences) {
+        throw new Error(data.error || "알림 설정을 불러오지 못했습니다.");
+      }
+      setPrefs({ ...data.preferences });
+      setPrefsLoaded(true);
+      setPrefsError(null);
+    } catch (err) {
+      setPrefsError(err instanceof Error ? err.message : "알림 설정을 불러오지 못했습니다.");
+    }
+  }, []);
+
+  /** 웹 푸시 지원·권한·서버키·구독 상태 판별 (패널을 열 때만 호출) */
+  const refreshPushState = useCallback(async () => {
+    if (!isPushSupported()) {
+      setPushState("unsupported");
+      return;
+    }
+    if (isIosDevice() && !isStandaloneMode()) {
+      setPushState("ios_install");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setPushState("denied");
+      return;
+    }
+    try {
+      const res = await fetch("/api/notifications/push/key", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; configured?: boolean; publicKey?: string | null };
+      if (!res.ok || data.ok !== true || !data.configured || !data.publicKey) {
+        setPushState("server_disabled");
+        return;
+      }
+    } catch {
+      setPushState("server_disabled");
+      return;
+    }
+    try {
+      // 이미 권한이 granted 일 때만 서비스워커를 등록한다 (초기 로드 성능 · 불필요한 팝업 방지)
+      let reg = await navigator.serviceWorker.getRegistration("/");
+      if (!reg && Notification.permission === "granted") {
+        reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      }
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      setPushState(sub && Notification.permission === "granted" ? "subscribed" : "unsubscribed");
+    } catch {
+      setPushState("unsubscribed");
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     void load();
-  }, [open, load]);
+    void loadPrefs();
+    void refreshPushState();
+  }, [open, load, loadPrefs, refreshPushState]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -168,6 +297,127 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
     }
   }
 
+  async function enablePush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      if (!isPushSupported()) {
+        setPushState("unsupported");
+        return;
+      }
+      if (isIosDevice() && !isStandaloneMode()) {
+        setPushState("ios_install");
+        return;
+      }
+      if (Notification.permission === "denied") {
+        setPushState("denied");
+        return;
+      }
+      const keyRes = await fetch("/api/notifications/push/key", { cache: "no-store" });
+      const keyData = (await keyRes.json().catch(() => ({}))) as { ok?: boolean; configured?: boolean; publicKey?: string | null };
+      const publicKey = keyData.publicKey ?? null;
+      if (!keyRes.ok || keyData.ok !== true || !keyData.configured || !publicKey) {
+        setPushState("server_disabled");
+        return;
+      }
+      let permission: NotificationPermission = Notification.permission;
+      if (permission !== "granted") permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushState(permission === "denied" ? "denied" : "unsubscribed");
+        setPushNotice("브라우저 알림 권한을 허용해야 휴대폰 알림을 받을 수 있어요.");
+        return;
+      }
+      let reg = await navigator.serviceWorker.getRegistration("/");
+      if (!reg) reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
+        });
+      }
+      const json = sub.toJSON();
+      const res = await fetch("/api/notifications/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: json.endpoint,
+          keys: json.keys,
+          userAgent: navigator.userAgent,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || data.ok !== true) throw new Error(data.error || "구독 저장에 실패했습니다.");
+      setPushState("subscribed");
+      setPushNotice("휴대폰 알림을 켰어요. 새 소식이 오면 이 기기로 알려 드릴게요.");
+    } catch {
+      setPushNotice("휴대폰 알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
+      await refreshPushState();
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await fetch("/api/notifications/push/subscribe", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint }),
+        }).catch(() => undefined);
+        await sub.unsubscribe().catch(() => undefined);
+      }
+      setPushState("unsubscribed");
+      setPushNotice("휴대폰 알림을 껐어요.");
+    } catch {
+      setPushNotice("휴대폰 알림을 끄지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function togglePref(category: string) {
+    if (prefsBusy) return;
+    const prev = prefs[category] !== false;
+    const next = !prev;
+    setPrefs((p) => ({ ...p, [category]: next }));
+    setPrefsBusy(category);
+    setPrefsError(null);
+    try {
+      const res = await fetch("/api/notifications/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: { [category]: next } }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; preferences?: Record<string, boolean>; error?: string };
+      if (!res.ok || data.ok !== true || !data.preferences) throw new Error(data.error || "저장에 실패했습니다.");
+      setPrefs({ ...data.preferences });
+    } catch (err) {
+      setPrefs((p) => ({ ...p, [category]: prev }));
+      setPrefsError(err instanceof Error ? err.message : "알림 설정을 저장하지 못했습니다.");
+    } finally {
+      setPrefsBusy(null);
+    }
+  }
+
+  const pushOn = pushState === "subscribed";
+  const pushToggleDisabled =
+    pushBusy ||
+    pushState === "loading" ||
+    pushState === "unsupported" ||
+    pushState === "ios_install" ||
+    pushState === "server_disabled" ||
+    pushState === "denied";
+
   return (
     <div ref={wrapRef} className="relative shrink-0">
       <button
@@ -222,6 +472,142 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
             >
               전체 읽음
             </button>
+          </div>
+
+          {/* 상단 컴팩트 바 — 휴대폰 알림 받기(웹 푸시) + ⚙️ 설정(알림 종류별 ON/OFF) */}
+          <div className="border-b border-sky-100 bg-white px-3.5 py-2.5" data-testid="notif-push-bar">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[12px] font-extrabold text-slate-800">휴대폰 알림 받기</p>
+                <p
+                  data-testid="notif-push-state"
+                  data-push-state={pushState}
+                  className="truncate text-[10.5px] font-semibold text-slate-500"
+                >
+                  {PUSH_STATE_TEXT[pushState]}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={pushOn}
+                  aria-label="휴대폰 알림 받기"
+                  data-testid="notif-push-toggle"
+                  disabled={pushToggleDisabled && !pushOn}
+                  onClick={() => void (pushOn ? disablePush() : enablePush())}
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors disabled:opacity-50 ${
+                    pushOn ? "border-blue-600 bg-blue-600" : "border-slate-300 bg-slate-200"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      pushOn ? "translate-x-[18px]" : "translate-x-[2px]"
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  data-testid="notif-settings-toggle"
+                  aria-expanded={prefsOpen}
+                  onClick={() => setPrefsOpen((v) => !v)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-extrabold transition-colors ${
+                    prefsOpen
+                      ? "border-blue-300 bg-blue-50 text-blue-700"
+                      : "border-sky-100 bg-white text-slate-600 hover:border-sky-300"
+                  }`}
+                >
+                  ⚙️ 설정
+                </button>
+              </div>
+            </div>
+
+            {pushState === "ios_install" ? (
+              <p
+                data-testid="notif-ios-hint"
+                className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-amber-800"
+              >
+                아이폰은 사파리 → 홈 화면에 추가 후 켤 수 있어요
+              </p>
+            ) : null}
+            {pushState === "denied" ? (
+              <p className="mt-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-rose-700">
+                브라우저 알림 권한이 차단돼 있어요. 주소창 옆 자물쇠 → 알림 → 허용으로 바꿔 주세요.
+              </p>
+            ) : null}
+            {pushState === "unsupported" ? (
+              <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-slate-500">
+                이 브라우저는 휴대폰 알림을 지원하지 않아요. 인앱 알림(🔔)은 그대로 받습니다.
+              </p>
+            ) : null}
+            {pushState === "server_disabled" ? (
+              <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-slate-500">
+                알림 서버 준비 중이에요. 준비되면 인앱 알림(🔔)과 함께 휴대폰으로도 알려 드릴게요.
+              </p>
+            ) : null}
+            {pushNotice ? (
+              <p
+                data-testid="notif-push-notice"
+                className="mt-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-blue-700"
+              >
+                {pushNotice}
+              </p>
+            ) : null}
+
+            {prefsOpen ? (
+              <div
+                className="mt-2.5 space-y-1.5 rounded-xl border border-sky-100 bg-sky-50/60 p-2.5"
+                data-testid="notif-prefs-panel"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-extrabold text-slate-700">알림 종류별 설정</p>
+                  <span className="text-[10px] font-semibold text-slate-400">끄면 인앱 · 푸시 모두 안 와요</span>
+                </div>
+                {prefsError ? (
+                  <p data-testid="notif-prefs-error" className="text-[10.5px] font-semibold text-rose-600">
+                    {prefsError}
+                  </p>
+                ) : null}
+                {!prefsLoaded && !prefsError ? (
+                  <p className="py-2 text-center text-[11px] text-slate-400">설정 불러오는 중…</p>
+                ) : null}
+                {prefsLoaded
+                  ? NOTIFICATION_CATEGORIES.map((c) => {
+                      const on = prefs[c.id] !== false;
+                      return (
+                        <div
+                          key={c.id}
+                          data-testid={`notif-pref-row-${c.id}`}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11.5px] font-bold leading-tight text-slate-800">{c.label}</p>
+                            <p className="mt-0.5 text-[10px] leading-tight text-slate-400">{c.description}</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={on}
+                            aria-label={`${c.label} 알림`}
+                            data-testid={`notif-pref-switch-${c.id}`}
+                            disabled={prefsBusy === c.id}
+                            onClick={() => void togglePref(c.id)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${
+                              on ? "border-blue-600 bg-blue-600" : "border-slate-300 bg-slate-200"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                                on ? "translate-x-[18px]" : "translate-x-[2px]"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })
+                  : null}
+              </div>
+            ) : null}
           </div>
 
           <div className="max-h-[60vh] overflow-y-auto" data-testid="notification-list">

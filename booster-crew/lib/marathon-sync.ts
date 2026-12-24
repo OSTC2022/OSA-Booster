@@ -481,7 +481,7 @@ function findExisting(
 
 function syncPayload(event: SyncedMarathonEvent, syncedAt: string) {
   const registrationOpen = event.status === 'open'
-  const { end } = parseMarathonRegistrationPeriod(event.registration_period)
+  const { start, end } = parseMarathonRegistrationPeriod(event.registration_period)
   return {
     source_key: event.source_key,
     catalog_key: event.catalog_key,
@@ -492,6 +492,7 @@ function syncPayload(event: SyncedMarathonEvent, syncedAt: string) {
     notes: event.notes,
     region: event.region,
     registration_open: registrationOpen,
+    registration_start_date: start,
     registration_end_date: end,
     distances: event.distances,
     registration_period: event.registration_period,

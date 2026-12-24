@@ -1,4 +1,5 @@
 import { randomInt } from "crypto";
+import { after } from "next/server";
 
 import {
   isEmailLike,
@@ -18,7 +19,7 @@ import { hashPassword } from "@/lib/password";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
-import { notifyCrewJoinRequest } from "@/lib/social";
+import { notifyCrewApprovalRequest, notifyCrewApproved, notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow, CrewTeamRow } from "@/lib/types";
 
@@ -256,13 +257,15 @@ export async function POST(request: Request) {
     }
 
     // 가입 승인제 — 승인된 크루는 크루장·운영진 승인 전까지 '승인 대기(pending)'
-    // 승인 대기 신청이면 크루장·운영진 우측 상단 🔔 알림
+    // 승인 대기 신청이면 크루장·운영진 우측 상단 🔔 알림 (join 카테고리 · 인앱 + 웹 푸시)
     if (joinStatus === "pending" && created) {
-      await notifyCrewJoinRequest({
-        crewId: crew.id,
-        crewName: crew.name,
-        actorMemberId: (created as { id: string }).id,
-        actorName: name,
+      after(async () => {
+        await notifyCrewJoinRequest({
+          crewId: crew.id,
+          crewName: crew.name,
+          actorMemberId: (created as { id: string }).id,
+          actorName: name,
+        });
       });
     }
     let approvalStatus = crew.approval_status ?? "approved";
@@ -287,6 +290,10 @@ export async function POST(request: Request) {
             event_type: "status_changed",
             plan: crew.plan,
             note: `승인 크루원 ${count}명 도달 — 개설 자동 승인`,
+          });
+          // 개설 자동 승인 → 크루장·운영진에게 알림 (join 카테고리 · 인앱+웹 푸시)
+          after(async () => {
+            await notifyCrewApproved({ crewId: crew.id, crewName: crew.name });
           });
         }
       }
@@ -410,6 +417,18 @@ export async function POST(request: Request) {
       ? `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 베타 테스트 기간 개설 즉시 정식 승인`
       : `${getPlan("basic").name}(무료) 플랜으로 크루 개설 · 첫 신청자 포함 ${CREW_APPROVAL_THRESHOLD}명 도달 시 자동 승인`,
   });
+
+  // 개설 승인 대기(pending) 크루 → 플랫폼 총관리자에게 승인 요청 알림 (join 카테고리 · 인앱+웹 푸시)
+  if (crewApprovalStatus === "pending") {
+    after(async () => {
+      await notifyCrewApprovalRequest({
+        crewId: crew.id,
+        crewName: crew.name,
+        actorMemberId: created.id,
+        actorName: name,
+      });
+    });
+  }
 
   const response = jsonOk({
     member: { id: created.id, name },
