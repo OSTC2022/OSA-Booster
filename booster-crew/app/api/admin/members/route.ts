@@ -132,7 +132,8 @@ export async function POST(request: Request) {
   }
 
   const nowIso = new Date().toISOString();
-  const crewRoleForRow = role === "owner" ? "manager" : role; // 크루장은 아래 RPC 로 위임
+  // 크루장(owner): 기존 크루장이면 그대로 owner, 새 크루장이면 먼저 manager 로 둔 뒤 RPC 로 위임한다
+  const crewRoleForRow = role === "owner" ? (isTargetOwner ? "owner" : "manager") : role;
 
   // 1) crew_members 갱신 — DB 트리거가 멤버십 삭제/생성/역할·상태를 자동 동기화
   const { error: memberError } = await db
@@ -206,7 +207,7 @@ export async function POST(request: Request) {
   }
 
   // 3) 크루장(owner) 지정 — 기존 크루장은 운영진으로 전환
-  if (role === "owner" && crew.owner_member_id !== memberId) {
+  if (role === "owner" && !isTargetOwner) {
     const { error: transferError } = await db.rpc("crew_transfer_owner", {
       p_crew_id: crewId,
       p_actor_member_id: auth.session.member.id,
@@ -217,13 +218,24 @@ export async function POST(request: Request) {
       console.error("[admin/members] crew_transfer_owner", transferError.message);
       return jsonError(`크루장 지정에 실패했습니다: ${transferError.message}`, 500);
     }
-    // 이 크루의 다른 owner 멤버십도 운영진으로 정리(다중 크루 크루장이던 경우 포함)
+  } else if (role === "owner" && crew.owner_member_id !== memberId) {
+    // 이미 크루장 역할이지만 crews.owner_member_id 가 비어/다른 경우 — 연결만 맞춘다
+    await db.from("crews").update({ owner_member_id: memberId, updated_at: nowIso }).eq("id", crewId);
+  }
+  if (role === "owner") {
+    // 이 크루의 다른 owner 멤버십·레코드도 운영진으로 정리(다중 크루 크루장이던 경우 포함)
     await db
       .from("crew_memberships")
       .update({ role: "manager", updated_at: nowIso })
       .eq("crew_id", crewId)
       .eq("role", "owner")
       .neq("member_id", memberId);
+    await db
+      .from("crew_members")
+      .update({ crew_role: "manager", updated_at: nowIso })
+      .eq("crew_id", crewId)
+      .eq("crew_role", "owner")
+      .neq("id", memberId);
   }
 
   // 4) 가민 연결 행의 대표 크루도 새 주 크루를 따라간다
