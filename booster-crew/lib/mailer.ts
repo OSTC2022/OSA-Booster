@@ -12,7 +12,7 @@ import { resolveSiteUrl } from "@/lib/site-url";
  *  · 기본값은 Resend 테스트용 주소(onboarding@resend.dev). 도메인(crewone.co.kr) 인증 전에는
  *    Resend 계정 주소로만 테스트 발송이 되고, 인증 후에는 MAIL_FROM 을
  *    '"크루원 (CrewOne)" <noreply@crewone.co.kr>' 로 지정하면 모든 수신자에게 발송된다.
- *  · MAIL_REPLY_TO(선택)가 있으면 답장 주소를 그쪽으로 돌린다(예: allakj11@gmail.com).
+ *  · MAIL_REPLY_TO(선택)가 있으면 답장 주소를 그쪽으로 돌린다(예: contact@crewone.co.kr).
  */
 
 export const MAIL_FROM_NAME_DEFAULT = "크루원 (CrewOne)";

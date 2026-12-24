@@ -1146,8 +1146,8 @@ function LandingFooter() {
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
             전국 러닝 크루가 모이는 크루원 — 가민 자동 연동·크루방·광장·훈련표·대회 일정
           </p>
-          <a href="mailto:allakj11@gmail.com" className="mt-2 inline-flex text-[12px] font-bold text-slate-500 hover:text-blue-700">
-            운영 문의 · allakj11@gmail.com
+          <a href="mailto:contact@crewone.co.kr" className="mt-2 inline-flex text-[12px] font-bold text-slate-500 hover:text-blue-700">
+            운영 문의 · contact@crewone.co.kr
           </a>
         </div>
         <nav

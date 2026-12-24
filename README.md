@@ -84,7 +84,7 @@ Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `http
 | `NEXT_PUBLIC_SITE_URL` | `https://crewone.co.kr` |
 | `RESEND_API_KEY` | (선택) Resend API 키 — 가입 인증번호·비밀번호 찾기 메일 자동 발송 |
 | `MAIL_FROM` | (선택) 보내는 주소. 도메인 인증 후 `"크루원 (CrewOne)" <noreply@crewone.co.kr>` · 비우면 `onboarding@resend.dev`(Resend 계정 이메일로만 테스트 발송) |
-| `MAIL_REPLY_TO` | (선택) 답장 받을 주소 (예: `allakj11@gmail.com`) |
+| `MAIL_REPLY_TO` | (선택) 답장 받을 주소 (예: `contact@crewone.co.kr`) |
 | `SMTP_URL` | (선택) Resend 대신 SMTP로 발송할 때 (예: `smtps://user:pass@host:465`) |
 | `ONESTEP_GARMIN_CONNECT_URL` | `https://onesteptc.com/api/garmin/connect` (기본값 내장) |
 

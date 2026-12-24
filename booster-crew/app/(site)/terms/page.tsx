@@ -144,7 +144,7 @@ export default function TermsPage() {
           </p>
           <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
             <div className="font-extrabold text-slate-800">CrewOne</div>
-            <div className="mt-1 text-slate-600">이메일: <a href="mailto:allakj11@gmail.com" className="font-bold text-blue-700 hover:underline">allakj11@gmail.com</a></div>
+            <div className="mt-1 text-slate-600">이메일: <a href="mailto:contact@crewone.co.kr" className="font-bold text-blue-700 hover:underline">contact@crewone.co.kr</a></div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
         </article>

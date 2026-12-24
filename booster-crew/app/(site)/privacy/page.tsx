@@ -155,7 +155,7 @@ export default function PrivacyPage() {
           <h2 className="text-[15px] font-extrabold text-slate-900">10. 개인정보 보호책임자 및 문의처</h2>
           <div className="mt-2 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-[12.5px]">
             <div className="font-extrabold text-slate-800">CrewOne</div>
-            <div className="mt-1 text-slate-600">개인정보 관련 문의: <a href="mailto:allakj11@gmail.com" className="font-bold text-blue-700 hover:underline">allakj11@gmail.com</a></div>
+            <div className="mt-1 text-slate-600">개인정보 관련 문의: <a href="mailto:contact@crewone.co.kr" className="font-bold text-blue-700 hover:underline">contact@crewone.co.kr</a></div>
             <div className="mt-0.5 text-slate-500">시행일: {UPDATED}</div>
           </div>
           <p className="mt-2 text-[11.5px] text-slate-500">

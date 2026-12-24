@@ -14,11 +14,11 @@ export function SiteFooter() {
             시계 자동 연동·크루방·광장·주간 훈련표·대회 일정까지 한 곳에서 함께 달려요.
           </p>
           <a
-            href="mailto:allakj11@gmail.com"
+            href="mailto:contact@crewone.co.kr"
             data-testid="footer-contact"
             className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-blue-700"
           >
-            운영 문의 · allakj11@gmail.com
+            운영 문의 · contact@crewone.co.kr
           </a>
         </div>
 
