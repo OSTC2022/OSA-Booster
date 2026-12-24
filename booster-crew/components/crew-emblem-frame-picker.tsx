@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { CrewEmblem } from "@/components/crew-emblem";
 import { UnlockInfoBox } from "@/components/unlock-info";
+import { sortUnlockedFirst } from "@/lib/unlocked-first";
 import {
   CREW_EMBLEM_FRAMES,
   crewEmblemFrameProgress,
@@ -97,6 +98,8 @@ export function CrewEmblemFramePicker({
   const previewFrame = CREW_EMBLEM_FRAMES.find((f) => f.id === previewVisualId) ?? CREW_EMBLEM_FRAMES[0];
   const lockedFrame = lockedId ? (CREW_EMBLEM_FRAMES.find((f) => f.id === lockedId) ?? null) : null;
   const lockedProgress = lockedFrame ? crewEmblemFrameProgress(lockedFrame, stats) : null;
+  // 해금된(사용 가능한) 테두리를 앞으로, 잠긴 테두리를 뒤로 — 각 그룹 안에서는 기존 프리셋 순서 유지
+  const sortedFrames = sortUnlockedFirst(CREW_EMBLEM_FRAMES, (f) => crewEmblemFrameProgress(f, stats).unlocked);
 
   const dirty = picked !== savedStored;
   const pickedFrame = picked ? (CREW_EMBLEM_FRAMES.find((f) => f.id === picked) ?? null) : null;
@@ -227,14 +230,15 @@ export function CrewEmblemFramePicker({
         </div>
       </div>
 
-      {/* 프리셋 12종 — 원형 미니 미리보기 + 이름 + 상태 */}
+      {/* 프리셋 12종 — 원형 미니 미리보기 + 이름 + 상태 (해금 먼저 · 잠김 뒤) */}
       <div
         className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-4"
         role="group"
         aria-label="원형 크루 엠블럼 테두리 선택"
         data-testid={`${testIdPrefix}-grid`}
+        data-sorted="unlocked-first"
       >
-        {CREW_EMBLEM_FRAMES.map((frame) => {
+        {sortedFrames.map((frame) => {
           const progress = crewEmblemFrameProgress(frame, stats);
           const unlocked = progress.unlocked;
           const isActive = previewVisualId === frame.id;

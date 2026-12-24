@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { BadgeEmblem } from "@/components/badge-emblem";
+import { ColorSlideBar } from "@/components/color-slide-bar";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MileageThemeBox, MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewEmblemFramePicker } from "@/components/crew-emblem-frame-picker";
@@ -13,6 +14,7 @@ import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
 import { UnlockInfoBox } from "@/components/unlock-info";
 import { normalizeCrewCodeInput, validateCustomCrewCode } from "@/lib/crew-code";
+import { sortUnlockedFirst } from "@/lib/unlocked-first";
 import {
   CREW_MILEAGE_THEMES,
   crewMileageThemeProgress,
@@ -245,6 +247,14 @@ export function CrewSettingsGear({
     ...(unlockStats.unlockAll ? { unlockAll: true } : {}),
   };
   const unlockedThemeCount = CREW_MILEAGE_THEMES.filter((t) => isCrewMileageThemeUnlocked(t, missionStats)).length;
+  // 해금된(사용 가능한) 꾸미기 옵션을 앞으로, 잠긴 옵션을 뒤로 — 각 그룹 안에서는 기존 정의 순서 유지
+  const topColorOptions = sortUnlockedFirst(CREW_CARD_TOP_COLORS, (o) =>
+    isCrewCardTierUnlocked(o.tier, unlockStats),
+  );
+  const glowOptions = sortUnlockedFirst(CREW_CARD_GLOWS, (o) => isCrewCardTierUnlocked(o.tier, unlockStats));
+  const mileageThemeOptions = sortUnlockedFirst(CREW_MILEAGE_THEMES, (t) =>
+    crewMileageThemeProgress(t, missionStats).unlocked,
+  );
   const lockedTheme = lockedThemeId ? getCrewMileageTheme(lockedThemeId) : null;
   const lockedThemeProgress = lockedTheme ? crewMileageThemeProgress(lockedTheme, missionStats) : null;
   // 원형 크루 엠블럼 테두리 해금 통계 — 순위·정기런·크루 뱃지 수는 emblemStats, 나머지는 실측 통계로 보완
@@ -533,13 +543,73 @@ export function CrewSettingsGear({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3" data-testid={`${testIdPrefix}-modal`}>
-          {/* 1) 카드 꾸미기 — 상단 실시간 MY CREW 미리보기 + 가로 슬라이드 옵션 */}
+          {/* 1) 카드 꾸미기 — 맨 위 컴팩트 포인트 색상 슬라이드 바 → 실시간 MY CREW 미리보기 → 가로 슬라이드 옵션 */}
           <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-style-section`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11.5px] font-extrabold text-slate-700">✨ MY CREW 카드 꾸미기</span>
               <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
                 🎖️ 크루 뱃지 {earnedCount}개 획득
               </span>
+            </div>
+
+            {/* 0) 포인트 색상 · 상단 바 — 맨 위 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) */}
+            <div className="mt-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_CARD_TOP_COLORS.find((o) => o.id === resolved.topColor)?.label ?? "크루 대표색"}
+                </span>
+              </div>
+              <ColorSlideBar
+                items={topColorOptions.map((o) => ({
+                  id: o.id,
+                  label: o.label,
+                  background: crewCardTopBarBackground(o.id, crewColor),
+                  unlocked: isCrewCardTierUnlocked(o.tier, unlockStats),
+                  active: resolved.topColor === o.id,
+                  lockHint: crewCardTierLockLabel(o.tier),
+                }))}
+                testId={(id) => `${testIdPrefix}-topcolor-${id}`}
+                rowTestId={`${testIdPrefix}-topcolor-row`}
+                ariaLabel="포인트 색상"
+                onSelect={(id, unlocked) => {
+                  if (unlocked) {
+                    setStyle((cur) => ({ ...cur, topColor: id }));
+                    setLockedStyle(null);
+                  } else {
+                    setLockedStyle({ group: "topColor", id });
+                  }
+                }}
+              />
+              {lockedStyle?.group === "topColor"
+                ? (() => {
+                    const o = CREW_CARD_TOP_COLORS.find((x) => x.id === lockedStyle.id);
+                    if (!o) return null;
+                    const p = crewCardTierProgress(o.tier, unlockStats);
+                    const bg = crewCardTopBarBackground(o.id, crewColor);
+                    return (
+                      <UnlockInfoBox
+                        testId={`${testIdPrefix}-unlock-info`}
+                        closeTestId={`${testIdPrefix}-unlock-info-close`}
+                        progressTestId={`${testIdPrefix}-unlock-info-progress`}
+                        progressTextTestId={`${testIdPrefix}-unlock-info-progress-text`}
+                        title={`${o.label} · 포인트 색상`}
+                        condition={p.condition}
+                        pct={p.pct}
+                        progressText={p.progressText}
+                        barBackground={bg}
+                        preview={
+                          <span
+                            aria-hidden="true"
+                            className="block h-4 w-9 rounded-md"
+                            style={{ background: bg }}
+                          />
+                        }
+                        onClose={() => setLockedStyle(null)}
+                      />
+                    );
+                  })()
+                : null}
             </div>
 
             {/* 실시간 미리보기 */}
@@ -654,101 +724,9 @@ export function CrewSettingsGear({
               </div>
             </div>
 
-            {/* 포인트 색상 · 상단 바 */}
-            <div className="mt-3">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
-                <span className="text-[10.5px] font-semibold text-slate-400">
-                  {CREW_CARD_TOP_COLORS.find((o) => o.id === resolved.topColor)?.label ?? "크루 대표색"}
-                </span>
-              </div>
-              <div className={H_SLIDE_CLASS} role="group" aria-label="포인트 색상" data-testid={`${testIdPrefix}-topcolor-row`}>
-                {CREW_CARD_TOP_COLORS.map((o) => {
-                  const unlocked = isCrewCardTierUnlocked(o.tier, unlockStats);
-                  const active = resolved.topColor === o.id;
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      data-testid={`${testIdPrefix}-topcolor-${o.id}`}
-                      data-locked={unlocked ? "false" : "true"}
-                      data-selected={active ? "true" : "false"}
-                      aria-pressed={active}
-                      aria-label={unlocked ? o.label : `${o.label} — 잠김. ${crewCardTierLockLabel(o.tier)}. 누르면 해금 조건과 진행률을 볼 수 있어요`}
-                      title={unlocked ? o.label : crewCardTierLockLabel(o.tier)}
-                      onClick={() => {
-                        if (unlocked) {
-                          setStyle((cur) => ({ ...cur, topColor: o.id }));
-                          setLockedStyle(null);
-                        } else {
-                          setLockedStyle({ group: "topColor", id: o.id });
-                        }
-                      }}
-                      className={`w-[96px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                        active
-                          ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
-                          : unlocked
-                            ? "border-sky-100 bg-white hover:border-blue-300"
-                            : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
-                      }`}
-                    >
-                      <span
-                        className={`block h-4 w-full rounded-md ${unlocked ? "" : "opacity-35 grayscale"}`}
-                        style={{ background: crewCardTopBarBackground(o.id, crewColor) }}
-                        aria-hidden="true"
-                      />
-                      <span
-                        className={`mt-1 flex items-center justify-between gap-1 text-[10.5px] leading-tight font-extrabold ${
-                          active ? "text-blue-700" : unlocked ? "text-slate-700" : "text-slate-400"
-                        }`}
-                      >
-                        <span className="truncate">
-                          {unlocked ? "" : "🔒 "}
-                          {o.label}
-                        </span>
-                        {active ? <span aria-hidden="true">✓</span> : null}
-                      </span>
-                      {!unlocked ? (
-                        <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
-                          {crewCardTierLockLabel(o.tier)}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-              {lockedStyle?.group === "topColor"
-                ? (() => {
-                    const o = CREW_CARD_TOP_COLORS.find((x) => x.id === lockedStyle.id);
-                    if (!o) return null;
-                    const p = crewCardTierProgress(o.tier, unlockStats);
-                    const bg = crewCardTopBarBackground(o.id, crewColor);
-                    return (
-                      <UnlockInfoBox
-                        testId={`${testIdPrefix}-unlock-info`}
-                        closeTestId={`${testIdPrefix}-unlock-info-close`}
-                        progressTestId={`${testIdPrefix}-unlock-info-progress`}
-                        progressTextTestId={`${testIdPrefix}-unlock-info-progress-text`}
-                        title={`${o.label} · 포인트 색상`}
-                        condition={p.condition}
-                        pct={p.pct}
-                        progressText={p.progressText}
-                        barBackground={bg}
-                        preview={
-                          <span
-                            aria-hidden="true"
-                            className="block h-4 w-9 rounded-md"
-                            style={{ background: bg }}
-                          />
-                        }
-                        onClose={() => setLockedStyle(null)}
-                      />
-                    );
-                  })()
-                : null}
-            </div>
+            {/* 포인트 색상 · 상단 바는 미리보기 위(섹션 상단)로 이동됨 */}
 
-            {/* 테두리 · 글로우 */}
+            {/* 테두리 · 글로우 — 해금 먼저 · 잠김 뒤 */}
             <div className="mt-2">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 테두리 · 글로우</span>
@@ -756,8 +734,8 @@ export function CrewSettingsGear({
                   {CREW_CARD_GLOWS.find((o) => o.id === resolved.glow)?.label ?? "기본"}
                 </span>
               </div>
-              <div className={H_SLIDE_CLASS} role="group" aria-label="테두리 글로우" data-testid={`${testIdPrefix}-glow-row`}>
-                {CREW_CARD_GLOWS.map((o) => {
+              <div className={H_SLIDE_CLASS} role="group" aria-label="테두리 글로우" data-testid={`${testIdPrefix}-glow-row`} data-sorted="unlocked-first">
+                {glowOptions.map((o) => {
                   const unlocked = isCrewCardTierUnlocked(o.tier, unlockStats);
                   const active = resolved.glow === o.id;
                   const swatchGlow = crewCardGlowClass(o.id);
@@ -859,8 +837,9 @@ export function CrewSettingsGear({
                 role="group"
                 aria-label="마일리지 창 색상"
                 data-testid={`${testIdPrefix}-mileage-theme-row`}
+                data-sorted="unlocked-first"
               >
-                {CREW_MILEAGE_THEMES.map((theme) => {
+                {mileageThemeOptions.map((theme) => {
                   const themeProgress = crewMileageThemeProgress(theme, missionStats);
                   const unlocked = themeProgress.unlocked;
                   const active = resolved.mileageTheme === theme.id;

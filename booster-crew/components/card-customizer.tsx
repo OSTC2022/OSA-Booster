@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 
 import { BadgeEmblem } from "@/components/badge-emblem";
+import { ColorSlideBar } from "@/components/color-slide-bar";
 import { UnlockInfoBox } from "@/components/unlock-info";
+import { sortUnlockedFirst } from "@/lib/unlocked-first";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
   CARD_FRAMES,
@@ -19,15 +21,16 @@ import {
   type MemberCardCustomization,
 } from "@/lib/card-custom";
 
-/** 4개 옵션 그룹 공통 — 1줄 가로 슬라이드 (세로로 늘어지지 않게 snap-x 가로 스크롤) */
+/** 옵션 그룹 공통 — 1줄 가로 슬라이드 (세로로 늘어지지 않게 snap-x 가로 스크롤) */
 const H_SLIDE_CLASS =
   "flex flex-nowrap items-stretch gap-2 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 /**
  * MY CARD 꾸미기 (공용 — /account 카드 꾸미기 · /home MY CARD ⚙ 내 카드 설정 모달)
- *  · 상단에 실시간 MY CARD 미리보기(preview) — 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 반영
+ *  · 맨 위에 컴팩트 포인트 색상 슬라이드 바 → 바로 아래 실시간 MY CARD 미리보기(preview) — 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 반영
  *  · 4개 옵션(포인트 색상 / 카드 테두리 / 대표 PB 배너 톤 / 대표 뱃지)은 세로 그리드 대신 1줄 가로 슬라이드
  *  · 뱃지 획득 수 / 이번 달 거리 / Sub-3 에 따라 해금되는 옵션만 선택 가능 (잠긴 옵션은 🔒 + 조건 표시)
+ *  · 각 옵션 줄은 해금된(사용 가능한) 항목이 먼저, 잠긴 항목이 뒤로 — 그룹 안에서는 기존 순서 유지
  */
 export function CardCustomizer({
   value,
@@ -80,6 +83,12 @@ export function CardCustomizer({
   // 운영자 꾸미기 전체 해금(adminUnlockAll) — 모든 티어 잠금 해제
   const unlockStats: CardUnlockStats = value.adminUnlockAll ? { ...stats, unlockAll: true } : stats;
   const statsLabel = `🏅 획득 뱃지 ${stats.earnedBadges}개 · 이번 달 ${Math.round(stats.monthKm * 10) / 10}km${stats.hasSub3 ? " · Sub-3" : ""}${value.adminUnlockAll ? " · 🔓 전체 해금" : ""}`;
+  // 해금된(사용 가능한) 옵션을 앞으로, 잠긴 옵션을 뒤로 — 각 그룹 안에서는 기존 정의 순서 유지(ref=解禁 우선)
+  const unlockedFirst = <T extends { tier: number }>(list: readonly T[]) =>
+    sortUnlockedFirst(list, (o) => isCardTierUnlocked(o.tier as 0 | 1 | 2 | 3, unlockStats));
+  const topColors = unlockedFirst(CARD_TOP_COLORS);
+  const frames = unlockedFirst(CARD_FRAMES);
+  const pbTones = unlockedFirst(CARD_PB_TONES);
   const Wrapper = embedded ? "div" : "section";
 
   return (
@@ -109,84 +118,35 @@ export function CardCustomizer({
         </>
       )}
 
-      {/* 0) 상단 — 실시간 MY CARD 미리보기 (선택 즉시 반영) */}
-      {preview ? (
-        <div
-          className="mt-2.5 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
-          data-testid="card-style-preview"
-        >
-          <div
-            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
-            data-testid="card-style-preview-inner"
-          >
-            {preview}
-          </div>
-        </div>
-      ) : null}
-
-      {/* 1) 포인트 색상 · 상단 바 — 1줄 가로 슬라이드 (9종) */}
-      <div className="mt-3">
+      {/* 0) 맨 위 — 포인트 색상 · 상단 바: 컴팩트 가로 슬라이드 바 (9종 · 해금 먼저 · 잠김 뒤) */}
+      <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
           <span className="text-[10.5px] font-semibold text-slate-400">
             {CARD_TOP_COLORS.find((o) => o.id === value.topColor)?.label ?? "기본 블루"}
           </span>
         </div>
-        <div className={H_SLIDE_CLASS} role="group" aria-label="포인트 색상" data-testid="card-topcolor-row">
-          {CARD_TOP_COLORS.map((o) => {
-            const unlocked = isCardTierUnlocked(o.tier, unlockStats);
-            const active = value.topColor === o.id;
-            return (
-              <button
-                key={o.id}
-                type="button"
-                data-testid={`card-topcolor-${o.id}`}
-                data-locked={unlocked ? "false" : "true"}
-                data-selected={active ? "true" : "false"}
-                aria-pressed={active}
-                aria-label={unlocked ? o.label : `${o.label} — 잠김. ${cardTierLockLabel(o.tier)}. 누르면 해금 조건과 진행률을 볼 수 있어요`}
-                title={unlocked ? o.label : cardTierLockLabel(o.tier)}
-                onClick={() => {
-                  if (unlocked) {
-                    onChange({ ...value, topColor: o.id });
-                    setLockInfo(null);
-                  } else {
-                    setLockInfo({ group: "topColor", id: o.id });
-                  }
-                }}
-                className={`w-[92px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                  active
-                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
-                    : unlocked
-                      ? "border-sky-100 bg-white hover:border-blue-300"
-                      : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
-                }`}
-              >
-                <span
-                  className={`block h-4 w-full rounded-md ${unlocked ? "" : "opacity-35 grayscale"}`}
-                  style={{ background: o.gradient }}
-                  aria-hidden="true"
-                />
-                <span
-                  className={`mt-1 flex items-center justify-between gap-1 text-[10.5px] leading-tight font-extrabold ${
-                    active ? "text-blue-700" : unlocked ? "text-slate-700" : "text-slate-400"
-                  }`}
-                >
-                  <span className="truncate">
-                    {unlocked ? "" : "🔒 "}
-                    {o.label}
-                  </span>
-                  {active ? <span aria-hidden="true">✓</span> : null}
-                </span>
-                {!unlocked ? (
-                  <span className="mt-0.5 block truncate text-[9px] leading-tight font-semibold text-slate-400">
-                    {cardTierLockLabel(o.tier)}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+        <ColorSlideBar
+          items={topColors.map((o) => ({
+            id: o.id,
+            label: o.label,
+            background: o.gradient,
+            unlocked: isCardTierUnlocked(o.tier, unlockStats),
+            active: value.topColor === o.id,
+            lockHint: cardTierLockLabel(o.tier),
+          }))}
+          testId={(id) => `card-topcolor-${id}`}
+          rowTestId="card-topcolor-row"
+          ariaLabel="포인트 색상"
+          onSelect={(id, unlocked) => {
+            if (unlocked) {
+              onChange({ ...value, topColor: id });
+              setLockInfo(null);
+            } else {
+              setLockInfo({ group: "topColor", id });
+            }
+          }}
+        />
         {lockInfo?.group === "topColor"
           ? (() => {
               const o = CARD_TOP_COLORS.find((x) => x.id === lockInfo.id);
@@ -217,7 +177,22 @@ export function CardCustomizer({
           : null}
       </div>
 
-      {/* 2) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종) */}
+      {/* 1) 실시간 MY CARD 미리보기 (선택 즉시 반영) */}
+      {preview ? (
+        <div
+          className="mt-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
+          data-testid="card-style-preview"
+        >
+          <div
+            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
+            data-testid="card-style-preview-inner"
+          >
+            {preview}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 2) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종 · 해금 먼저) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 카드 테두리 · 글로우</span>
@@ -225,8 +200,8 @@ export function CardCustomizer({
             {CARD_FRAMES.find((o) => o.id === value.frame)?.label ?? "심플"}
           </span>
         </div>
-        <div className={H_SLIDE_CLASS} role="group" aria-label="카드 테두리" data-testid="card-frame-row">
-          {CARD_FRAMES.map((o) => {
+        <div className={H_SLIDE_CLASS} role="group" aria-label="카드 테두리" data-testid="card-frame-row" data-sorted="unlocked-first">
+          {frames.map((o) => {
             const unlocked = isCardTierUnlocked(o.tier, unlockStats);
             const active = value.frame === o.id;
             return (
@@ -317,8 +292,8 @@ export function CardCustomizer({
             {CARD_PB_TONES.find((o) => o.id === value.pbTone)?.label ?? "클래식 블루"}
           </span>
         </div>
-        <div className={H_SLIDE_CLASS} role="group" aria-label="대표 PB 배너 톤" data-testid="card-pb-tone-row">
-          {CARD_PB_TONES.map((o) => {
+        <div className={H_SLIDE_CLASS} role="group" aria-label="대표 PB 배너 톤" data-testid="card-pb-tone-row" data-sorted="unlocked-first">
+          {pbTones.map((o) => {
             const unlocked = isCardTierUnlocked(o.tier, unlockStats);
             const active = value.pbTone === o.id;
             return (
