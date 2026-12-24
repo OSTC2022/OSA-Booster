@@ -462,7 +462,7 @@ export function MemberSettingsGear({
               )}
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] font-extrabold whitespace-nowrap text-slate-700">📷 커버 배경 사진</div>
-                <p className="mt-0.5 text-[10px] leading-snug font-semibold text-slate-400">
+                <p className="mt-0.5 text-[10px] leading-snug font-semibold break-keep text-slate-400">
                   앞면에 은은하게 깔리고, 뒤집으면 뒷면에 크게 보여요
                 </p>
               </div>
