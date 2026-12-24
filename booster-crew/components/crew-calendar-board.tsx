@@ -425,43 +425,45 @@ export function CrewCalendarBoard({
               크루 일정 · 크루원 대회 참가 · 정기런을 한 달력에서 확인하세요
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="calendar-prev"
-              aria-label="이전 달"
-              onClick={() => goMonth(-1)}
-              disabled={loading}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200 bg-white text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
-            </button>
-            <span
-              data-testid="calendar-month-label"
-              className="inline-flex h-9 min-w-[112px] items-center justify-center rounded-xl border border-sky-100 bg-sky-50 px-3 text-[13px] font-extrabold tabular-nums text-slate-800"
-            >
-              {monthTitle(month.monthKey)}
-            </span>
-            <button
-              type="button"
-              data-testid="calendar-next"
-              aria-label="다음 달"
-              onClick={() => goMonth(1)}
-              disabled={loading}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200 bg-white text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                data-testid="calendar-prev"
+                aria-label="이전 달"
+                onClick={() => goMonth(-1)}
+                disabled={loading}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+              </button>
+              <span
+                data-testid="calendar-month-label"
+                className="inline-flex h-9 min-w-[100px] shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-sky-50 px-2 text-[12.5px] font-extrabold whitespace-nowrap tabular-nums text-slate-800"
+              >
+                {monthTitle(month.monthKey)}
+              </span>
+              <button
+                type="button"
+                data-testid="calendar-next"
+                aria-label="다음 달"
+                onClick={() => goMonth(1)}
+                disabled={loading}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </button>
+            </div>
             <button
               type="button"
               data-testid="calendar-today"
               onClick={goToday}
               disabled={loading || month.monthKey === todayKey.slice(0, 7)}
-              className="inline-flex h-9 items-center justify-center rounded-xl border border-sky-200 bg-white px-3 text-[12px] font-extrabold text-blue-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:opacity-45"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white px-2.5 text-[12px] font-extrabold whitespace-nowrap text-blue-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:opacity-45"
             >
               오늘
             </button>
@@ -470,7 +472,7 @@ export function CrewCalendarBoard({
                 type="button"
                 data-testid="calendar-add-open"
                 onClick={() => openAdd()}
-                className="btn-primary !h-9 !px-3.5 !py-0 !text-[12px]"
+                className="btn-primary !h-9 shrink-0 !px-3 !py-0 !text-[12px] whitespace-nowrap"
               >
                 + 일정 추가
               </button>
