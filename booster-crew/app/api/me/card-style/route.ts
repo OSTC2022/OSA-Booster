@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 
 import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
 import { loadMemberBadges } from "@/lib/badges-server";
+import { avatarFrameProgress, getAvatarFrame } from "@/lib/avatar-frames";
 import {
   CARD_MAX_PICKED_BADGES,
   cardTierLockLabel,
@@ -18,8 +19,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * MY CARD 꾸미기 저장 (본인만)
- *  · 요청: { topColor, frame, pbTone, badgeIds[] }
+ *  · 요청: { topColor, frame, pbTone, avatarFrame, badgeIds[], hidden[] }
  *  · 해금 조건(뱃지 5개 / 뱃지 15개 또는 월 100km / Sub-3 또는 뱃지 25개)을 서버에서 재검증한다.
+ *  · 개인 원형 프로필 테두리(avatarFrame)도 개인 업적(뱃지·이번 달/누적 km·출석·Sub-3)으로 서버에서 재검증해
+ *    미달이면 403 + 조건·진행률 메시지를 돌렸다.
  *  · 대표 뱃지는 획득한 개인 뱃지 중 최대 3개만 저장한다.
  */
 export async function POST(request: Request) {
@@ -39,12 +42,22 @@ export async function POST(request: Request) {
     .maybeSingle();
   const existing = parseCardCustomization((memberRow as { card_customization?: unknown } | null)?.card_customization);
   const unlockAll = existing.adminUnlockAll === true;
-  const { badges, summary } = await loadMemberBadges(db, {
+  const { badges, summary, community } = await loadMemberBadges(db, {
     id: member.id,
     crew_id: member.crew_id,
     team_id: member.team_id,
   });
-  const stats = { ...cardUnlockStats({ badges, monthKm: summary.monthKm, pbFull: member.pb_full }), unlockAll };
+  const stats = {
+    ...cardUnlockStats({
+      badges,
+      monthKm: summary.monthKm,
+      pbFull: member.pb_full,
+      totalKm: summary.totalKm,
+      totalRuns: summary.totalRuns,
+      attendanceCount: community.attendanceCount,
+    }),
+    unlockAll,
+  };
 
   const top = getTopColor(parsed.topColor);
   if (!isCardTierUnlocked(top.tier, stats)) {
@@ -57,6 +70,15 @@ export async function POST(request: Request) {
   const tone = getPbTone(parsed.pbTone);
   if (!isCardTierUnlocked(tone.tier, stats)) {
     return jsonError(`아직 잠긴 PB 배너입니다. ${cardTierLockLabel(tone.tier)}`, 403);
+  }
+  // 개인 원형 프로필 테두리 — 미달이면 403 + 해금 조건·현재 진행률을 함께 돌려 준다
+  const avatarFrame = getAvatarFrame(parsed.avatarFrame);
+  const avatarFrameState = avatarFrameProgress(avatarFrame, stats);
+  if (!avatarFrameState.unlocked) {
+    return jsonError(
+      `아직 잠긴 원형 프로필 테두리입니다. 해금 조건 · ${avatarFrameState.condition} — ${avatarFrameState.progressText}`,
+      403,
+    );
   }
 
   const earnedIds = new Set(badges.filter((b) => b.earned).map((b) => b.id));
@@ -71,6 +93,7 @@ export async function POST(request: Request) {
     topColor: top.id,
     frame: frame.id,
     pbTone: tone.id,
+    avatarFrame: avatarFrame.id,
     badgeIds,
     hidden: parsed.hidden,
     // 운영자 해금 플래그·메모는 꾸미기 저장 때도 그대로 보존한다

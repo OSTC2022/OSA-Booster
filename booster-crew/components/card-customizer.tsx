@@ -1,11 +1,18 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BadgeEmblem } from "@/components/badge-emblem";
 import { ColorSlideBar } from "@/components/color-slide-bar";
+import { MemberAvatar } from "@/components/member-avatar";
 import { UnlockInfoBox } from "@/components/unlock-info";
 import { sortUnlockedFirst } from "@/lib/unlocked-first";
+import {
+  AVATAR_FRAMES,
+  DEFAULT_AVATAR_FRAME_ID,
+  avatarFrameProgress,
+  getAvatarFrame,
+} from "@/lib/avatar-frames";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
   CARD_FRAMES,
@@ -26,14 +33,16 @@ const H_SLIDE_CLASS =
   "flex flex-nowrap items-stretch gap-2 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 /**
- * MY CARD 꾸미기 (공용 — /account 카드 꾸미기 · /home MY CARD ⚙ 내 카드 설정 모달)
+ * MY CARD 꾸미기 (공용 — /home MY CARD ⚙ 내 카드 설정 모달 · /account)
  *  · MY CREW ⚙ 설정 모달(crew-settings-gear)과 같은 배치 순서:
  *    헤더(✨ 카드 꾸미기 + 실시간 미리보기 라벨 + 요약 배지) → 단일 실시간 MY CARD 미리보기(preview) →
- *    🎨 포인트 색상 · 상단 바 → 🖼️ 카드 테두리 · 글로우 → 🏅 대표 PB 배너 톤 → 대표 뱃지 → 표시할 항목
- *  · 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 미리보기에 반영
+ *    [슬림 원형 프로필 사진 [교체][삭제] 줄] → 🎨 포인트 색상 · 상단 바 → 🖼️ 원형 프로필 테두리(신규 68px 슬라이드 · 개인 업적 해금제 12종) →
+ *    🖼️ 카드 테두리 · 글로우 → 🏅 대표 PB 배너 톤 → 대표 뱃지 → 표시할 항목 → 꾸미기 저장
+ *  · 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지·원형 프로필 테두리가 저장 전 즉시 미리보기에 반영
  *  · 4개 옵션(포인트 색상 / 카드 테두리 / 대표 PB 배너 톤 / 대표 뱃지)은 세로 그리드 대신 1줄 가로 슬라이드
  *  · 뱃지 획득 수 / 이번 달 거리 / Sub-3 에 따라 해금되는 옵션만 선택 가능 (잠긴 옵션은 🔒 + 조건 표시)
  *  · 각 옵션 줄은 해금된(사용 가능한) 항목이 먼저, 잠긴 항목이 뒤로 — 그룹 안에서는 기존 순서 유지
+ *  · 잠긴 원형 프로필 테두리를 탭하면 미리보기로만 반영하고 UnlockInfoBox + 저장 버튼 비활성
  */
 export function CardCustomizer({
   value,
@@ -46,6 +55,9 @@ export function CardCustomizer({
   badges,
   embedded = false,
   preview,
+  avatarRow,
+  avatarSample,
+  onAvatarFramePreviewChange,
 }: {
   value: MemberCardCustomization;
   onChange: (next: MemberCardCustomization) => void;
@@ -59,12 +71,21 @@ export function CardCustomizer({
   embedded?: boolean;
   /** 상단에 놓을 실시간 MY CARD 미리보기 (부모가 현재 선택값으로 렌더링해 전달) */
   preview?: ReactNode;
+  /** 미리보기 바로 아래 · 포인트 색상 위에 놓을 슬림 원형 프로필 사진 [교체][삭제] 줄 (⚙ 모달에서 전달) */
+  avatarRow?: ReactNode;
+  /** 원형 프로필 테두리 칩 미리보기에 쓸 본인 이름·프로필 사진 */
+  avatarSample?: { name: string; avatarUrl: string | null };
+  /** 잠긴 테두리 미리보기까지 포함해 미리보기 테두리가 바뀔 때마다 부모 미리보기 카드에 알린다 */
+  onAvatarFramePreviewChange?: (frameId: string, locked: boolean) => void;
 }) {
   const earnedBadges = badges.filter((b) => b.earned);
   const pickedIds = value.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
   const pickFull = pickedIds.length >= CARD_MAX_PICKED_BADGES;
   // 잠긴 옵션을 탭하면 그 옵션의 해금 조건 + 현재 진행률 안내 박스를 그 줄 아래에 보여 준다 (모바일 탭 대응)
   const [lockInfo, setLockInfo] = useState<{ group: "topColor" | "frame" | "pbTone"; id: string } | null>(null);
+  // 잠긴 원형 프로필 테두리 — 저장하지 않고 미리보기로만 반영 + UnlockInfoBox + 저장 비활성
+  const [lockedFrameId, setLockedFrameId] = useState<string | null>(null);
+  const avatarFrameRowRef = useRef<HTMLDivElement>(null);
 
   function toggleBadge(id: string) {
     if (pickedIds.includes(id)) {
@@ -92,6 +113,19 @@ export function CardCustomizer({
   const topColors = unlockedFirst(CARD_TOP_COLORS);
   const frames = unlockedFirst(CARD_FRAMES);
   const pbTones = unlockedFirst(CARD_PB_TONES);
+  // 원형 프로필 테두리 — 개인 업적 해금 12종 (해금 먼저 · 잠김 뒤)
+  const avatarFrames = sortUnlockedFirst(AVATAR_FRAMES, (f) => avatarFrameProgress(f, unlockStats).unlocked);
+  const selectedFrameId = value.avatarFrame || DEFAULT_AVATAR_FRAME_ID;
+  const previewFrameId = lockedFrameId ?? selectedFrameId;
+  const lockedFrame = lockedFrameId ? getAvatarFrame(lockedFrameId) : null;
+  const lockedFrameProgress = lockedFrame ? avatarFrameProgress(lockedFrame, unlockStats) : null;
+  const onAvatarFramePreviewChangeRef = useRef(onAvatarFramePreviewChange);
+  useEffect(() => {
+    onAvatarFramePreviewChangeRef.current = onAvatarFramePreviewChange;
+  });
+  useEffect(() => {
+    onAvatarFramePreviewChangeRef.current?.(previewFrameId, lockedFrameId != null);
+  }, [previewFrameId, lockedFrameId]);
   const Wrapper = embedded ? "div" : "section";
 
   return (
@@ -142,6 +176,9 @@ export function CardCustomizer({
         </div>
       ) : null}
 
+      {/* 1-1) 슬림 원형 프로필 사진 [교체] [삭제] 버튼 줄 — 포인트 색상 위, 미리보기 카드 안 원형과 중복 이미지 없이 버튼만 */}
+      {avatarRow ? <div data-testid="card-avatar-row-wrap">{avatarRow}</div> : null}
+
       {/* 2) 포인트 색상 · 상단 바: 컴팩트 가로 슬라이드 바 (9종 · 해금 먼저 · 잠김 뒤) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
@@ -167,6 +204,7 @@ export function CardCustomizer({
               onChange({ ...value, topColor: id });
               setLockInfo(null);
             } else {
+              setLockedFrameId(null);
               setLockInfo({ group: "topColor", id });
             }
           }}
@@ -201,6 +239,128 @@ export function CardCustomizer({
           : null}
       </div>
 
+      {/* 2-2) 원형 프로필 테두리 — 신규 68px 컴팩트 가로 슬라이드 (개인 업적 해금 12종 · 해금 먼저 · 잠김 뒤) */}
+      <div
+        className="mt-2.5"
+        data-testid="card-avatar-frame-section"
+        data-preview-frame={previewFrameId}
+        data-preview-locked={lockedFrameId ? "true" : "false"}
+      >
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="text-[11.5px] font-extrabold whitespace-nowrap text-slate-700">🖼️ 원형 프로필 테두리</span>
+          <span
+            className={`truncate text-[10.5px] font-semibold ${lockedFrameId ? "text-amber-600" : "text-slate-400"}`}
+            data-testid="card-avatar-frame-current"
+          >
+            {lockedFrameId ? `🔒 ${getAvatarFrame(lockedFrameId).label} · 미리보기` : getAvatarFrame(selectedFrameId).label}
+          </span>
+        </div>
+        <div
+          ref={avatarFrameRowRef}
+          className={H_SLIDE_CLASS}
+          role="group"
+          aria-label="원형 프로필 테두리"
+          data-testid="card-avatar-frame-row"
+          data-sorted="unlocked-first"
+        >
+          {avatarFrames.map((f) => {
+            const progress = avatarFrameProgress(f, unlockStats);
+            const unlocked = progress.unlocked;
+            const isSelected = selectedFrameId === f.id;
+            const isPreview = previewFrameId === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                data-testid={`card-avatar-frame-${f.id}`}
+                data-frame-id={f.id}
+                data-locked={unlocked ? "false" : "true"}
+                data-selected={isSelected ? "true" : "false"}
+                data-active={isPreview ? "true" : "false"}
+                aria-pressed={isPreview}
+                aria-label={
+                  unlocked
+                    ? `${f.label} 테두리${isSelected ? " (적용 중)" : ""}`
+                    : `${f.label} 테두리 — 잠김. ${progress.condition} 달성 시 해금 (${progress.progressText})`
+                }
+                title={
+                  unlocked
+                    ? `${f.label} · ${f.desc}`
+                    : `${f.label} — 잠김 · ${progress.condition} 달성 시 해금 (${progress.progressText})`
+                }
+                onClick={() => {
+                  setLockInfo(null);
+                  if (unlocked) {
+                    onChange({ ...value, avatarFrame: f.id });
+                    setLockedFrameId(null);
+                  } else {
+                    // 잠긴 테두리 — 저장하지 않고 미리보기로만 반영 + UnlockInfoBox + 저장 비활성
+                    setLockedFrameId(f.id);
+                  }
+                }}
+                className={`flex w-[68px] shrink-0 snap-start flex-col items-center gap-0.5 rounded-xl border px-1 pt-1.5 pb-1 text-center transition-colors ${
+                  isPreview
+                    ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                    : unlocked
+                      ? "border-sky-100 bg-white hover:border-blue-300"
+                      : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
+                }`}
+              >
+                <span className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-sky-50 to-blue-50/70">
+                  <MemberAvatar
+                    name={avatarSample?.name ?? "R"}
+                    avatarUrl={avatarSample?.avatarUrl ?? null}
+                    size={38}
+                    frame={f.id}
+                    className={unlocked ? "" : "opacity-75"}
+                    testId={`card-avatar-frame-preview-${f.id}`}
+                  />
+                </span>
+                <span
+                  className={`mt-0.5 w-full truncate text-[10px] leading-tight font-extrabold ${
+                    isPreview ? "text-blue-700" : unlocked ? "text-slate-800" : "text-slate-400"
+                  }`}
+                >
+                  {unlocked ? "" : "🔒 "}
+                  {f.label}
+                </span>
+                <span
+                  data-testid={`card-avatar-frame-status-${f.id}`}
+                  className={`w-full truncate text-[9px] leading-tight font-bold ${
+                    isSelected ? "text-emerald-600" : unlocked ? "text-slate-400" : "text-amber-600"
+                  }`}
+                >
+                  {!unlocked ? "잠김" : isSelected ? "적용" : isPreview ? "선택" : "해금"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {lockedFrame && lockedFrameProgress ? (
+          <UnlockInfoBox
+            testId="card-avatar-frame-unlock-info"
+            closeTestId="card-avatar-frame-unlock-info-close"
+            progressTestId="card-avatar-frame-unlock-info-progress"
+            progressTextTestId="card-avatar-frame-unlock-info-progress-text"
+            title={`${lockedFrame.label} · 원형 프로필 테두리`}
+            condition={lockedFrameProgress.condition}
+            pct={lockedFrameProgress.pct}
+            progressText={lockedFrameProgress.progressText}
+            barBackground={lockedFrame.ringBackground === "#ffffff" ? undefined : lockedFrame.ringBackground}
+            note={`조건을 달성하면 자동으로 열려요. 지금은 미리보기만 됩니다. (${lockedFrameProgress.remainText})`}
+            preview={
+              <MemberAvatar
+                name={avatarSample?.name ?? "R"}
+                avatarUrl={avatarSample?.avatarUrl ?? null}
+                size={26}
+                frame={lockedFrame.id}
+              />
+            }
+            onClose={() => setLockedFrameId(null)}
+          />
+        ) : null}
+      </div>
+
       {/* 3) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종 · 해금 먼저) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
@@ -228,6 +388,7 @@ export function CardCustomizer({
                     onChange({ ...value, frame: o.id });
                     setLockInfo(null);
                   } else {
+                    setLockedFrameId(null);
                     setLockInfo({ group: "frame", id: o.id });
                   }
                 }}
@@ -320,6 +481,7 @@ export function CardCustomizer({
                     onChange({ ...value, pbTone: o.id });
                     setLockInfo(null);
                   } else {
+                    setLockedFrameId(null);
                     setLockInfo({ group: "pbTone", id: o.id });
                   }
                 }}
@@ -483,11 +645,15 @@ export function CardCustomizer({
       ) : null}
 
       <div className="mt-2.5 flex items-center justify-end gap-2">
-        <span className="text-[10.5px] text-slate-400">잠긴 옵션을 누르면 해금 조건과 진행률을 볼 수 있어요</span>
+        <span className="text-[10.5px] text-slate-400" data-testid="card-style-save-hint">
+          {lockedFrameId
+            ? "잠긴 테두리는 미리보기만 됩니다. 해금된 테두리를 고르면 저장할 수 있어요"
+            : "잠긴 옵션을 누르면 해금 조건과 진행률을 볼 수 있어요"}
+        </span>
         <button
           type="button"
           data-testid="card-style-save"
-          disabled={saving}
+          disabled={saving || lockedFrameId != null}
           onClick={onSave}
           className="btn-primary shrink-0 !px-3.5 !py-2 !text-[12px]"
         >

@@ -150,7 +150,7 @@ type Props = {
     teamColor: string | null;
     roleLabel: string | null;
     memberCount: number;
-    memberAvatars: { id: string; name: string; avatarUrl: string | null }[];
+    memberAvatars: { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[];
     todayRunnerCount: number;
     sub3Count: number;
     monthlyKm: number;

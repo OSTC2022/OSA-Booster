@@ -62,11 +62,12 @@ type Profile = {
   };
   /** 크루원 전용 뱃지 — 대표 획득 뱃지(최대 3개) 미니 칩 */
   badges?: MemberBadgeResult[];
-  /** MY CARD 꾸미기 설정 — 상단 바 색상·테두리·대표 PB 배너 톤·대표 뱃지 선택 */
+  /** MY CARD 꾸미기 설정 — 상단 바 색상·테두리·대표 PB 배너 톤·대표 뱃지 선택·원형 프로필 테두리 */
   cardCustomization?: {
     topColor?: string;
     frame?: string;
     pbTone?: string;
+    avatarFrame?: string;
     badgeIds?: string[];
   } | null;
   stats: {
@@ -377,6 +378,7 @@ export function MemberNameButton({
                         data-card-top-color={cardTopColor.id}
                         data-card-frame={cardCustom.frame}
                         data-card-pb-tone={cardCustom.pbTone}
+                        data-card-avatar-frame={cardCustom.avatarFrame}
                         className={`relative overflow-hidden rounded-2xl border border-sky-100 bg-white ${cardFrame}`}
                       >
                         <span
@@ -417,6 +419,7 @@ export function MemberNameButton({
                             name={profile.name}
                             avatarUrl={profile.avatarUrl ?? null}
                             size={52}
+                            frame={cardCustom.avatarFrame}
                             testId="member-profile-avatar"
                           />
                           <div className="min-w-0 flex-1">

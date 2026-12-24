@@ -181,8 +181,15 @@ export async function GET(
     : [];
 
   // 크루원 50종 뱃지 — 공개 프로필 모달의 대표 획득 뱃지(최대 3개) + MY CARD 꾸미기 반영
-  const { badges, summary: badgeSummary } = badgeTask;
-  const cardStats = cardUnlockStats({ badges, monthKm: badgeSummary.monthKm, pbFull: member.pb_full });
+  const { badges, summary: badgeSummary, community: badgeCommunity } = badgeTask;
+  const cardStats = cardUnlockStats({
+    badges,
+    monthKm: badgeSummary.monthKm,
+    pbFull: member.pb_full,
+    totalKm: badgeSummary.totalKm,
+    totalRuns: badgeSummary.totalRuns,
+    attendanceCount: badgeCommunity.attendanceCount,
+  });
   const resolvedCard = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
   // 플랫폼 관리자 여부·운영자 해금 플래그는 본인 또는 플랫폼 관리자에게만 그대로 내려 준다
   //  · 다른 회원 화면·공개 API 응답에는 platformRole:'member' + adminUnlockAll/unlockNote 제거로 마스킹한다

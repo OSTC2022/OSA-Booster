@@ -1,3 +1,4 @@
+import { parseCardCustomization } from "@/lib/card-custom";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow } from "@/lib/types";
 
@@ -36,6 +37,8 @@ export type SessionMembership = {
 export type MembershipMemberRow = Pick<CrewMemberRow, "id" | "crew_id" | "name" | "team_id" | "pb_full"> & {
   crew_role?: string;
   avatar_url?: string | null;
+  /** 개인 원형 프로필 테두리 프리셋 id (lib/avatar-frames.ts) */
+  avatarFrame?: string | null;
 };
 
 export function isMissingMembershipTableError(error: unknown): boolean {
@@ -216,21 +219,26 @@ export async function getAllApprovedMemberships(): Promise<MembershipMemberRow[]
     }
     const { data } = await db
       .from("crew_members")
-      .select("id, crew_id, name, team_id, pb_full, crew_role, avatar_url")
+      .select("id, crew_id, name, team_id, pb_full, crew_role, avatar_url, card_customization")
       .eq("join_status", "approved");
-    return (data as MembershipMemberRow[] | null) ?? [];
+    return ((data as (MembershipMemberRow & { card_customization?: unknown })[] | null) ?? []).map((m) => ({
+      ...m,
+      avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
+    }));
   }
   const rows = (msData as { member_id: string; crew_id: string; role: string; team_id: string | null }[]) ?? [];
   if (rows.length === 0) return [];
   const memberIds = [...new Set(rows.map((r) => r.member_id))];
   const { data: memData } = await db
     .from("crew_members")
-    .select("id, name, pb_full, avatar_url")
+    .select("id, name, pb_full, avatar_url, card_customization")
     .in("id", memberIds);
   const byId = new Map(
-    ((memData as { id: string; name: string; pb_full: string | null; avatar_url?: string | null }[] | null) ?? []).map(
-      (m) => [m.id, m],
-    ),
+    (
+      (memData as
+        | { id: string; name: string; pb_full: string | null; avatar_url?: string | null; card_customization?: unknown }[]
+        | null) ?? []
+    ).map((m) => [m.id, m]),
   );
   const out: MembershipMemberRow[] = [];
   for (const r of rows) {
@@ -244,6 +252,7 @@ export async function getAllApprovedMemberships(): Promise<MembershipMemberRow[]
       pb_full: m.pb_full ?? null,
       crew_role: r.role ?? "member",
       avatar_url: m.avatar_url ?? null,
+      avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
     });
   }
   return out;

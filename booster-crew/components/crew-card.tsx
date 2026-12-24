@@ -206,7 +206,7 @@ export function MemberAvatarStack({
   testIdPrefix = "crew-stack",
   hideNames = false,
 }: {
-  avatars: { id: string; name: string; avatarUrl: string | null }[];
+  avatars: { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[];
   total: number;
   size?: number;
   max?: number;
@@ -229,6 +229,7 @@ export function MemberAvatarStack({
             key={m.id}
             name={m.name}
             avatarUrl={m.avatarUrl}
+            frame={m.avatarFrame ?? null}
             size={size}
             testId={`${testIdPrefix}-avatar-${i}`}
             hideName={hideNames}

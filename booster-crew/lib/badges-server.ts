@@ -34,7 +34,7 @@ export async function loadMemberBadges(
   db: SupabaseClient,
   member: BadgeMemberRef,
   todayInput?: string,
-): Promise<{ badges: MemberBadgeResult[]; summary: MemberBadgeSummary }> {
+): Promise<{ badges: MemberBadgeResult[]; summary: MemberBadgeSummary; community: MemberBadgeCommunityStats }> {
   const today = todayInput ?? todayKstDateKey();
   const [connRes, logsRes, officialRes, attendRes, roomPostsRes, loungePostsRes, followersRes, challengesRes] =
     await Promise.all([
@@ -86,5 +86,5 @@ export async function loadMemberBadges(
 
   const summary = summarizeBadgeLogs(logs, today);
   const badges = evaluateBadges({ today, summary, garminConnected, officialRecords, community });
-  return { badges, summary };
+  return { badges, summary, community };
 }

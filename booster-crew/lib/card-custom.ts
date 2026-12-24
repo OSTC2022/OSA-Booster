@@ -10,6 +10,8 @@
  *  · 저장된 선택이 해금 조건에서 벗어나면 resolveCardCustomization 이 기본값으로 되돌린다.
  */
 
+import { isAvatarFrameUnlocked, normalizeAvatarFrameId } from "@/lib/avatar-frames";
+
 export type CardTier = 0 | 1 | 2 | 3;
 
 export type CardUnlockStats = {
@@ -19,6 +21,12 @@ export type CardUnlockStats = {
   monthKm: number;
   /** Sub-3 풀코스 기록(공식 Sub-3 뱃지 또는 프로필 풀코스 PB 3:00:00 미만) */
   hasSub3: boolean;
+  /** 누적 러닝 거리(km) — 뱃지 요약의 totalKm (원형 프로필 테두리 업적 해금용) */
+  totalKm?: number;
+  /** 누적 러닝 기록 수 — 뱃지 요약의 totalRuns */
+  totalRuns?: number;
+  /** 정기런 출석 인정 횟수 — 뱃지 판정의 attendanceCount */
+  attendanceCount?: number;
   /** 운영자(총관리자)가 부여한 꾸미기 전체 해금(테스터 혜택) — 모든 티어 잠금 해제 */
   unlockAll?: boolean;
 };
@@ -119,6 +127,8 @@ export type MemberCardCustomization = {
   topColor: string;
   frame: string;
   pbTone: string;
+  /** 개인 원형 프로필 테두리 프리셋 id (lib/avatar-frames.ts — 기본 default, 업적 해금 10종) */
+  avatarFrame: string;
   /** MY CARD 대표 뱃지 최대 3개 (획득한 개인 뱃지 id) */
   badgeIds: string[];
   /** 숨긴 표시 항목 id 목록 (CARD_DISPLAY_ITEMS 중 끈 것) */
@@ -133,6 +143,7 @@ export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
   topColor: "blue",
   frame: "simple",
   pbTone: "classic",
+  avatarFrame: "default",
   badgeIds: [],
   hidden: [],
 };
@@ -250,6 +261,8 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
   const topColor = typeof rec.topColor === "string" ? getTopColor(rec.topColor).id : DEFAULT_CARD_CUSTOMIZATION.topColor;
   const frame = typeof rec.frame === "string" ? getFrame(rec.frame).id : DEFAULT_CARD_CUSTOMIZATION.frame;
   const pbTone = typeof rec.pbTone === "string" ? getPbTone(rec.pbTone).id : DEFAULT_CARD_CUSTOMIZATION.pbTone;
+  // 개인 원형 프로필 테두리 — 없으면 기본(default) 링 유지 (스키마 변경 없이 JSONB 필드로 저장)
+  const avatarFrame = normalizeAvatarFrameId(rec.avatarFrame);
   const rawIds = Array.isArray(rec.badgeIds) ? rec.badgeIds : [];
   const badgeIds: string[] = [];
   for (const item of rawIds) {
@@ -273,6 +286,7 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
     topColor,
     frame,
     pbTone,
+    avatarFrame,
     badgeIds,
     hidden,
     ...(adminUnlockAll ? { adminUnlockAll: true } : {}),
@@ -289,10 +303,13 @@ export function resolveCardCustomization(
   const top = getTopColor(custom.topColor);
   const frame = getFrame(custom.frame);
   const tone = getPbTone(custom.pbTone);
+  // 잠긴 원형 프로필 테두리는 기본(default)으로 되돌린다 (avatar-frames 는 CardUnlockStats 를 타입으로만 참조)
+  const avatarFrameId = normalizeAvatarFrameId(custom.avatarFrame);
   return {
     topColor: isCardTierUnlocked(top.tier, effectiveStats) ? top.id : DEFAULT_CARD_CUSTOMIZATION.topColor,
     frame: isCardTierUnlocked(frame.tier, effectiveStats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
     pbTone: isCardTierUnlocked(tone.tier, effectiveStats) ? tone.id : DEFAULT_CARD_CUSTOMIZATION.pbTone,
+    avatarFrame: isAvatarFrameUnlocked(avatarFrameId, effectiveStats) ? avatarFrameId : DEFAULT_CARD_CUSTOMIZATION.avatarFrame,
     badgeIds: custom.badgeIds.slice(0, CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CARD_DISPLAY_IDS.includes(id)) : [],
     ...(custom.adminUnlockAll ? { adminUnlockAll: true } : {}),
@@ -314,18 +331,27 @@ export function hasSub3FromPbFullText(pbFull: string | null | undefined): boolea
   return sec > 0 && sec < 10800;
 }
 
-/** 뱃지 판정 결과 + 이번 달 거리 + 프로필 풀코스 PB 로 해금 통계를 만든다 */
+/** 뱃지 판정 결과 + 이번 달·누적 거리 + 출석 + 프로필 풀코스 PB 로 해금 통계를 만든다 */
 export function cardUnlockStats(input: {
   badges: readonly { id: string; earned: boolean }[];
   monthKm: number;
   pbFull?: string | null;
+  totalKm?: number;
+  totalRuns?: number;
+  attendanceCount?: number;
 }): CardUnlockStats {
   const earnedBadges = input.badges.reduce((n, b) => n + (b.earned ? 1 : 0), 0);
   const hasSub3 = input.badges.some((b) => b.id === "pb_full_sub3" && b.earned) || hasSub3FromPbFullText(input.pbFull);
   const monthKm = Number(input.monthKm);
+  const totalKm = Number(input.totalKm);
+  const totalRuns = Number(input.totalRuns);
+  const attendanceCount = Number(input.attendanceCount);
   return {
     earnedBadges,
     monthKm: Number.isFinite(monthKm) && monthKm > 0 ? Math.round(monthKm * 10) / 10 : 0,
     hasSub3,
+    ...(Number.isFinite(totalKm) && totalKm > 0 ? { totalKm: Math.round(totalKm * 10) / 10 } : {}),
+    ...(Number.isFinite(totalRuns) && totalRuns > 0 ? { totalRuns: Math.floor(totalRuns) } : {}),
+    ...(Number.isFinite(attendanceCount) && attendanceCount > 0 ? { attendanceCount: Math.floor(attendanceCount) } : {}),
   };
 }

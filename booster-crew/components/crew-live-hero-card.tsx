@@ -85,7 +85,7 @@ export function CrewLiveHeroCard({
   teamColor: string | null;
   roleLabel: string | null;
   memberCount: number;
-  memberAvatars: { id: string; name: string; avatarUrl: string | null }[];
+  memberAvatars: { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[];
   todayRunnerCount: number;
   sub3Count: number;
   monthlyKm: number;
@@ -283,6 +283,7 @@ export function CrewLiveHeroCard({
                               key={m.id}
                               name={m.name}
                               avatarUrl={m.avatarUrl}
+                              frame={m.avatarFrame ?? null}
                               size={24}
                               testId={`crew-live-hero-avatar-${i}`}
                               hideName={memberVis !== "full"}

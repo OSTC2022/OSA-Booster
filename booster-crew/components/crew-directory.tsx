@@ -55,7 +55,7 @@ export type CrewIntroExtras = {
   } | null;
   /** 크루원 정보 공개 범위 반영 결과 (서버 응답 — 최신값) */
   memberCount?: number | null;
-  memberAvatars?: { id: string; name: string; avatarUrl: string | null }[];
+  memberAvatars?: { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[];
   memberVisibility?: string;
   /** 신규 크루원 모집 여부 — false 면 '모집 마감' 배지 + 가입 신청 버튼 비활성화 */
   acceptingMembers?: boolean;

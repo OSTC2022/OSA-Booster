@@ -6,6 +6,7 @@ import {
   type OfficialRecordLite,
 } from "@/lib/badges";
 import { getCrewDirectory } from "@/lib/crew-directory";
+import { parseCardCustomization } from "@/lib/card-custom";
 import { getMembersByCrew } from "@/lib/data";
 import { diffDateKeys, todayKstDateKey, weekdayOfDateKey } from "@/lib/kst";
 import { getDb } from "@/lib/supabase";
@@ -37,6 +38,8 @@ export type RoomHeroAvatar = {
   id: string;
   name: string;
   avatarUrl: string | null;
+  /** 개인 원형 프로필 테두리 프리셋 id (lib/avatar-frames.ts) */
+  avatarFrame?: string | null;
 };
 
 export type RoomHeroExtras = {
@@ -282,7 +285,12 @@ export async function loadRoomHeroExtras(crew: CrewRow): Promise<RoomHeroExtras>
         (roleOrder[a.crew_role] ?? 3) - (roleOrder[b.crew_role] ?? 3) ||
         a.name.localeCompare(b.name, "ko"),
     )
-    .map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatar_url ?? null }));
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      avatarUrl: m.avatar_url ?? null,
+      avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
+    }));
 
   return {
     coverImageUrl: crew.cover_image_url ?? null,

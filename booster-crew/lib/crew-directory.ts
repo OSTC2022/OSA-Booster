@@ -7,6 +7,7 @@ import {
   normalizeFontStyle,
   normalizeRegion,
 } from "@/lib/card-styles";
+import { parseCardCustomization } from "@/lib/card-custom";
 import { parseCrewCardCustomization, type CrewCardCustomization } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadgesFromStats, loadCrewBadgeStatsBulk } from "@/lib/crew-badge-bulk";
 import { loadCrewDdayMap } from "@/lib/crew-events-server";
@@ -58,7 +59,7 @@ export type CrewDirectoryEntry = {
   /** 크루방 커버 사진 URL (히어로 배경·뒷면 3D 플립) */
   coverImageUrl: string | null;
   /** 승인 크루원 아바타 스택 (owner → manager → member 순, 최대 8명) */
-  memberAvatars: { id: string; name: string; avatarUrl: string | null }[];
+  memberAvatars: { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[];
   /** 크루 공개 인스타그램 아이디(@ 제외 handle) — 선택/공개 */
   instagramHandle: string | null;
   region: string;
@@ -190,7 +191,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       db.from("crews").select("*").order("created_at", { ascending: true }),
       db
         .from("crew_members")
-        .select("id, crew_id, pb_full, name, avatar_url, crew_role")
+        .select("id, crew_id, pb_full, name, avatar_url, crew_role, card_customization")
         .eq("join_status", "approved"),
       // 다중 크루(crew_memberships) 기준 소속 쌍 — 2번째 크루도 인원·Sub-3·대항전 평균에 포함
       getAllApprovedMemberships().catch(() => []),
@@ -212,6 +213,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         name?: string | null;
         avatar_url?: string | null;
         crew_role?: string | null;
+        card_customization?: unknown;
       }[]) ?? [];
     const membershipMembers = (membershipRows ?? []).map((m) => ({
       id: m.id,
@@ -220,6 +222,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       name: m.name ?? null,
       avatar_url: m.avatar_url ?? null,
       crew_role: m.crew_role ?? null,
+      avatarFrame: m.avatarFrame ?? "default",
     }));
     const allLogs =
       (logsRes.data as { crew_id: string; member_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
@@ -244,7 +247,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
     const sub3ByCrew = new Map<string, number>();
     const rawAvatarsByCrew = new Map<
       string,
-      { id: string; name: string; avatarUrl: string | null; role: string }[]
+      { id: string; name: string; avatarUrl: string | null; role: string; avatarFrame: string }[]
     >();
     const avatarRoleRank = (role: string | null | undefined) =>
       role === "owner" ? 0 : role === "manager" ? 1 : 2;
@@ -261,12 +264,18 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
           name: m.name,
           avatarUrl: m.avatar_url ?? null,
           role: m.crew_role ?? "member",
+          avatarFrame:
+            (m as { avatarFrame?: string | null }).avatarFrame ??
+            parseCardCustomization((m as { card_customization?: unknown }).card_customization).avatarFrame,
         });
         rawAvatarsByCrew.set(m.crew_id, list);
       }
     }
     // 크루원 아바타 스택 — 크루방 히어로와 동일 순서(크루장 → 운영진 → 크루원, 이름순)로 최대 8명
-    const memberAvatarsByCrew = new Map<string, { id: string; name: string; avatarUrl: string | null }[]>();
+    const memberAvatarsByCrew = new Map<
+      string,
+      { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[]
+    >();
     for (const [crewId, list] of rawAvatarsByCrew) {
       memberAvatarsByCrew.set(
         crewId,
@@ -276,7 +285,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
               avatarRoleRank(a.role) - avatarRoleRank(b.role) || a.name.localeCompare(b.name, "ko"),
           )
           .slice(0, 8)
-          .map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })),
+          .map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl, avatarFrame: m.avatarFrame })),
       );
     }
     const runsByCrew = new Map<string, number>();

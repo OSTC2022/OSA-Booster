@@ -164,7 +164,7 @@ export default async function HomePage({
     memberBadgeTotal: 0,
     nextRegularRun: null,
     todayRunnerCount: 0,
-    memberAvatars: [] as { id: string; name: string; avatarUrl: string | null }[],
+    memberAvatars: [] as { id: string; name: string; avatarUrl: string | null; avatarFrame?: string | null }[],
   };
   const crewViews = await Promise.all(
     approvedList.map(async (ms) => {
@@ -241,7 +241,14 @@ export default async function HomePage({
   // 크루원 50종 뱃지 — MY CARD 에 획득 N / 50 + 상위 등급 대표 획득 뱃지(최대 3개) 표시
   const { badges: myBadges, summary: myBadgeSummary } = badgeTask;
   // MY CARD 꾸미기 — 저장된 설정을 해금 조건에 맞게 해석(잠긴 선택은 기본값으로 되돌림)
-  const myCardStats = cardUnlockStats({ badges: myBadges, monthKm: myBadgeSummary.monthKm, pbFull: member.pb_full });
+  const myCardStats = cardUnlockStats({
+    badges: myBadges,
+    monthKm: myBadgeSummary.monthKm,
+    pbFull: member.pb_full,
+    totalKm: myBadgeSummary.totalKm,
+    totalRuns: myBadgeSummary.totalRuns,
+    attendanceCount: badgeTask.community.attendanceCount,
+  });
   const myCardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), myCardStats);
 
   const season = current?.season ?? null;

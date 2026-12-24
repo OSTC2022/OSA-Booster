@@ -21,6 +21,7 @@ import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
+import { parseCardCustomization } from "@/lib/card-custom";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
 import { diffDateKeys, todayKstDateKey } from "@/lib/kst";
@@ -211,6 +212,7 @@ export default async function CrewRoomPage({
         id: m.id,
         name: m.name,
         avatarUrl: m.avatar_url ?? null,
+        avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
         crewRole: m.crew_role,
         monthlyKm: round1(kmByMember.get(m.id) ?? 0),
         runCount: runsByMember.get(m.id) ?? 0,
@@ -396,6 +398,7 @@ export default async function CrewRoomPage({
                             avatarUrl={m.avatarUrl}
                             size={podiumAvatar}
                             ring={false}
+                            frame={m.avatarFrame ?? null}
                             testId={`ranking-podium-avatar-${rank}`}
                           />
                         </span>
@@ -469,6 +472,7 @@ export default async function CrewRoomPage({
                               avatarUrl={m.avatarUrl}
                               size={34}
                               ring={false}
+                              frame={m.avatarFrame ?? null}
                               testId={`ranking-row-avatar-${m.id}`}
                             />
                             <span className="min-w-0 flex-1">
@@ -789,6 +793,7 @@ export default async function CrewRoomPage({
       id: m.id,
       name: m.name,
       avatarUrl: m.avatar_url ?? null,
+      avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
       crewRole: m.crew_role,
       pb5k: m.pb_5k ?? null,
       pb10k: m.pb_10k ?? null,

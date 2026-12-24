@@ -716,7 +716,13 @@ export function AccountView({
                 className="flex flex-wrap items-center gap-4 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5"
                 data-testid="account-avatar-section"
               >
-                <MemberAvatar name={member.name} avatarUrl={avatarUrl} size={76} testId="account-avatar-preview" />
+                <MemberAvatar
+                  name={member.name}
+                  avatarUrl={avatarUrl}
+                  size={76}
+                  frame={card.cardCustomization.avatarFrame}
+                  testId="account-avatar-preview"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-extrabold text-slate-900">📸 프로필 사진</div>
                   <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">

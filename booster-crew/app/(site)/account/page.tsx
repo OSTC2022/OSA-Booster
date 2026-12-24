@@ -133,6 +133,9 @@ export default async function AccountPage({
     badges,
     monthKm: badgeSummary.monthKm,
     pbFull: member.pb_full,
+    totalKm: badgeSummary.totalKm,
+    totalRuns: badgeSummary.totalRuns,
+    attendanceCount: badgeTask.community.attendanceCount,
   });
   const cardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
 

@@ -158,6 +158,7 @@ export function MemberCard({
       data-card-top-color={topColor.id}
       data-card-frame={cardCustomization.frame}
       data-card-pb-tone={cardCustomization.pbTone}
+      data-card-avatar-frame={cardCustomization.avatarFrame}
       className={`panel ${frameClass} relative flex w-full flex-1 flex-col overflow-hidden !p-0 [perspective:1600px]`}
     >
       <span
@@ -251,7 +252,13 @@ export function MemberCard({
                   </div>
                 </div>
                 <div className="mt-3 flex items-start gap-3">
-                  <MemberAvatar name={name} avatarUrl={avatarUrl} size={56} testId={tid.avatar} />
+                  <MemberAvatar
+                    name={name}
+                    avatarUrl={avatarUrl}
+                    size={56}
+                    frame={cardCustomization.avatarFrame}
+                    testId={tid.avatar}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Link

@@ -14,6 +14,8 @@ export type RoomMemberItem = {
   id: string;
   name: string;
   avatarUrl?: string | null;
+  /** 개인 원형 프로필 테두리 프리셋 id (lib/avatar-frames.ts) */
+  avatarFrame?: string | null;
   crewRole: "owner" | "manager" | "member" | string;
   pb5k: string | null;
   pb10k: string | null;
@@ -295,7 +297,13 @@ export function CrewMembersPanel({
                   className="flex flex-col gap-2.5 rounded-2xl border border-sky-100 bg-white px-3.5 py-3 sm:flex-row sm:items-center"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={40} testId={`member-row-avatar-${m.id}`} />
+                    <MemberAvatar
+                      name={m.name}
+                      avatarUrl={m.avatarUrl ?? null}
+                      size={40}
+                      frame={m.avatarFrame ?? null}
+                      testId={`member-row-avatar-${m.id}`}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <MemberNameButton

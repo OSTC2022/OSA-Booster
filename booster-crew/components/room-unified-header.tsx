@@ -281,6 +281,7 @@ export function RoomUnifiedHeader({
                           key={m.id}
                           name={m.name}
                           avatarUrl={m.avatarUrl}
+                          frame={m.avatarFrame ?? null}
                           size={24}
                           testId={`room-header-avatar-${i}`}
                           hideName={memberVis !== "full"}
