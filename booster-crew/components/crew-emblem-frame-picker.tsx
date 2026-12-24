@@ -20,6 +20,8 @@ import {
  *  · 컴팩트 가로 슬라이드 바: 1줄 가로 스크롤(flex-nowrap overflow-x-auto snap-x · 스크롤바 숨김)에
  *    칩(너비 68px · 원형 미리보기 46px + 짧은 이름 1줄 + 아주 짧은 상태 1줄)을 나란히 — 390px 모바일에서 4개 이상 + 다음 칩 일부가 보인다
  *  · 맨 위 미리보기는 슬림 1줄 바(원형 42px + 이름·상태 배지 + [적용] 버튼)로 압축해 모달 스크롤을 최소화
+ *  · hidePreview=true(⚙ 크루 설정 모달처럼 위에 단일 MY CREW 미리보기 카드가 따로 있는 곳)면 슬림 미리보기 바를 숨기고
+ *    상태 배지 + [적용] 버튼을 섹션 헤더 우측으로 옮긴다 — 미리보기 카드 안 원형 엠블럼은 onPreviewChange 로 실시간 연결
  *  · 12종 프리셋(기본 무료 2 + 업적 해금 10) — 해금된 테두리 먼저 · 잠긴 테두리 뒤(lib/unlocked-first.ts)
  *  · 잠긴 프리셋도 탭하면 미리보기가 바뀌고 바 바로 아래 안내 박스에 "해금 조건 + 현재 진행률 + 남은 수치"가 즉시 보인다
  *    (disabled 가 아니므로 모바일 터치에서도 탭 한 번으로 확인 가능 · 저장은 불가)
@@ -35,6 +37,8 @@ export function CrewEmblemFramePicker({
   highlighted = false,
   glow = null,
   onSaved,
+  hidePreview = false,
+  onPreviewChange,
   testIdPrefix = "crew-emblem-frame",
 }: {
   crewId: string;
@@ -50,6 +54,10 @@ export function CrewEmblemFramePicker({
   glow?: "blue" | "gold" | null;
   /** 저장 성공 콜백 (광장 그리드·상세 모달 즉시 반영용) */
   onSaved?: (next: CrewEmblemFrameId, stats: CrewEmblemStats) => void;
+  /** true 면 슬림 1줄 미리보기 바를 숨기고 헤더 우측에 상태 배지 + [적용] 만 둔다 (⚙ 크루 설정 모달 단일 미리보기 카드용) */
+  hidePreview?: boolean;
+  /** 미리보기(선택·잠김 미리보기) 테두리가 바뀔 때마다 부모 미리보기 카드에 알린다 */
+  onPreviewChange?: (visualId: CrewEmblemVisualId, info: { locked: boolean; dirty: boolean }) => void;
   testIdPrefix?: string;
 }) {
   const [savedStored, setSavedStored] = useState<CrewEmblemFrameId | null>(() =>
@@ -109,7 +117,7 @@ export function CrewEmblemFramePicker({
   const dirty = picked !== savedStored;
   const pickedFrame = picked ? (CREW_EMBLEM_FRAMES.find((f) => f.id === picked) ?? null) : null;
   const pickedLocked = pickedFrame ? !crewEmblemFrameProgress(pickedFrame, stats).unlocked : false;
-  const canApply = dirty && !pickedLocked && !busy;
+  const canApply = dirty && !pickedLocked && lockedFrame == null && !busy;
 
   // 현재(미리보기) 칩이 가로 화면 밖이면 첫 표시 때만 최소 거리로 끌어와 보이게 한다
   useEffect(() => {
@@ -183,79 +191,111 @@ export function CrewEmblemFramePicker({
   }
 
   const autoSource = savedDisplay.source === "auto-highlight" || savedDisplay.source === "auto-glow";
+  const previewBadgeText = lockedFrame ? "🔒 잠김 · 미리보기" : dirty ? "선택됨 · 적용 전" : autoSource ? "자동 적용 중" : "적용 중";
+  const previewBadgeClass = lockedFrame
+    ? "bg-amber-100 text-amber-700"
+    : dirty
+      ? "bg-blue-100 text-blue-700"
+      : "bg-emerald-100 text-emerald-700";
+  const applyLabel = busy ? "저장 중…" : lockedFrame || pickedLocked ? "🔒 잠김" : dirty ? "적용" : "적용됨";
+
+  // 미리보기 테두리(선택·잠김 미리보기)가 바뀌면 부모의 단일 미리보기 카드에 즉시 알린다
+  const onPreviewChangeRef = useRef(onPreviewChange);
+  onPreviewChangeRef.current = onPreviewChange;
+  useEffect(() => {
+    onPreviewChangeRef.current?.(previewVisualId, { locked: lockedFrame != null, dirty });
+  }, [previewVisualId, lockedFrame, dirty]);
 
   return (
-    <div data-testid={`${testIdPrefix}-section`}>
-      <div className="flex items-center justify-between gap-1">
-        <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 원형 크루 엠블럼 테두리</span>
-        <span
-          className="truncate text-[10.5px] font-semibold text-slate-400"
-          data-testid={`${testIdPrefix}-current`}
-        >
-          {savedDisplay.source === "selected"
-            ? (CREW_EMBLEM_FRAMES.find((f) => f.id === savedDisplay.visualId)?.label ?? "클래식 화이트")
-            : savedDisplay.source === "auto-highlight"
-              ? "챔피언 골드 · 자동 (TOP 3)"
-              : savedDisplay.source === "auto-glow"
-                ? "목표 달성 글로우 · 자동"
-                : "클래식 화이트 (기본)"}
-        </span>
+    <div
+      data-testid={`${testIdPrefix}-section`}
+      data-preview-frame={previewVisualId}
+      data-preview-locked={lockedFrame ? "true" : "false"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="text-[11.5px] font-extrabold whitespace-nowrap text-slate-700">🖼️ 원형 크루 엠블럼 테두리</span>
+        {hidePreview ? (
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap ${previewBadgeClass}`}
+              data-testid={`${testIdPrefix}-preview-badge`}
+            >
+              {previewBadgeText}
+            </span>
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-apply`}
+              disabled={!canApply}
+              onClick={() => void applyFrame()}
+              className="btn-primary shrink-0 !h-6 !px-2 !py-0 !text-[10.5px] disabled:opacity-45"
+            >
+              {applyLabel}
+            </button>
+          </span>
+        ) : (
+          <span
+            className="truncate text-[10.5px] font-semibold text-slate-400"
+            data-testid={`${testIdPrefix}-current`}
+          >
+            {savedDisplay.source === "selected"
+              ? (CREW_EMBLEM_FRAMES.find((f) => f.id === savedDisplay.visualId)?.label ?? "클래식 화이트")
+              : savedDisplay.source === "auto-highlight"
+                ? "챔피언 골드 · 자동 (TOP 3)"
+                : savedDisplay.source === "auto-glow"
+                  ? "목표 달성 글로우 · 자동"
+                  : "클래식 화이트 (기본)"}
+          </span>
+        )}
       </div>
 
-      {/* 슬림 1줄 미리보기 바 — 현재(미리보기) 원형 + 이름·상태 배지 + [적용] */}
-      <div
-        className="mt-1.5 flex items-center gap-2 rounded-xl border border-sky-100 bg-gradient-to-b from-sky-50/70 to-white px-2.5 py-1.5"
-        data-testid={`${testIdPrefix}-preview`}
-        data-preview-frame={previewVisualId}
-      >
-        <CrewEmblem
-          name={crewName}
-          color={crewColor}
-          avatarUrl={crewAvatarUrl ?? null}
-          visualId={previewVisualId}
-          size={34}
-          outerTestId={`${testIdPrefix}-preview-ring`}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-[12px] leading-tight font-extrabold text-slate-900">{previewFrame.label}</span>
-            {lockedFrame ? (
-              <span
-                className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-amber-700"
-                data-testid={`${testIdPrefix}-preview-badge`}
-              >
-                🔒 잠김 · 미리보기
-              </span>
-            ) : dirty ? (
-              <span
-                className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-blue-700"
-                data-testid={`${testIdPrefix}-preview-badge`}
-              >
-                선택됨 · 적용 전
-              </span>
-            ) : (
-              <span
-                className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap text-emerald-700"
-                data-testid={`${testIdPrefix}-preview-badge`}
-              >
-                {autoSource ? "자동 적용 중" : "적용 중"}
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 truncate text-[10px] leading-snug font-semibold text-slate-500">
-            {lockedFrame ? `해금 조건 · ${lockedProgress?.condition}` : previewFrame.desc}
-          </p>
-        </div>
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-apply`}
-          disabled={!canApply}
-          onClick={() => void applyFrame()}
-          className="btn-primary shrink-0 !h-7 !px-2.5 !py-0 !text-[11px] disabled:opacity-45"
+      {hidePreview ? (
+        /* 단일 미리보기 카드 모드 — 미리보기 바 대신 현재 고른 테두리 이름·설명 1줄 */
+        <p
+          className="mt-1 truncate text-[10px] leading-snug font-semibold text-slate-500"
+          data-testid={`${testIdPrefix}-preview-caption`}
         >
-          {busy ? "저장 중…" : lockedFrame || pickedLocked ? "🔒 잠김" : dirty ? "적용" : "적용 중"}
-        </button>
-      </div>
+          {lockedFrame ? `🔒 ${previewFrame.label} · 해금 조건 — ${lockedProgress?.condition}` : `${previewFrame.label} · ${previewFrame.desc}`}
+        </p>
+      ) : (
+        /* 슬림 1줄 미리보기 바 — 현재(미리보기) 원형 + 이름·상태 배지 + [적용] */
+        <div
+          className="mt-1.5 flex items-center gap-2 rounded-xl border border-sky-100 bg-gradient-to-b from-sky-50/70 to-white px-2.5 py-1.5"
+          data-testid={`${testIdPrefix}-preview`}
+          data-preview-frame={previewVisualId}
+        >
+          <CrewEmblem
+            name={crewName}
+            color={crewColor}
+            avatarUrl={crewAvatarUrl ?? null}
+            visualId={previewVisualId}
+            size={34}
+            outerTestId={`${testIdPrefix}-preview-ring`}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-[12px] leading-tight font-extrabold text-slate-900">{previewFrame.label}</span>
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-extrabold whitespace-nowrap ${previewBadgeClass}`}
+                data-testid={`${testIdPrefix}-preview-badge`}
+              >
+                {previewBadgeText}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[10px] leading-snug font-semibold text-slate-500">
+              {lockedFrame ? `해금 조건 · ${lockedProgress?.condition}` : previewFrame.desc}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-apply`}
+            disabled={!canApply}
+            onClick={() => void applyFrame()}
+            className="btn-primary shrink-0 !h-7 !px-2.5 !py-0 !text-[11px] disabled:opacity-45"
+          >
+            {applyLabel}
+          </button>
+        </div>
+      )}
 
       {/* 프리셋 12종 — 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) */}
       <div

@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { BadgeEmblem } from "@/components/badge-emblem";
 import { ColorSlideBar } from "@/components/color-slide-bar";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { MileageThemeBox, MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewEmblemFramePicker } from "@/components/crew-emblem-frame-picker";
 import { CrewModal } from "@/components/crew-modal";
@@ -40,7 +41,8 @@ import {
   type CrewCardUnlockStats,
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges, pickTopEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
-import type { CrewEmblemFrameId, CrewEmblemStats } from "@/lib/crew-emblem-frames";
+import type { CrewEmblemFrameId, CrewEmblemStats, CrewEmblemVisualId } from "@/lib/crew-emblem-frames";
+import { resolveCrewEmblemDisplay } from "@/lib/crew-emblem-frames";
 
 /** 1줄 가로 슬라이드 옵션 줄 (MY CARD 꾸미기와 동일한 리듬) */
 const H_SLIDE_CLASS =
@@ -222,6 +224,11 @@ export function CrewSettingsGear({
   const [lockedThemeId, setLockedThemeId] = useState<string | null>(null);
   // 잠긴 포인트 색상·글로우를 탭하면 그 줄 아래에 해금 조건·현재 진행률 안내 박스를 보여 준다 (모바일 탭 대응)
   const [lockedStyle, setLockedStyle] = useState<{ group: "topColor" | "glow"; id: string } | null>(null);
+  // 단일 MY CREW 미리보기 카드 안 원형 엠블럼 테두리 — CrewEmblemFramePicker 의 선택/잠김 미리보기와 실시간 연결
+  const [emblemPreview, setEmblemPreview] = useState<{ visualId: CrewEmblemVisualId; locked: boolean }>({
+    visualId: "default",
+    locked: false,
+  });
   const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
   const [style, setStyle] = useState<CrewCardCustomization>(() =>
     cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION },
@@ -269,6 +276,18 @@ export function CrewSettingsGear({
     ...(emblemStats?.unlockAll || style.adminUnlockAll ? { unlockAll: true } : {}),
   };
   const previewGlowClass = crewCardGlowClass(resolved.glow) ?? "";
+  // 저장된 상태에서 자동/선택으로 그려질 엠블럼 테두리 — 모달을 열 때 미리보기 기본값
+  const savedEmblemVisualId = resolveCrewEmblemDisplay({
+    stored: emblemFrame,
+    stats: emblemStatsEff,
+    highlighted: emblemHighlighted,
+    glow: emblemGlow,
+  }).visualId;
+  function handleEmblemPreview(visualId: CrewEmblemVisualId, info: { locked: boolean; dirty: boolean }) {
+    setEmblemPreview((prev) =>
+      prev.visualId === visualId && prev.locked === info.locked ? prev : { visualId, locked: info.locked },
+    );
+  }
   const earnedBadges = crewBadges.filter((b) => b.earned);
   const pickedIds = resolved.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
   const pickedSet = new Set(pickedIds);
@@ -395,6 +414,11 @@ export function CrewSettingsGear({
   async function saveCardStyle() {
     setStyleError(null);
     setError(null);
+    // 잠긴 테두리를 미리보기 중에는 꾸미기 저장을 막는다 (테두리 안내를 닫으면 저장 가능)
+    if (emblemPreview.locked) {
+      setStyleError("잠긴 테두리를 미리보기 중에는 저장할 수 없어요. 테두리 미리보기를 닫거나 해금된 테두리를 선택해 주세요.");
+      return;
+    }
     setBusy("style");
     try {
       const res = await fetch("/api/crew/card-style", {
@@ -543,95 +567,19 @@ export function CrewSettingsGear({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3" data-testid={`${testIdPrefix}-modal`}>
-          {/* 0) 원형 크루 엠블럼 테두리 — 모달 최상단 (MY CREW 카드 꾸미기 · 포인트 색상보다 위). 크루 업적 해금 프리셋 12종 컴팩트 가로 슬라이드 바 */}
-          <section
-            className="rounded-2xl border border-sky-100 bg-white p-3"
-            data-testid={`${testIdPrefix}-emblem-frame-wrap`}
-          >
-            <CrewEmblemFramePicker
-              crewId={crewId}
-              crewName={crewName || "크루"}
-              crewColor={crewColor}
-              crewAvatarUrl={avatar}
-              initialFrame={emblemFrame}
-              stats={emblemStatsEff}
-              highlighted={emblemHighlighted}
-              glow={emblemGlow}
-              onSaved={(next, stats) => onEmblemFrameSaved?.(next, stats)}
-              testIdPrefix={`${testIdPrefix}-emblem-frame`}
-            />
-          </section>
-
-          {/* 1) 카드 꾸미기 — 컴팩트 포인트 색상 슬라이드 바 → 실시간 MY CREW 미리보기 → 가로 슬라이드 옵션 */}
-          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-style-section`}>
+          {/* 1) 단일 MY CREW 실시간 미리보기 카드 — 모달 헤더 바로 아래. 안의 원형 크루 엠블럼(CrewEmblem)이 엠블럼 테두리 미리보기와 실시간 연결 */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-preview-section`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11.5px] font-extrabold text-slate-700">✨ MY CREW 카드 꾸미기</span>
-              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
+              <span className="text-[11.5px] font-extrabold text-slate-700">
+                ✨ MY CREW 카드 꾸미기
+                <span className="ml-1.5 text-[10px] font-bold text-blue-500">실시간 미리보기</span>
+              </span>
+              <span className="ml-auto rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
                 🎖️ 크루 뱃지 {earnedCount}개 획득
               </span>
             </div>
 
-            {/* 0) 포인트 색상 · 상단 바 — 맨 위 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) */}
-            <div className="mt-2.5">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
-                <span className="text-[10.5px] font-semibold text-slate-400">
-                  {CREW_CARD_TOP_COLORS.find((o) => o.id === resolved.topColor)?.label ?? "크루 대표색"}
-                </span>
-              </div>
-              <ColorSlideBar
-                items={topColorOptions.map((o) => ({
-                  id: o.id,
-                  label: o.label,
-                  background: crewCardTopBarBackground(o.id, crewColor),
-                  unlocked: isCrewCardTierUnlocked(o.tier, unlockStats),
-                  active: resolved.topColor === o.id,
-                  lockHint: crewCardTierLockLabel(o.tier),
-                }))}
-                testId={(id) => `${testIdPrefix}-topcolor-${id}`}
-                rowTestId={`${testIdPrefix}-topcolor-row`}
-                ariaLabel="포인트 색상"
-                onSelect={(id, unlocked) => {
-                  if (unlocked) {
-                    setStyle((cur) => ({ ...cur, topColor: id }));
-                    setLockedStyle(null);
-                  } else {
-                    setLockedStyle({ group: "topColor", id });
-                  }
-                }}
-              />
-              {lockedStyle?.group === "topColor"
-                ? (() => {
-                    const o = CREW_CARD_TOP_COLORS.find((x) => x.id === lockedStyle.id);
-                    if (!o) return null;
-                    const p = crewCardTierProgress(o.tier, unlockStats);
-                    const bg = crewCardTopBarBackground(o.id, crewColor);
-                    return (
-                      <UnlockInfoBox
-                        testId={`${testIdPrefix}-unlock-info`}
-                        closeTestId={`${testIdPrefix}-unlock-info-close`}
-                        progressTestId={`${testIdPrefix}-unlock-info-progress`}
-                        progressTextTestId={`${testIdPrefix}-unlock-info-progress-text`}
-                        title={`${o.label} · 포인트 색상`}
-                        condition={p.condition}
-                        pct={p.pct}
-                        progressText={p.progressText}
-                        barBackground={bg}
-                        preview={
-                          <span
-                            aria-hidden="true"
-                            className="block h-4 w-9 rounded-md"
-                            style={{ background: bg }}
-                          />
-                        }
-                        onClose={() => setLockedStyle(null)}
-                      />
-                    );
-                  })()
-                : null}
-            </div>
-
-            {/* 실시간 미리보기 */}
+            {/* 실시간 미리보기 카드 */}
             <div
               className="mt-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
               data-testid={`${testIdPrefix}-style-preview`}
@@ -641,6 +589,8 @@ export function CrewSettingsGear({
                   data-testid={`${testIdPrefix}-style-preview-card`}
                   data-top-color={resolved.topColor}
                   data-glow={resolved.glow}
+                  data-emblem-frame={emblemPreview.visualId}
+                  data-emblem-locked={emblemPreview.locked ? "true" : "false"}
                   className={`crew-card ${crewBorderClass} ${previewGlowClass} relative overflow-hidden !p-0`}
                 >
                   <span
@@ -651,7 +601,14 @@ export function CrewSettingsGear({
                   />
                   <div className="p-4 pt-4">
                     <div className="flex items-center gap-2.5">
-                      <CrewAvatar name={crewName || "크루"} color={crewColor} avatarUrl={avatar} size={44} />
+                      <CrewEmblem
+                        name={crewName || "크루"}
+                        color={crewColor}
+                        avatarUrl={avatar}
+                        visualId={emblemPreview.visualId}
+                        size={44}
+                        outerTestId={`${testIdPrefix}-style-preview-emblem`}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className={`truncate text-[19px] font-extrabold tracking-tight text-slate-900 ${crewFontClass}`}>
                           {crewName || "크루 이름"}
@@ -742,11 +699,93 @@ export function CrewSettingsGear({
                 </article>
               </div>
             </div>
+          </section>
 
-            {/* 포인트 색상 · 상단 바는 미리보기 위(섹션 상단)로 이동됨 */}
+          {/* 2) 컴팩트 가로 슬라이드 바 순서 — 포인트 색상 → 원형 크루 엠블럼 테두리 → 테두리·글로우 → 마일리지 창 색상 → 대표 뱃지 … */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-3" data-testid={`${testIdPrefix}-style-section`}>
+            {/* 2-1) 포인트 색상 · 상단 바 — 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) */}
+            <div data-testid={`${testIdPrefix}-topcolor-section`}>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  {CREW_CARD_TOP_COLORS.find((o) => o.id === resolved.topColor)?.label ?? "크루 대표색"}
+                </span>
+              </div>
+              <ColorSlideBar
+                items={topColorOptions.map((o) => ({
+                  id: o.id,
+                  label: o.label,
+                  background: crewCardTopBarBackground(o.id, crewColor),
+                  unlocked: isCrewCardTierUnlocked(o.tier, unlockStats),
+                  active: resolved.topColor === o.id,
+                  lockHint: crewCardTierLockLabel(o.tier),
+                }))}
+                testId={(id) => `${testIdPrefix}-topcolor-${id}`}
+                rowTestId={`${testIdPrefix}-topcolor-row`}
+                ariaLabel="포인트 색상"
+                onSelect={(id, unlocked) => {
+                  if (unlocked) {
+                    setStyle((cur) => ({ ...cur, topColor: id }));
+                    setLockedStyle(null);
+                  } else {
+                    setLockedStyle({ group: "topColor", id });
+                  }
+                }}
+              />
+              {lockedStyle?.group === "topColor"
+                ? (() => {
+                    const o = CREW_CARD_TOP_COLORS.find((x) => x.id === lockedStyle.id);
+                    if (!o) return null;
+                    const p = crewCardTierProgress(o.tier, unlockStats);
+                    const bg = crewCardTopBarBackground(o.id, crewColor);
+                    return (
+                      <UnlockInfoBox
+                        testId={`${testIdPrefix}-unlock-info`}
+                        closeTestId={`${testIdPrefix}-unlock-info-close`}
+                        progressTestId={`${testIdPrefix}-unlock-info-progress`}
+                        progressTextTestId={`${testIdPrefix}-unlock-info-progress-text`}
+                        title={`${o.label} · 포인트 색상`}
+                        condition={p.condition}
+                        pct={p.pct}
+                        progressText={p.progressText}
+                        barBackground={bg}
+                        preview={
+                          <span
+                            aria-hidden="true"
+                            className="block h-4 w-9 rounded-md"
+                            style={{ background: bg }}
+                          />
+                        }
+                        onClose={() => setLockedStyle(null)}
+                      />
+                    );
+                  })()
+                : null}
+            </div>
 
-            {/* 테두리 · 글로우 — 해금 먼저 · 잠김 뒤 */}
-            <div className="mt-2">
+            {/* 2-2) 원형 크루 엠블럼 테두리 — 컴팩트 가로 슬라이드 바 (해금 먼저 · 잠김 뒤) · 위 단일 미리보기 카드와 실시간 연결 · 슬림 미리보기 바 없음 */}
+            <div
+              className="mt-3 border-t border-sky-50 pt-2.5"
+              data-testid={`${testIdPrefix}-emblem-frame-wrap`}
+            >
+              <CrewEmblemFramePicker
+                crewId={crewId}
+                crewName={crewName || "크루"}
+                crewColor={crewColor}
+                crewAvatarUrl={avatar}
+                initialFrame={emblemFrame}
+                stats={emblemStatsEff}
+                highlighted={emblemHighlighted}
+                glow={emblemGlow}
+                onSaved={(next, stats) => onEmblemFrameSaved?.(next, stats)}
+                hidePreview
+                onPreviewChange={handleEmblemPreview}
+                testIdPrefix={`${testIdPrefix}-emblem-frame`}
+              />
+            </div>
+
+            {/* 2-3) 테두리 · 글로우 — 해금 먼저 · 잠김 뒤 */}
+            <div className="mt-2.5">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 테두리 · 글로우</span>
                 <span className="text-[10.5px] font-semibold text-slate-400">
@@ -1117,14 +1156,21 @@ export function CrewSettingsGear({
               </p>
             ) : null}
 
-            <div className="mt-2 flex items-center justify-end gap-2">
-              <span className="text-[10px] text-slate-400">잠긴 옵션은 크루 뱃지·미션을 달성하면 자동으로 열려요</span>
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              <span
+                className={`text-[10px] ${emblemPreview.locked ? "font-bold text-amber-600" : "text-slate-400"}`}
+                data-testid={`${testIdPrefix}-save-hint`}
+              >
+                {emblemPreview.locked
+                  ? "🔒 잠긴 테두리를 미리보기 중에는 저장할 수 없어요"
+                  : "잠긴 옵션은 크루 뱃지·미션을 달성하면 자동으로 열려요"}
+              </span>
               <button
                 type="button"
                 data-testid={`${testIdPrefix}-style-save`}
-                disabled={busy === "style"}
+                disabled={busy === "style" || emblemPreview.locked}
                 onClick={() => void saveCardStyle()}
-                className="btn-primary shrink-0 !h-8 !px-3.5 !py-0 !text-[12px]"
+                className="btn-primary shrink-0 !h-8 !px-3.5 !py-0 !text-[12px] disabled:opacity-45"
               >
                 {busy === "style" ? "저장 중…" : "꾸미기 저장"}
               </button>
@@ -1380,9 +1426,11 @@ export function CrewSettingsGear({
           setError(null);
           setStyleError(null);
           setLockedThemeId(null);
+          setLockedStyle(null);
           setEditingCode(false);
           setStyle(cardCustomization ? { ...cardCustomization } : { ...DEFAULT_CREW_CARD_CUSTOMIZATION });
           setAvatarOverride(undefined);
+          setEmblemPreview({ visualId: savedEmblemVisualId, locked: false });
           setOpen(true);
           onOpen?.();
         }}
