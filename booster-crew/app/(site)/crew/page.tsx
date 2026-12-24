@@ -184,8 +184,13 @@ export default async function CrewConsolePage({
     },
   ];
 
+  // 크루가 바뀌면(?crewId=A → B, 사이드바·운영자 콘솔 링크 등 클라이언트 이동) 콘솔을 통째로 다시 마운트한다.
+  //  · CrewConsole 의 이름·한줄소개·사진·커버·꾸미기·D-Day·시즌 룰 등 모든 입력 state 는 첫 마운트 때 crew 로 초기화되므로,
+  //    key 가 없으면 같은 라우트(/crew) 안에서 crewId 만 바뀔 때 이전 크루 값이 카드 미리보기·기본 정보 폼에 그대로 남는다.
+  //  · 같은 크루에서 저장 후 router.refresh() 로 서버값만 갱신될 때는 key 가 같아 편집 상태를 유지한다.
   return (
     <CrewConsole
+      key={crew.id}
       crew={{
         id: crew.id,
         name: crew.name,
