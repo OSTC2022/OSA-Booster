@@ -168,7 +168,7 @@ export function CardCustomizer({
           data-testid="card-style-preview"
         >
           <div
-            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
+            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.86]"
             data-testid="card-style-preview-inner"
           >
             {preview}

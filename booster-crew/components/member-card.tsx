@@ -112,7 +112,7 @@ export function MemberCard({
   mileageHref?: string | null;
   /** 본인 /home MY CARD 전용 ⚙ 내 카드 설정 모달 초기값 — 전달될 때만 ⚙ 버튼이 보인다 (/account 미리보기에는 미전달) */
   settings?: MemberCardSettings;
-  /** MY CARD 꾸미기 상단 라이브 미리보기용 — 뒤집기 버튼을 숨기고 링크 이동을 끈다(겉모습만) */
+  /** MY CARD 꾸미기 상단 라이브 미리보기용 — 뒤집기 버튼을 숨기고 링크 이동을 끈다(겉모습만). MY CREW ⚙ 모달 미리보기와 동일하게 'MY CARD' 라벨 줄 없이 p-4 pt-4 · 아바타 44px 로 카드 상단 바로 아래에 원형을 배치한다 */
   previewMode?: boolean;
 }) {
   const isHome = testIdPrefix === "home-my-card";
@@ -240,22 +240,25 @@ export function MemberCard({
                 <div className="absolute -left-14 bottom-0 h-40 w-40 rounded-full bg-sky-100/70 blur-3xl" />
               </div>
             )}
-            <div className="relative flex flex-1 flex-col p-5 sm:p-6">
+            <div className={`relative flex flex-1 flex-col ${previewMode ? "p-4 pt-4" : "p-5 sm:p-6"}`}>
               <div className="relative flex flex-1 flex-col">
                 {/* 상단 액션 행 — 좌상단 MY CARD 라벨 · 우측 [인스타][⚙][↻] 아이콘 자리(30px) — MY CREW 와 같은 높이·여백으로 아바타·이름 라인을 맞춘다 */}
-                <div
-                  className="flex min-h-[30px] items-center pr-[112px]"
-                  data-testid={tid.actionRow}
-                >
-                  <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid={tid.label}>
-                    MY CARD
+                {/* 설정 모달 미리보기(previewMode)는 MY CREW ⚙ 모달 미리보기와 동일하게 라벨 줄 없이 원형을 카드 상단 바로 아래에 배치한다 */}
+                {!previewMode ? (
+                  <div
+                    className="flex min-h-[30px] items-center pr-[112px]"
+                    data-testid={tid.actionRow}
+                  >
+                    <div className="text-[10.5px] font-extrabold tracking-[0.2em] text-blue-600" data-testid={tid.label}>
+                      MY CARD
+                    </div>
                   </div>
-                </div>
-                <div className="mt-3 flex items-start gap-3">
+                ) : null}
+                <div className={previewMode ? "flex items-start gap-2.5 pr-10" : "mt-3 flex items-start gap-3"}>
                   <MemberAvatar
                     name={name}
                     avatarUrl={avatarUrl}
-                    size={56}
+                    size={previewMode ? 44 : 56}
                     frame={cardCustomization.avatarFrame}
                     testId={tid.avatar}
                   />
@@ -265,7 +268,9 @@ export function MemberCard({
                         href={nameHref}
                         data-testid={tid.nameLink}
                         title="개인전 공식기록 랭킹으로 이동"
-                        className="text-[22px] font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline sm:text-[24px]"
+                        className={`font-extrabold tracking-tight text-slate-900 transition-colors hover:text-blue-700 hover:underline ${
+                          previewMode ? "text-[19px]" : "text-[22px] sm:text-[24px]"
+                        }`}
                       >
                         {name}
                       </Link>
@@ -284,7 +289,7 @@ export function MemberCard({
                       )}
                     </div>
                     {!hideItem("bio") ? (
-                      <p className="mt-1 text-[12.5px] text-slate-500">
+                      <p className={previewMode ? "mt-0.5 text-[11.5px] text-slate-500" : "mt-1 text-[12.5px] text-slate-500"}>
                         {bio ? `“${bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
                       </p>
                     ) : null}
@@ -296,7 +301,7 @@ export function MemberCard({
                         initialLikedByMe={social.likedByMe}
                         subscriberCount={social.subscriberCount}
                         testIdPrefix={testIdPrefix}
-                        className="mt-2"
+                        className={previewMode ? "mt-1.5" : "mt-2"}
                       />
                     ) : null}
                   </div>
@@ -320,7 +325,7 @@ export function MemberCard({
                     />
                   </Link>
                 ) : (
-                  <div data-testid={tid.badges} className="mt-3 inline-flex w-fit items-center gap-1">
+                  <div data-testid={tid.badges} className={`${previewMode ? "mt-2.5" : "mt-3"} inline-flex w-fit items-center gap-1`}>
                     <MemberBadgeMiniRow
                       badges={badges}
                       max={3}
@@ -332,7 +337,7 @@ export function MemberCard({
                 )}
 
                 {!hideItem("pb") ? (
-                  <div className="mt-4">
+                  <div className={previewMode ? "mt-2.5" : "mt-4"}>
                     <PbFlipCard
                       testId={tid.featuredPb}
                       label={featuredPb.label}
@@ -344,7 +349,7 @@ export function MemberCard({
                 ) : null}
 
                 {/* 하단 3박스(마일리지 · VDOT · 뱃지) — 카드 맨 바닥에 바짝 붙힘(mt-auto) */}
-                <div className="mt-auto pt-3" data-testid={`${testIdPrefix}-bottom`}>
+                <div className={`mt-auto ${previewMode ? "pt-2.5" : "pt-3"}`} data-testid={`${testIdPrefix}-bottom`}>
                 {/* 마일리지 — 클릭하면 /me 러닝 기록 탭으로 직행 (본인 카드일 때만 링크, mileageHref=null 이면 비활성) */}
                 {(() => {
                   if (hideItem("mileage")) return null;
