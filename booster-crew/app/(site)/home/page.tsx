@@ -15,6 +15,7 @@ import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { approvedMemberships, canCreateCrewNow, getSession, isApprovedMember } from "@/lib/auth";
 import { countMemberCrews } from "@/lib/crew-memberships";
 import { getCrewDirectory } from "@/lib/crew-directory";
+import { parseStoredMonthlyTargetKm, resolveCrewMonthlyTargetKm } from "@/lib/crew-monthly-target";
 import { getCurrentSeason, getMembersByCrew, getTeamsByCrew } from "@/lib/data";
 import { getMyJoinApplications } from "@/lib/join-requests";
 import { buildHomeRaces, type HomeRaceSignupSource } from "@/lib/home-races";
@@ -168,7 +169,15 @@ export default async function HomePage({
   const crewViews = await Promise.all(
     approvedList.map(async (ms) => {
       const c = ms.crew;
-      const entryDir = directory.entries.find((e) => e.id === c.id) ?? null;
+      const entryDirRaw = directory.entries.find((e) => e.id === c.id) ?? null;
+      // 월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행(monthly_target_km) 우선 — 저장 직후 홈 카드 즉시 반영
+      const entryDir = entryDirRaw
+        ? {
+            ...entryDirRaw,
+            monthlyTargetKm: resolveCrewMonthlyTargetKm(entryDirRaw.monthlyKm, c.monthly_target_km),
+            monthlyTargetIsCustom: parseStoredMonthlyTargetKm(c.monthly_target_km) !== null,
+          }
+        : null;
       const [crewTeams, heroRes, badgeRes, approvalMembers] = await Promise.all([
         getTeamsByCrew(c.id),
         loadRoomHeroExtras(c).catch((err) => {

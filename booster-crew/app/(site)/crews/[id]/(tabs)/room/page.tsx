@@ -20,7 +20,7 @@ import { MemberNameButton } from "@/components/member-profile-modal";
 import { RoomBoardList } from "@/components/room-board-list";
 import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
-import { getCrewDirectory } from "@/lib/crew-directory";
+import { getCrewDirectory, type CrewDirectoryEntry } from "@/lib/crew-directory";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { parseStoredMonthlyTargetKm, resolveCrewMonthlyTargetKm } from "@/lib/crew-monthly-target";
 import { parseCardCustomization } from "@/lib/card-custom";
@@ -60,6 +60,26 @@ function monthLabel(monthKey: string): string {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/**
+ * TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행으로 카드 꾸미기·월간 목표를 덮어쓴다.
+ *  · 목표 저장 직후 다른 함수 인스턴스가 10초 캐시를 들고 있어도 카드 게이지·목표가 바로 최신으로 보인다.
+ */
+function withFreshCrewOverrides(
+  entry: CrewDirectoryEntry | null,
+  crew: CrewRow,
+  monthlyKmOverride?: number,
+): CrewDirectoryEntry | null {
+  if (!entry) return null;
+  const monthlyKm = monthlyKmOverride ?? entry.monthlyKm;
+  return {
+    ...entry,
+    cardCustomization: parseCrewCardCustomization(crew.card_customization),
+    monthlyKm,
+    monthlyTargetKm: resolveCrewMonthlyTargetKm(monthlyKm, crew.monthly_target_km),
+    monthlyTargetIsCustom: parseStoredMonthlyTargetKm(crew.monthly_target_km) !== null,
+  };
 }
 
 export default async function CrewRoomPage({
@@ -203,10 +223,8 @@ export default async function CrewRoomPage({
     }
     const garminIds = new Set(((connsRes.data as { member_id: string }[] | null) ?? []).map((c) => c.member_id));
     const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
-    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
-    const crewEntry = crewEntryRaw
-      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
-      : null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위·월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = withFreshCrewOverrides(crewEntryRaw, crew);
 
     const ranked = membersList
       .map((m) => ({
@@ -588,15 +606,7 @@ export default async function CrewRoomPage({
     const targetKm = resolveCrewMonthlyTargetKm(totalKm, crew.monthly_target_km);
     const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
     // ⚙ 카드 꾸미기·월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
-    const crewEntry = crewEntryRaw
-      ? {
-          ...crewEntryRaw,
-          cardCustomization: parseCrewCardCustomization(crew.card_customization),
-          monthlyKm: totalKm,
-          monthlyTargetKm: targetKm,
-          monthlyTargetIsCustom: storedTargetKm !== null,
-        }
-      : null;
+    const crewEntry = withFreshCrewOverrides(crewEntryRaw, crew, totalKm);
 
     return (
       <div className="space-y-5">
@@ -772,10 +782,8 @@ export default async function CrewRoomPage({
       [...statRows].sort((a, b) => b.attended - a.attended || a.name.localeCompare(b.name, "ko"))[0] ?? null;
     const topAttender = topRow && topRow.attended > 0 ? { name: topRow.name, count: topRow.attended } : null;
     const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
-    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
-    const crewEntry = crewEntryRaw
-      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
-      : null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위·월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = withFreshCrewOverrides(crewEntryRaw, crew);
 
     return (
       <div className="space-y-5">
@@ -872,10 +880,8 @@ export default async function CrewRoomPage({
             .in("member_id", memberIds)
         : { data: [] as { member_id: string; distance_km: number | string }[], error: null };
     const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
-    // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
-    const crewEntry = crewEntryRaw
-      ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
-      : null;
+    // ⚙ 카드 꾸미기·크루원 공개 범위·월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = withFreshCrewOverrides(crewEntryRaw, crew);
     const monthly = new Map<string, number>();
     for (const log of (logsRes.data as { member_id: string; distance_km: number | string }[] | null) ?? []) {
       monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + Number(log.distance_km ?? 0));
@@ -952,9 +958,7 @@ export default async function CrewRoomPage({
     loadCrewBadges(db, crew),
   ]);
   const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
-  const crewEntry = crewEntryRaw
-    ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
-    : null;
+  const crewEntry = withFreshCrewOverrides(crewEntryRaw, crew);
   const boardHref = (params: { category?: string | null; q?: string | null }) => {
     const search = new URLSearchParams({ tab: "board" });
     if (params.category) search.set("category", params.category);

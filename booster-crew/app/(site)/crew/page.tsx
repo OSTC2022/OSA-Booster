@@ -10,6 +10,7 @@ import { countMemberCrews, MAX_CREWS_PER_MEMBER } from "@/lib/crew-memberships";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getCrewDirectory } from "@/lib/crew-directory";
+import { resolveCrewMonthlyTargetKm } from "@/lib/crew-monthly-target";
 import { normalizeExtraRegions } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getPendingJoinRequests } from "@/lib/join-requests";
@@ -266,7 +267,10 @@ export default async function CrewConsolePage({
         todayRunnerCount: hero.todayRunnerCount,
         sub3Count: crewEntry?.sub3Count ?? crewBadgeTask.stats.sub3Count,
         monthlyKm: crewEntry?.monthlyKm ?? crewBadgeTask.stats.monthlyKm,
-        monthlyTargetKm: crewEntry?.monthlyTargetKm ?? 300,
+        monthlyTargetKm: resolveCrewMonthlyTargetKm(
+          crewEntry?.monthlyKm ?? crewBadgeTask.stats.monthlyKm,
+          crew.monthly_target_km,
+        ),
         seasonKm: crewEntry?.seasonTotalKm ?? 0,
         seasonRank: crewEntry?.seasonRank ?? null,
         stats: liveHeroStats,

@@ -260,7 +260,7 @@ export function CrewMileagePanel({
                         : "border-sky-100 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
                     }`}
                   >
-                    {p.toLocaleString("ko-KR")}km
+                    {formatKm(p)}km
                   </button>
                 );
               })}
