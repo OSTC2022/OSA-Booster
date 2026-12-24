@@ -120,9 +120,10 @@ async function loadCrewRaceItems(
       ? db
           .from("crew_shared_marathon_signups")
           .select(
-            "event_id, member_id, distances, event:crew_shared_marathons(id, title, event_date, region, location_label, distances, status, is_hidden)",
+            "event_id, member_id, distances, created_at, event:crew_shared_marathons(id, title, event_date, region, location_label, distances, status, is_hidden)",
           )
           .in("member_id", memberIds)
+          .order("created_at", { ascending: true })
       : Promise.resolve({ data: [] as SharedSignupJoinRow[], error: null }),
     db
       .from("crew_pinned_marathons")
@@ -207,7 +208,8 @@ async function loadCrewRaceItems(
     const { data: crewSignups } = await db
       .from("crew_marathon_signups")
       .select("event_id, member_id, distances")
-      .in("event_id", eventIds);
+      .in("event_id", eventIds)
+      .order("created_at", { ascending: true });
     const participantsByEvent = new Map<string, CrewCalendarRaceParticipant[]>();
     for (const row of ((crewSignups ?? []) as { event_id: string; member_id: string; distances: unknown }[])) {
       const member = memberById.get(row.member_id);
