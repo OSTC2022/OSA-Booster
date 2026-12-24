@@ -3,6 +3,8 @@
  *  · 일반 웹사이트는 보안상 OS 시스템 설정 앱을 직접 열 수 없다 → 깨진 intent:// · settings:// 링크를 쓰지 않고
  *    지금 보고 있는 브라우저에 딱 맞는 1~2줄 경로를 보여 준다.
  *  · 삼성 인터넷(SamsungBrowser) · 안드로이드 크롬 · iOS 사파리(미설치/홈 앱) · 인앱(카카오톡/인스타/네이버) · PC
+ *  · 삼성 인터넷 31 / One UI 알려진 버그(SamsungInternet/support#123): Notification.requestPermission() Promise가
+ *    영원히 resolve되지 않는다 → 삼성 인터넷에만 [크롬(Chrome)으로 바로 열기] intent 1탭 버튼을 함께 안내한다.
  */
 
 export type PushGuideId =
@@ -27,7 +29,21 @@ export type PushBrowserGuide = {
   steps: string[];
   /** 인앱 브라우저처럼 이 화면에서 알림을 켤 수 없는 경우 */
   inApp: boolean;
+  /** 삼성 인터넷 전용 — 크롬 앱으로 바로 열어 알림을 1탭에 켜게 하는 안내 (다른 브라우저에는 없음) */
+  chromeCta?: {
+    /** 왜 크롬으로 옮겨야 하는지 한두 문장 */
+    message: string;
+    /** 1탭 버튼 문구 */
+    actionLabel: string;
+    /** 버튼 보조 1줄 (크롬이 없거나 계속 삼성 인터넷을 쓸 때 경로) */
+    helper: string;
+  };
 };
+
+/** 삼성 인터넷 → 크롬 앱으로 현재 페이지를 바로 여는 Android intent URL (삼성 인터넷 화면에서만 사용) */
+export function buildChromeIntentUrl(loc: { host: string; pathname: string; search: string }): string {
+  return `intent://${loc.host}${loc.pathname}${loc.search}#Intent;scheme=https;package=com.android.chrome;end`;
+}
 
 export function detectInAppBrowser(uaRaw?: string | null): "kakao" | "instagram" | "naver" | "other" | null {
   const ua = String(uaRaw ?? "");
@@ -86,7 +102,7 @@ export function detectBrowserGuide(uaRaw?: string | null, opts?: { standalone?: 
     };
   }
 
-  // 3) 삼성 인터넷 (갤럭시 기본 브라우저)
+  // 3) 삼성 인터넷 (갤럭시 기본 브라우저) — 권한 Promise 무한 대기 버그 → 크롬 1탭 이동 우선 안내
   if (/SamsungBrowser/i.test(ua)) {
     return {
       id: "samsung",
@@ -97,6 +113,12 @@ export function detectBrowserGuide(uaRaw?: string | null, opts?: { standalone?: 
         "웹사이트 알림 자동 차단 끄기 · 차단 목록에 crewone.co.kr 있으면 허용",
       ],
       inApp: false,
+      chromeCta: {
+        message:
+          "삼성 인터넷 최신 버전 오류로 알림 창이 안 뜰 수 있어요. 아래 [크롬으로 열기]에서 한 번만 켜 두시면 바로 알림이 와요.",
+        actionLabel: "크롬(Chrome)으로 바로 열기",
+        helper: "이미 크롬이 없거나 계속 삼성 인터넷을 쓰신다면: ⋮ → 설정 → 사이트 및 다운로드 → 알림",
+      },
     };
   }
 

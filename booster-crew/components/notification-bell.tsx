@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MemberAvatar } from "@/components/member-avatar";
 import { NOTIFICATION_CATEGORIES } from "@/lib/notification-shared";
-import { detectBrowserGuide, detectInAppBrowser, type PushBrowserGuide } from "@/lib/push-browser-guide";
+import { buildChromeIntentUrl, detectBrowserGuide, detectInAppBrowser, type PushBrowserGuide } from "@/lib/push-browser-guide";
 
 type NotificationItem = {
   id: string;
@@ -107,6 +107,13 @@ function currentBrowserGuide(): PushBrowserGuide {
     platform: navigator.platform,
     maxTouchPoints: navigator.maxTouchPoints,
   });
+}
+
+/** 삼성 인터넷 전용 — 지금 보고 있는 페이지를 크롬 앱으로 바로 여는 intent URL (다른 브라우저 화면에는 쓰지 않음) */
+function chromeIntentHref(): string {
+  if (typeof window === "undefined") return "#";
+  const { host, pathname, search } = window.location;
+  return buildChromeIntentUrl({ host, pathname, search });
 }
 
 /** 무한 대기 방지 — 정해진 시간 안에 끝나지 않으면 timeout 오류로 거절 */
@@ -538,7 +545,11 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
         setPushState("unsubscribed");
         setPushGuide(guide);
         setPushDiag("timeout: permission");
-        setPushNotice("알림 권한 창이 응답하지 않아요. 아래 기종별 설정 경로에서 허용한 뒤 [권한 다시 확인]을 눌러 주세요.");
+        setPushNotice(
+          guide.chromeCta
+            ? "삼성 인터넷에서 알림 권한 창이 응답하지 않아요. 위 [크롬(Chrome)으로 바로 열기]로 크롬에서 한 번만 켜 주세요."
+            : "알림 권한 창이 응답하지 않아요. 아래 기종별 설정 경로에서 허용한 뒤 [권한 다시 확인]을 눌러 주세요.",
+        );
       }, 12000);
     } catch (err) {
       settled = true;
@@ -763,6 +774,27 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
                     : "border-blue-200 bg-blue-50 text-blue-900"
                 }`}
               >
+                {/* 삼성 인터넷 전용 — 가장 위에 크롬 1탭 이동 버튼 (다른 브라우저에는 표시하지 않음) */}
+                {pushGuide.chromeCta ? (
+                  <div
+                    data-testid="notif-samsung-chrome-cta"
+                    className="mb-2 rounded-lg border border-blue-300 bg-white/80 px-2.5 py-2"
+                  >
+                    <p data-testid="notif-samsung-cta-message" className="font-bold leading-snug text-blue-950">
+                      {pushGuide.chromeCta.message}
+                    </p>
+                    <a
+                      href={chromeIntentHref()}
+                      data-testid="notif-open-in-chrome"
+                      className="mt-1.5 flex w-full items-center justify-center rounded-lg bg-blue-600 px-3 py-2 text-[12px] font-extrabold text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800"
+                    >
+                      {pushGuide.chromeCta.actionLabel}
+                    </a>
+                    <p data-testid="notif-samsung-cta-helper" className="mt-1.5 text-[10px] font-semibold leading-snug text-blue-900/80">
+                      {pushGuide.chromeCta.helper}
+                    </p>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate font-extrabold">📱 {pushGuide.browser} 알림 켜는 방법</span>
                   <button
@@ -775,16 +807,22 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
                     {pushBusy ? "확인 중…" : "권한 다시 확인"}
                   </button>
                 </div>
-                <p className="mt-1 font-bold">{pushGuide.summary}</p>
-                <ol className="mt-1 space-y-0.5 font-semibold">
-                  {pushGuide.steps.map((step, i) => (
-                    <li key={i}>
-                      {i + 1}. {step}
-                    </li>
-                  ))}
-                </ol>
+                {pushGuide.chromeCta ? null : (
+                  <>
+                    <p className="mt-1 font-bold">{pushGuide.summary}</p>
+                    <ol className="mt-1 space-y-0.5 font-semibold">
+                      {pushGuide.steps.map((step, i) => (
+                        <li key={i}>
+                          {i + 1}. {step}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                )}
                 <p className="mt-1 text-[10px] font-semibold opacity-75">
-                  휴대폰 시스템 설정은 보안상 자동으로 열 수 없어 이 화면에서 경로를 안내해요. 인앱 알림(🔔)은 그대로 받습니다.
+                  {pushGuide.chromeCta
+                    ? "크롬에서 열어 한 번만 허용해 두시면 이 기기로 알림이 와요. 인앱 알림(🔔)은 그대로 받습니다."
+                    : "휴대폰 시스템 설정은 보안상 자동으로 열 수 없어 이 화면에서 경로를 안내해요. 인앱 알림(🔔)은 그대로 받습니다."}
                 </p>
               </div>
             ) : null}
