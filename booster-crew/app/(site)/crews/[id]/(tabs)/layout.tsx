@@ -28,12 +28,12 @@ export default async function CrewTabsLayout({
   const { id } = await params;
   const db = getDb();
   const [{ data: crewData }, session, cookieStore] = await Promise.all([
-    db.from("crews").select("id, name, room_tab_order").eq("id", id).maybeSingle(),
+    db.from("crews").select("id, name, room_tab_order, avatar_url").eq("id", id).maybeSingle(),
     getSession(),
     cookies(),
   ]);
   if (!crewData) notFound();
-  const crew = crewData as Pick<CrewRow, "id" | "name" | "room_tab_order">;
+  const crew = crewData as Pick<CrewRow, "id" | "name" | "room_tab_order" | "avatar_url">;
 
   // 비로그인·가입 대기·미가입은 탭 없이 페이지의 안내 화면을 그대로 보여 준다(각 페이지가 로그인 안내/차단 담당)
   if (!session) return <>{children}</>;
@@ -46,6 +46,7 @@ export default async function CrewTabsLayout({
     id: m.crewId,
     name: m.crew.name,
     color: m.crew.color,
+    avatarUrl: m.crew.avatar_url ?? null,
     role: m.role,
     isPrimary: m.isPrimary,
     isCompetitionCrew: m.isCompetitionCrew,

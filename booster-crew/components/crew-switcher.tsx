@@ -9,6 +9,8 @@ export type SwitchCrewItem = {
   id: string;
   name: string;
   color: string;
+  /** 크루 대표 사진 — 없으면 크루 컬러 + 첫 글자 이니셜 원형 배지로 폴백 */
+  avatarUrl?: string | null;
   role?: string;
   isPrimary?: boolean;
   isCompetitionCrew?: boolean;
@@ -92,43 +94,73 @@ export function CrewSwitcher({
       <span className="contents" data-testid="crew-switcher-chips">
         {crews.map((c) => {
           const active = c.id === activeCrewId;
+          const main = isMainCrew(c);
+          const busy = busyId === c.id;
+          // 이름 대신 동그라미 엠블럼(32px 정원) — 크루 이름은 title·aria-label 에 남긴다
+          const initial = c.name.replace(/\s+/g, "").slice(0, 1) || "C";
+          const label = `${c.name}${main ? " (메인)" : ""}${active ? " — 현재 크루방" : " 크루방으로 전환"}`;
+          // 테두리: 메인 크루 = 골드 링, 선택된 크루 = 파란 링. 메인+선택이면 골드 링 유지 + 안쪽 미세 흰 간격
+          const ringClass = main
+            ? active
+              ? "ring-2 ring-amber-400 ring-offset-[1.5px] ring-offset-white shadow-[0_2px_10px_-2px_rgba(245,158,11,0.7)]"
+              : "ring-2 ring-amber-400 shadow-[0_2px_8px_-2px_rgba(245,158,11,0.5)]"
+            : active
+              ? "ring-2 ring-blue-500 ring-offset-[1.5px] ring-offset-white shadow-[0_2px_10px_-2px_rgba(37,99,235,0.55)]"
+              : "ring-1 ring-sky-200 group-hover:ring-2 group-hover:ring-sky-300";
           return (
             <button
               key={c.id}
               type="button"
               data-testid={`crew-switch-chip-${c.id}`}
+              data-crew-active={active ? "true" : "false"}
+              data-crew-main={main ? "true" : "false"}
               aria-pressed={active}
+              aria-label={label}
               disabled={busyId !== null}
               onClick={() => void switchTo(c.id)}
-              title={active ? `${c.name} (현재 크루방)` : `${c.name} 크루방으로 전환`}
-              className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[12px] font-extrabold whitespace-nowrap transition-colors ${
-                active
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                  : "border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
-              } disabled:opacity-60`}
+              title={label}
+              className="group relative inline-flex h-9 w-9 shrink-0 aspect-square items-center justify-center rounded-full p-0 transition-transform duration-150 ease-out active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:opacity-60"
             >
-              <span className="h-2 w-2 rounded-full" style={{ background: c.color }} aria-hidden="true" />
-              {busyId === c.id ? "전환 중…" : c.name}
-              {isMainCrew(c) ? (
-                <span
-                  aria-label="메인 크루"
-                  title="메인 크루 (대항전)"
-                  data-testid={`crew-switch-chip-star-${c.id}`}
-                  data-star-state={isMainCrew(c) ? "on" : "off"}
-                  className="text-[12px] leading-none text-amber-500"
-                >
-                  ★
-                </span>
-              ) : (
+              <span
+                data-testid={`crew-switch-emblem-${c.id}`}
+                data-emblem-size="32"
+                className={`relative inline-flex h-8 w-8 aspect-square shrink-0 items-center justify-center rounded-full transition-shadow duration-150 ${ringClass} ${
+                  busy ? "animate-pulse" : ""
+                }`}
+              >
                 <span
                   aria-hidden="true"
-                  data-testid={`crew-switch-chip-star-${c.id}`}
-                  data-star-state="off"
-                  className="text-[12px] leading-none text-slate-300"
+                  className="flex h-full w-full items-center justify-center overflow-hidden rounded-full"
+                  style={{
+                    background: c.avatarUrl ? "#e0f2fe" : `linear-gradient(135deg, ${c.color}, #2563eb)`,
+                  }}
                 >
-                  ☆
+                  {c.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={c.avatarUrl}
+                      src={c.avatarUrl}
+                      alt=""
+                      className="block aspect-square h-full w-full shrink-0 object-cover object-center"
+                    />
+                  ) : (
+                    <span className="select-none text-[13px] font-extrabold leading-none tracking-tight text-white">
+                      {initial}
+                    </span>
+                  )}
                 </span>
-              )}
+                {main ? (
+                  <span
+                    aria-hidden="true"
+                    title="메인 크루 (대항전)"
+                    data-testid={`crew-switch-chip-star-${c.id}`}
+                    data-star-state="on"
+                    className="pointer-events-none absolute -bottom-0.5 -right-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-400 text-[8px] leading-none text-white shadow-[0_1px_3px_rgba(0,0,0,0.32)] ring-1 ring-white"
+                  >
+                    ★
+                  </span>
+                ) : null}
+              </span>
             </button>
           );
         })}
