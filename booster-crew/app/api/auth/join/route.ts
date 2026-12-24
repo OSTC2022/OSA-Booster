@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow, CrewRow, CrewTeamRow } from "@/lib/types";
@@ -11,6 +12,9 @@ export const dynamic = "force-dynamic";
 
 /** (레거시) 크루 코드로 크루 합류 (신규 크루원) — 합류 직후 해당 크루방으로 이동. 정원 제한 없음 */
 export async function POST(request: Request) {
+  // 인증 민감 API — IP당 10회/분
+  const limited = await enforceRateLimit(request, "auth:join");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));

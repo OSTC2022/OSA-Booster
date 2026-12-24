@@ -8,6 +8,7 @@ import {
 } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, requireSession } from "@/lib/api";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,9 @@ export const dynamic = "force-dynamic";
  *  · 이미 비밀번호가 있으면 현재 비밀번호를 확인한 뒤 변경
  */
 export async function POST(request: Request) {
+  // 비밀번호 변경 시도 무작위 대입 방지 — IP당 10회/분
+  const limited = await enforceRateLimit(request, "auth:credentials");
+  if (limited) return limited;
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { member } = auth.session;

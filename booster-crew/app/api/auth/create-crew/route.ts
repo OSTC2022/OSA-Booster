@@ -7,6 +7,7 @@ import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { notifyCrewApprovalRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
@@ -29,6 +30,9 @@ function makeInviteCode(length = 6): string {
  *  · 베타 테스트 기간에는 개설 즉시 정식 승인('approved') — 개설자는 크루장(owner)·approved
  */
 export async function POST(request: Request) {
+  // 인증 민감 API — IP당 5회/분
+  const limited = await enforceRateLimit(request, "auth:create-crew");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));

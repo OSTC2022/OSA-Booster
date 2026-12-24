@@ -18,6 +18,7 @@ import { isValidPhone, normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/lib/password";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { isValidProvince, isValidProvinceCity } from "@/lib/regions";
 import { notifyCrewApprovalRequest, notifyCrewApproved, notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
@@ -76,6 +77,9 @@ function readPersonalFields(body: Record<string, unknown>): { ok: true; value: P
  *  · (레거시) 개설 승인 대기 중이던 크루는 승인 크루원이 10명 도달하면 자동 'approved'로 전환한다.
  */
 export async function POST(request: Request) {
+  // 인증 민감 API — IP당 10회/분
+  const limited = await enforceRateLimit(request, "auth:signup");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const username = normalizeUsername(body.username);
   const password = typeof body.password === "string" ? body.password : "";

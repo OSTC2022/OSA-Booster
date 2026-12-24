@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow } from "@/lib/types";
 
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
 
 /** 기존 회원 간편 입장 — 이름 + 연락처. 없으면 needsOnboarding=true. 있으면 크루원 메인 홈으로 이동 */
 export async function POST(request: Request) {
+  // 간편 입장(로그인과 동일) — IP당 20회/분
+  const limited = await enforceRateLimit(request, "auth:session");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));

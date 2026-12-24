@@ -1,4 +1,5 @@
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,9 @@ const INQUIRY_TYPES = ["입점", "협찬", "할인쿠폰", "광고"] as const;
 
 /** /shop 입점·제휴 문의 접수 — 누구나(비로그인 포함) 제출 가능 */
 export async function POST(request: Request) {
+  // 공개 쓰기 — IP당 10회/분
+  const limited = await enforceRateLimit(request, "shop:inquiry");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const companyName = str(body.companyName).slice(0, 80);
   const contactName = str(body.contactName).slice(0, 40);

@@ -100,10 +100,18 @@ export default function LiveRoomClient({
     };
   }, []);
 
+  // 방 설정·러너·통과 기록·응원을 방금 바꿨으면 20초 동안은 폴링도 CDN 캐시를 건너뛰고(?fresh=1)
+  // 서버에서 바로 최신 상태를 읽는다 — 등록 직후 엣지 캐시의 옛 상태로 화면이 되돌아가지 않게.
+  const lastMutationAtRef = useRef(0);
+  const markMutated = useCallback(() => {
+    lastMutationAtRef.current = Date.now();
+  }, []);
+
   // 15초 자동 폴링 — 응원·통과 기록·상태를 모두에게 맞춘다
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { fresh?: boolean }) => {
     try {
-      const res = await fetch(`/api/live/${room.id}`, { cache: "no-store" });
+      const fresh = options?.fresh === true || Date.now() - lastMutationAtRef.current < 20_000;
+      const res = await fetch(`/api/live/${room.id}${fresh ? "?fresh=1" : ""}`, { cache: "no-store" });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (res.ok && data.ok && data.bundle) {
         setBundle(data.bundle as LiveRoomBundle);
@@ -225,6 +233,7 @@ export default function LiveRoomClient({
       return;
     }
     showToast(`${runner.display_name} · ${label} 통과를 기록했어요 (${formatKstClock(Date.parse(passedAt))})`);
+    markMutated();
     await refresh();
   }
 
@@ -249,6 +258,7 @@ export default function LiveRoomClient({
     }
     const label = checkpointOptions(room.distance_km).find((o) => Math.abs(o.km - km) <= 0.08)?.label ?? `${km}K`;
     showToast(`${runner.display_name} · ${label} 통과를 기록했어요`);
+    markMutated();
     await refresh();
   }
 
@@ -262,6 +272,7 @@ export default function LiveRoomClient({
       return;
     }
     showToast("통과 기록을 삭제했어요");
+    markMutated();
     await refresh();
   }
 
@@ -314,6 +325,7 @@ export default function LiveRoomClient({
     const cheer = res.data.cheer as LiveCheer | undefined;
     if (cheer) {
       setBundle((prev) => ({ ...prev, cheers: [cheer, ...prev.cheers].slice(0, 100) }));
+      markMutated();
     }
     try {
       window.localStorage.setItem("crewone_live_cheer_name", name);
@@ -347,6 +359,7 @@ export default function LiveRoomClient({
     if (!res.ok) return { ok: false, error: String(res.data.error ?? "방 설정을 저장하지 못했습니다.") };
     const updated = res.data.room as LiveRoom | undefined;
     if (updated) setBundle((prev) => ({ ...prev, room: { ...prev.room, ...updated } }));
+    markMutated();
     return { ok: true };
   }
 
@@ -357,6 +370,7 @@ export default function LiveRoomClient({
         : await apiSend(`/api/live/${room.id}/runners/${runnerId}`, "PATCH", payload);
     if (!res.ok) return { ok: false, error: String(res.data.error ?? "러너 정보를 저장하지 못했습니다.") };
     showToast(mode === "add" ? "러너를 등록했어요" : "러너 정보를 수정했어요");
+    markMutated();
     await refresh();
     return { ok: true };
   }
@@ -374,6 +388,7 @@ export default function LiveRoomClient({
     if (expandedRunnerId === deletingRunner.id) setExpandedRunnerId(null);
     setDeletingRunner(null);
     showToast("러너를 삭제했어요");
+    markMutated();
     await refresh();
   }
 

@@ -1,6 +1,7 @@
 import { isEmailLike, normalizeUsername } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   MAIL_NOT_CONFIGURED_MESSAGE,
   buildPasswordResetEmail,
@@ -29,6 +30,9 @@ export const dynamic = "force-dynamic";
  *    (플랫폼 관리자 /admin 에서 요청된 재설정 링크를 확인·전달할 수 있다)
  */
 export async function POST(request: Request) {
+  // 메일 발송이 있는 인증 API — IP당 5회/분
+  const limited = await enforceRateLimit(request, "auth:forgot-password");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const username = normalizeUsername(body.username);
   const name = str(body.name);

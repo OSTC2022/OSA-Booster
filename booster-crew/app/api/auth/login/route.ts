@@ -2,6 +2,7 @@ import { isEmailLike, normalizeUsername } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 import type { CrewMemberRow } from "@/lib/types";
 
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 
 /** 정식 로그인 — 아이디(또는 이메일) + 비밀번호. 로그인 상태 유지는 60일 쿠키 */
 export async function POST(request: Request) {
+  // 인증 민감 API — IP당 20회/분
+  const limited = await enforceRateLimit(request, "auth:login");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const username = normalizeUsername(body.username);
   const password = typeof body.password === "string" ? body.password : "";

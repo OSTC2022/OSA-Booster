@@ -1,6 +1,8 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isDateKey } from "@/lib/kst";
 import {
+  LIVE_FRESH_CACHE_CONTROL,
+  LIVE_PUBLIC_CACHE_CONTROL,
   LIVE_ROOM_STATUSES,
   isUuid,
   normalizeCoursePoints,
@@ -22,12 +24,17 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ key: string }> };
 
 /** 응원방 전체 상태 (공개 — share_code 또는 id) — 15초 폴링·비로그인 공유 링크 조회에 사용 */
-export async function GET(_request: Request, { params }: RouteContext) {
+export async function GET(request: Request, { params }: RouteContext) {
   const { key } = await params;
   const room = await resolveLiveRoom(key);
   if (!room) return jsonError("응원방을 찾을 수 없습니다.", 404);
   const bundle = await loadLiveRoomBundleByRoom(room);
-  return jsonOk({ bundle });
+  const response = jsonOk({ bundle });
+  // 공개 응원방 상태(로그인·개인 데이터 없음) → CDN 엣지 3초 캐시.
+  // 방장이 배번·통과 기록을 등록한 직후 클라이언트는 ?fresh=1 로 캐시를 건너뛰고 바로 최신 상태를 읽는다.
+  const fresh = new URL(request.url).searchParams.get("fresh") === "1";
+  response.headers.set("Cache-Control", fresh ? LIVE_FRESH_CACHE_CONTROL : LIVE_PUBLIC_CACHE_CONTROL);
+  return response;
 }
 
 /** 방 설정 변경 — 방장(등록자)·해당 크루 운영진·플랫폼 관리자만 */

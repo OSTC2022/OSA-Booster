@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, readJsonBody, requireSession, str } from "@/lib/api";
 import { isDateKey } from "@/lib/kst";
 import {
+  LIVE_PUBLIC_CACHE_CONTROL,
   isUuid,
   normalizeCoursePoints,
   normalizeDistanceKm,
@@ -8,6 +9,7 @@ import {
   type CoursePoint,
   type LiveRoomStatus,
 } from "@/lib/live-tracking";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { generateShareCode, loadLiveRoomList, normalizeLiveRoomRow } from "@/lib/live-tracking-data";
 import { getDb } from "@/lib/supabase";
 
@@ -26,14 +28,18 @@ function cleanOfficialUrl(value: unknown): { ok: true; url: string | null } | { 
   }
 }
 
-/** 라이브 트래킹 응원방 목록 (공개) */
+/** 라이브 트래킹 응원방 목록 (공개 — 로그인·개인 데이터 없음 → CDN 엣지 3초 캐시) */
 export async function GET() {
   const rooms = await loadLiveRoomList();
-  return jsonOk({ rooms });
+  const response = jsonOk({ rooms });
+  response.headers.set("Cache-Control", LIVE_PUBLIC_CACHE_CONTROL);
+  return response;
 }
 
 /** 새 응원방 만들기 — 로그인한 회원이면 누구나 */
 export async function POST(request: Request) {
+  const limited = await enforceRateLimit(request, "live:create-room");
+  if (limited) return limited;
   const auth = await requireSession();
   if (auth.error) return auth.error;
   const { session } = auth;

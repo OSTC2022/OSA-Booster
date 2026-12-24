@@ -2,6 +2,7 @@ import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { LIVE_CHEER_EMOJIS, cleanCheerText } from "@/lib/live-tracking";
 import { normalizeLiveCheerRow, resolveLiveRoom } from "@/lib/live-tracking-data";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ type RouteContext = { params: Promise<{ key: string }> };
  * body: { authorName, emoji?(허용 반응), message?(한 줄 응원), runnerId?(특정 러너에게) }
  */
 export async function POST(request: Request, { params }: RouteContext) {
+  // 공개 쓰기(비로그인 가능) — IP당 30회/분. 방 단위 도배 방지는 아래 DB 검사가 다시 한 번 막는다.
+  const limited = await enforceRateLimit(request, "live:cheer");
+  if (limited) return limited;
   const { key } = await params;
   const room = await resolveLiveRoom(key);
   if (!room) return jsonError("응원방을 찾을 수 없습니다.", 404);

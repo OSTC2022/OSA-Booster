@@ -4,6 +4,7 @@ import { isEmailLike } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { buildEmailVerificationEmail, sendMail } from "@/lib/mailer";
 import { hashPassword } from "@/lib/password";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ const EXPIRES_MINUTES = 10;
 
 /** 회원가입 이메일 6자리 인증번호 발송 (1분 쿨타임) */
 export async function POST(request: Request) {
+  // 메일 발송이 있는 인증 API — IP당 5회/분 (같은 이메일 1분 쿨타임은 아래에서 다시 검사)
+  const limited = await enforceRateLimit(request, "auth:send-email-code");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const email = str(body.email).trim().toLowerCase();
   if (!email || !isEmailLike(email)) return jsonError("올바른 이메일 주소를 입력해 주세요.");

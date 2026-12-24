@@ -1,6 +1,7 @@
 import { isEmailLike } from "@/lib/account";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { verifyPassword } from "@/lib/password";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,9 @@ const MAX_ATTEMPTS = 5;
 
 /** 회원가입 이메일 인증번호 6자리 확인 (5회 오입력 잠금) */
 export async function POST(request: Request) {
+  // 인증번호 무작위 대입 방지 — IP당 10회/분 (이메일별 5회 잠금은 아래에서 다시 검사)
+  const limited = await enforceRateLimit(request, "auth:verify-email-code");
+  if (limited) return limited;
   const body = await readJsonBody(request);
   const email = str(body.email).trim().toLowerCase();
   const code = str(body.code).replace(/[^0-9]/g, "");

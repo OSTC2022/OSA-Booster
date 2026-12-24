@@ -701,3 +701,15 @@ export function cleanCheerText(value: unknown, maxLen: number): string {
 export function liveSharePath(shareCode: string): string {
   return `/live/${shareCode}`;
 }
+
+/**
+ * /api/live 공개 GET 응답(응원방 목록·상태) 전용 CDN 엣지 캐시 지시어.
+ *  · 15초 폴링 트래픽을 Vercel 엣지 캐시에서 흡수한다(추가 비용 0).
+ *  · 세션·개인 데이터가 없는 공개 응답에만 붙인다 — 회원 전용 응답·쓰기 응답에 절대 사용 금지.
+ */
+export const LIVE_PUBLIC_CACHE_CONTROL = "public, s-maxage=3, stale-while-revalidate=10";
+/**
+ * 응원·배번 등록 직후 클라이언트가 즉시 최신 상태를 가져올 때(?fresh=1) — CDN 캐시를 거치지 않고
+ * 서버에서 바로 읽는다. 캐시하면 안 되는 응답이라 no-store 로 내려보낸다.
+ */
+export const LIVE_FRESH_CACHE_CONTROL = "private, no-store, max-age=0, must-revalidate";
