@@ -93,8 +93,8 @@ export function detectBrowserGuide(uaRaw?: string | null, opts?: { standalone?: 
       browser: "삼성 인터넷",
       summary: "삼성 인터넷 사이트 설정에서 알림을 허용해 주세요",
       steps: [
-        "하단 ≡ → 설정 → 사이트 및 다운로드 → 알림 → crewone.co.kr 허용",
-        "또는 주소창 왼쪽 🔒 → 사이트 설정 → 알림 허용",
+        "하단 ⋮ → 설정 → 사이트 및 다운로드 → 알림 → 허용 또는 차단된 사이트",
+        "웹사이트 알림 자동 차단 끄기 · 차단 목록에 crewone.co.kr 있으면 허용",
       ],
       inApp: false,
     };
