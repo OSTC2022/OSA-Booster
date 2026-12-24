@@ -27,7 +27,10 @@ const H_SLIDE_CLASS =
 
 /**
  * MY CARD 꾸미기 (공용 — /account 카드 꾸미기 · /home MY CARD ⚙ 내 카드 설정 모달)
- *  · 맨 위에 컴팩트 포인트 색상 슬라이드 바 → 바로 아래 실시간 MY CARD 미리보기(preview) — 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 반영
+ *  · MY CREW ⚙ 설정 모달(crew-settings-gear)과 같은 배치 순서:
+ *    헤더(✨ 카드 꾸미기 + 실시간 미리보기 라벨 + 요약 배지) → 단일 실시간 MY CARD 미리보기(preview) →
+ *    🎨 포인트 색상 · 상단 바 → 🖼️ 카드 테두리 · 글로우 → 🏅 대표 PB 배너 톤 → 대표 뱃지 → 표시할 항목
+ *  · 선택한 포인트 색상·테두리·PB 배너 톤·대표 뱃지가 저장 전 즉시 미리보기에 반영
  *  · 4개 옵션(포인트 색상 / 카드 테두리 / 대표 PB 배너 톤 / 대표 뱃지)은 세로 그리드 대신 1줄 가로 슬라이드
  *  · 뱃지 획득 수 / 이번 달 거리 / Sub-3 에 따라 해금되는 옵션만 선택 가능 (잠긴 옵션은 🔒 + 조건 표시)
  *  · 각 옵션 줄은 해금된(사용 가능한) 항목이 먼저, 잠긴 항목이 뒤로 — 그룹 안에서는 기존 순서 유지
@@ -95,7 +98,10 @@ export function CardCustomizer({
     <Wrapper className={embedded ? "" : "panel p-4 sm:p-5"} data-testid="card-customizer">
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2" data-testid="card-style-stats">
-          <span className="text-[11.5px] font-extrabold text-slate-700">✨ 카드 꾸미기</span>
+          <span className="text-[11.5px] font-extrabold text-slate-700">
+            ✨ 카드 꾸미기
+            <span className="ml-1.5 text-[10px] font-bold text-blue-500">실시간 미리보기</span>
+          </span>
           <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100">
             {statsLabel}
           </span>
@@ -103,7 +109,10 @@ export function CardCustomizer({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-extrabold text-slate-900">✨ 카드 꾸미기</h2>
+            <h2 className="text-[15px] font-extrabold text-slate-900">
+              ✨ 카드 꾸미기
+              <span className="ml-1.5 text-[10px] font-bold text-blue-500">실시간 미리보기</span>
+            </h2>
             <span
               data-testid="card-style-stats"
               className="rounded-full bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-slate-600 ring-1 ring-sky-100"
@@ -118,7 +127,22 @@ export function CardCustomizer({
         </>
       )}
 
-      {/* 0) 맨 위 — 포인트 색상 · 상단 바: 컴팩트 가로 슬라이드 바 (9종 · 해금 먼저 · 잠김 뒤) */}
+      {/* 1) 실시간 MY CARD 미리보기 — 헤더 바로 아래 맨 위 (MY CREW ⚙ 모달과 동일한 순서). 선택 즉시 반영 */}
+      {preview ? (
+        <div
+          className="mt-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
+          data-testid="card-style-preview"
+        >
+          <div
+            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
+            data-testid="card-style-preview-inner"
+          >
+            {preview}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 2) 포인트 색상 · 상단 바: 컴팩트 가로 슬라이드 바 (9종 · 해금 먼저 · 잠김 뒤) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🎨 포인트 색상 · 상단 바</span>
@@ -177,22 +201,7 @@ export function CardCustomizer({
           : null}
       </div>
 
-      {/* 1) 실시간 MY CARD 미리보기 (선택 즉시 반영) */}
-      {preview ? (
-        <div
-          className="mt-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/80 via-white to-blue-50/40 p-2"
-          data-testid="card-style-preview"
-        >
-          <div
-            className="pointer-events-none mx-auto w-full max-w-[400px] select-none [zoom:0.72] sm:[zoom:0.8]"
-            data-testid="card-style-preview-inner"
-          >
-            {preview}
-          </div>
-        </div>
-      ) : null}
-
-      {/* 2) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종 · 해금 먼저) */}
+      {/* 3) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종 · 해금 먼저) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🖼️ 카드 테두리 · 글로우</span>
@@ -284,7 +293,7 @@ export function CardCustomizer({
           : null}
       </div>
 
-      {/* 3) 대표 PB 배너 톤 — 1줄 가로 슬라이드 (4종) */}
+      {/* 4) 대표 PB 배너 톤 — 1줄 가로 슬라이드 (4종) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11.5px] font-extrabold text-slate-700">🏅 대표 PB 배너 톤</span>
@@ -378,7 +387,7 @@ export function CardCustomizer({
           : null}
       </div>
 
-      {/* 4) MY CARD 대표 뱃지 선택 — 1줄 가로 슬라이드 (최대 3개) */}
+      {/* 5) MY CARD 대표 뱃지 선택 — 1줄 가로 슬라이드 (최대 3개) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
           <span className="text-[11.5px] font-extrabold text-slate-700">🏅 MY CARD 대표 뱃지 선택</span>
@@ -423,7 +432,7 @@ export function CardCustomizer({
         )}
       </div>
 
-      {/* 5) 카드에 표시할 항목 — 켜고 끄기 (끄면 미리보기·실제 카드에서 숨김) */}
+      {/* 6) 카드에 표시할 항목 — 켜고 끄기 (끄면 미리보기·실제 카드에서 숨김) */}
       <div className="mt-2.5">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
           <span className="text-[11.5px] font-extrabold text-slate-700">👁️ 카드에 표시할 항목</span>
