@@ -2,6 +2,8 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getSession, isPlatformAdmin } from "@/lib/auth";
 import { loadMemberBadges } from "@/lib/badges-server";
 import { cardUnlockStats, parseCardCustomization, resolveCardCustomization } from "@/lib/card-custom";
+import { listMembershipsWithCrew, type SessionMembership } from "@/lib/crew-memberships";
+import { pickProfileCrewMembership } from "@/lib/member-profile-crew";
 import { getCurrentSeason } from "@/lib/data";
 import { getMemberSocialState } from "@/lib/social";
 import { normalizeExtraRegions } from "@/lib/regions";
@@ -54,24 +56,34 @@ export async function GET(
 ) {
   const { id } = await params;
   const db = getDb();
-  // 회원 조회와 로그인 세션(좋아요·구독 상태용)을 병렬로 시작
-  const [{ data: memberData }, session] = await Promise.all([
+  // 회원 조회 · 로그인 세션(좋아요·구독 상태용) · 다중 크루 소속(메인 크루 판정)을 병렬로 시작
+  const [{ data: memberData }, session, memberships] = await Promise.all([
     db
       .from("crew_members")
       .select("id, crew_id, name, team_id, crew_role, platform_role, bio, avatar_url, cover_photo_url, instagram_handle, pb_5k, pb_10k, pb_half, pb_full, featured_pb, pb_details, records_public, card_customization, created_at")
       .eq("id", id)
       .maybeSingle(),
     getSession(),
+    listMembershipsWithCrew(id).catch(() => [] as SessionMembership[]),
   ]);
   if (!memberData) return jsonError("크루원을 찾을 수 없습니다.", 404);
   const member = memberData as ProfileMember;
 
+  // '소속 크루' 기준 — 회원이 ⭐ 메인 크루(대항전 대표, is_competition_crew)로 고른 크루를 우선하고,
+  // 없으면 주 크루(is_primary) → 승인 소속 → 옛 crew_members.crew_id 순으로 폴백한다(lib/member-profile-crew.ts).
+  //  · 별표(메인 크루) 변경은 is_competition_crew 만 바꾸고 crew_members.crew_id/is_primary 는 그대로라,
+  //    crew_members.crew_id 만 보면 옛 크루(예: 부스터)가 계속 나오던 버그가 있었다.
+  const mainMembership = pickProfileCrewMembership(memberships);
+  const profileCrewId = mainMembership?.crewId ?? member.crew_id ?? null;
+  const profileRole = mainMembership?.role ?? member.crew_role;
+  const profileTeamId = mainMembership?.teamId ?? member.team_id ?? null;
+
   const [crewRes, garminRes, logsRes, season, officialRes, teamRes, social, badgeTask] = await Promise.all([
-    member.crew_id
+    profileCrewId
       ? db
           .from("crews")
-          .select("id, name, color, tagline, region, region_city, main_spot, extra_regions, avatar_url")
-          .eq("id", member.crew_id)
+          .select("id, name, color, tagline, region, region_city, main_spot, extra_regions, avatar_url, cover_image_url")
+          .eq("id", profileCrewId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
     db.from("crew_garmin_connections").select("connected_at").eq("member_id", member.id).maybeSingle(),
@@ -89,9 +101,9 @@ export async function GET(
       .eq("member_id", member.id)
       .eq("status", "active")
       .order("record_seconds", { ascending: true }),
-    // 팀 조회도 같은 병렬 단계로 (기존에는 Promise.all 뒤 순차 await)
-    member.team_id
-      ? db.from("crew_teams").select("name, color").eq("id", member.team_id).maybeSingle()
+    // 팀 조회도 같은 병렬 단계로 (기존에는 Promise.all 뒤 순차 await) — 소속 크루 기준 소속 팀
+    profileTeamId
+      ? db.from("crew_teams").select("name, color").eq("id", profileTeamId).maybeSingle()
       : Promise.resolve({ data: null }),
     // ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 상태
     getMemberSocialState(member.id, session?.member.id ?? null).catch(() => ({
@@ -103,11 +115,11 @@ export async function GET(
       blockedByMe: false,
     })),
     // 크루원 50종 뱃지 — 병렬 조회(가민·공식기록·로그·출석·게시글·팔로워·챌린지)
-    loadMemberBadges(db, { id: member.id, crew_id: member.crew_id, team_id: member.team_id }),
+    loadMemberBadges(db, { id: member.id, crew_id: profileCrewId, team_id: profileTeamId }),
   ]);
 
   const crewRow = (crewRes.data as
-    | Pick<CrewRow, "id" | "name" | "color" | "tagline" | "region" | "region_city" | "main_spot" | "extra_regions" | "avatar_url">
+    | Pick<CrewRow, "id" | "name" | "color" | "tagline" | "region" | "region_city" | "main_spot" | "extra_regions" | "avatar_url" | "cover_image_url">
     | null) ?? null;
   const crew = crewRow
     ? {
@@ -120,6 +132,8 @@ export async function GET(
         mainSpot: crewRow.main_spot ?? null,
         extraRegions: normalizeExtraRegions(crewRow.extra_regions),
         avatarUrl: crewRow.avatar_url ?? null,
+        /** 크루 커버 사진(단체사진) — 프로필 모달 '소속 크루' 카드 ↻ 뒤집기용. 없으면 null */
+        coverUrl: crewRow.cover_image_url ?? null,
       }
     : null;
   const team = (teamRes.data as Pick<CrewTeamRow, "name" | "color"> | null) ?? null;
@@ -225,10 +239,11 @@ export async function GET(
             region: crew.region,
             regionCity: crew.regionCity,
             avatarUrl: crew.avatarUrl,
+            coverUrl: crew.coverUrl,
           }
         : null,
       team: team ? { name: team.name, color: team.color } : null,
-      crewRole: member.crew_role,
+      crewRole: profileRole,
       // 플랫폼 관리자 여부는 본인 또는 플랫폼 관리자(관리 콘솔)에게만 그대로 내려 준다 — 다른 회원 화면·응답에는 노출하지 않는다
       platformRole: viewerIsSelfOrAdmin ? member.platform_role : "member",
       garminConnected: Boolean(garminRes.data),

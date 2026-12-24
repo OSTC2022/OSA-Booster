@@ -37,6 +37,8 @@ type Profile = {
     mainSpot?: string | null;
     extraRegions?: { region: string; regionCity: string | null; mainSpot: string | null }[];
     avatarUrl?: string | null;
+    /** 크루 커버 사진(단체사진) 공개 URL — 있으면 소속 크루 카드 우상단 ↻ 로 모달 전체 3D 플립해 크게 본다 */
+    coverUrl?: string | null;
   } | null;
   team: { name: string; color: string } | null;
   crewRole: string;
@@ -124,11 +126,18 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
   const [blockBusy, setBlockBusy] = useState(false);
   const [socialMsg, setSocialMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   // 전체 카드 3D 플립 — 누른 사진 1장만 모달 전체를 뒤집어 크게 보여준다
-  // (되돌릴 때 회전 중 사진이 사라지지 않도록 src 는 남겨 두고 flipped 만 끈다 · 다른 회원이면 아래 파생값이 자동으로 앞면이 된다)
-  const [photoFlip, setPhotoFlip] = useState<{ memberId: string; src: string | null; flipped: boolean } | null>(null);
+  //  · photoFlipTarget: "member" = 이 회원의 카드 배경 사진(상단 ↻) / "crew" = 소속 크루 카드의 커버 사진(소속 크루 ↻)
+  //  · 되돌릴 때 회전 중 사진이 사라지지 않도록 src 는 남겨 두고 flipped 만 끈다 · 다른 회원이면 아래 파생값이 자동으로 앞면이 된다
+  const [photoFlip, setPhotoFlip] = useState<{
+    memberId: string;
+    target: "member" | "crew";
+    src: string | null;
+    flipped: boolean;
+  } | null>(null);
   const photoFlipActive = photoFlip !== null && photoFlip.memberId === memberId;
   const photoFlipped = photoFlipActive ? photoFlip.flipped : false;
   const photoFlipSrc = photoFlipActive ? photoFlip.src : null;
+  const photoFlipTarget: "member" | "crew" | null = photoFlipActive ? photoFlip.target : null;
   const closePhotoFlip = () => setPhotoFlip((cur) => (cur ? { ...cur, flipped: false } : cur));
 
   const onCloseRef = useRef(onClose);
@@ -323,6 +332,7 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
         <div
           data-testid="member-profile-flip"
           data-flipped={photoFlipped ? "true" : "false"}
+          data-flip-target={photoFlipped ? (photoFlipTarget ?? "") : ""}
           className={`relative max-h-[90dvh] transition-transform duration-500 ease-out [transform-style:preserve-3d] ${
             photoFlipped ? "[transform:rotateY(180deg)]" : "[transform:rotateY(0deg)]"
           }`}
@@ -446,7 +456,12 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
                         aria-label="카드 뒤집기"
                         title="뒤집어서 카드 배경 사진 크게 보기"
                         onClick={() =>
-                          setPhotoFlip({ memberId, src: profile.coverPhotoUrl ?? null, flipped: true })
+                          setPhotoFlip({
+                            memberId,
+                            target: "member",
+                            src: profile.coverPhotoUrl ?? null,
+                            flipped: true,
+                          })
                         }
                         className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
                       >
@@ -558,17 +573,19 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
                   ) : null}
                 </div>
 
-                {/* 소속 크루 미니 카드 */}
+                {/* 소속 크루 미니 카드 — 크루 커버 사진(coverUrl)이 있을 때만 우상단 ↻ 버튼(MY CARD 상단 ↻ 와 동일 크기·위치·스타일)
+                    · 누르면 이 회원 카드가 아니라 그 소속 크루 커버 사진 1장만 모달 전체 3D 플립 뒷면에 크게 보인다 */}
                 {profile.crew ? (
                   <div
                     data-testid="member-profile-crew-card"
+                    data-crew-has-cover={profile.crew.coverUrl ? "true" : "false"}
                     className="relative overflow-hidden rounded-2xl border border-sky-100 bg-sky-50/60 p-3.5"
                   >
                     <span
                       className="absolute inset-x-0 top-0 h-1"
                       style={{ background: `linear-gradient(90deg, ${profile.crew.color}, #38bdf8)` }}
                     />
-                    <div className="flex items-center gap-3">
+                    <div className={`flex items-center gap-3 ${profile.crew.coverUrl ? "pr-6" : ""}`}>
                       <CrewAvatar
                         name={profile.crew.name}
                         color={profile.crew.color}
@@ -598,6 +615,37 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
                         ) : null}
                       </div>
                     </div>
+                    {profile.crew.coverUrl ? (
+                      <button
+                        type="button"
+                        data-testid="member-profile-crew-flip-button"
+                        aria-label="크루 커버 사진 뒤집기"
+                        title="뒤집어서 크루 커버 사진 크게 보기"
+                        onClick={() =>
+                          setPhotoFlip({
+                            memberId,
+                            target: "crew",
+                            src: profile.crew?.coverUrl ?? null,
+                            flipped: true,
+                          })
+                        }
+                        className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                          <path d="M21 3v6h-6" />
+                        </svg>
+                      </button>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-sky-200 bg-sky-50/40 px-3.5 py-2.5 text-[12px] font-semibold text-slate-500">
@@ -812,7 +860,11 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
               <>
                 <FlipPhotoBack
                   src={photoFlipSrc}
-                  alt={`${profile?.name ?? name} 카드 배경 사진`}
+                  alt={
+                    photoFlipTarget === "crew"
+                      ? `${profile?.crew?.name ?? "크루"} 커버 사진`
+                      : `${profile?.name ?? name} 카드 배경 사진`
+                  }
                   testId="member-profile-photo-back"
                 />
                 <button
