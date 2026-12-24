@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
@@ -96,31 +96,21 @@ type Profile = {
 
 const ROLE_LABEL: Record<string, string> = { owner: "크루장", manager: "운영진", member: "크루원" };
 
-/**
- * 크루원 이름 클릭 → 공개 프로필 카드(모달).
- * 소속 크루 미니 카드 + 대표 PB 하이라이트 + 나머지 PB + 이번 달/누적 마일리지 + 최근 기록.
- * (연락처·주소·생년월일 등 민감정보는 API에서도 내보내지 않는다)
- */
-export function MemberNameButton({
-  memberId,
-  name,
-  avatarUrl,
-  className = "",
-  showAvatar = true,
-  avatarSize = 22,
-  children,
-}: {
+type MemberProfileModalProps = {
   memberId: string;
   name: string;
   avatarUrl?: string | null;
-  className?: string;
-  showAvatar?: boolean;
-  avatarSize?: number;
-  /** 커스텀 트리거 (예: 랭킹 행 전체) — 넘기면 기본 아바타·이름·ⓘ 대신 이 내용을 버튼 안에 그린다 */
-  children?: React.ReactNode;
-}) {
+  onClose: () => void;
+};
+
+/**
+ * 공개 프로필 카드 모달 단독 컴포넌트 — 크루원 이름 버튼(MemberNameButton)과 /admin 회원 목록
+ * (모바일 슬림 바 · PC 표 행)에서 같은 프로필 카드 모달을 그대로 재사용한다.
+ * 소속 크루 미니 카드 + 대표 PB 하이라이트 + 나머지 PB + 이번 달/누적 마일리지 + 최근 기록.
+ * (연락처·주소·생년월일 등 민감정보는 API에서도 내보내지 않는다)
+ */
+export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: MemberProfileModalProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   // ❤️ 좋아요 · 🔔 팔로우 — 낙관적 UI(클릭 즉시 반영, 실패 시 롤백)
@@ -134,7 +124,9 @@ export function MemberNameButton({
   const [blockBusy, setBlockBusy] = useState(false);
   const [socialMsg, setSocialMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  const close = useCallback(() => setOpen(false), []);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const close = useCallback(() => onCloseRef.current(), []);
 
   async function toggleLike() {
     if (!profile || likeBusy) return;
@@ -236,7 +228,6 @@ export function MemberNameButton({
   }
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     fetch(`/api/members/${memberId}`)
       .then(async (res) => {
@@ -265,7 +256,7 @@ export function MemberNameButton({
       cancelled = true;
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, memberId, close]);
+  }, [memberId, close]);
 
   const featuredKey = profile ? normalizeFeaturedPb(profile.featuredPb) : "full";
   const featuredVal = profile ? featuredPbValue(featuredKey, profile.pbs) : null;
@@ -291,45 +282,11 @@ export function MemberNameButton({
     : [];
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setProfile(null);
-          setError(null);
-          setSocialMsg(null);
-          setOpen(true);
-        }}
-        className={
-          children !== undefined
-            ? `text-left underline-offset-2 hover:underline ${className}`
-            : `inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`
-        }
-        title={`${name} 프로필 보기`}
-      >
-        {children !== undefined ? (
-          children
-        ) : (
-          <>
-            {showAvatar ? (
-              <MemberAvatar name={name} avatarUrl={profile?.avatarUrl ?? avatarUrl ?? null} size={avatarSize} ring={false} />
-            ) : null}
-            {name}
-            <span aria-hidden className="text-[10px] opacity-60">
-              ⓘ
-            </span>
-          </>
-        )}
-      </button>
-
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-          onClick={close}
-          role="presentation"
-        >
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={close}
+      role="presentation"
+    >
           <div
             role="dialog"
             aria-modal="true"
@@ -792,7 +749,73 @@ export function MemberNameButton({
               </div>
             )}
           </div>
-        </div>
+    </div>
+  );
+}
+
+/**
+ * 크루원 이름 클릭 → 공개 프로필 카드(모달).
+ * 소속 크루 미니 카드 + 대표 PB 하이라이트 + 나머지 PB + 이번 달/누적 마일리지 + 최근 기록.
+ * (연락처·주소·생년월일 등 민감정보는 API에서도 내보내지 않는다)
+ */
+export function MemberNameButton({
+  memberId,
+  name,
+  avatarUrl,
+  className = "",
+  showAvatar = true,
+  avatarSize = 22,
+  children,
+}: {
+  memberId: string;
+  name: string;
+  avatarUrl?: string | null;
+  className?: string;
+  showAvatar?: boolean;
+  avatarSize?: number;
+  /** 커스텀 트리거 (예: 랭킹 행 전체) — 넘기면 기본 아바타·이름·ⓘ 대신 이 내용을 버튼 안에 그린다 */
+  children?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        className={
+          children !== undefined
+            ? `text-left underline-offset-2 hover:underline ${className}`
+            : `inline-flex items-center gap-1.5 rounded-md text-left underline-offset-2 hover:underline ${className}`
+        }
+        title={`${name} 프로필 보기`}
+      >
+        {children !== undefined ? (
+          children
+        ) : (
+          <>
+            {showAvatar ? (
+              <MemberAvatar name={name} avatarUrl={avatarUrl ?? null} size={avatarSize} ring={false} />
+            ) : null}
+            {name}
+            <span aria-hidden className="text-[10px] opacity-60">
+              ⓘ
+            </span>
+          </>
+        )}
+      </button>
+
+      {open && (
+        <MemberProfileModal
+          memberId={memberId}
+          name={name}
+          avatarUrl={avatarUrl}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

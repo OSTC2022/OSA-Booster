@@ -10,6 +10,7 @@ import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { resetPasswordUrl, siteUrlFromEnv } from "@/lib/password-reset";
+import { todayKstDateKey } from "@/lib/kst";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { seasonPhase, seasonWindow, toKstLocalInput } from "@/lib/season";
 import { getDb } from "@/lib/supabase";
@@ -55,7 +56,14 @@ type AdminMemberRow = Pick<
   | "card_customization"
 >;
 
-type MileageLite = { member_id: string; crew_id: string; distance_km: number | string; season_counted_km: number | string | null; created_at: string };
+type MileageLite = {
+  member_id: string;
+  crew_id: string;
+  distance_km: number | string;
+  season_counted_km: number | string | null;
+  activity_date: string;
+  created_at: string;
+};
 
 type MembershipAdminRow = {
   id: string;
@@ -111,7 +119,7 @@ export default async function AdminPage() {
       .order("created_at", { ascending: false })
       .limit(20),
     db.from("crew_garmin_connections").select("member_id"),
-    db.from("crew_mileage_logs").select("member_id, crew_id, distance_km, season_counted_km, created_at"),
+    db.from("crew_mileage_logs").select("member_id, crew_id, distance_km, season_counted_km, activity_date, created_at"),
     getBetaInstantCrewApproval(),
     getAllApprovedMemberships().catch(() => []),
     db
@@ -138,11 +146,17 @@ export default async function AdminPage() {
   // 회원별 총 마일리지 (전체 기간) — 단순 크루 최근 28일 통계는 기록의 member_id 가 승인된 크루 전부에 반영
   const memberCrews = buildMemberCrewsMap(membershipRows);
   const totalKmByMember = new Map<string, number>();
+  // 이번 달 마일리지 — 회원 프로필 카드(/api/members/[id])와 같은 기준(활동일 KST 월)
+  const monthKey = todayKstDateKey().slice(0, 7);
+  const monthKmByMember = new Map<string, number>();
   const recentRunsByCrew = new Map<string, number>();
   const recentKmByCrew = new Map<string, number>();
   for (const log of allLogs) {
     const km = Number(log.distance_km ?? 0);
     totalKmByMember.set(log.member_id, (totalKmByMember.get(log.member_id) ?? 0) + km);
+    if (String(log.activity_date ?? "").startsWith(monthKey)) {
+      monthKmByMember.set(log.member_id, (monthKmByMember.get(log.member_id) ?? 0) + km);
+    }
     if (log.created_at >= recentCutoffIso) {
       for (const crewId of simpleMileageCrewIds(log.member_id, log.crew_id, memberCrews)) {
         recentRunsByCrew.set(crewId, (recentRunsByCrew.get(crewId) ?? 0) + 1);
@@ -233,6 +247,7 @@ export default async function AdminPage() {
       pbFull: m.pb_full ?? "",
       garminConnected: garminMemberIds.has(m.id),
       totalKm: Math.round((totalKmByMember.get(m.id) ?? 0) * 100) / 100,
+      monthKm: Math.round((monthKmByMember.get(m.id) ?? 0) * 100) / 100,
       createdAt: m.created_at,
       // 운영자 꾸미기 전체 해금(테스터 혜택) 상태 — MY CARD 꾸미기 잠금 해제
       cardUnlockAll: parseCardCustomization(m.card_customization).adminUnlockAll === true,
