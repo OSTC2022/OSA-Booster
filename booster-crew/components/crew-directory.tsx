@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { CrewAvatar } from "@/components/crew-avatar";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { MemberAvatarStack, MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { InstagramIconButton } from "@/components/instagram-link";
@@ -758,6 +759,11 @@ export function CrewIntroModal({
                       <p className={`mt-0.5 text-[12.5px] text-slate-500 ${entry.fontClass}`}>
                         {entry.tagline ?? "같이 달리는 사람들"}
                       </p>
+                      {entry.dday ? (
+                        <div className="mt-1.5" data-testid="crew-detail-dday-row">
+                          <CrewDdayPill dday={entry.dday} testId="crew-detail-dday" />
+                        </div>
+                      ) : null}
                       {!accepting ? (
                         <span
                           data-testid="crew-detail-recruiting-closed"

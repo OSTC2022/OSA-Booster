@@ -13,6 +13,7 @@
  *  · 저장은 crews.card_customization JSONB — 잠긴 선택은 resolve 단계에서 기본값으로 되돌린다.
  */
 
+import { DEFAULT_CREW_DDAY_SETTING, parseCrewDdaySetting, type CrewDdaySetting } from "@/lib/crew-events";
 import {
   crewMileageThemeProgress,
   DEFAULT_CREW_MILEAGE_THEME_ID,
@@ -135,6 +136,8 @@ export type CrewCardCustomization = {
   adminUnlockAll?: boolean;
   /** 운영자 메모(선택) — 일반 화면에는 노출하지 않는다 */
   unlockNote?: string;
+  /** 크루 카드 D-Day 배지 설정 — { enabled, sourceType: 'auto'|'event'|'race', eventId?, raceId?, label?, targetDate? } */
+  ddaySetting: CrewDdaySetting;
 };
 
 export const CREW_CARD_MAX_PICKED_BADGES = 3;
@@ -150,6 +153,7 @@ export const DEFAULT_CREW_CARD_CUSTOMIZATION: CrewCardCustomization = {
   badgeIds: [],
   hidden: [],
   memberVisibility: "full",
+  ddaySetting: DEFAULT_CREW_DDAY_SETTING,
 };
 
 export function isCrewCardTierUnlocked(tier: CrewCardTier, stats: CrewCardUnlockStats): boolean {
@@ -242,6 +246,7 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
   const memberVisibility = parseCrewMemberVisibility(rec.memberVisibility);
   const adminUnlockAll = rec.adminUnlockAll === true;
   const rawNote = typeof rec.unlockNote === "string" ? rec.unlockNote.trim().slice(0, 80) : "";
+  const ddaySetting = parseCrewDdaySetting(rec.ddaySetting);
   return {
     topColor,
     glow,
@@ -249,6 +254,7 @@ export function parseCrewCardCustomization(raw: unknown): CrewCardCustomization 
     badgeIds,
     hidden,
     memberVisibility,
+    ddaySetting,
     ...(adminUnlockAll ? { adminUnlockAll: true } : {}),
     ...(rawNote ? { unlockNote: rawNote } : {}),
   };
@@ -270,6 +276,7 @@ export function resolveCrewCardCustomization(
     badgeIds: custom.badgeIds.slice(0, CREW_CARD_MAX_PICKED_BADGES),
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CREW_CARD_DISPLAY_IDS.includes(id)) : [],
     memberVisibility: parseCrewMemberVisibility(custom.memberVisibility),
+    ddaySetting: parseCrewDdaySetting(custom.ddaySetting),
     ...(custom.adminUnlockAll ? { adminUnlockAll: true } : {}),
     ...(custom.unlockNote ? { unlockNote: custom.unlockNote } : {}),
   };

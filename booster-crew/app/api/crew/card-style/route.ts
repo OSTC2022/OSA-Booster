@@ -95,6 +95,8 @@ export async function POST(request: Request) {
     badgeIds,
     hidden: parsed.hidden,
     memberVisibility: parsed.memberVisibility,
+    // 크루 카드 D-Day 설정은 꾸미기 저장 때 건드리지 않고 현재 DB 값을 그대로 보존한다
+    ddaySetting: existing.ddaySetting,
     // 운영자 해금 플래그·메모는 꾸미기 저장 때도 그대로 보존한다
     ...(unlockAll ? { adminUnlockAll: true } : {}),
     ...(existing.unlockNote ? { unlockNote: existing.unlockNote } : {}),

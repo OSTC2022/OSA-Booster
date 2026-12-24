@@ -1,4 +1,5 @@
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CREW_BADGE_TONES } from "@/components/crew-card-utils";
 import { InstagramIconButton } from "@/components/instagram-link";
@@ -31,6 +32,7 @@ export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirecto
             >
               ⚡ 활성 {e.score}
             </span>
+            {e.dday ? <CrewDdayPill dday={e.dday} testId="crew-profile-dday" /> : null}
             {!e.acceptingMembers ? (
               <span
                 data-testid="crew-profile-recruiting-closed"

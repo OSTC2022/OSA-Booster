@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
@@ -285,6 +286,13 @@ export function RoomUnifiedHeader({
           </div>
 
         </div>
+
+        {/* 크루 카드 D-Day 배지 — 다가오는 일정·대회·정기런 (과거·숨김이면 미표시) */}
+        {e.dday ? (
+          <div className="mt-2.5 flex" data-testid="room-hero-dday-row">
+            <CrewDdayPill dday={e.dday} testId="room-hero-dday" />
+          </div>
+        ) : null}
 
         {/* 활성 뱃지 · 승인 대기 뱃지 (지역 알약 제거) */}
         {(!hideCrewItem("active") || pending) ? (

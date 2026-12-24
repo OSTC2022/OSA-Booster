@@ -1,6 +1,7 @@
 "use client";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CrewCodeReveal } from "@/components/crew-code-reveal";
@@ -19,6 +20,7 @@ import {
   type CrewCardCustomization,
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
+import type { CrewDday } from "@/lib/crew-events";
 
 export type CrewLiveHeroStat = {
   key: string;
@@ -65,6 +67,7 @@ export function CrewLiveHeroCard({
   mileageStats,
   pending = false,
   isCompetitionCrew,
+  dday = null,
 }: {
   crewId: string;
   name: string;
@@ -100,6 +103,8 @@ export function CrewLiveHeroCard({
   pending?: boolean;
   /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 별표를 그리지 않는다 */
   isCompetitionCrew?: boolean;
+  /** 크루 카드 D-Day 배지 — 설정 저장 후 router.refresh() 로 갱신 */
+  dday?: CrewDday | null;
 }) {
   const borderClass = cardBorderClass(cardBorderStyle);
   const fontClass = cardFontClass(cardFontStyle);
@@ -250,6 +255,11 @@ export function CrewLiveHeroCard({
                   <p data-testid="crew-live-hero-tagline" className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>
                     {displayTagline}
                   </p>
+                  {dday ? (
+                    <div className="mt-1.5" data-testid="crew-live-hero-dday-row">
+                      <CrewDdayPill dday={dday} testId="crew-live-hero-dday" />
+                    </div>
+                  ) : null}
 
                   {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 */}
                   <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="crew-live-hero-members" data-member-visibility={memberVis}>

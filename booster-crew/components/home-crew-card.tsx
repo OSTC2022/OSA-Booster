@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
@@ -254,6 +255,11 @@ export function HomeCrewCard({
                         ) : null}
                       </div>
                       <p className={`mt-1 text-[12.5px] text-slate-500 ${fontClass}`}>{c.tagline ?? "같이 달리는 사람들"}</p>
+                      {entry?.dday ? (
+                        <div className="mt-1.5" data-testid="home-crew-dday-row">
+                          <CrewDdayPill dday={entry.dday} testId="home-crew-dday" />
+                        </div>
+                      ) : null}
 
                       {/* 크루원 + 겹침 아바타 스택 + ● 오늘 N명 달림 (크루방 히어로 카드와 동일) */}
                       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-testid="home-crew-members" data-member-visibility={memberVis}>

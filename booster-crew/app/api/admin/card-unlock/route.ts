@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       badgeIds: base.badgeIds,
       hidden: base.hidden,
       memberVisibility: base.memberVisibility,
+      ddaySetting: base.ddaySetting,
       ...(unlockAll ? { adminUnlockAll: true } : {}),
       ...(unlockAll && note ? { unlockNote: note } : {}),
     };

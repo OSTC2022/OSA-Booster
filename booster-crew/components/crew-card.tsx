@@ -3,6 +3,7 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { MemberAvatar } from "@/components/member-avatar";
 import { IconArrowRight } from "@/components/crewone-icons";
@@ -307,6 +308,11 @@ export function CrewCard({
               </span>
             </div>
             <div className="mt-1 truncate text-[11.5px] text-slate-500">{e.tagline ?? "같이 달리는 사람들"}</div>
+            {e.dday ? (
+              <div className="mt-1.5" data-testid={`crew-card-dday-row-${e.id}`}>
+                <CrewDdayPill dday={e.dday} testId={`crew-card-dday-${e.id}`} compact />
+              </div>
+            ) : null}
             <div className="mt-1.5">
               <CrewStatsRow entry={e} size="sm" />
             </div>

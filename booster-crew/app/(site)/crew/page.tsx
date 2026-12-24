@@ -13,6 +13,8 @@ import { getCrewDirectory } from "@/lib/crew-directory";
 import { normalizeExtraRegions } from "@/lib/regions";
 import { getCurrentSeason, getMembersByCrew, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { getPendingJoinRequests } from "@/lib/join-requests";
+import { loadCrewDdayContext } from "@/lib/crew-events-server";
+import { DEFAULT_CREW_DDAY_SETTING } from "@/lib/crew-events";
 import { loadRoomHeroExtras } from "@/lib/room-hero";
 import { buildMemberStats, buildTeamStats } from "@/lib/stats";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -84,7 +86,7 @@ export default async function CrewConsolePage({
 
   const db = getDb();
   // 시즌 · 팀 · 멤버 · 가민 연동 · 가입 신청 · 크루 디렉토리 · 히어로 지표 · 크루 뱃지를 한 번에 병렬 조회
-  const [current, teams, members, connsRes, pendingJoinRequests, directory, heroTask, crewBadgeTask] = await Promise.all([
+  const [current, teams, members, connsRes, pendingJoinRequests, directory, heroTask, crewBadgeTask, ddayTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getMembersByCrew(crew.id),
@@ -96,7 +98,17 @@ export default async function CrewConsolePage({
       return null;
     }),
     loadCrewBadges(db, crew),
+    loadCrewDdayContext(crew).catch((err) => {
+      console.error("[crew] dday context", err instanceof Error ? err.message : err);
+      return null;
+    }),
   ]);
+  const ddayContext = ddayTask ?? {
+    setting: parseCrewCardCustomization(crew.card_customization).ddaySetting ?? DEFAULT_CREW_DDAY_SETTING,
+    dday: null,
+    candidates: [],
+    todayKey: "",
+  };
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
   const entry = current?.entries.find((e) => e.crew_id === crew.id) ?? null;
@@ -280,6 +292,9 @@ export default async function CrewConsolePage({
       adminViewingCrew={platformAdmin ? crew.name : null}
       canCreateCrew={canCreateCrew}
       openCreateForm={openCreateForm}
+      ddaySetting={ddayContext.setting}
+      dday={ddayContext.dday}
+      ddayCandidates={ddayContext.candidates}
     />
   );
 }

@@ -10,6 +10,7 @@ export const ROOM_TAB_KEYS = [
   "board",
   "training",
   "marathon",
+  "calendar",
   "challenge",
   "members",
   "attendance",
@@ -28,6 +29,7 @@ export const DEFAULT_ROOM_TAB_ORDER: RoomTabKey[] = [
   "board",
   "training",
   "marathon",
+  "calendar",
   "challenge",
   "members",
   "attendance",
@@ -60,6 +62,14 @@ export function normalizeRoomTabOrder(raw: unknown): RoomTabKey[] {
       out.push(item);
     }
   }
+  // 누락된 탭 보충: calendar 는 대회 일정 바로 오른쪽에 우선 삽입 (기존 크루도 탭 추가 시 같은 자리)
+  if (!seen.has("calendar")) {
+    const marathonIdx = out.indexOf("marathon");
+    if (marathonIdx >= 0) {
+      out.splice(marathonIdx + 1, 0, "calendar");
+      seen.add("calendar");
+    }
+  }
   // 누락된 탭 보충: attendance 는 멤버 바로 오른쪽에 우선 삽입
   if (!seen.has("attendance")) {
     const membersIdx = out.indexOf("members");
@@ -84,6 +94,8 @@ export function roomTabLabel(key: RoomTabKey, memberCount?: number): string {
       return "🏃 주간 훈련표";
     case "marathon":
       return "🏆 대회 일정";
+    case "calendar":
+      return "📅 캘린더";
     case "challenge":
       return "🔥 챌린지";
     case "members":
@@ -104,6 +116,8 @@ export function roomTabHref(crewId: string, key: RoomTabKey): string {
       return `/crews/${crewId}/training`;
     case "marathon":
       return `/crews/${crewId}/marathon`;
+    case "calendar":
+      return `/crews/${crewId}/calendar`;
     case "challenge":
       return `/crews/${crewId}/challenge`;
     case "members":
@@ -118,6 +132,7 @@ export const ROOM_TAB_SHORT_LABEL: Record<RoomTabKey, string> = {
   board: "게시판",
   training: "주간 훈련표",
   marathon: "대회 일정",
+  calendar: "캘린더",
   challenge: "챌린지",
   members: "멤버",
   attendance: "출석체크",

@@ -8,6 +8,7 @@ import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { BackButton } from "@/components/back-button";
 import { CopyButton } from "@/components/copy-button";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeBoard } from "@/components/crew-badge-board";
 import { CrewLiveHeroCard, type CrewLiveHeroStat } from "@/components/crew-live-hero-card";
 import { H_CHIP_ACTIVE, H_CHIP_CLASS_COMPACT, H_CHIP_IDLE } from "@/components/h-scroll-chips";
@@ -27,6 +28,7 @@ import {
   normalizeFontStyle,
 } from "@/lib/card-styles";
 import { CREW_DESCRIPTION_MAX, normalizeInstagramHandle } from "@/lib/account";
+import type { CrewDday, CrewDdayCandidate, CrewDdaySetting } from "@/lib/crew-events";
 import {
   parseCrewCardCustomization,
   resolveCrewCardCustomization,
@@ -149,6 +151,10 @@ type Props = {
     /** 이 크루가 로그인 회원의 메인(대항전 대표) 크루인지 — undefined 면 미리보기 별표 숨김 */
     isCompetitionCrew?: boolean;
   };
+  /** 크루 카드 D-Day 설정(저장값) · 현재 계산된 D-Day · 고를 수 있는 다가오는 일정/대회 후보 */
+  ddaySetting?: CrewDdaySetting;
+  dday?: CrewDday | null;
+  ddayCandidates?: CrewDdayCandidate[];
 };
 
 export type ConsoleTab = "info" | "members" | "teams" | "approvals" | "badges" | "settings";
@@ -208,6 +214,9 @@ export function CrewConsole({
   crewBadges,
   crewBadgeStats,
   liveHero,
+  ddaySetting,
+  dday = null,
+  ddayCandidates = [],
 }: Props) {
   const router = useRouter();
   const isOwner = viewerRole === "owner";
@@ -486,6 +495,47 @@ export function CrewConsole({
     },
   );
   const subscribedForStyle = canUseCardStyles(crew.status);
+
+  // 크루 카드 D-Day 배지 설정 — 저장 성공 후 router.refresh() 로 내려오는 서버값과 맞춘다
+  const [ddayEnabled, setDdayEnabled] = useState(ddaySetting?.enabled !== false);
+  const [ddaySource, setDdaySource] = useState<"auto" | "event" | "race">(ddaySetting?.sourceType ?? "auto");
+  const [ddayPickKey, setDdayPickKey] = useState<string>(() => {
+    if (ddaySetting?.sourceType === "event" && ddaySetting.eventId) return `event:${ddaySetting.eventId}`;
+    if (ddaySetting?.sourceType === "race" && ddaySetting.raceId) return `race:${ddaySetting.raceId}`;
+    return "";
+  });
+  const ddaySettingSig = JSON.stringify(ddaySetting ?? null);
+  const [ddaySyncedSig, setDdaySyncedSig] = useState(ddaySettingSig);
+  if (ddaySettingSig !== ddaySyncedSig) {
+    // 서버 저장 후 router.refresh() 로 새 설정이 내려오면 편집 상태를 그 값으로 맞춘다 (렌더 중 동기화)
+    setDdaySyncedSig(ddaySettingSig);
+    setDdayEnabled(ddaySetting?.enabled !== false);
+    setDdaySource(ddaySetting?.sourceType ?? "auto");
+    if (ddaySetting?.sourceType === "event" && ddaySetting.eventId) setDdayPickKey(`event:${ddaySetting.eventId}`);
+    else if (ddaySetting?.sourceType === "race" && ddaySetting.raceId) setDdayPickKey(`race:${ddaySetting.raceId}`);
+    else setDdayPickKey("");
+  }
+
+  function saveDdaySettings() {
+    if (busyKey === "dday") return;
+    const body: Record<string, unknown> = { enabled: ddayEnabled, sourceType: ddaySource };
+    if (ddaySource === "event") {
+      if (!ddayPickKey.startsWith("event:")) {
+        setMessage({ type: "err", text: "D-Day로 고정할 크루 일정을 선택해 주세요." });
+        return;
+      }
+      body.eventId = ddayPickKey.slice("event:".length);
+    } else if (ddaySource === "race") {
+      if (!ddayPickKey.startsWith("race:")) {
+        setMessage({ type: "err", text: "D-Day로 고정할 대회를 선택해 주세요." });
+        return;
+      }
+      body.raceId = ddayPickKey.slice("race:".length);
+    }
+    void run("dday", "/api/crew/dday", body, "크루 카드 D-Day 배지 설정을 저장했습니다.");
+  }
+  const ddayEventCandidates = ddayCandidates.filter((c) => c.sourceType === "event");
+  const ddayRaceCandidates = ddayCandidates.filter((c) => c.sourceType === "race");
 
   // 시즌 룰
   const [useDefaults, setUseDefaults] = useState(
@@ -903,6 +953,7 @@ export function CrewConsole({
               }}
               pending={pending}
               isCompetitionCrew={liveHero.isCompetitionCrew}
+              dday={dday}
             />
           </div>
         ) : null}
@@ -1435,6 +1486,164 @@ export function CrewConsole({
               </div>
             </div>
           </div>
+            </section>
+            {/* 크루 카드 D-Day 배지 설정 — 자동/일정/대회 고르기 · ON/OFF */}
+            <section className="panel p-4" data-testid="crew-dday-settings">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[15px] font-extrabold text-slate-900">📌 크루 카드 D-Day 배지</h2>
+                {dday ? (
+                  <CrewDdayPill dday={dday} testId="crew-dday-preview" />
+                ) : (
+                  <span data-testid="crew-dday-preview-empty" className="text-[11px] font-bold text-slate-400">
+                    지금은 표시할 다가오는 일정이 없어요
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+                크루방·홈·광장의 크루 카드에 <b className="text-slate-700">D-12 · 창단 정모</b> 처럼 다가오는 일정·대회를
+                보여 줍니다. 과거 날짜는 자동으로 숨겨지고, 크루방 캘린더에서 일정을 추가하면 여기에 바로 반영됩니다.
+              </p>
+
+              <label
+                htmlFor="crew-dday-enabled"
+                className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5"
+              >
+                <span>
+                  <span className="block text-[12px] font-extrabold text-slate-800">크루 카드에 D-Day 배지 표시</span>
+                  <span className="mt-0.5 block text-[10.5px] text-slate-500">끄면 모든 크루 카드에서 D-Day 배지가 숨겨집니다.</span>
+                </span>
+                <span className="relative inline-flex shrink-0">
+                  <input
+                    id="crew-dday-enabled"
+                    type="checkbox"
+                    data-testid="crew-dday-enabled-toggle"
+                    className="peer sr-only"
+                    checked={ddayEnabled}
+                    onChange={(e) => setDdayEnabled(e.target.checked)}
+                  />
+                  <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-300" />
+                  <span className="pointer-events-none absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                </span>
+              </label>
+
+              <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="D-Day 기준">
+                {(
+                  [
+                    { id: "auto", label: "자동 · 가장 가까운 일정" },
+                    { id: "event", label: "크루 일정 고르기" },
+                    { id: "race", label: "대회 고르기" },
+                  ] as const
+                ).map((opt) => {
+                  const active = ddaySource === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`crew-dday-mode-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => setDdaySource(opt.id)}
+                      className={`inline-flex h-8 items-center rounded-full border px-3 text-[11.5px] font-extrabold transition ${
+                        active
+                          ? "border-blue-500 bg-blue-600 text-white"
+                          : "border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {ddaySource === "auto" ? (
+                <p className="mt-2 rounded-xl border border-sky-100 bg-white px-3 py-2 text-[11.5px] leading-relaxed text-slate-500">
+                  고정한 일정이 있으면 그 일정을, 없으면 가장 가까운 <b className="text-slate-700">크루 일정 · 크루원 참가 대회 · 정기런</b>
+                  을 자동으로 보여 줍니다.
+                </p>
+              ) : null}
+
+              {ddaySource === "event" ? (
+                ddayEventCandidates.length > 0 ? (
+                  <div className="mt-2 space-y-1.5" data-testid="crew-dday-event-candidates">
+                    {ddayEventCandidates.map((c) => {
+                      const active = ddayPickKey === `event:${c.id}`;
+                      return (
+                        <button
+                          key={c.key}
+                          type="button"
+                          data-testid={`crew-dday-candidate-event-${c.id}`}
+                          aria-pressed={active}
+                          onClick={() => setDdayPickKey(`event:${c.id}`)}
+                          className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                            active ? "border-blue-500 bg-blue-50 ring-1 ring-blue-300" : "border-sky-100 bg-white hover:border-blue-300"
+                          }`}
+                        >
+                          <span className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${active ? "border-blue-600 bg-blue-600" : "border-slate-300"}`}>
+                            {active ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12px] font-extrabold text-slate-900">{c.label}</span>
+                            <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                              {c.dateKey} · D-{c.daysUntil} · {c.sub}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-3 py-3 text-center text-[11.5px] text-slate-500" data-testid="crew-dday-event-empty">
+                    다가오는 크루 일정이 없어요. 크루방 📅 캘린더에서 일정을 먼저 추가해 주세요.
+                  </p>
+                )
+              ) : null}
+
+              {ddaySource === "race" ? (
+                ddayRaceCandidates.length > 0 ? (
+                  <div className="mt-2 space-y-1.5" data-testid="crew-dday-race-candidates">
+                    {ddayRaceCandidates.map((c) => {
+                      const active = ddayPickKey === `race:${c.id}`;
+                      return (
+                        <button
+                          key={c.key}
+                          type="button"
+                          data-testid={`crew-dday-candidate-race-${c.id}`}
+                          aria-pressed={active}
+                          onClick={() => setDdayPickKey(`race:${c.id}`)}
+                          className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                            active ? "border-blue-500 bg-blue-50 ring-1 ring-blue-300" : "border-sky-100 bg-white hover:border-blue-300"
+                          }`}
+                        >
+                          <span className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${active ? "border-blue-600 bg-blue-600" : "border-slate-300"}`}>
+                            {active ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12px] font-extrabold text-slate-900">{c.label}</span>
+                            <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                              {c.dateKey} · D-{c.daysUntil} · {c.sub}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-3 py-3 text-center text-[11.5px] text-slate-500" data-testid="crew-dday-race-empty">
+                    다가오는 대회가 없어요. 크루원이 🏆 대회 일정에서 참가 신청하면 여기에 나타납니다.
+                  </p>
+                )
+              ) : null}
+
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="crew-dday-save"
+                  disabled={busyKey === "dday"}
+                  onClick={() => saveDdaySettings()}
+                  className="btn-primary !px-4 !py-2 !text-[12.5px]"
+                >
+                  {busyKey === "dday" ? "저장 중…" : "D-Day 설정 저장"}
+                </button>
+              </div>
             </section>
             </div>
           ) : null}

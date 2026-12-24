@@ -144,6 +144,7 @@ export default async function CrewRoomPage({
   const activeTab: RoomTabKey = isRoomTabKey(sp.tab) ? sp.tab : tabOrder[0];
   if (activeTab === "training") redirect(`/crews/${crew.id}/training`);
   if (activeTab === "marathon") redirect(`/crews/${crew.id}/marathon`);
+  if (activeTab === "calendar") redirect(`/crews/${crew.id}/calendar`);
   if (activeTab === "challenge") redirect(`/crews/${crew.id}/challenge`);
 
   const base = `/crews/${crew.id}/room`;

@@ -8,6 +8,8 @@ import {
   normalizeRegion,
 } from "@/lib/card-styles";
 import { parseCrewCardCustomization, type CrewCardCustomization } from "@/lib/crew-card-custom";
+import { loadCrewDdayMap } from "@/lib/crew-events-server";
+import type { CrewDday } from "@/lib/crew-events";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
@@ -90,6 +92,8 @@ export type CrewDirectoryEntry = {
   sub3Count: number;
   /** 자동 부여 크루 목표 달성 뱃지 */
   badges: CrewBadge[];
+  /** 크루 카드 D-Day 배지 — 다가오는 일정·대회·정기런 기준(과거·숨김은 null) */
+  dday: CrewDday | null;
 };
 
 const MONTHLY_KM_MILESTONES = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
@@ -221,6 +225,9 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       (postsRes.data as { id: string; crew_id: string; created_at: string }[]) ?? [];
     const rsvps = (rsvpsRes.data as { post_id: string; created_at: string }[]) ?? [];
     const loungePosts = (loungeRes.data as { author_id: string | null; created_at: string }[]) ?? [];
+
+    // 크루 카드 D-Day — 승인 크루 전체의 다가오는 일정·대회·정기런을 한 번에 계산
+    const ddayByCrew = await loadCrewDdayMap(crews, members, memberCrews).catch(() => new Map<string, CrewDday | null>());
 
     const todayKey = todayKstDateKey();
     const monthKey = todayKey.slice(0, 7);
@@ -405,6 +412,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
           recentRsvpCount,
           regularRunInfo: crew.regular_run_info ?? null,
         }),
+        dday: ddayByCrew.get(crew.id) ?? null,
       };
     });
 
