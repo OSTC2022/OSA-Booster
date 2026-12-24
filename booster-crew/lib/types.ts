@@ -42,6 +42,8 @@ export type CrewRow = {
   is_recruiting?: boolean;
   /** 광장 원형 크루 엠블럼 테두리 프리셋 id — null = 자동(TOP 3 골드·목표 글로우·기본 화이트), lib/crew-emblem-frames.ts */
   emblem_frame?: string | null;
+  /** 크루 월간 마일리지 목표(한도) km — null 이면 자동 스케일업(monthlyKmTarget). 10~100,000 자유 설정, 052 migration */
+  monthly_target_km?: number | string | null;
 };
 
 export type CrewSubscriptionEventRow = {

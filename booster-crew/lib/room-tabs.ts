@@ -14,6 +14,7 @@ export const ROOM_TAB_KEYS = [
   "challenge",
   "members",
   "attendance",
+  "mileage",
 ] as const;
 
 /**
@@ -33,6 +34,7 @@ export const DEFAULT_ROOM_TAB_ORDER: RoomTabKey[] = [
   "challenge",
   "members",
   "attendance",
+  "mileage",
 ];
 
 export function isRoomTabKey(value: unknown): value is RoomTabKey {
@@ -78,6 +80,14 @@ export function normalizeRoomTabOrder(raw: unknown): RoomTabKey[] {
       seen.add("attendance");
     }
   }
+  // 누락된 탭 보충: mileage 는 출석체크 바로 오른쪽에 우선 삽입 (기존 크루도 탭 추가 시 같은 자리)
+  if (!seen.has("mileage")) {
+    const attendanceIdx = out.indexOf("attendance");
+    if (attendanceIdx >= 0) {
+      out.splice(attendanceIdx + 1, 0, "mileage");
+      seen.add("mileage");
+    }
+  }
   for (const key of DEFAULT_ROOM_TAB_ORDER) {
     if (!seen.has(key)) out.push(key);
   }
@@ -102,6 +112,8 @@ export function roomTabLabel(key: RoomTabKey, memberCount?: number): string {
       return memberCount !== undefined ? `👥 멤버 (${memberCount}명)` : "👥 멤버";
     case "attendance":
       return "✅ 출석체크";
+    case "mileage":
+      return "📊 마일리지";
   }
 }
 
@@ -124,6 +136,8 @@ export function roomTabHref(crewId: string, key: RoomTabKey): string {
       return `/crews/${crewId}/room?tab=members`;
     case "attendance":
       return `/crews/${crewId}/room?tab=attendance`;
+    case "mileage":
+      return `/crews/${crewId}/room?tab=mileage`;
   }
 }
 
@@ -136,4 +150,5 @@ export const ROOM_TAB_SHORT_LABEL: Record<RoomTabKey, string> = {
   challenge: "챌린지",
   members: "멤버",
   attendance: "출석체크",
+  mileage: "마일리지",
 };

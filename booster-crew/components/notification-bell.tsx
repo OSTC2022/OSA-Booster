@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MemberAvatar } from "@/components/member-avatar";
 import { NOTIFICATION_CATEGORIES } from "@/lib/notification-shared";
+import { detectBrowserGuide, detectInAppBrowser, type PushBrowserGuide } from "@/lib/push-browser-guide";
 
 type NotificationItem = {
   id: string;
@@ -21,6 +22,7 @@ type NotificationItem = {
 type PushState =
   | "loading"
   | "unsupported"
+  | "inapp"
   | "ios_install"
   | "server_disabled"
   | "denied"
@@ -30,9 +32,10 @@ type PushState =
 const PUSH_STATE_TEXT: Record<PushState, string> = {
   loading: "확인 중…",
   unsupported: "이 브라우저는 휴대폰 알림 미지원",
+  inapp: "인앱 브라우저에서는 알림 미지원",
   ios_install: "홈 화면에 추가 후 켤 수 있어요",
   server_disabled: "알림 서버 준비 중",
-  denied: "차단됨 · 브라우저 설정에서 허용 필요",
+  denied: "차단됨 · 아래 설정 경로에서 허용 필요",
   subscribed: "구독중 · 이 기기로 알림이 와요",
   unsubscribed: "꺼짐",
 };
@@ -94,6 +97,35 @@ function isPushSupported(): boolean {
   );
 }
 
+/** 현재 접속 기종·브라우저에 맞는 알림 설정 안내 — 삼성 인터넷 · 안드로이드 크롬 · iOS · 인앱 · PC */
+function currentBrowserGuide(): PushBrowserGuide {
+  if (typeof navigator === "undefined") {
+    return { id: "desktop", browser: "브라우저", summary: "브라우저 사이트 설정에서 알림을 허용해 주세요", steps: ["주소창 왼쪽 자물쇠 · 설정 아이콘 → 사이트 설정 → 알림 → 허용"], inApp: false };
+  }
+  return detectBrowserGuide(navigator.userAgent, {
+    standalone: isStandaloneMode(),
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints,
+  });
+}
+
+/** 무한 대기 방지 — 정해진 시간 안에 끝나지 않으면 timeout 오류로 거절 */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error("timeout")), ms);
+    p.then(
+      (v) => {
+        window.clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        window.clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
 /** VAPID 공개키(base64url) → Uint8Array */
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -125,6 +157,8 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
   const [pushState, setPushState] = useState<PushState>("loading");
   const [pushBusy, setPushBusy] = useState(false);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
+  // 기종·브라우저 맞춤 알림 설정 안내 (차단 · 미지원 · 인앱 · 실패 시 눈에 띄게 표시)
+  const [pushGuide, setPushGuide] = useState<PushBrowserGuide | null>(null);
 
   // 종류별 ON/OFF 설정
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -176,39 +210,54 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
 
   /** 웹 푸시 지원·권한·서버키·구독 상태 판별 (패널을 열 때만 호출) */
   const refreshPushState = useCallback(async () => {
+    const guide = currentBrowserGuide();
+    if (detectInAppBrowser(navigator.userAgent)) {
+      setPushState("inapp");
+      setPushGuide(guide);
+      return;
+    }
     if (!isPushSupported()) {
       setPushState("unsupported");
+      setPushGuide(guide);
       return;
     }
     if (isIosDevice() && !isStandaloneMode()) {
       setPushState("ios_install");
+      setPushGuide(guide);
       return;
     }
     if (Notification.permission === "denied") {
       setPushState("denied");
+      setPushGuide(guide);
       return;
     }
     try {
-      const res = await fetch("/api/notifications/push/key", { cache: "no-store" });
+      const res = await withTimeout(fetch("/api/notifications/push/key", { cache: "no-store" }), 8000);
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; configured?: boolean; publicKey?: string | null };
       if (!res.ok || data.ok !== true || !data.configured || !data.publicKey) {
         setPushState("server_disabled");
+        setPushGuide(null);
         return;
       }
     } catch {
       setPushState("server_disabled");
+      setPushGuide(null);
       return;
     }
     try {
       // 이미 권한이 granted 일 때만 서비스워커를 등록한다 (초기 로드 성능 · 불필요한 팝업 방지)
-      let reg = await navigator.serviceWorker.getRegistration("/");
+      let reg = await withTimeout(navigator.serviceWorker.getRegistration("/"), 5000);
       if (!reg && Notification.permission === "granted") {
-        reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        reg = await withTimeout(navigator.serviceWorker.register("/sw.js", { scope: "/" }), 6000);
       }
       const sub = reg ? await reg.pushManager.getSubscription() : null;
-      setPushState(sub && Notification.permission === "granted" ? "subscribed" : "unsubscribed");
+      const subscribed = Boolean(sub && Notification.permission === "granted");
+      setPushState(subscribed ? "subscribed" : "unsubscribed");
+      const permNow = Notification.permission as NotificationPermission;
+      setPushGuide(subscribed ? null : permNow === "denied" ? guide : null);
     } catch {
       setPushState("unsubscribed");
+      setPushGuide(null);
     }
   }, []);
 
@@ -297,67 +346,180 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
     }
   }
 
-  async function enablePush() {
-    if (pushBusy) return;
+  /** 권한 허용 뒤 서비스워커 등록 · 푸시 구독 · 서버 저장 (모든 단계 타임아웃으로 무한 대기 방지) */
+  async function completeSubscribe() {
     setPushBusy(true);
     setPushNotice(null);
+    const guide = currentBrowserGuide();
     try {
-      if (!isPushSupported()) {
-        setPushState("unsupported");
-        return;
-      }
-      if (isIosDevice() && !isStandaloneMode()) {
-        setPushState("ios_install");
-        return;
-      }
-      if (Notification.permission === "denied") {
-        setPushState("denied");
-        return;
-      }
-      const keyRes = await fetch("/api/notifications/push/key", { cache: "no-store" });
-      const keyData = (await keyRes.json().catch(() => ({}))) as { ok?: boolean; configured?: boolean; publicKey?: string | null };
+      const keyRes = await withTimeout(fetch("/api/notifications/push/key", { cache: "no-store" }), 8000);
+      const keyData = (await keyRes.json().catch(() => ({}))) as { ok?: boolean; configured?: boolean; publicKey?: string | null; error?: string };
       const publicKey = keyData.publicKey ?? null;
-      if (!keyRes.ok || keyData.ok !== true || !keyData.configured || !publicKey) {
+      if (keyRes.ok && keyData.ok === true && keyData.configured === false) {
         setPushState("server_disabled");
+        setPushGuide(null);
         return;
       }
-      let permission: NotificationPermission = Notification.permission;
-      if (permission !== "granted") permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setPushState(permission === "denied" ? "denied" : "unsubscribed");
-        setPushNotice("브라우저 알림 권한을 허용해야 휴대폰 알림을 받을 수 있어요.");
-        return;
+      if (!keyRes.ok || keyData.ok !== true || !publicKey) {
+        throw new Error("push key");
       }
-      let reg = await navigator.serviceWorker.getRegistration("/");
-      if (!reg) reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-      await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
+      let reg = await withTimeout(navigator.serviceWorker.getRegistration("/"), 5000);
+      if (!reg) reg = await withTimeout(navigator.serviceWorker.register("/sw.js", { scope: "/" }), 6000);
+      await withTimeout(navigator.serviceWorker.ready, 6000);
+      let sub = await withTimeout(reg.pushManager.getSubscription(), 5000);
       if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
-        });
+        sub = await withTimeout(
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
+          }),
+          10000,
+        );
       }
       const json = sub.toJSON();
-      const res = await fetch("/api/notifications/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: json.keys,
-          userAgent: navigator.userAgent,
+      const res = await withTimeout(
+        fetch("/api/notifications/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: json.endpoint,
+            keys: json.keys,
+            userAgent: navigator.userAgent,
+          }),
         }),
-      });
+        8000,
+      );
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || data.ok !== true) throw new Error(data.error || "구독 저장에 실패했습니다.");
       setPushState("subscribed");
+      setPushGuide(null);
       setPushNotice("휴대폰 알림을 켰어요. 새 소식이 오면 이 기기로 알려 드릴게요.");
-    } catch {
-      setPushNotice("휴대폰 알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
-      await refreshPushState();
+    } catch (err) {
+      const perm = isPushSupported() ? Notification.permission : "denied";
+      setPushState(perm === "denied" ? "denied" : "unsubscribed");
+      setPushGuide(guide);
+      const timedOut = err instanceof Error && err.message === "timeout";
+      setPushNotice(
+        timedOut
+          ? "알림 설정이 응답하지 않아요. 잠시 후 다시 시도하거나 아래 기종별 설정 경로를 확인해 주세요."
+          : "휴대폰 알림을 켜지 못했어요. 아래 기종별 설정 경로를 확인하거나 [권한 다시 확인]을 눌러 주세요.",
+      );
     } finally {
       setPushBusy(false);
     }
+  }
+
+  /**
+   * 휴대폰 알림 켜기 — ★ 반드시 사용자 클릭(제스처)의 동기 흐름에서 Notification.requestPermission()을 먼저 호출!
+   *  · 그 앞에서 await(서버키 조회·서비스워커 등록 등)를 기다리면 삼성 인터넷 / Safari / 모바일 브라우저가
+   *    권한 팝업을 차단하거나 아무 반응 없이 삼킬 수 있다.
+   *  · 실패·거절·미지원·인앱은 절대 조용히 넘기지 않고 기종·브라우저 맞춤 안내 박스를 바로 띄운다.
+   */
+  function enablePush() {
+    if (pushBusy) return;
+    setPushNotice(null);
+    const guide = currentBrowserGuide();
+
+    if (detectInAppBrowser(navigator.userAgent)) {
+      setPushState("inapp");
+      setPushGuide(guide);
+      setPushNotice("인앱 브라우저에서는 휴대폰 알림을 켤 수 없어요. 아래 안내대로 다른 브라우저로 열어 주세요.");
+      return;
+    }
+    if (!isPushSupported()) {
+      setPushState("unsupported");
+      setPushGuide(guide);
+      setPushNotice("이 브라우저는 휴대폰 알림을 지원하지 않아요. 아래 설정 경로를 확인해 주세요.");
+      return;
+    }
+    if (isIosDevice() && !isStandaloneMode()) {
+      setPushState("ios_install");
+      setPushGuide(guide);
+      setPushNotice(null);
+      return;
+    }
+    const current: NotificationPermission = Notification.permission;
+    if (current === "denied") {
+      setPushState("denied");
+      setPushGuide(guide);
+      setPushNotice("알림이 차단돼 있어요. 아래 설정 경로에서 허용한 뒤 [권한 다시 확인]을 눌러 주세요.");
+      return;
+    }
+    if (current === "granted") {
+      void completeSubscribe();
+      return;
+    }
+
+    // ① 클릭 제스처의 동기 흐름 — 여기서 바로 권한 요청 (await 금지!)
+    setPushBusy(true);
+    setPushState("loading");
+    let settled = false;
+    const finish = (permission: NotificationPermission) => {
+      if (settled) return;
+      settled = true;
+      if (permission === "granted") {
+        void completeSubscribe();
+        return;
+      }
+      setPushBusy(false);
+      setPushState(permission === "denied" ? "denied" : "unsubscribed");
+      setPushGuide(guide);
+      setPushNotice(
+        permission === "denied"
+          ? "알림 권한이 차단됐어요. 아래 기종별 설정 경로에서 허용한 뒤 [권한 다시 확인]을 눌러 주세요."
+          : "알림 권한을 허용해야 휴대폰 알림을 받을 수 있어요. 다시 켜고 [허용]을 눌러 주세요.",
+      );
+    };
+    try {
+      const maybe = (
+        Notification.requestPermission as unknown as (
+          cb?: (permission: NotificationPermission) => void,
+        ) => Promise<NotificationPermission> | undefined
+      )((p) => finish(p));
+      if (maybe && typeof maybe.then === "function") {
+        maybe.then(finish).catch(() => {
+          if (settled) return;
+          settled = true;
+          setPushBusy(false);
+          setPushState("unsubscribed");
+          setPushGuide(guide);
+          setPushNotice("알림 권한 창을 열지 못했어요. 아래 기종별 설정 경로를 확인해 주세요.");
+        });
+      }
+      // 권한 창이 아무 응답도 주지 않을 때(무반응) 12초 뒤 눈에 띄는 안내
+      window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        setPushBusy(false);
+        setPushState("unsubscribed");
+        setPushGuide(guide);
+        setPushNotice("알림 권한 창이 응답하지 않아요. 아래 기종별 설정 경로에서 허용한 뒤 [권한 다시 확인]을 눌러 주세요.");
+      }, 12000);
+    } catch {
+      settled = true;
+      setPushBusy(false);
+      setPushState("unsubscribed");
+      setPushGuide(guide);
+      setPushNotice("알림 권한을 요청하지 못했어요. 아래 기종별 설정 경로를 확인해 주세요.");
+    }
+  }
+
+  /** [권한 다시 확인] — 차단 해제 후 권한이 granted 면 구독까지 이어서 마친다 */
+  async function recheckPush() {
+    if (pushBusy) return;
+    setPushNotice(null);
+    if (isPushSupported() && Notification.permission === "granted") {
+      void completeSubscribe();
+      return;
+    }
+    await refreshPushState();
+    const guide = currentBrowserGuide();
+    if (isPushSupported() && Notification.permission === "granted") {
+      void completeSubscribe();
+      return;
+    }
+    setPushGuide(guide);
+    setPushNotice("아직 알림이 허용되지 않았어요. 위 경로에서 알림을 허용한 뒤 다시 눌러 주세요.");
   }
 
   async function disablePush() {
@@ -410,13 +572,8 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
   }
 
   const pushOn = pushState === "subscribed";
-  const pushToggleDisabled =
-    pushBusy ||
-    pushState === "loading" ||
-    pushState === "unsupported" ||
-    pushState === "ios_install" ||
-    pushState === "server_disabled" ||
-    pushState === "denied";
+  // 미지원·차단·인앱·iOS 도 눌렀을 때 아무 반응 없이 죽지 않도록 막지 않는다 — 누르면 맞춤 안내 박스를 즉시 보여 준다
+  const pushToggleDisabled = pushBusy || pushState === "loading" || pushState === "server_disabled";
 
   return (
     <div ref={wrapRef} className="relative shrink-0">
@@ -484,7 +641,7 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
                   data-push-state={pushState}
                   className="truncate text-[10.5px] font-semibold text-slate-500"
                 >
-                  {PUSH_STATE_TEXT[pushState]}
+                  {pushBusy ? "처리 중…" : PUSH_STATE_TEXT[pushState]}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -530,19 +687,51 @@ export function NotificationBell({ initialUnread = 0, testId = "notification-bel
                 아이폰은 사파리 → 홈 화면에 추가 후 켤 수 있어요
               </p>
             ) : null}
-            {pushState === "denied" ? (
-              <p className="mt-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-rose-700">
-                브라우저 알림 권한이 차단돼 있어요. 주소창 옆 자물쇠 → 알림 → 허용으로 바꿔 주세요.
-              </p>
-            ) : null}
-            {pushState === "unsupported" ? (
-              <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-slate-500">
-                이 브라우저는 휴대폰 알림을 지원하지 않아요. 인앱 알림(🔔)은 그대로 받습니다.
-              </p>
-            ) : null}
             {pushState === "server_disabled" ? (
               <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-slate-500">
                 알림 서버 준비 중이에요. 준비되면 인앱 알림(🔔)과 함께 휴대폰으로도 알려 드릴게요.
+              </p>
+            ) : null}
+            {/* 기종·브라우저 맞춤 알림 설정 안내 — 차단 · 미지원 · 인앱 · iOS 홈 화면 · 실패 시 항상 눈에 띄게 */}
+            {pushGuide && !pushOn ? (
+              <div
+                role="note"
+                data-testid="notif-permission-guide"
+                data-guide-browser={pushGuide.id}
+                className={`mt-1.5 rounded-xl border px-2.5 py-2 text-[10.5px] leading-snug ${
+                  pushState === "denied" || pushState === "inapp"
+                    ? "border-rose-200 bg-rose-50 text-rose-800"
+                    : "border-blue-200 bg-blue-50 text-blue-900"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-extrabold">📱 {pushGuide.browser} 알림 켜는 방법</span>
+                  <button
+                    type="button"
+                    data-testid="notif-guide-recheck"
+                    disabled={pushBusy}
+                    onClick={() => void recheckPush()}
+                    className="shrink-0 rounded-lg border border-blue-300 bg-white px-2 py-1 text-[10.5px] font-extrabold text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50"
+                  >
+                    {pushBusy ? "확인 중…" : "권한 다시 확인"}
+                  </button>
+                </div>
+                <p className="mt-1 font-bold">{pushGuide.summary}</p>
+                <ol className="mt-1 space-y-0.5 font-semibold">
+                  {pushGuide.steps.map((step, i) => (
+                    <li key={i}>
+                      {i + 1}. {step}
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-1 text-[10px] font-semibold opacity-75">
+                  휴대폰 시스템 설정은 보안상 자동으로 열 수 없어 이 화면에서 경로를 안내해요. 인앱 알림(🔔)은 그대로 받습니다.
+                </p>
+              </div>
+            ) : null}
+            {pushState === "unsupported" && !pushGuide ? (
+              <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold leading-snug text-slate-500">
+                이 브라우저는 휴대폰 알림을 지원하지 않아요. 인앱 알림(🔔)은 그대로 받습니다.
               </p>
             ) : null}
             {pushNotice ? (

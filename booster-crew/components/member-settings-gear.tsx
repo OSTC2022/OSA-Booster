@@ -47,6 +47,8 @@ export type MemberCardSettings = {
   suunto: { configured: boolean; connected: boolean; username: string | null; connectedAt: string | null };
   coros: { configured: boolean; connected: boolean; connectedAt: string | null };
   cardStats: CardUnlockStats;
+  /** MY CARD D-Day 빠른 선택 — 내가 참여 신청한 다가오는 대회 (제목·날짜 YYYY-MM-DD) */
+  ddayRaces?: { title: string; dateKey: string }[];
 };
 
 type WatchState = { configured: boolean; connected: boolean };
@@ -79,6 +81,7 @@ export function MemberSettingsGear({
   cardStats,
   badges,
   previewData,
+  ddayRaces = [],
   testIdPrefix = "my-card-gear",
 }: {
   instagramHandle: string;
@@ -92,6 +95,8 @@ export function MemberSettingsGear({
   badges: MemberBadgeResult[];
   /** 카드 꾸미기 상단 라이브 미리보기용 MY CARD 값 */
   previewData: MemberCardPreviewData;
+  /** D-Day 빠른 선택 — 참여 신청한 다가오는 대회 */
+  ddayRaces?: { title: string; dateKey: string }[];
   testIdPrefix?: string;
 }) {
   const router = useRouter();
@@ -347,6 +352,7 @@ export function MemberSettingsGear({
               errorMsg={styleErr}
               stats={cardStats}
               badges={badges}
+              ddayRaces={ddayRaces}
               avatarSample={{ name: previewData.name, avatarUrl: avatar ?? null }}
               onAvatarFramePreviewChange={(frameId, locked) =>
                 setAvatarFramePreview((prev) =>

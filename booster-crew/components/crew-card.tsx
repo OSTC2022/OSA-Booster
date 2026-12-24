@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import Link from "next/link";
+import type { AnchorHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from "react";
 
 import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
@@ -37,26 +38,51 @@ export function MileageThemeBox({
   className = "",
   style,
   children,
+  href,
+  linkTestId,
   ...rest
 }: {
   theme?: string | null;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
+  /** 지정하면 박스 전체가 해당 경로로 이동하는 링크가 된다 (크루방 마일리지 탭 바로가기 · 카드 뒤집기 클릭 예외) */
+  href?: string | null;
+  linkTestId?: string;
 } & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "style">) {
   const t = getCrewMileageTheme(theme);
+  const baseStyle: CSSProperties = {
+    background: t.boxBackground,
+    borderColor: t.boxBorder,
+    boxShadow: t.boxShadow,
+    ...style,
+  };
+  if (href) {
+    const nextTestId = linkTestId ?? (rest as Record<string, unknown>)["data-testid"] as string | undefined;
+    return (
+      <Link
+        {...(rest as unknown as AnchorHTMLAttributes<HTMLAnchorElement>)}
+        href={href}
+        data-mileage-box="true"
+        data-mileage-link="true"
+        data-mileage-theme={t.id}
+        data-testid={nextTestId}
+        aria-label="마일리지 탭으로 이동"
+        title="마일리지 탭으로 이동"
+        className={`relative mt-2.5 block cursor-pointer rounded-2xl border px-3.5 py-3 backdrop-blur-sm transition duration-150 hover:brightness-[0.97] active:scale-[0.99] ${className}`}
+        style={baseStyle}
+      >
+        {children}
+      </Link>
+    );
+  }
   return (
     <div
       {...rest}
       data-mileage-box="true"
       data-mileage-theme={t.id}
       className={`relative mt-2.5 rounded-2xl border px-3.5 py-3 backdrop-blur-sm ${className}`}
-      style={{
-        background: t.boxBackground,
-        borderColor: t.boxBorder,
-        boxShadow: t.boxShadow,
-        ...style,
-      }}
+      style={baseStyle}
     >
       {children}
     </div>

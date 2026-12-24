@@ -9,6 +9,15 @@ import {
 } from "@/lib/card-styles";
 import { parseCardCustomization } from "@/lib/card-custom";
 import { parseCrewCardCustomization, type CrewCardCustomization } from "@/lib/crew-card-custom";
+import { parseStoredMonthlyTargetKm, resolveCrewMonthlyTargetKm } from "@/lib/crew-monthly-target";
+export {
+  CREW_MONTHLY_TARGET_MAX_KM,
+  CREW_MONTHLY_TARGET_MIN_KM,
+  CREW_MONTHLY_TARGET_PRESETS,
+  monthlyKmTarget,
+  parseStoredMonthlyTargetKm,
+  resolveCrewMonthlyTargetKm,
+} from "@/lib/crew-monthly-target";
 import { countEarnedCrewBadgesFromStats, loadCrewBadgeStatsBulk } from "@/lib/crew-badge-bulk";
 import { loadCrewDdayMap } from "@/lib/crew-events-server";
 import { normalizeCrewEmblemFrameId, type CrewEmblemFrameId, type CrewEmblemStats } from "@/lib/crew-emblem-frames";
@@ -89,8 +98,10 @@ export type CrewDirectoryEntry = {
   seasonRank: number | null;
   /** 이번 달(Asia/Seoul YYYY-MM) 크루원 누적 마일리지 */
   monthlyKm: number;
-  /** 이번 달 누적 마일리지 목표 구간 (100→300→500→1000→2000→5000→10000 자동 스케일업) */
+  /** 이번 달 누적 마일리지 목표 (크루가 설정한 crews.monthly_target_km 우선, 없으면 100→300→500→1000→2000→5000→10000 자동 스케일업) */
   monthlyTargetKm: number;
+  /** 크루가 직접 설정한 목표인지 (false = 자동 스케일업 기본값) */
+  monthlyTargetIsCustom?: boolean;
   /** 풀코스 PB 3시간 미만(Sub-3) 크루원 수 */
   sub3Count: number;
   /** 자동 부여 크루 목표 달성 뱃지 */
@@ -102,17 +113,6 @@ export type CrewDirectoryEntry = {
   /** 원형 엠블럼 테두리 해금 판정용 크루 업적 통계 (실데이터 자동 집계) */
   emblemStats: CrewEmblemStats;
 };
-
-const MONTHLY_KM_MILESTONES = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
-
-/** 이번 달 누적 마일리지에 맞는 목표 구간 — 다음 마일스톤으로 자동 스케일업 */
-export function monthlyKmTarget(km: number): number {
-  const value = Math.max(0, km);
-  for (const m of MONTHLY_KM_MILESTONES) {
-    if (value <= m) return m;
-  }
-  return Math.ceil(value / 5000) * 5000;
-}
 
 /** 풀코스 PB 문자열을 분(minute)으로 변환 — "02:55:00", "2:55:00", "2:55", "2시간 55분" 등 */
 export function parseFullPbMinutes(raw: string | null | undefined): number | null {
@@ -434,7 +434,8 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         seasonAvgPerMemberKm: season ? season.avgPerMemberKm : null,
         seasonRank: season ? season.rank : null,
         monthlyKm,
-        monthlyTargetKm: monthlyKmTarget(monthlyKm),
+        monthlyTargetKm: resolveCrewMonthlyTargetKm(monthlyKm, crew.monthly_target_km),
+        monthlyTargetIsCustom: parseStoredMonthlyTargetKm(crew.monthly_target_km) !== null,
         sub3Count: sub3ByCrew.get(crew.id) ?? 0,
         badges: computeCrewBadges({
           memberCount,

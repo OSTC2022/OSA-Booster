@@ -11,6 +11,7 @@ import {
   getPbTone,
   getTopColor,
   isCardTierUnlocked,
+  normalizeCardDday,
   parseCardCustomization,
 } from "@/lib/card-custom";
 import { getDb } from "@/lib/supabase";
@@ -81,6 +82,20 @@ export async function POST(request: Request) {
     );
   }
 
+  // ⏳ MY CARD D-Day 알약 배지 — card_customization.dday { enabled, title, targetDate }
+  //  · 본문에 dday 키가 없으면 기존 저장값 유지(구버전 클라이언트 저장 호환)
+  const hasDdayKey = Object.prototype.hasOwnProperty.call(body, "dday");
+  const rawDday = body.dday && typeof body.dday === "object" ? (body.dday as Record<string, unknown>) : null;
+  const dday = hasDdayKey ? normalizeCardDday(body.dday) : (existing.dday ?? null);
+  if (dday && dday.enabled) {
+    if (!dday.title) return jsonError("D-Day 제목을 입력해 주세요. (24자 이내)", 400);
+    const rawDate = rawDday && typeof rawDday.targetDate === "string" ? rawDday.targetDate.trim() : "";
+    if (!dday.targetDate) return jsonError("D-Day 날짜를 YYYY-MM-DD 형식으로 선택해 주세요.", 400);
+    if (rawDate && rawDate.slice(0, 10) !== dday.targetDate) {
+      return jsonError("D-Day 날짜를 YYYY-MM-DD 형식으로 선택해 주세요.", 400);
+    }
+  }
+
   const earnedIds = new Set(badges.filter((b) => b.earned).map((b) => b.id));
   const badgeIds: string[] = [];
   for (const id of parsed.badgeIds) {
@@ -99,6 +114,7 @@ export async function POST(request: Request) {
     // 운영자 해금 플래그·메모는 꾸미기 저장 때도 그대로 보존한다
     ...(unlockAll ? { adminUnlockAll: true } : {}),
     ...(existing.unlockNote ? { unlockNote: existing.unlockNote } : {}),
+    ...(dday ? { dday } : {}),
   };
 
   const { error } = await db

@@ -11,6 +11,7 @@
  */
 
 import { isAvatarFrameUnlocked, normalizeAvatarFrameId } from "@/lib/avatar-frames";
+import { diffDateKeys } from "@/lib/kst";
 
 export type CardTier = 0 | 1 | 2 | 3;
 
@@ -123,6 +124,72 @@ export const CARD_DISPLAY_ITEMS = [
 export type CardDisplayItemId = (typeof CARD_DISPLAY_ITEMS)[number]["id"];
 const CARD_DISPLAY_IDS: readonly string[] = CARD_DISPLAY_ITEMS.map((i) => i.id);
 
+/** MY CARD D-Day 알약 배지 설정 — crew_members.card_customization.dday (DB 스키마 변경 없음) */
+export const CARD_DDAY_TITLE_MAX = 24;
+
+export type CardDdaySetting = {
+  /** 카드에 표시할지 (끄면 공간 없이 숨김) */
+  enabled: boolean;
+  /** 알약 라벨 (예: 서울마라톤) */
+  title: string;
+  /** 목표 날짜 YYYY-MM-DD (KST 기준 D-N / D-DAY / D+N 자동 계산) */
+  targetDate: string;
+};
+
+/** stored/요청의 dday 값을 안전하게 정규화 — 의미 없는 값이면 null */
+export function normalizeCardDday(raw: unknown): CardDdaySetting | null {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  if (!value || typeof value !== "object") return null;
+  const rec = value as Record<string, unknown>;
+  const enabled = rec.enabled === true;
+  const title = typeof rec.title === "string" ? rec.title.trim().slice(0, CARD_DDAY_TITLE_MAX) : "";
+  const rawDate = typeof rec.targetDate === "string" ? rec.targetDate.trim().slice(0, 10) : "";
+  const targetDate = isValidDateKey(rawDate) ? rawDate : "";
+  if (!enabled && !title && !targetDate) return null;
+  return { enabled, title, targetDate };
+}
+
+/** YYYY-MM-DD 형식 + 실제 달력 날짜 검증 */
+export function isValidDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export type MemberCardDday = {
+  label: string;
+  dateKey: string;
+  daysUntil: number;
+  /** "D-87" | "D-DAY" | "D+3" */
+  ddayText: string;
+  /** urgent = D-7 이내(오늘 포함) · normal = 그 이후 · past = 지난 날짜(D+N) */
+  tone: "urgent" | "normal" | "past";
+};
+
+/** MY CARD 에 표시할 D-Day 알약 계산 — enabled && 제목 && 날짜가 있어야 표시, KST 오늘 기준 D-N / D-DAY / D+N */
+export function resolveMemberCardDday(
+  dday: CardDdaySetting | null | undefined,
+  todayKey: string,
+): MemberCardDday | null {
+  if (!dday || !dday.enabled) return null;
+  const label = (dday.title ?? "").trim();
+  const dateKey = (dday.targetDate ?? "").trim();
+  if (!label || !isValidDateKey(dateKey)) return null;
+  const daysUntil = diffDateKeys(todayKey, dateKey);
+  if (!Number.isFinite(daysUntil)) return null;
+  const ddayText = daysUntil > 0 ? `D-${daysUntil}` : daysUntil === 0 ? "D-DAY" : `D+${-daysUntil}`;
+  const tone: MemberCardDday["tone"] = daysUntil < 0 ? "past" : daysUntil <= 7 ? "urgent" : "normal";
+  return { label, dateKey, daysUntil, ddayText, tone };
+}
+
 export type MemberCardCustomization = {
   topColor: string;
   frame: string;
@@ -137,6 +204,8 @@ export type MemberCardCustomization = {
   adminUnlockAll?: boolean;
   /** 운영자 메모(선택) — 일반 화면에는 노출하지 않는다 */
   unlockNote?: string;
+  /** MY CARD D-Day 알약 배지 — null/없음이면 숨김 */
+  dday?: CardDdaySetting | null;
 };
 
 export const DEFAULT_CARD_CUSTOMIZATION: MemberCardCustomization = {
@@ -282,6 +351,7 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
   }
   const adminUnlockAll = rec.adminUnlockAll === true;
   const rawNote = typeof rec.unlockNote === "string" ? rec.unlockNote.trim().slice(0, 80) : "";
+  const dday = normalizeCardDday(rec.dday);
   return {
     topColor,
     frame,
@@ -291,6 +361,7 @@ export function parseCardCustomization(raw: unknown): MemberCardCustomization {
     hidden,
     ...(adminUnlockAll ? { adminUnlockAll: true } : {}),
     ...(rawNote ? { unlockNote: rawNote } : {}),
+    ...(dday ? { dday } : {}),
   };
 }
 
@@ -305,6 +376,7 @@ export function resolveCardCustomization(
   const tone = getPbTone(custom.pbTone);
   // 잠긴 원형 프로필 테두리는 기본(default)으로 되돌린다 (avatar-frames 는 CardUnlockStats 를 타입으로만 참조)
   const avatarFrameId = normalizeAvatarFrameId(custom.avatarFrame);
+  const dday = normalizeCardDday(custom.dday);
   return {
     topColor: isCardTierUnlocked(top.tier, effectiveStats) ? top.id : DEFAULT_CARD_CUSTOMIZATION.topColor,
     frame: isCardTierUnlocked(frame.tier, effectiveStats) ? frame.id : DEFAULT_CARD_CUSTOMIZATION.frame,
@@ -314,6 +386,7 @@ export function resolveCardCustomization(
     hidden: Array.isArray(custom.hidden) ? custom.hidden.filter((id) => CARD_DISPLAY_IDS.includes(id)) : [],
     ...(custom.adminUnlockAll ? { adminUnlockAll: true } : {}),
     ...(custom.unlockNote ? { unlockNote: custom.unlockNote } : {}),
+    ...(dday ? { dday } : {}),
   };
 }
 

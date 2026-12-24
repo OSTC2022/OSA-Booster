@@ -812,19 +812,19 @@ export function CrewConsole({
   function roleBadge(role: string) {
     if (role === "owner") {
       return (
-        <span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[10.5px] font-extrabold text-white">
+        <span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-white">
           👑 크루장
         </span>
       );
     }
     if (role === "manager") {
       return (
-        <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold text-blue-700">
+        <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-blue-700">
           운영진
         </span>
       );
     }
-    return <span className="text-[11.5px] font-semibold text-slate-500">크루원</span>;
+    return <span className="text-[11.5px] font-semibold whitespace-nowrap text-slate-500">크루원</span>;
   }
 
   return (
@@ -2080,18 +2080,18 @@ export function CrewConsole({
           </span>
         </div>
 
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-[12px]">
+        <div className="mt-3 overflow-x-auto" data-testid="crew-members-table-wrap">
+          <table className="w-full min-w-[1040px] text-left text-[12px] whitespace-nowrap" data-testid="crew-members-table">
             <thead className="text-[11px] text-slate-500">
               <tr className="border-b border-sky-100">
-                <th className="py-2 pr-3 font-bold">크루원</th>
-                <th className="py-2 pr-3 font-bold">역할</th>
-                <th className="py-2 pr-3 font-bold">연락처</th>
-                <th className="py-2 pr-3 font-bold">팀</th>
-                <th className="py-2 pr-3 font-bold">가민</th>
-                <th className="py-2 pr-3 text-right font-bold">이번 시즌</th>
-                <th className="py-2 pr-3 font-bold">가입</th>
-                {canRemoveMembers ? <th className="py-2 font-bold">역할 · 관리</th> : null}
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">크루원</th>
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">역할</th>
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">연락처</th>
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">팀</th>
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">가민</th>
+                <th className="py-2 pr-3 text-right font-bold whitespace-nowrap">이번 시즌</th>
+                <th className="py-2 pr-3 font-bold whitespace-nowrap">가입</th>
+                {canRemoveMembers ? <th className="py-2 font-bold whitespace-nowrap">역할 · 관리</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -2104,22 +2104,24 @@ export function CrewConsole({
               ) : (
                 members.map((m) => (
                   <tr key={m.id} className="border-b border-sky-100" data-member-row={m.id}>
-                    <td className="py-2.5 pr-3">
-                      <span className="inline-flex items-center gap-2 font-bold text-slate-900">
-                        <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={28} ring={false} />
-                        {m.name}
-                      </span>
-                      {m.id === viewerId && (
-                        <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
-                          나
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-2 font-bold whitespace-nowrap text-slate-900">
+                          <MemberAvatar name={m.name} avatarUrl={m.avatarUrl ?? null} size={28} ring={false} />
+                          {m.name}
                         </span>
-                      )}
+                        {m.id === viewerId && (
+                          <span className="shrink-0 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-slate-500">
+                            나
+                          </span>
+                        )}
+                      </span>
                     </td>
-                    <td className="py-2.5 pr-3">{roleBadge(m.crewRole)}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-700">
+                    <td className="py-2.5 pr-3 whitespace-nowrap">{roleBadge(m.crewRole)}</td>
+                    <td className="py-2.5 pr-3 font-mono whitespace-nowrap text-slate-700" data-testid={`member-phone-${m.id}`}>
                       {formatPhone(m.phone)}
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
                       <select
                         aria-label={`${m.name} 팀 배정`}
                         className="field !w-28 !px-2 !py-1.5 !text-[12px]"
@@ -2149,33 +2151,35 @@ export function CrewConsole({
                         ))}
                       </select>
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
                       {m.garminConnected ? (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-emerald-700">
                           ⌚ 연동됨
                         </span>
                       ) : (
                         <span className="text-slate-500">-</span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
-                      {formatKm(m.totalKm)}km
-                      <span className="ml-1 text-[10px] font-normal text-slate-500">{m.runCount}회</span>
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold whitespace-nowrap text-blue-600" data-testid={`member-season-${m.id}`}>
+                      <span className="whitespace-nowrap">
+                        {formatKm(m.totalKm)}km
+                        <span className="ml-1 text-[10px] font-normal text-slate-500">{m.runCount}회</span>
+                      </span>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-500">
+                    <td className="py-2.5 pr-3 whitespace-nowrap text-slate-500" data-testid={`member-joined-${m.id}`}>
                       {formatKoreanDate(isoToKstDateKey(m.joinedAt))}
                     </td>
                     {canRemoveMembers ? (
-                      <td className="py-2.5">
+                      <td className="py-2.5 whitespace-nowrap">
                         {m.crewRole === "owner" ? (
-                          <span className="text-[11px] font-semibold text-slate-400">현재 크루장</span>
+                          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-400">현재 크루장</span>
                         ) : (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
                             {canAssignRole && m.crewRole === "manager" ? (
                               <button
                                 type="button"
                                 data-testid={`demote-manager-${m.id}`}
-                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px] whitespace-nowrap"
                                 disabled={busyKey === `role-${m.id}`}
                                 onClick={() => setMemberRole(m, "member")}
                               >
@@ -2186,7 +2190,7 @@ export function CrewConsole({
                               <button
                                 type="button"
                                 data-testid={`promote-manager-${m.id}`}
-                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px] whitespace-nowrap"
                                 disabled={busyKey === `role-${m.id}`}
                                 onClick={() => setMemberRole(m, "manager")}
                               >
@@ -2197,7 +2201,7 @@ export function CrewConsole({
                               <button
                                 type="button"
                                 data-testid={`transfer-owner-${m.id}`}
-                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px]"
+                                className="btn-ghost !px-2.5 !py-1 !text-[11.5px] whitespace-nowrap"
                                 disabled={busyKey === `role-${m.id}`}
                                 onClick={() => {
                                   setTransferDemote("manager");
@@ -2211,7 +2215,7 @@ export function CrewConsole({
                               <button
                                 type="button"
                                 data-testid={`console-remove-member-${m.id}`}
-                                className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11.5px] font-bold text-rose-600 transition hover:bg-rose-50"
+                                className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11.5px] font-bold whitespace-nowrap text-rose-600 transition hover:bg-rose-50"
                                 disabled={busyKey === `remove-${m.id}`}
                                 onClick={() => setRemoveTarget({ id: m.id, name: m.name })}
                               >

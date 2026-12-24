@@ -1,0 +1,134 @@
+/**
+ * 휴대폰 알림(웹 푸시) 권한 안내 — 접속 기종·브라우저(UA)에 맞는 설정 경로를 돌려주는 순수 로직
+ *  · 일반 웹사이트는 보안상 OS 시스템 설정 앱을 직접 열 수 없다 → 깨진 intent:// · settings:// 링크를 쓰지 않고
+ *    지금 보고 있는 브라우저에 딱 맞는 1~2줄 경로를 보여 준다.
+ *  · 삼성 인터넷(SamsungBrowser) · 안드로이드 크롬 · iOS 사파리(미설치/홈 앱) · 인앱(카카오톡/인스타/네이버) · PC
+ */
+
+export type PushGuideId =
+  | "samsung"
+  | "android_chrome"
+  | "android_other"
+  | "ios_safari"
+  | "ios_homeapp"
+  | "inapp_kakao"
+  | "inapp_instagram"
+  | "inapp_naver"
+  | "inapp_other"
+  | "desktop";
+
+export type PushBrowserGuide = {
+  id: PushGuideId;
+  /** 화면에 보여 줄 브라우저·기종 이름 (예: "삼성 인터넷") */
+  browser: string;
+  /** 한 줄 요약 */
+  summary: string;
+  /** 따라 할 경로 (1~2줄) */
+  steps: string[];
+  /** 인앱 브라우저처럼 이 화면에서 알림을 켤 수 없는 경우 */
+  inApp: boolean;
+};
+
+export function detectInAppBrowser(uaRaw?: string | null): "kakao" | "instagram" | "naver" | "other" | null {
+  const ua = String(uaRaw ?? "");
+  if (/KAKAOTALK/i.test(ua)) return "kakao";
+  if (/Instagram/i.test(ua)) return "instagram";
+  if (/NAVER\(inapp\)|NAVER\s*inapp|NAVER/i.test(ua) && /Mobile|Android|iPhone|iPad/i.test(ua)) return "naver";
+  // 페이스북·밴드·라인·다음 등 기타 인앱
+  if (/FBAN|FBAV|FB_IAB|Band\/|Line\/|DaumApps|EverytimeApp|nid\.naver/i.test(ua)) return "other";
+  return null;
+}
+
+export function isIosUa(uaRaw?: string | null, platform?: string | null, maxTouchPoints = 0): boolean {
+  const ua = String(uaRaw ?? "");
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return platform === "MacIntel" && maxTouchPoints > 1;
+}
+
+export function detectBrowserGuide(uaRaw?: string | null, opts?: { standalone?: boolean; platform?: string | null; maxTouchPoints?: number }): PushBrowserGuide {
+  const ua = String(uaRaw ?? "");
+  const ios = isIosUa(ua, opts?.platform, opts?.maxTouchPoints ?? 0);
+
+  // 1) 인앱 브라우저 — 푸시 미지원, 다른 브라우저로 열기 안내
+  const inApp = detectInAppBrowser(ua);
+  if (inApp) {
+    const browser =
+      inApp === "kakao" ? "카카오톡 인앱 브라우저" : inApp === "instagram" ? "인스타그램 인앱 브라우저" : inApp === "naver" ? "네이버 인앱 브라우저" : "인앱 브라우저";
+    return {
+      id: inApp === "kakao" ? "inapp_kakao" : inApp === "instagram" ? "inapp_instagram" : inApp === "naver" ? "inapp_naver" : "inapp_other",
+      browser,
+      summary: "인앱 브라우저에서는 휴대폰 알림을 켤 수 없어요",
+      steps: [
+        "오른쪽 위 ⋮ (또는 아래 ⋯) → 다른 브라우저로 열기",
+        "크롬 · 삼성 인터넷에서 crewone.co.kr을 열고 알림을 켜 주세요",
+      ],
+      inApp: true,
+    };
+  }
+
+  // 2) 아이폰·아이패드
+  if (ios) {
+    if (opts?.standalone) {
+      return {
+        id: "ios_homeapp",
+        browser: "아이폰 홈 앱",
+        summary: "아이폰 설정 앱에서 알림을 허용해 주세요",
+        steps: ["설정 앱 → 알림 → 크루원 → 알림 허용"],
+        inApp: false,
+      };
+    }
+    return {
+      id: "ios_safari",
+      browser: "아이폰 사파리",
+      summary: "홈 화면에 추가한 뒤 홈 아이콘으로 열어야 알림을 켤 수 있어요",
+      steps: ["하단 공유 버튼 → 홈 화면에 추가", "홈 화면의 크루원 아이콘으로 열기"],
+      inApp: false,
+    };
+  }
+
+  // 3) 삼성 인터넷 (갤럭시 기본 브라우저)
+  if (/SamsungBrowser/i.test(ua)) {
+    return {
+      id: "samsung",
+      browser: "삼성 인터넷",
+      summary: "삼성 인터넷 사이트 설정에서 알림을 허용해 주세요",
+      steps: [
+        "하단 ≡ → 설정 → 사이트 및 다운로드 → 알림 → crewone.co.kr 허용",
+        "또는 주소창 왼쪽 🔒 → 사이트 설정 → 알림 허용",
+      ],
+      inApp: false,
+    };
+  }
+
+  // 4) 안드로이드 크롬
+  if (/Android/i.test(ua) && /Chrome\//i.test(ua) && !/EdgA|OPR|Firefox|FxiOS|Whale/i.test(ua)) {
+    return {
+      id: "android_chrome",
+      browser: "안드로이드 크롬",
+      summary: "크롬 사이트 권한에서 알림을 허용해 주세요",
+      steps: ["주소창 왼쪽 설정 아이콘(🔒 · ⓘ) → 권한 → 알림 → 허용"],
+      inApp: false,
+    };
+  }
+
+  // 5) 기타 안드로이드 브라우저 (웨일·엣지·파이어폭스 등)
+  if (/Android/i.test(ua)) {
+    const name = /Whale/i.test(ua) ? "웨일" : /EdgA/i.test(ua) ? "엣지" : /Firefox/i.test(ua) ? "파이어폭스" : "안드로이드 브라우저";
+    return {
+      id: "android_other",
+      browser: name,
+      summary: `${name} 사이트 설정에서 알림을 허용해 주세요`,
+      steps: ["주소창 옆 🔒 · 설정 → 사이트 설정 → 알림 → 허용"],
+      inApp: false,
+    };
+  }
+
+  // 6) PC·기타
+  return {
+    id: "desktop",
+    browser: "PC 브라우저",
+    summary: "브라우저 사이트 설정에서 알림을 허용해 주세요",
+    steps: ["주소창 왼쪽 자물쇠 · 설정 아이콘 → 사이트 설정 → 알림 → 허용"],
+    inApp: false,
+  };
+}

@@ -312,7 +312,18 @@ export default async function HomePage({
     officialRecords: myOfficialRows,
     maxItems: 5,
   });
-  const mySocial = socialRes ?? { likeCount: 0, likedByMe: false, subscriberCount: 0, subscribedByMe: false, isSelf: true }; 
+  const mySocial = socialRes ?? { likeCount: 0, likedByMe: false, subscriberCount: 0, subscribedByMe: false, isSelf: true };
+  // MY CARD D-Day 빠른 선택용 — 내가 참여 신청한 다가오는 대회 (제목·날짜, 오늘 이후 가까운 순)
+  const ddayRaceOptions = signupSources
+    .map((r) => {
+      const ev = r.event;
+      const title = String(ev?.title ?? "").trim();
+      const dateKey = String(ev?.event_date ?? "").slice(0, 10);
+      return title && /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? { title, dateKey } : null;
+    })
+    .filter((r): r is { title: string; dateKey: string } => Boolean(r && r.dateKey >= today))
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.title.localeCompare(b.title, "ko"))
+    .slice(0, 8);
 
   // MY CARD 배경·뒷면 카드 배경 사진 — 프로필 원(avatar_url)과 별개. 없으면 아바타를 배경/뒷면에 절대 쓰지 않는다
   const myCardCoverUrl = member.cover_photo_url ?? null;
@@ -464,6 +475,7 @@ export default async function HomePage({
               connectedAt: corosConn?.connected_at ?? null,
             },
             cardStats: myCardStats,
+            ddayRaces: ddayRaceOptions,
           }}
           coverUploadHref="/account#cover-photo"
         />

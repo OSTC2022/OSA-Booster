@@ -12,9 +12,11 @@ import type { MemberBadgeResult } from "@/lib/badges";
 import {
   cardFrameClass,
   getTopColor,
+  resolveMemberCardDday,
   type MemberCardCustomization,
 } from "@/lib/card-custom";
 import { formatKm } from "@/lib/format";
+import { todayKstDateKey } from "@/lib/kst";
 import type { PbDetail } from "@/lib/pb";
 import { withFrom } from "@/lib/return-to";
 
@@ -142,11 +144,15 @@ export function MemberCard({
     vdotEmpty: isHome ? "home-vdot-empty" : `${testIdPrefix}-vdot-empty`,
     badges: isHome ? "home-my-badges" : `${testIdPrefix}-badges`,
     badgesMini: isHome ? "home-badges-mini" : `${testIdPrefix}-badges-mini`,
+    ddayRow: `${short}-dday-row`,
+    ddayPill: `${short}-dday-pill`,
   };
 
   const topColor = getTopColor(cardCustomization.topColor);
   const frameClass = cardFrameClass(cardCustomization.frame);
   const myBadgeEarned = badges.filter((b) => b.earned).length;
+  // ⏳ MY CARD D-Day 알약 배지 — card_customization.dday (켜짐 + 제목 + 날짜일 때만 표시, 과거는 D+N)
+  const myDday = resolveMemberCardDday(cardCustomization.dday, todayKstDateKey());
   // ⚙ 내 카드 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 숨김 · 기본 전부 표시)
   const hideItem = (id: string) => cardCustomization.hidden.includes(id);
 
@@ -186,6 +192,7 @@ export function MemberCard({
                 cardCustomization={cardCustomization}
                 cardStats={settings.cardStats}
                 badges={badges}
+                ddayRaces={settings.ddayRaces ?? []}
                 previewData={{
                   memberId,
                   name,
@@ -292,6 +299,40 @@ export function MemberCard({
                       <p className={previewMode ? "mt-0.5 text-[11.5px] text-slate-500" : "mt-1 text-[12.5px] text-slate-500"}>
                         {bio ? `“${bio}”` : "한 줄 소개는 계정 설정에서 채울 수 있어요"}
                       </p>
+                    ) : null}
+                    {/* ⏳ D-Day 알약 배지 — MY CREW 카드 D-Day 와 같은 톤·규격 (D-87 · 서울마라톤) */}
+                    {myDday ? (
+                      <div className={previewMode ? "mt-1" : "mt-1.5"} data-testid={tid.ddayRow}>
+                        <span
+                          data-testid={tid.ddayPill}
+                          data-dday={myDday.ddayText}
+                          data-dday-tone={myDday.tone}
+                          data-dday-date={myDday.dateKey}
+                          title={`${myDday.label} · ${myDday.dateKey} (${myDday.ddayText})`}
+                          className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap ${
+                            myDday.tone === "urgent"
+                              ? "border-blue-600 bg-blue-600 text-white"
+                              : myDday.tone === "past"
+                                ? "border-slate-200 bg-slate-50 text-slate-500"
+                                : "border-blue-200 bg-blue-50 text-blue-700"
+                          }`}
+                        >
+                          <span className="shrink-0 tabular-nums tracking-tight">{myDday.ddayText}</span>
+                          <span
+                            className={
+                              myDday.tone === "urgent"
+                                ? "text-blue-200"
+                                : myDday.tone === "past"
+                                  ? "text-slate-300"
+                                  : "text-blue-300"
+                            }
+                            aria-hidden="true"
+                          >
+                            ·
+                          </span>
+                          <span className="min-w-0 max-w-[148px] truncate">{myDday.label}</span>
+                        </span>
+                      </div>
                     ) : null}
                     {/* 팔로워 — MY CREW 카드의 `N명 크루원` 줄과 같은 위치(아바타 우측 · 이름/소개 아래) */}
                     {showSocial && social && !hideItem("social") ? (

@@ -410,7 +410,11 @@ export function RoomUnifiedHeader({
 
         {/* 마일리지 게이지 — 카드 제일 하단 (마일리지 창 색상 테마 적용) */}
         {!hideCrewItem("gauge") ? (
-          <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="room-hero-gauge">
+          <MileageThemeBox
+            theme={cardCustom.mileageTheme}
+            href={`/crews/${crew.id}/room?tab=mileage`}
+            data-testid="room-hero-gauge"
+          >
             <MonthlyMileageGauge
               km={e.monthlyKm}
               targetKm={e.monthlyTargetKm}

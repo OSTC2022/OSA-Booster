@@ -375,7 +375,11 @@ export function HomeCrewCard({
 
                   {/* 마일리지 게이지 — 카드 제일 하단 (마일리지 창 색상 테마 적용) */}
                   {entry && !hideCrewItem("gauge") ? (
-                    <MileageThemeBox theme={cardCustom.mileageTheme}>
+                    <MileageThemeBox
+                      theme={cardCustom.mileageTheme}
+                      href={`/crews/${c.id}/room?tab=mileage`}
+                      linkTestId="home-my-crew-mileage-link"
+                    >
                       <MonthlyMileageGauge
                         km={entry.monthlyKm}
                         targetKm={entry.monthlyTargetKm}

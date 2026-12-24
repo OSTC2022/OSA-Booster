@@ -11,6 +11,7 @@ import {
 import { attendanceDateLabel, isDateKeyInRange, resolveAttendancePeriod } from "@/lib/attendance";
 import { CrewAttendancePanel, type AttendanceMemberItem, type AttendanceRunItem } from "@/components/crew-attendance-panel";
 import { CrewAttendanceStats, type AttendanceStatsRow } from "@/components/crew-attendance-stats";
+import { CrewMileagePanel, type CrewMileageMemberItem } from "@/components/crew-mileage-panel";
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { HChipStrip } from "@/components/h-scroll-chips";
@@ -21,6 +22,7 @@ import { RoomUnifiedHeader } from "@/components/room-unified-header";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { getCrewDirectory } from "@/lib/crew-directory";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
+import { parseStoredMonthlyTargetKm, resolveCrewMonthlyTargetKm } from "@/lib/crew-monthly-target";
 import { parseCardCustomization } from "@/lib/card-custom";
 import { getMembersByCrew } from "@/lib/data";
 import { getPendingJoinRequestCount, getPendingJoinRequests } from "@/lib/join-requests";
@@ -529,6 +531,107 @@ export default async function CrewRoomPage({
             </>
           )}
         </section>
+      </div>
+    );
+  }
+
+  /* ─────────────────────────────── 마일리지 탭 ─────────────────────────────── */
+  if (activeTab === "mileage") {
+    const monthKey = isMonthKey(sp.month) ? sp.month : currentMonthKey;
+    const { start: monthStart, end: monthEnd } = monthRange(monthKey);
+    const prevMonth = shiftMonth(monthKey, -1);
+    const nextMonth = shiftMonth(monthKey, 1);
+    // 실제 개인 마일리지(crew_mileage_logs.distance_km 100%) — 이 크루 승인 크루원 기록을 크루원 기준으로 합산
+    const membersList = await getMembersByCrew(crew.id);
+    const memberIds = membersList.map((m) => m.id);
+    const [directory, logsRes, hero, crewBadgeTask] = await Promise.all([
+      getCrewDirectory(),
+      memberIds.length > 0
+        ? db
+            .from("crew_mileage_logs")
+            .select("member_id, distance_km, activity_date")
+            .in("member_id", memberIds)
+            .gte("activity_date", monthStart)
+            .lte("activity_date", monthEnd)
+        : Promise.resolve({ data: [] as { member_id: string; distance_km: number | string; activity_date: string }[], error: null }),
+      loadRoomHeroExtras(crew),
+      loadCrewBadges(db, crew),
+    ]);
+    if (logsRes.error) console.error("[room-mileage] logs", logsRes.error.message);
+
+    const kmByMember = new Map<string, number>();
+    const runsByMember = new Map<string, number>();
+    for (const log of (logsRes.data as { member_id: string; distance_km: number | string }[] | null) ?? []) {
+      const km = Number(log.distance_km ?? 0);
+      kmByMember.set(log.member_id, (kmByMember.get(log.member_id) ?? 0) + km);
+      runsByMember.set(log.member_id, (runsByMember.get(log.member_id) ?? 0) + 1);
+    }
+    const rankedMembers: CrewMileageMemberItem[] = membersList
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        avatarUrl: m.avatar_url ?? null,
+        avatarFrame: parseCardCustomization(m.card_customization).avatarFrame,
+        crewRole: m.crew_role ?? "member",
+        monthlyKm: round1(kmByMember.get(m.id) ?? 0),
+        runCount: runsByMember.get(m.id) ?? 0,
+      }))
+      .sort(
+        (a, b) =>
+          b.monthlyKm - a.monthlyKm ||
+          b.runCount - a.runCount ||
+          a.name.localeCompare(b.name, "ko"),
+      );
+    const totalKm = round1(rankedMembers.reduce((sum, m) => sum + m.monthlyKm, 0));
+    // 월간 목표 — 이 요청의 최신 crews 행(monthly_target_km) 우선, 없으면 자동 스케일업
+    const storedTargetKm = parseStoredMonthlyTargetKm(crew.monthly_target_km);
+    const targetKm = resolveCrewMonthlyTargetKm(totalKm, crew.monthly_target_km);
+    const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
+    // ⚙ 카드 꾸미기·월간 목표는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
+    const crewEntry = crewEntryRaw
+      ? {
+          ...crewEntryRaw,
+          cardCustomization: parseCrewCardCustomization(crew.card_customization),
+          monthlyKm: totalKm,
+          monthlyTargetKm: targetKm,
+          monthlyTargetIsCustom: storedTargetKm !== null,
+        }
+      : null;
+
+    return (
+      <div className="space-y-5">
+        {crewEntry ? (
+          <RoomUnifiedHeader
+            entry={crewEntry}
+            crew={{
+              id: crew.id,
+              name: crew.name,
+              invite_code: crew.invite_code,
+              approval_status: crew.approval_status,
+            }}
+            windowDays={directory.windowDays}
+            pending={(crew.approval_status ?? "approved") !== "approved"}
+            hero={hero}
+            crewBadges={crewBadgeTask.badges}
+            crewBadgeStats={crewBadgeTask.stats}
+            canManage={canManage}
+            isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
+          />
+        ) : null}
+        <CrewMileagePanel
+          crewId={crew.id}
+          canManage={canManage}
+          monthLabel={monthLabel(monthKey)}
+          totalKm={totalKm}
+          initialTargetKm={targetKm}
+          initialTargetIsCustom={storedTargetKm !== null}
+          themeId={crewEntry?.cardCustomization.mileageTheme ?? null}
+          viewerId={viewerId}
+          members={rankedMembers}
+          memberCount={membersList.length}
+          prevMonthHref={`${base}?tab=mileage&month=${prevMonth}`}
+          nextMonthHref={nextMonth <= currentMonthKey ? `${base}?tab=mileage&month=${nextMonth}` : null}
+        />
       </div>
     );
   }

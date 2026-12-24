@@ -15,6 +15,7 @@ import {
 } from "@/lib/avatar-frames";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
+  CARD_DDAY_TITLE_MAX,
   CARD_FRAMES,
   CARD_DISPLAY_ITEMS,
   CARD_MAX_PICKED_BADGES,
@@ -24,6 +25,7 @@ import {
   cardTierLockLabel,
   cardTierProgress,
   isCardTierUnlocked,
+  type CardDdaySetting,
   type CardUnlockStats,
   type MemberCardCustomization,
 } from "@/lib/card-custom";
@@ -57,6 +59,7 @@ export function CardCustomizer({
   preview,
   avatarSample,
   onAvatarFramePreviewChange,
+  ddayRaces = [],
 }: {
   value: MemberCardCustomization;
   onChange: (next: MemberCardCustomization) => void;
@@ -74,6 +77,8 @@ export function CardCustomizer({
   avatarSample?: { name: string; avatarUrl: string | null };
   /** 잠긴 테두리 미리보기까지 포함해 미리보기 테두리가 바뀔 때마다 부모 미리보기 카드에 알린다 */
   onAvatarFramePreviewChange?: (frameId: string, locked: boolean) => void;
+  /** D-Day 빠른 선택 — 내가 참여 신청한 다가오는 대회 (제목·날짜 YYYY-MM-DD) */
+  ddayRaces?: { title: string; dateKey: string }[];
 }) {
   const earnedBadges = badges.filter((b) => b.earned);
   const pickedIds = value.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
@@ -91,6 +96,12 @@ export function CardCustomizer({
     }
     if (pickFull) return;
     onChange({ ...value, badgeIds: [...pickedIds, id] });
+  }
+
+  // ⏳ D-Day 알약 배지 — value.dday (없으면 기본 OFF)
+  const dday: CardDdaySetting = value.dday ?? { enabled: false, title: "", targetDate: "" };
+  function updateDday(patch: Partial<CardDdaySetting>) {
+    onChange({ ...value, dday: { ...dday, ...patch } });
   }
 
   const hiddenItems = value.hidden ?? [];
@@ -586,6 +597,119 @@ export function CardCustomizer({
             })}
           </div>
         )}
+      </div>
+
+      {/* 5-2) ⏳ D-Day 알약 배지 — 넣고 빼기(ON/OFF) + 참여 대회 1탭 채움 + 직접 입력 */}
+      <div className="mt-2.5" data-testid="card-dday-section">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+          <span className="text-[11.5px] font-extrabold text-slate-700">⏳ D-Day 알약 배지</span>
+          <span
+            data-testid="card-dday-state"
+            className={`text-[10.5px] font-semibold ${dday.enabled ? "text-blue-600" : "text-slate-400"}`}
+          >
+            {dday.enabled
+              ? dday.title && dday.targetDate
+                ? `표시 ON · ${dday.title} (${dday.targetDate})`
+                : "표시 ON · 제목·날짜를 입력해 주세요"
+              : "표시 OFF · 카드에서 숨김"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-2.5 py-2">
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-extrabold text-slate-800">카드에 D-Day 표시</div>
+            <div className="mt-0.5 text-[10px] leading-snug font-semibold text-slate-400">
+              이름 아래에 <b className="text-slate-600">D-87 · 서울마라톤</b> 처럼 표시 · 지난 날짜는 D+N
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={dday.enabled}
+            aria-label="카드에 D-Day 표시"
+            data-testid="card-dday-toggle"
+            data-on={dday.enabled ? "true" : "false"}
+            onClick={() => {
+              const nextEnabled = !dday.enabled;
+              if (nextEnabled && !dday.title && !dday.targetDate && ddayRaces[0]) {
+                updateDday({ enabled: true, title: ddayRaces[0].title, targetDate: ddayRaces[0].dateKey });
+              } else {
+                updateDday({ enabled: nextEnabled });
+              }
+            }}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+              dday.enabled ? "border-blue-600 bg-blue-600" : "border-slate-300 bg-slate-200"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                dday.enabled ? "translate-x-[18px]" : "translate-x-[2px]"
+              }`}
+            />
+          </button>
+        </div>
+
+        {ddayRaces.length > 0 ? (
+          <div className="mt-1.5">
+            <div className="mb-1 text-[10px] font-bold text-slate-400">참여 신청한 대회에서 1탭 선택</div>
+            <div
+              className={H_SLIDE_CLASS}
+              role="group"
+              aria-label="참여 신청한 대회 D-Day 빠른 선택"
+              data-testid="card-dday-race-row"
+            >
+              {ddayRaces.map((r, i) => {
+                const active = dday.enabled && dday.title === r.title && dday.targetDate === r.dateKey;
+                return (
+                  <button
+                    key={`${r.dateKey}-${r.title}-${i}`}
+                    type="button"
+                    data-testid={`card-dday-race-${i}`}
+                    data-selected={active ? "true" : "false"}
+                    aria-pressed={active}
+                    title={`${r.title} · ${r.dateKey}`}
+                    onClick={() => updateDday({ enabled: true, title: r.title.slice(0, CARD_DDAY_TITLE_MAX), targetDate: r.dateKey })}
+                    className={`inline-flex shrink-0 snap-start items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold whitespace-nowrap transition-colors ${
+                      active
+                        ? "border-blue-500 bg-blue-50 text-blue-700"
+                        : "border-sky-100 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                    }`}
+                  >
+                    <span className="tabular-nums text-blue-600">{r.dateKey.slice(5).replace("-", ".")}</span>
+                    <span className="max-w-[132px] truncate">{r.title}</span>
+                    {active ? <span aria-hidden="true">✓</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <p
+            data-testid="card-dday-race-empty"
+            className="mt-1.5 rounded-lg border border-dashed border-sky-200 bg-sky-50/40 px-2.5 py-1.5 text-[10.5px] font-semibold text-slate-500"
+          >
+            참여 신청한 다가오는 대회가 없어요 — 아래에 직접 입력해 주세요.
+          </p>
+        )}
+
+        <div className="mt-1.5 flex flex-col gap-1.5 sm:flex-row">
+          <input
+            data-testid="card-dday-title"
+            aria-label="D-Day 제목"
+            value={dday.title}
+            maxLength={CARD_DDAY_TITLE_MAX}
+            placeholder="제목 (예: 2027 서울마라톤)"
+            onChange={(e) => updateDday({ title: e.target.value.slice(0, CARD_DDAY_TITLE_MAX), enabled: true })}
+            className="field min-w-0 flex-1 !py-2 !text-[12.5px]"
+          />
+          <input
+            data-testid="card-dday-date"
+            aria-label="D-Day 날짜"
+            type="date"
+            value={dday.targetDate}
+            onChange={(e) => updateDday({ targetDate: e.target.value, enabled: true })}
+            className="field w-full shrink-0 !py-2 !text-[12.5px] sm:w-[150px]"
+          />
+        </div>
       </div>
 
       {/* 6) 카드에 표시할 항목 — 켜고 끄기 (끄면 미리보기·실제 카드에서 숨김) */}
