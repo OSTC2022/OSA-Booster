@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** 크루원 공용 모달 — 블루톤 라이트 테마 (확인·입력·참여자 명단 등) */
 export function CrewModal({
@@ -29,9 +30,10 @@ export function CrewModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onOpenChange]);
 
-  if (!open) return null;
+  // body 포털 — 탭 본문(.room-tab-content) 등 transform 이 남은 조상 안에서도 fixed 가 뷰포트 기준으로 잡히게
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[75] flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
@@ -62,6 +64,7 @@ export function CrewModal({
         <div className="mt-4">{children}</div>
         {footer ? <div className="mt-4 flex flex-wrap justify-end gap-2">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

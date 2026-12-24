@@ -465,7 +465,10 @@
   }
 }
 .room-tab-content {
-  animation: room-tab-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* fill-mode both 를 쓰면 애니메이션 종료 뒤에도 transform: translateY(0) 이 남아
+     position: fixed 자손의 containing block 이 되어 모달이 뷰포트가 아닌 본문 기준으로 잘린다.
+     종료 후 기본값(transform: none)으로 돌아가도록 backwards 만 쓴다. */
+  animation: room-tab-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* ── /me 2장 전환 카드 (페이스표 ↔ 러닝 기록) 슬라이드 인 ───────── */

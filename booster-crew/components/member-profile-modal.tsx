@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { CrewAvatar } from "@/components/crew-avatar";
 import { MemberBadgeMiniRow } from "@/components/badge-collection";
@@ -127,6 +128,19 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const close = useCallback(() => onCloseRef.current(), []);
+
+  // 열려 있는 동안 배경 스크롤 잠금 — 닫히면 원래 값으로 복원
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+    };
+  }, []);
 
   async function toggleLike() {
     if (!profile || likeBusy) return;
@@ -281,9 +295,13 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
       }))
     : [];
 
-  return (
+  // document.body 로 포털 렌더 — 탭 본문 전환 래퍼(.room-tab-content)처럼 transform/filter가 남아 있는
+  // 조상 안에 있으면 fixed 가 뷰포트가 아닌 그 조상 기준으로 잡혀 모달이 잘리던 버그 방지
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4"
       onClick={close}
       role="presentation"
     >
@@ -292,7 +310,7 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
             aria-modal="true"
             aria-label={`${name} 프로필`}
             data-testid="member-profile-modal"
-            className="panel max-h-[90vh] w-full max-w-lg overflow-y-auto p-5"
+            className="panel max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain p-5"
             onClick={(e) => e.stopPropagation()}
           >
             {error ? (
@@ -749,7 +767,8 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
               </div>
             )}
           </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
