@@ -7,6 +7,12 @@ import { resolveSiteUrl } from "@/lib/site-url";
  *  · RESEND_API_KEY 가 있으면 Resend HTTP API로 즉시 발송
  *  · SMTP_URL 이 있으면 Nodemailer로 SMTP 발송 (예: smtps://user:pass@host:465)
  *  · 둘 다 없으면 발송하지 못한 것으로 표시하고 안내 문구를 돌려준다.
+ *
+ * 발신 주소(환경변수 우선순위): MAIL_FROM → EMAIL_FROM → CREWONE_MAIL_FROM → (레거시) CREWHUB_MAIL_FROM → 기본값.
+ *  · 기본값은 Resend 테스트용 주소(onboarding@resend.dev). 도메인(crewone.co.kr) 인증 전에는
+ *    Resend 계정 주소로만 테스트 발송이 되고, 인증 후에는 MAIL_FROM 을
+ *    '"크루원 (CrewOne)" <noreply@crewone.co.kr>' 로 지정하면 모든 수신자에게 발송된다.
+ *  · MAIL_REPLY_TO(선택)가 있으면 답장 주소를 그쪽으로 돌린다(예: allakj11@gmail.com).
  */
 
 export const MAIL_FROM_NAME_DEFAULT = "크루원 (CrewOne)";
@@ -35,7 +41,23 @@ export function isMailConfigured(): boolean {
 }
 
 export function mailFromAddress(): string {
-  return process.env.CREWHUB_MAIL_FROM?.trim() || MAIL_FROM_DEFAULT;
+  const candidates = [
+    process.env.MAIL_FROM,
+    process.env.EMAIL_FROM,
+    process.env.CREWONE_MAIL_FROM,
+    process.env.CREWHUB_MAIL_FROM, // 예전 이름 — 계속 읽되 MAIL_FROM 이 우선
+  ];
+  for (const value of candidates) {
+    const trimmed = value?.trim();
+    if (trimmed) return trimmed;
+  }
+  return MAIL_FROM_DEFAULT;
+}
+
+/** (선택) 답장 받을 주소 — 보내는 주소가 no-reply 여도 답장이 이 주소로 온다 */
+export function mailReplyToAddress(): string | null {
+  const raw = (process.env.MAIL_REPLY_TO ?? process.env.EMAIL_REPLY_TO ?? "").trim();
+  return raw || null;
 }
 
 /** "이름 (영문) <주소>" 또는 주소만 있는 값에서 표시 이름·주소를 분리한다. */
@@ -52,6 +74,7 @@ export function parseMailFrom(raw: string): { name: string; address: string } {
 
 export async function sendMail(message: MailMessage): Promise<MailResult> {
   const from = parseMailFrom(mailFromAddress());
+  const replyTo = mailReplyToAddress();
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const smtpUrl = process.env.SMTP_URL?.trim();
 
@@ -66,6 +89,7 @@ export async function sendMail(message: MailMessage): Promise<MailResult> {
         body: JSON.stringify({
           from: `${from.name} <${from.address}>`,
           to: [message.to],
+          ...(replyTo ? { reply_to: [replyTo] } : {}),
           subject: message.subject,
           html: message.html,
           text: message.text,
@@ -91,6 +115,7 @@ export async function sendMail(message: MailMessage): Promise<MailResult> {
       const info = await transport.sendMail({
         from: { name: from.name, address: from.address },
         to: message.to,
+        ...(replyTo ? { replyTo } : {}),
         subject: message.subject,
         html: message.html,
         text: message.text,
@@ -269,7 +294,7 @@ function formatKoreanNow(): string {
 }
 
 /** 회원가입 이메일 인증번호 메일 제목 */
-export const EMAIL_VERIFICATION_SUBJECT = "[CrewOne] 회원가입 인증번호 안내";
+export const EMAIL_VERIFICATION_SUBJECT = "[크루원] 회원가입 인증번호 안내";
 
 /** 회원가입 6자리 이메일 인증번호 브랜드 메일 */
 export function buildEmailVerificationEmail(input: {
@@ -305,7 +330,7 @@ export function buildEmailVerificationEmail(input: {
           <tr>
             <td style="padding:28px 28px 6px;">
               <div style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;">회원가입 이메일 인증</div>
-              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;">[CrewOne] 회원가입 인증번호 안내</h1>
+              <h1 style="margin:14px 0 0;font-size:21px;line-height:1.4;font-weight:800;color:#0f172a;">[크루원] 회원가입 인증번호 안내</h1>
               <p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:#334155;">크루원 회원가입을 위해 아래 6자리 인증번호를 입력해 주세요.</p>
             </td>
           </tr>
@@ -334,7 +359,7 @@ export function buildEmailVerificationEmail(input: {
 </html>`;
 
   const text = [
-    "[CrewOne] 회원가입 인증번호 안내",
+    "[크루원] 회원가입 인증번호 안내",
     "",
     `크루원 회원가입 인증번호: ${input.code}`,
     `· 이 인증번호는 ${expires}분 동안만 유효합니다.`,

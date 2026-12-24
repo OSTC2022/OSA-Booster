@@ -41,8 +41,14 @@ Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `http
 - **로그인**: 아이디 + 비밀번호만 사용합니다. 이름·연락처 입장 UI는 제거했습니다. (`/api/auth/session`은 레거시 API로만 남음)
 - **비밀번호 찾기**: `/login` → "비밀번호를 잊으셨나요?" → `/forgot-password` (아이디/이메일 + 이름 + 연락처/이메일 확인)
   → 일회용 토큰(해시 저장, 30분 만료, 1회 사용) → `/reset-password?token=...`에서 새 비밀번호 설정.
-  `lib/mailer.ts`가 `RESEND_API_KEY` 또는 `SMTP_URL`이 있으면 크루원 브랜드 HTML 메일을 발송하고, 미설정이면
+  `lib/mailer.ts`가 `RESEND_API_KEY`(또는 `SMTP_URL`)이 있으면 크루원 브랜드 HTML 메일을 발송하고, 미설정이면
   안내 문구를 돌려주며 플랫폼 관리자(`/admin`)가 재설정 링크를 확인·복사해 전달합니다.
+- **메일 자동 발송(Resend)**: 가입 이메일 6자리 인증번호(`/api/auth/send-email-code`)와 비밀번호 찾기(`/api/auth/forgot-password`)가
+  같은 메일 어댑터를 씁니다.
+  - 환경변수: `RESEND_API_KEY` + `MAIL_FROM`(보내는 주소, 예: `"크루원 (CrewOne)" <noreply@crewone.co.kr>`) · `MAIL_REPLY_TO`(선택, 답장 주소) · SMTP 대안은 `SMTP_URL`.
+  - `MAIL_FROM` 이 없으면 기본값 `"크루원 (CrewOne)" <onboarding@resend.dev>` — Resend 도메인(crewone.co.kr) 인증 전에는 Resend 계정 이메일로만 발송됩니다.
+  - 예전 이름 `CREWHUB_MAIL_FROM` 도 계속 읽습니다(우선순위 `MAIL_FROM` → `EMAIL_FROM` → `CREWONE_MAIL_FROM` → `CREWHUB_MAIL_FROM`).
+  - 미설정 시: 가입 인증은 화면에 테스트 인증번호를 표시하고, 비밀번호 찾기는 관리자(`/admin`)가 링크를 전달합니다. 키를 넣는 순간 두 흐름 모두 실제 메일 발송으로 바뀝니다.
 
 ## 데이터베이스 — 원스텝(onesteptc.com)과 완전 분리
 
@@ -75,7 +81,11 @@ Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `http
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | canter official publishable key |
 | `SUPABASE_SERVICE_ROLE_KEY` | canter official secret key (서버 전용). 앞/뒤를 나눠 보관할 때는 뒷부분을 넣고 `SUPABASE_SERVICE_ROLE_KEY_PREFIX` 에 앞부분을 넣는다 |
 | `SUPABASE_SERVICE_ROLE_KEY_PREFIX` | (선택) `SUPABASE_SERVICE_ROLE_KEY` 와 합쳐질 키 앞부분 (`sb_secret_...`) |
-| `NEXT_PUBLIC_SITE_URL` | `https://crewhub-kr.vercel.app` |
+| `NEXT_PUBLIC_SITE_URL` | `https://crewone.co.kr` |
+| `RESEND_API_KEY` | (선택) Resend API 키 — 가입 인증번호·비밀번호 찾기 메일 자동 발송 |
+| `MAIL_FROM` | (선택) 보내는 주소. 도메인 인증 후 `"크루원 (CrewOne)" <noreply@crewone.co.kr>` · 비우면 `onboarding@resend.dev`(Resend 계정 이메일로만 테스트 발송) |
+| `MAIL_REPLY_TO` | (선택) 답장 받을 주소 (예: `allakj11@gmail.com`) |
+| `SMTP_URL` | (선택) Resend 대신 SMTP로 발송할 때 (예: `smtps://user:pass@host:465`) |
 | `ONESTEP_GARMIN_CONNECT_URL` | `https://onesteptc.com/api/garmin/connect` (기본값 내장) |
 
 ## 개발
