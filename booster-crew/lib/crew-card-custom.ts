@@ -171,6 +171,31 @@ export function crewCardTierLockLabel(tier: CrewCardTier): string {
   return "";
 }
 
+export type CrewCardTierProgress = {
+  tier: CrewCardTier;
+  condition: string;
+  progressText: string;
+  pct: number;
+};
+
+/** 잠긴 MY CREW 꾸미기 티어의 해금 조건 + 현재 진행률 (탭 시 안내 박스용) */
+export function crewCardTierProgress(tier: CrewCardTier, stats: CrewCardUnlockStats): CrewCardTierProgress {
+  const condition = tier > 0 ? crewCardTierLockLabel(tier) : "기본 제공";
+  if (tier <= 0) return { tier, condition, progressText: "항상 사용할 수 있어요", pct: 100 };
+  const target = tier === 1 ? 3 : tier === 2 ? 6 : 10;
+  const badges = Number.isFinite(stats.earnedBadges) && stats.earnedBadges > 0 ? Math.floor(stats.earnedBadges) : 0;
+  const unlocked = stats.unlockAll === true || badges >= target;
+  const remain = Math.max(0, target - badges);
+  return {
+    tier,
+    condition,
+    pct: unlocked ? 100 : Math.max(0, Math.min(100, Math.round((badges / target) * 100))),
+    progressText: unlocked
+      ? `현재 크루 뱃지 ${badges}개 · 조건 달성`
+      : `현재 크루 뱃지 ${badges} / ${target}개 · ${remain}개 남음`,
+  };
+}
+
 export function getCrewTopColor(id: string | null | undefined): CrewCardTopColorOption {
   return CREW_CARD_TOP_COLORS.find((o) => o.id === id) ?? CREW_CARD_TOP_COLORS[0];
 }

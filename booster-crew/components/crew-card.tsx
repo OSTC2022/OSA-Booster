@@ -2,13 +2,14 @@
 
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
 import { MemberAvatar } from "@/components/member-avatar";
 import { IconArrowRight } from "@/components/crewone-icons";
 import { InstagramIconButton } from "@/components/instagram-link";
 import { getCrewMileageTheme } from "@/lib/crew-mileage-themes";
+import { resolveCrewEmblemDisplay } from "@/lib/crew-emblem-frames";
 import type { CrewBadge, CrewDirectoryEntry } from "@/lib/crew-directory";
 import { formatKm } from "@/lib/format";
 
@@ -294,7 +295,18 @@ export function CrewCard({
       <div className="p-4 pt-5">
         {/* 인스타 프로필형 헤더 — 왼쪽 원형 대표사진 / 오른쪽 크루명 + 숫자 스탯 */}
         <div className="flex items-center gap-3">
-          <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={54} />
+          <CrewEmblem
+            name={e.name}
+            color={e.color}
+            avatarUrl={e.avatarUrl}
+            visualId={resolveCrewEmblemDisplay({
+              stored: e.emblemFrame,
+              stats: e.emblemStats,
+              highlighted: e.score > 0 && (e.emblemStats.scoreRank ?? 99) <= 3,
+              glow: crewAchievementGlow(e),
+            }).visualId}
+            size={54}
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <div className={`min-w-0 flex-1 truncate py-0.5 text-[16.5px] leading-snug font-extrabold text-slate-900 group-hover:text-blue-600 ${e.fontClass}`}>

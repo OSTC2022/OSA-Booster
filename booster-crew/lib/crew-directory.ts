@@ -8,7 +8,9 @@ import {
   normalizeRegion,
 } from "@/lib/card-styles";
 import { parseCrewCardCustomization, type CrewCardCustomization } from "@/lib/crew-card-custom";
+import { countEarnedCrewBadgesFromStats, loadCrewBadgeStatsBulk } from "@/lib/crew-badge-bulk";
 import { loadCrewDdayMap } from "@/lib/crew-events-server";
+import { normalizeCrewEmblemFrameId, type CrewEmblemFrameId, type CrewEmblemStats } from "@/lib/crew-emblem-frames";
 import type { CrewDday } from "@/lib/crew-events";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { getAllApprovedMemberships } from "@/lib/crew-memberships";
@@ -94,6 +96,10 @@ export type CrewDirectoryEntry = {
   badges: CrewBadge[];
   /** 크루 카드 D-Day 배지 — 다가오는 일정·대회·정기런 기준(과거·숨김은 null) */
   dday: CrewDday | null;
+  /** 광장 원형 크루 엠블럼 테두리 — crews.emblem_frame 저장값 (null = 자동). 잠금 해석은 lib/crew-emblem-frames.ts */
+  emblemFrame: CrewEmblemFrameId | null;
+  /** 원형 엠블럼 테두리 해금 판정용 크루 업적 통계 (실데이터 자동 집계) */
+  emblemStats: CrewEmblemStats;
 };
 
 const MONTHLY_KM_MILESTONES = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
@@ -295,10 +301,25 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
     for (const p of posts) {
       if (p.created_at >= cutoff) postsByCrew.set(p.crew_id, (postsByCrew.get(p.crew_id) ?? 0) + 1);
     }
+    const totalPostsByCrew = new Map<string, number>();
+    for (const p of posts) {
+      totalPostsByCrew.set(p.crew_id, (totalPostsByCrew.get(p.crew_id) ?? 0) + 1);
+    }
     for (const lp of loungePosts) {
       const cid = lp.author_id ? crewOfMember.get(lp.author_id) : null;
       if (cid) postsByCrew.set(cid, (postsByCrew.get(cid) ?? 0) + 1);
     }
+
+    // 원형 엠블럼 테두리 해금용 — 승인 크루 전체의 획득 크루 뱃지 수(31종)를 벌크로 집계 (크루별 개별 쿼리 없음)
+    const bulkBadgeStats = await loadCrewBadgeStatsBulk(db, {
+      crews,
+      members: membershipMembers.length > 0 ? membershipMembers : members,
+      today: todayKey,
+      memberCountByCrew,
+      monthlyKmByCrew,
+      totalKmByCrew,
+      postCountByCrew: totalPostsByCrew,
+    }).catch(() => new Map());
     const rsvpsByCrew = new Map<string, number>();
     for (const r of rsvps) {
       const cid = crewOfPost.get(r.post_id);
@@ -413,6 +434,19 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
           regularRunInfo: crew.regular_run_info ?? null,
         }),
         dday: ddayByCrew.get(crew.id) ?? null,
+        emblemFrame: normalizeCrewEmblemFrameId(crew.emblem_frame),
+        emblemStats: {
+          memberCount,
+          totalKm: round1(totalKm),
+          regularRunCount: bulkBadgeStats.get(crew.id)?.regularRunCount ?? 0,
+          attendanceCount: bulkBadgeStats.get(crew.id)?.attendanceCount ?? 0,
+          earnedBadges: bulkBadgeStats.has(crew.id)
+            ? countEarnedCrewBadgesFromStats(bulkBadgeStats.get(crew.id)!)
+            : 0,
+          scoreRank: null,
+          totalCrews: crews.length,
+          ...(cardCustomization.adminUnlockAll ? { unlockAll: true } : {}),
+        },
       };
     });
 
@@ -423,6 +457,10 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         b.recentKm - a.recentKm ||
         a.name.localeCompare(b.name),
     );
+    // 활성 점수 순위(1 = 최고) — 엠블럼 테두리 '챔피언 골드(TOP 3)' 해금·자동 강조 판정에 사용
+    entries.forEach((e, i) => {
+      e.emblemStats.scoreRank = i + 1;
+    });
 
     return { entries, seasonName, seasonCrewCount, windowDays: SCORE_WINDOW_DAYS };
   } catch (error) {

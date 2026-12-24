@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
 import { BackButton } from "@/components/back-button";
 import { CopyButton } from "@/components/copy-button";
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
+import { CrewEmblemFramePicker } from "@/components/crew-emblem-frame-picker";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeBoard } from "@/components/crew-badge-board";
 import { CrewLiveHeroCard, type CrewLiveHeroStat } from "@/components/crew-live-hero-card";
@@ -42,6 +43,11 @@ import { MAX_EXTRA_REGIONS, PROVINCES, citiesOfProvince, normalizeProvince, regi
 import { ACTIVITY_CATEGORIES, CATEGORY_LABELS } from "@/lib/rules";
 import type { PendingJoinItem } from "@/lib/join-requests";
 import { countEarnedCrewBadges, type CrewBadgeResult, type CrewBadgeStats } from "@/lib/crew-badges";
+import {
+  resolveCrewEmblemDisplay,
+  type CrewEmblemFrameId,
+  type CrewEmblemStats,
+} from "@/lib/crew-emblem-frames";
 import type { CrewApprovalStatus, CrewPlan, CrewSubscriptionStatus } from "@/lib/types";
 
 
@@ -132,6 +138,11 @@ type Props = {
   /** 크루 전용 단체 뱃지(31종) 판정 결과 */
   crewBadges: CrewBadgeResult[];
   crewBadgeStats: CrewBadgeStats;
+  /** 광장 원형 크루 엠블럼 테두리 저장값 (null = 자동) · 해금 판정용 업적 통계 (순위 포함) */
+  emblemFrame?: string | null;
+  emblemStats?: CrewEmblemStats;
+  /** 활성 점수 TOP 3 — 저장값이 없을 때 자동 골드 강조 */
+  emblemHighlighted?: boolean;
   /** /crew 최상단 MY CREW 라이브 미리보기 카드용 서버 지표 */
   liveHero: {
     viewerName: string;
@@ -213,6 +224,9 @@ export function CrewConsole({
   pendingJoinRequests,
   crewBadges,
   crewBadgeStats,
+  emblemFrame = null,
+  emblemStats,
+  emblemHighlighted = false,
   liveHero,
   ddaySetting,
   dday = null,
@@ -234,6 +248,32 @@ export function CrewConsole({
   const approvalCount = members.length;
   const approvalPct = Math.min(100, Math.round((approvalCount / CREW_APPROVAL_THRESHOLD) * 100));
   const earnedCrewBadgeCount = crewBadges.filter((b) => b.earned).length;
+
+  // 원형 크루 엠블럼 테두리 — 상단 대표 사진 미리보기에 반영, 테두리 적용 직후 로컬 오버라이드로 즉시 갱신
+  const [emblemFrameState, setEmblemFrameState] = useState<CrewEmblemFrameId | null | undefined>(undefined);
+  const emblemFrameProp = emblemFrame ?? null;
+  const [syncedEmblemProp, setSyncedEmblemProp] = useState<string | null | undefined>(emblemFrameProp);
+  if (emblemFrameProp !== syncedEmblemProp) {
+    setSyncedEmblemProp(emblemFrameProp);
+    setEmblemFrameState(undefined);
+  }
+  const emblemStatsEff: CrewEmblemStats = {
+    memberCount: crewBadgeStats.memberCount,
+    totalKm: crewBadgeStats.totalKm,
+    regularRunCount: crewBadgeStats.regularRunCount,
+    attendanceCount: crewBadgeStats.attendanceCount,
+    earnedBadges: Math.max(earnedCrewBadgeCount, emblemStats?.earnedBadges ?? 0),
+    scoreRank: emblemStats?.scoreRank ?? null,
+    totalCrews: emblemStats?.totalCrews ?? null,
+    ...(emblemStats?.unlockAll ? { unlockAll: true } : {}),
+  };
+  const emblemHighlightedEff = emblemHighlighted;
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: emblemFrameState !== undefined ? emblemFrameState : emblemFrameProp,
+    stats: emblemStatsEff,
+    highlighted: emblemHighlightedEff,
+    glow: liveHero.glow,
+  });
 
   // 한 줄 가로 슬라이드 설정 탭 — 클릭한 탭 섹션만 표시
   //  · ?tab=approvals(가입 승인 직행) · 대기 중인 가입 신청이 있으면 가입 승인 탭을 자동으로 연다
@@ -1258,7 +1298,14 @@ export function CrewConsole({
               <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5">
                 <div className="flex items-center gap-3">
                   <div data-testid="console-crew-avatar-preview" className="flex shrink-0">
-                    <CrewAvatar name={name || crew.name} color={color} avatarUrl={avatarUrl || null} size={52} />
+                    <CrewEmblem
+                      name={name || crew.name}
+                      color={color}
+                      avatarUrl={avatarUrl || null}
+                      visualId={emblemDisplay.visualId}
+                      size={52}
+                      outerTestId="console-crew-avatar-ring"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-[12px] font-extrabold text-slate-800">크루 대표 사진</div>
@@ -1486,6 +1533,27 @@ export function CrewConsole({
               </div>
             </div>
           </div>
+            </section>
+            {/* 원형 크루 엠블럼 테두리 — 광장 원형 그리드·상세 모달·홈·크루방 미리보기에 같이 적용 */}
+            <section className="panel p-4" data-testid="crew-emblem-frame-section">
+              <p className="text-[12px] leading-relaxed text-slate-500">
+                광장 크루 탐색의 원형 심볼·상세 모달·홈 MY CREW 카드·크루방 히어로에 둘러지는 테두리예요. 기본 2종은 언제나 무료,
+                나머지 10종은 크루 업적(인원·누적 거리·정기런·크루 뱃지·활성 점수 TOP 3)을 달성하면 자동으로 열립니다.
+              </p>
+              <div className="mt-3">
+                <CrewEmblemFramePicker
+                  crewId={crew.id}
+                  crewName={name || crew.name}
+                  crewColor={color}
+                  crewAvatarUrl={avatarUrl || null}
+                  initialFrame={emblemFrameState !== undefined ? emblemFrameState : emblemFrameProp}
+                  stats={emblemStatsEff}
+                  highlighted={emblemHighlightedEff}
+                  glow={liveHero.glow}
+                  onSaved={(next) => setEmblemFrameState(next)}
+                  testIdPrefix="console-emblem-frame"
+                />
+              </div>
             </section>
             {/* 크루 카드 D-Day 배지 설정 — 자동/일정/대회 고르기 · ON/OFF */}
             <section className="panel p-4" data-testid="crew-dday-settings">

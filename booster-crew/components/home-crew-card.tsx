@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges, type CrewBadgeResult, type CrewBadgeStats } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
+import { resolveCrewEmblemDisplay } from "@/lib/crew-emblem-frames";
 import type { SessionMembership } from "@/lib/crew-memberships";
 import type { RoomHeroExtras } from "@/lib/room-hero";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -68,6 +69,24 @@ export function HomeCrewCard({
   });
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
+  // 원형 엠블럼 테두리 — 저장된 업적 테두리 또는 기존 자동(TOP 3 골드 · 목표 달성 글로우 · 화이트)
+  const emblemStatsEff = {
+    memberCount: crewBadgeStats.memberCount,
+    totalKm: crewBadgeStats.totalKm,
+    regularRunCount: crewBadgeStats.regularRunCount,
+    attendanceCount: crewBadgeStats.attendanceCount,
+    earnedBadges: Math.max(countEarnedCrewBadges(crewBadges), entry?.emblemStats.earnedBadges ?? 0),
+    scoreRank: entry?.emblemStats.scoreRank ?? null,
+    totalCrews: entry?.emblemStats.totalCrews ?? null,
+    ...(entry?.emblemStats.unlockAll ? { unlockAll: true } : {}),
+  };
+  const emblemHighlighted = (entry?.score ?? 0) > 0 && (emblemStatsEff.scoreRank ?? 99) <= 3;
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: entry?.emblemFrame ?? c.emblem_frame ?? null,
+    stats: emblemStatsEff,
+    highlighted: emblemHighlighted,
+    glow: achievementGlow,
+  });
   const isPendingCrew = (c.approval_status ?? "approved") !== "approved";
   const canManageCrew = ms.role === "owner" || ms.role === "manager";
   const memberCountValue = entry?.memberCount ?? hero.memberAvatars.length;
@@ -180,6 +199,10 @@ export function HomeCrewCard({
                       attendanceCount: crewBadgeStats.attendanceCount,
                       totalKm: crewBadgeStats.totalKm,
                     }}
+                    emblemFrame={entry?.emblemFrame ?? c.emblem_frame ?? null}
+                    emblemStats={emblemStatsEff}
+                    emblemHighlighted={emblemHighlighted}
+                    emblemGlow={achievementGlow}
                     testIdPrefix="home-crew-gear"
                   />
                 ) : null}
@@ -224,7 +247,13 @@ export function HomeCrewCard({
                     </div>
                   </div>
                   <div className="mt-3 flex items-start gap-3">
-                    <CrewAvatar name={c.name} color={c.color} avatarUrl={entry?.avatarUrl ?? c.avatar_url ?? null} size={56} />
+                    <CrewEmblem
+                      name={c.name}
+                      color={c.color}
+                      avatarUrl={entry?.avatarUrl ?? c.avatar_url ?? null}
+                      visualId={emblemDisplay.visualId}
+                      size={56}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link

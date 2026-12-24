@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BadgeNameTooltip, useBadgeTooltip } from "@/components/badge-tooltip";
 import { BadgeEmblem, TIER_BAR_CLASS, TIER_CHIP_CLASS, TIER_DETAIL_CLASS } from "@/components/badge-emblem";
@@ -29,6 +29,16 @@ export function BadgeCollection({ badges }: { badges: MemberBadgeResult[] }) {
   const [cat, setCat] = useState<CategoryFilter>("all");
   const [onlyEarned, setOnlyEarned] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  // 잠긴(미획득) 뱃지를 탭하면 아래 상세 카드(조건·진행률)가 화면 밖일 수 있어 부드럽게 보이도록 스크롤
+  useEffect(() => {
+    if (!selectedId) return;
+    const raf = window.requestAnimationFrame(() => {
+      detailRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [selectedId]);
 
   const total = badges.length;
   const earnedCount = countEarnedBadges(badges);
@@ -253,6 +263,7 @@ export function BadgeCollection({ badges }: { badges: MemberBadgeResult[] }) {
           {/* 뱃지 상세 — 조건 · 등급 · 진행률 */}
           {selected && (
             <div
+              ref={detailRef}
               data-testid="badge-detail"
               data-badge-id={selected.id}
               data-earned={selected.earned ? "true" : "false"}

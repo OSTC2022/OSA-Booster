@@ -155,6 +155,70 @@ export function cardTierLockLabel(tier: CardTier): string {
   return "";
 }
 
+export type CardTierProgress = {
+  tier: CardTier;
+  /** 해금 조건 한 줄 */
+  condition: string;
+  /** 현재 진행률 문구 (예: "현재 뱃지 1 / 5개 · 4개 남음") */
+  progressText: string;
+  /** 0~100 */
+  pct: number;
+};
+
+/**
+ * 잠긴 MY CARD 꾸미기 티어의 해금 조건 + 현재 진행률 (탭 시 안내 박스용)
+ *  · tier 1: 뱃지 5개 · tier 2: 뱃지 15개 또는 이번 달 100km · tier 3: Sub-3 또는 뱃지 25개
+ */
+export function cardTierProgress(tier: CardTier, stats: CardUnlockStats): CardTierProgress {
+  const condition = tier > 0 ? cardTierLockLabel(tier) : "기본 제공";
+  if (tier <= 0) return { tier, condition, progressText: "항상 사용할 수 있어요", pct: 100 };
+  const clampPct = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+  const badges = Number.isFinite(stats.earnedBadges) && stats.earnedBadges > 0 ? Math.floor(stats.earnedBadges) : 0;
+  const km = Number.isFinite(stats.monthKm) && stats.monthKm > 0 ? Math.round(stats.monthKm * 10) / 10 : 0;
+  const unlockAll = stats.unlockAll === true;
+
+  if (tier === 1) {
+    const target = 5;
+    const remain = Math.max(0, target - badges);
+    const unlocked = unlockAll || badges >= target;
+    return {
+      tier,
+      condition,
+      pct: unlocked ? 100 : clampPct((badges / target) * 100),
+      progressText: unlocked
+        ? `현재 뱃지 ${badges}개 · 조건 달성`
+        : `현재 뱃지 ${badges} / ${target}개 · ${remain}개 남음`,
+    };
+  }
+  if (tier === 2) {
+    const unlocked = unlockAll || badges >= 15 || km >= 100;
+    const remainBadges = Math.max(0, 15 - badges);
+    const remainKm = Math.round(Math.max(0, 100 - km) * 10) / 10;
+    return {
+      tier,
+      condition,
+      pct: unlocked ? 100 : Math.max(clampPct((badges / 15) * 100), clampPct((km / 100) * 100)),
+      progressText: unlocked
+        ? `현재 뱃지 ${badges}개 · 이번 달 ${km}km · 조건 달성`
+        : `뱃지 ${badges} / 15개 (${remainBadges}개 남음) 또는 이번 달 ${km} / 100km (${remainKm}km 남음)`,
+    };
+  }
+  const unlocked = unlockAll || stats.hasSub3 || badges >= 25;
+  const remain = Math.max(0, 25 - badges);
+  return {
+    tier,
+    condition,
+    pct: unlocked ? 100 : clampPct((badges / 25) * 100),
+    progressText: unlocked
+      ? stats.hasSub3
+        ? "Sub-3 풀코스 기록 보유 · 조건 달성"
+        : `현재 뱃지 ${badges}개 · 조건 달성`
+      : stats.hasSub3
+        ? "Sub-3 풀코스 기록 확인 중"
+        : `Sub-3 풀코스 달성 또는 뱃지 ${badges} / 25개 · ${remain}개 남음`,
+  };
+}
+
 export function getTopColor(id: string | null | undefined): CardTopColorOption {
   return CARD_TOP_COLORS.find((o) => o.id === id) ?? CARD_TOP_COLORS[0];
 }

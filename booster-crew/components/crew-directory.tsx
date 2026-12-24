@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { CrewCardFlipBack } from "@/components/crew-card-flip-back";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
@@ -14,6 +14,12 @@ import { InstagramIconButton } from "@/components/instagram-link";
 import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
+import {
+  normalizeCrewEmblemFrameId,
+  resolveCrewEmblemDisplay,
+  type CrewEmblemFrameId,
+  type CrewEmblemStats,
+} from "@/lib/crew-emblem-frames";
 import { REGION_FILTERS, type RegionFilter } from "@/lib/card-styles";
 import {
   CREW_CARD_MIN_HEIGHT_CLASS,
@@ -53,6 +59,9 @@ export type CrewIntroExtras = {
   memberVisibility?: string;
   /** 신규 크루원 모집 여부 — false 면 '모집 마감' 배지 + 가입 신청 버튼 비활성화 */
   acceptingMembers?: boolean;
+  /** 원형 엠블럼 테두리 저장값 · 해금 통계 (공개 API 응답 — 최신값) */
+  emblemFrame?: string | null;
+  emblemStats?: CrewEmblemStats;
   hero: {
     regionRank: number;
     regionCrewCount: number;
@@ -88,6 +97,8 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
   const [customOverrides, setCustomOverrides] = useState<Record<string, CrewCardCustomization>>({});
   const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string | null>>({});
   const [coverOverrides, setCoverOverrides] = useState<Record<string, string | null>>({});
+  // 원형 엠블럼 테두리 저장 직후 서버 refresh 없이 그리드 타일·상세 모달에 즉시 반영
+  const [emblemFrameOverrides, setEmblemFrameOverrides] = useState<Record<string, CrewEmblemFrameId | null>>({});
   // 원형 타일 ⚙ 모달의 대표 크루 뱃지(해금 조건) — 처음 열 때 크루별로 한 번만 불러온다
   const [tileBadges, setTileBadges] = useState<Record<string, CrewBadgeResult[]>>({});
   // 원형 타일 ⚙ 모달의 마일리지 창 색상 해금 미션 진행률용 통계
@@ -105,12 +116,10 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
     for (const prov of provinces) counts.set(prov, (counts.get(prov) ?? 0) + 1);
   }
 
-  // 활성 점수 상위 3개 크루 — 원형 심볼에 은은한 골드/블루 링 하이라이트
+  // 활성 점수 상위 3개 크루 — 저장된 테두리가 없으면 자동으로 챔피언 골드 링(기존 골드 하이라이트와 동일)
   const topScoreIds = new Set(
-    [...data.entries]
-      .filter((e) => e.score > 0)
-      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, "ko"))
-      .slice(0, 3)
+    data.entries
+      .filter((e) => e.score > 0 && (e.emblemStats.scoreRank ?? 99) <= 3)
       .map((e) => e.id),
   );
 
@@ -148,13 +157,15 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
     const hasAvatar = Object.prototype.hasOwnProperty.call(avatarOverrides, e.id);
     const hasCover = Object.prototype.hasOwnProperty.call(coverOverrides, e.id);
     const hasMembers = Object.prototype.hasOwnProperty.call(memberOverrides, e.id);
-    if (!hasCustom && !hasAvatar && !hasCover && !hasMembers) return e;
+    const hasEmblem = Object.prototype.hasOwnProperty.call(emblemFrameOverrides, e.id);
+    if (!hasCustom && !hasAvatar && !hasCover && !hasMembers && !hasEmblem) return e;
     return {
       ...e,
       ...(hasCustom ? { cardCustomization: customOverrides[e.id] } : null),
       ...(hasAvatar ? { avatarUrl: avatarOverrides[e.id] } : null),
       ...(hasCover ? { coverImageUrl: coverOverrides[e.id] || null } : null),
       ...(hasMembers ? memberOverrides[e.id] : null),
+      ...(hasEmblem ? { emblemFrame: emblemFrameOverrides[e.id] } : null),
     };
   };
   const shown = filtered.map(decorate);
@@ -202,6 +213,9 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
     setCustomOverrides((cur) => ({ ...cur, [crewId]: next }));
     // 공개 범위 변경 직후 타일 인원수·아바타도 새로고침 없이 즉시 맞춘다
     refreshCrewPublicInfo(crewId);
+  };
+  const handleEmblemFrameSaved = (crewId: string, next: CrewEmblemFrameId) => {
+    setEmblemFrameOverrides((cur) => ({ ...cur, [crewId]: normalizeCrewEmblemFrameId(next) }));
   };
 
   return (
@@ -330,6 +344,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
               onCardStyleSaved={handleTileStyleSaved}
               onCoverChange={(crewId, url) => setCoverOverrides((cur) => ({ ...cur, [crewId]: url }))}
               onAvatarChange={(crewId, url) => setAvatarOverrides((cur) => ({ ...cur, [crewId]: url }))}
+              onEmblemFrameSaved={handleEmblemFrameSaved}
             />
           ))}
         </div>
@@ -344,6 +359,7 @@ export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewe
           windowDays={data.windowDays}
           viewer={viewer}
           onCardStyleSaved={handleTileStyleSaved}
+          onEmblemFrameSaved={handleEmblemFrameSaved}
           onClose={() => setSelectedId(null)}
         />
       )}
@@ -363,6 +379,7 @@ function CrewSymbolTile({
   onCardStyleSaved,
   onCoverChange,
   onAvatarChange,
+  onEmblemFrameSaved,
 }: {
   entry: CrewDirectoryEntry;
   highlighted: boolean;
@@ -374,8 +391,22 @@ function CrewSymbolTile({
   onCardStyleSaved: (crewId: string, next: CrewCardCustomization) => void;
   onCoverChange: (crewId: string, url: string) => void;
   onAvatarChange: (crewId: string, url: string | null) => void;
+  onEmblemFrameSaved: (crewId: string, next: CrewEmblemFrameId) => void;
 }) {
   const glow = crewAchievementGlow(e);
+  // 원형 엠블럼 테두리 — 저장된 업적 테두리가 있으면 그것을, 없으면 기존처럼 TOP 3 골드 / 목표 달성 글로우 / 화이트
+  const emblemStatsEff: CrewEmblemStats = {
+    ...e.emblemStats,
+    memberCount: mileageStats?.memberCount ?? e.emblemStats.memberCount ?? e.memberCount,
+    totalKm: mileageStats?.totalKm ?? e.emblemStats.totalKm ?? 0,
+    attendanceCount: mileageStats?.attendanceCount ?? e.emblemStats.attendanceCount ?? 0,
+  };
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: e.emblemFrame,
+    stats: emblemStatsEff,
+    highlighted,
+    glow,
+  });
   // ⚙ 크루 설정 — 크루장·운영진(본인이 관리하는 크루) 또는 총관리자에게만 원형 심볼 우상단 ⚙ 배지 노출
   const manageable = viewer?.manageableCrews?.[e.id] ?? null;
   const canManage = Boolean(viewer?.loggedIn && (viewer.isPlatformAdmin || manageable));
@@ -402,23 +433,16 @@ function CrewSymbolTile({
         className="flex w-full min-w-0 flex-col items-center justify-start gap-2 rounded-2xl px-1 py-1.5 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-blue-300"
       >
         {/* 정원 고정: 링 84×84(테두리 3px+2px+아바타 74px) — 이름 줄 수와 무관하게 상단 y좌표·정원 동일 */}
-        <span
-          data-testid={`crew-symbol-ring-${e.id}`}
-          className={`relative flex h-[84px] w-[84px] shrink-0 aspect-square items-center justify-center rounded-full p-[3px] transition duration-200 group-hover:-translate-y-0.5 ${
-            highlighted
-              ? "bg-gradient-to-br from-amber-300 via-yellow-200 to-sky-300 shadow-[0_12px_24px_-14px_rgba(245,158,11,0.75)]"
-              : glow
-                ? "bg-gradient-to-br from-sky-200 to-blue-300 shadow-[0_12px_24px_-14px_rgba(37,99,235,0.65)]"
-                : "bg-white ring-1 ring-sky-100 shadow-[0_10px_22px_-14px_rgba(37,99,235,0.5)]"
-          }`}
-        >
-          <span
-            data-testid={`crew-symbol-ring-inner-${e.id}`}
-            className="flex h-full w-full shrink-0 aspect-square items-center justify-center rounded-full bg-white p-[2px]"
-          >
-            <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={74} ring={false} />
-          </span>
-        </span>
+        <CrewEmblem
+          name={e.name}
+          color={e.color}
+          avatarUrl={e.avatarUrl}
+          visualId={emblemDisplay.visualId}
+          size={74}
+          outerTestId={`crew-symbol-ring-${e.id}`}
+          innerTestId={`crew-symbol-ring-inner-${e.id}`}
+          className="transition duration-200 group-hover:-translate-y-0.5"
+        />
         <span className="flex w-full min-w-0 flex-col items-center gap-0.5">
           <span
             className={`line-clamp-2 w-full break-words text-[12.5px] leading-snug font-extrabold text-slate-900 transition-colors group-hover:text-blue-700 ${e.fontClass}`}
@@ -467,11 +491,16 @@ function CrewSymbolTile({
             monthlyKm={e.monthlyKm}
             monthlyTargetKm={e.monthlyTargetKm}
             mileageStats={{
-              memberCount: mileageStats?.memberCount ?? e.memberCount,
-              attendanceCount: mileageStats?.attendanceCount ?? 0,
-              totalKm: mileageStats?.totalKm ?? 0,
+              memberCount: mileageStats?.memberCount ?? e.emblemStats.memberCount ?? e.memberCount,
+              attendanceCount: mileageStats?.attendanceCount ?? e.emblemStats.attendanceCount ?? 0,
+              totalKm: mileageStats?.totalKm ?? e.emblemStats.totalKm ?? 0,
             }}
+            emblemFrame={e.emblemFrame}
+            emblemStats={emblemStatsEff}
+            emblemHighlighted={highlighted}
+            emblemGlow={glow}
             onCardStyleSaved={(next) => onCardStyleSaved(e.id, next)}
+            onEmblemFrameSaved={(next) => onEmblemFrameSaved(e.id, next)}
             onCoverChange={(url) => onCoverChange(e.id, url)}
             onAvatarChange={(url) => onAvatarChange(e.id, url)}
             onOpen={() => onOpenGear(e.id)}
@@ -492,6 +521,7 @@ export function CrewIntroModal({
   windowDays,
   viewer,
   onCardStyleSaved,
+  onEmblemFrameSaved,
   onClose,
 }: {
   entry: CrewDirectoryEntry;
@@ -501,6 +531,8 @@ export function CrewIntroModal({
   viewer?: CrewDirectoryViewer;
   /** 상세 모달 ⚙ 설정 저장 직후 광장 그리드 타일에도 즉시 반영하고 싶을 때 (크루 id, 저장된 꾸미기) */
   onCardStyleSaved?: (crewId: string, next: CrewCardCustomization) => void;
+  /** 원형 엠블럼 테두리 저장 직후 광장 그리드 타일에도 즉시 반영 */
+  onEmblemFrameSaved?: (crewId: string, next: CrewEmblemFrameId) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -543,11 +575,30 @@ export function CrewIntroModal({
   // ⚙ 크루 설정 저장 · 커버 업로드 즉시 모달 카드에 반영하기 위한 로컬 오버라이드 (모달은 크루 id 로 key 리마운트)
   const [customOverride, setCustomOverride] = useState<CrewCardCustomization | null>(null);
   const [coverOverride, setCoverOverride] = useState<string | undefined>(undefined);
+  const [emblemOverride, setEmblemOverride] = useState<CrewEmblemFrameId | null | undefined>(undefined);
 
   if (typeof document === "undefined") return null;
 
   const crewBadgeData = extras;
   const achievementGlow = crewAchievementGlow(entry);
+  // 원형 엠블럼 테두리 — 최신 공개 API 응답(extras) 우선, 저장 직후에는 로컬 오버라이드
+  const storedEmblemFrame =
+    emblemOverride !== undefined
+      ? emblemOverride
+      : extras && extras.emblemFrame !== undefined
+        ? extras.emblemFrame
+        : entry.emblemFrame;
+  const emblemStatsEff: CrewEmblemStats = {
+    ...entry.emblemStats,
+    ...(extras?.emblemStats ?? {}),
+  };
+  const emblemHighlighted = entry.score > 0 && (emblemStatsEff.scoreRank ?? 99) <= 3;
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: storedEmblemFrame,
+    stats: emblemStatsEff,
+    highlighted: emblemHighlighted,
+    glow: achievementGlow,
+  });
   // 모집 마감 여부 — 최신 공개 API 응답(extras)을 우선 사용
   const accepting = extras?.acceptingMembers ?? entry.acceptingMembers;
   // MY CREW 카드 꾸미기 — 포인트 색상 · 글로우 · 대표 뱃지 (해금 해석: 불러오기 전에는 저장값 그대로)
@@ -700,14 +751,22 @@ export function CrewIntroModal({
                     monthlyTargetKm={entry.monthlyTargetKm}
                     mileageStats={{
                       memberCount: extras?.stats?.memberCount ?? entry.memberCount,
-                      attendanceCount: extras?.stats?.attendanceCount ?? 0,
-                      totalKm: extras?.stats?.totalKm ?? 0,
+                      attendanceCount: extras?.stats?.attendanceCount ?? emblemStatsEff.attendanceCount ?? 0,
+                      totalKm: extras?.stats?.totalKm ?? emblemStatsEff.totalKm ?? 0,
                     }}
+                    emblemFrame={storedEmblemFrame ?? null}
+                    emblemStats={emblemStatsEff}
+                    emblemHighlighted={emblemHighlighted}
+                    emblemGlow={achievementGlow}
                     onCardStyleSaved={(next) => {
                       setCustomOverride(next);
                       onCardStyleSaved?.(entry.id, next);
                       // 공개 범위 변경 직후 최신 서버 응답(인원수·아바타)으로 다시 불러온다
                       window.setTimeout(reloadExtras, 150);
+                    }}
+                    onEmblemFrameSaved={(next) => {
+                      setEmblemOverride(next);
+                      onEmblemFrameSaved?.(entry.id, next);
                     }}
                     onCoverChange={(url) => setCoverOverride(url)}
                     testIdPrefix="crew-detail-gear"
@@ -747,7 +806,14 @@ export function CrewIntroModal({
 
                   <div className="mt-1 flex items-start gap-3">
                     <span data-testid="crew-detail-avatar" className="flex shrink-0">
-                      <CrewAvatar name={entry.name} color={entry.color} avatarUrl={entry.avatarUrl} size={56} />
+                      <CrewEmblem
+                        name={entry.name}
+                        color={entry.color}
+                        avatarUrl={entry.avatarUrl}
+                        visualId={emblemDisplay.visualId}
+                        size={56}
+                        outerTestId={`crew-detail-avatar-ring-${entry.id}`}
+                      />
                     </span>
                     <div className="min-w-0 flex-1">
                       <h2

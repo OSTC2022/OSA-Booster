@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewBadgeSummary } from "@/components/crew-badge-summary";
 import { MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
@@ -19,6 +19,7 @@ import {
   resolveCrewCardCustomization,
 } from "@/lib/crew-card-custom";
 import { countEarnedCrewBadges } from "@/lib/crew-badges";
+import { resolveCrewEmblemDisplay, type CrewEmblemStats } from "@/lib/crew-emblem-frames";
 import { resolveSiteUrl } from "@/lib/site-url";
 import type { CrewBadgeResult, CrewBadgeStats } from "@/lib/crew-badges";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
@@ -70,6 +71,24 @@ export function RoomUnifiedHeader({
   );
   const glow = crewCardGlowClass(cardCustom.glow) ? cardCustom.glow : achievementGlow;
   const glowClass = glow ? `crew-card-glow crew-card-glow--${glow}` : "";
+  // 원형 엠블럼 테두리 — 저장된 업적 테두리 또는 기존 자동(TOP 3 골드 · 목표 달성 글로우 · 화이트)
+  const emblemStatsEff: CrewEmblemStats = {
+    memberCount: crewBadgeStats?.memberCount ?? e.emblemStats.memberCount ?? 0,
+    totalKm: crewBadgeStats?.totalKm ?? e.emblemStats.totalKm ?? 0,
+    regularRunCount: crewBadgeStats?.regularRunCount ?? e.emblemStats.regularRunCount ?? 0,
+    attendanceCount: crewBadgeStats?.attendanceCount ?? e.emblemStats.attendanceCount ?? 0,
+    earnedBadges: Math.max(countEarnedCrewBadges(crewBadges), e.emblemStats.earnedBadges ?? 0),
+    scoreRank: e.emblemStats.scoreRank ?? null,
+    totalCrews: e.emblemStats.totalCrews ?? null,
+    ...(e.emblemStats.unlockAll ? { unlockAll: true } : {}),
+  };
+  const emblemHighlighted = e.score > 0 && (emblemStatsEff.scoreRank ?? 99) <= 3;
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: e.emblemFrame,
+    stats: emblemStatsEff,
+    highlighted: emblemHighlighted,
+    glow: achievementGlow,
+  });
   const hasCover = Boolean(hero.coverImageUrl);
   const rankAlone = hero.regionCrewCount <= 1 && hero.regionRank === 1;
   // ⚙ 크루 설정 — 표시 항목 ON/OFF (hidden 에 들어 있는 항목은 히어로에서 숨김)
@@ -181,6 +200,10 @@ export function RoomUnifiedHeader({
                   attendanceCount: crewBadgeStats?.attendanceCount ?? 0,
                   totalKm: crewBadgeStats?.totalKm ?? 0,
                 }}
+                emblemFrame={e.emblemFrame}
+                emblemStats={emblemStatsEff}
+                emblemHighlighted={emblemHighlighted}
+                emblemGlow={achievementGlow}
                 testIdPrefix="room-hero-gear"
               />
             ) : null}
@@ -215,7 +238,13 @@ export function RoomUnifiedHeader({
       <div className={`relative flex flex-1 flex-col p-4 pt-12 sm:p-5 sm:pt-12 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={64} />
+            <CrewEmblem
+              name={e.name}
+              color={e.color}
+              avatarUrl={e.avatarUrl}
+              visualId={emblemDisplay.visualId}
+              size={64}
+            />
             <div className="min-w-0 flex-1">
               <div className="min-w-0">
                 <h1

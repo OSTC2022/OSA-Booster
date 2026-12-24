@@ -1,6 +1,8 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { loadCrewBadges } from "@/lib/crew-badges-server";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
+import { getCrewDirectory } from "@/lib/crew-directory";
+import { normalizeCrewEmblemFrameId, type CrewEmblemStats } from "@/lib/crew-emblem-frames";
 import { loadRoomHeroExtras } from "@/lib/room-hero";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow } from "@/lib/types";
@@ -22,9 +24,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { data } = await db.from("crews").select("*").eq("id", id).maybeSingle();
   if (!data) return jsonError("크루를 찾을 수 없습니다.", 404);
   const crew = data as CrewRow;
-  const [{ badges, stats }, hero] = await Promise.all([
+  const [{ badges, stats }, hero, directory] = await Promise.all([
     loadCrewBadges(db, crew),
     loadRoomHeroExtras(crew),
+    getCrewDirectory().catch(() => null),
   ]);
   const memberVisibility = parseCrewCardCustomization(crew.card_customization).memberVisibility;
   const publicStats = memberVisibility === "hidden" ? { ...stats, memberCount: null } : stats;
@@ -34,6 +37,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       : memberVisibility === "avatars"
         ? hero.memberAvatars.map((m) => ({ id: m.id, name: "크루원", avatarUrl: m.avatarUrl }))
         : hero.memberAvatars;
+  // 원형 엠블럼 테두리 — 저장값 + 해금 판정용 업적 통계 (광장 타일·상세 모달 ⚙ 설정 최신화)
+  const dirEntry = directory?.entries.find((e) => e.id === crew.id) ?? null;
+  const emblemStats: CrewEmblemStats = {
+    memberCount: stats.memberCount,
+    totalKm: stats.totalKm,
+    regularRunCount: stats.regularRunCount,
+    attendanceCount: stats.attendanceCount,
+    earnedBadges: badges.filter((b) => b.earned).length,
+    scoreRank: dirEntry?.emblemStats.scoreRank ?? null,
+    totalCrews: directory?.entries.length ?? null,
+    ...(parseCrewCardCustomization(crew.card_customization).adminUnlockAll ? { unlockAll: true } : {}),
+  };
   return jsonOk({
     badges,
     stats: publicStats,
@@ -41,6 +56,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     memberCount: memberVisibility === "hidden" ? null : stats.memberCount,
     memberAvatars,
     acceptingMembers: crew.is_recruiting !== false,
+    emblemFrame: normalizeCrewEmblemFrameId(crew.emblem_frame),
+    emblemStats,
     hero: {
       regionRank: hero.regionRank,
       regionCrewCount: hero.regionCrewCount,

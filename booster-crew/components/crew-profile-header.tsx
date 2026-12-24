@@ -1,12 +1,19 @@
-import { CrewAvatar } from "@/components/crew-avatar";
+import { CrewEmblem } from "@/components/crew-emblem";
 import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { CrewStatsRow, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
-import { CREW_BADGE_TONES } from "@/components/crew-card-utils";
+import { CREW_BADGE_TONES, crewAchievementGlow } from "@/components/crew-card-utils";
+import { resolveCrewEmblemDisplay } from "@/lib/crew-emblem-frames";
 import { InstagramIconButton } from "@/components/instagram-link";
 import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 
 /** 크루방·크루 페이지 상단 — 인스타 프로필형 헤더 (대표사진 · 크루명 · 숫자 스탯 · 게이지 · 뱃지) */
 export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirectoryEntry; windowDays: number }) {
+  const emblemDisplay = resolveCrewEmblemDisplay({
+    stored: e.emblemFrame,
+    stats: e.emblemStats,
+    highlighted: e.score > 0 && (e.emblemStats.scoreRank ?? 99) <= 3,
+    glow: crewAchievementGlow(e),
+  });
   return (
     <section data-testid="crew-profile-header" className="panel relative overflow-hidden p-5 sm:p-6">
       <div
@@ -15,7 +22,13 @@ export function CrewProfileHeader({ entry: e, windowDays }: { entry: CrewDirecto
         aria-hidden="true"
       />
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-        <CrewAvatar name={e.name} color={e.color} avatarUrl={e.avatarUrl} size={72} />
+        <CrewEmblem
+          name={e.name}
+          color={e.color}
+          avatarUrl={e.avatarUrl}
+          visualId={emblemDisplay.visualId}
+          size={72}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <h1

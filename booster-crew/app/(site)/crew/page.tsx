@@ -241,6 +241,21 @@ export default async function CrewConsolePage({
       pendingJoinRequests={pendingJoinRequests}
       crewBadges={crewBadgeTask.badges}
       crewBadgeStats={crewBadgeTask.stats}
+      emblemFrame={crew.emblem_frame ?? null}
+      emblemStats={
+        crewEntry
+          ? crewEntry.emblemStats
+          : {
+              memberCount: crewBadgeTask.stats.memberCount,
+              totalKm: crewBadgeTask.stats.totalKm,
+              regularRunCount: crewBadgeTask.stats.regularRunCount,
+              attendanceCount: crewBadgeTask.stats.attendanceCount,
+              earnedBadges: crewBadgeTask.badges.filter((b) => b.earned).length,
+              scoreRank: null,
+              totalCrews: directory.entries.length,
+            }
+      }
+      emblemHighlighted={Boolean(crewEntry && crewEntry.score > 0 && (crewEntry.emblemStats.scoreRank ?? 99) <= 3)}
       liveHero={{
         viewerName: member.name,
         teamName: viewerTeam?.name ?? null,

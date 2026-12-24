@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { BadgeEmblem } from "@/components/badge-emblem";
+import { UnlockInfoBox } from "@/components/unlock-info";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
   CARD_FRAMES,
@@ -12,6 +13,7 @@ import {
   CARD_TOP_COLORS,
   cardFrameClass,
   cardTierLockLabel,
+  cardTierProgress,
   isCardTierUnlocked,
   type CardUnlockStats,
   type MemberCardCustomization,
@@ -55,6 +57,8 @@ export function CardCustomizer({
   const earnedBadges = badges.filter((b) => b.earned);
   const pickedIds = value.badgeIds.filter((id) => earnedBadges.some((b) => b.id === id));
   const pickFull = pickedIds.length >= CARD_MAX_PICKED_BADGES;
+  // 잠긴 옵션을 탭하면 그 옵션의 해금 조건 + 현재 진행률 안내 박스를 그 줄 아래에 보여 준다 (모바일 탭 대응)
+  const [lockInfo, setLockInfo] = useState<{ group: "topColor" | "frame" | "pbTone"; id: string } | null>(null);
 
   function toggleBadge(id: string) {
     if (pickedIds.includes(id)) {
@@ -140,15 +144,22 @@ export function CardCustomizer({
                 data-locked={unlocked ? "false" : "true"}
                 data-selected={active ? "true" : "false"}
                 aria-pressed={active}
-                disabled={!unlocked}
+                aria-label={unlocked ? o.label : `${o.label} — 잠김. ${cardTierLockLabel(o.tier)}. 누르면 해금 조건과 진행률을 볼 수 있어요`}
                 title={unlocked ? o.label : cardTierLockLabel(o.tier)}
-                onClick={() => onChange({ ...value, topColor: o.id })}
+                onClick={() => {
+                  if (unlocked) {
+                    onChange({ ...value, topColor: o.id });
+                    setLockInfo(null);
+                  } else {
+                    setLockInfo({ group: "topColor", id: o.id });
+                  }
+                }}
                 className={`w-[92px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
                       ? "border-sky-100 bg-white hover:border-blue-300"
-                      : "cursor-not-allowed border-slate-100 bg-slate-50/70"
+                      : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
                 }`}
               >
                 <span
@@ -176,6 +187,34 @@ export function CardCustomizer({
             );
           })}
         </div>
+        {lockInfo?.group === "topColor"
+          ? (() => {
+              const o = CARD_TOP_COLORS.find((x) => x.id === lockInfo.id);
+              if (!o) return null;
+              const p = cardTierProgress(o.tier, unlockStats);
+              return (
+                <UnlockInfoBox
+                  testId="card-unlock-info"
+                  closeTestId="card-unlock-info-close"
+                  progressTestId="card-unlock-info-progress"
+                  progressTextTestId="card-unlock-info-progress-text"
+                  title={`${o.label} · 포인트 색상`}
+                  condition={p.condition}
+                  pct={p.pct}
+                  progressText={p.progressText}
+                  barBackground={o.gradient}
+                  preview={
+                    <span
+                      className="block h-4 w-9 rounded-md"
+                      style={{ background: o.gradient }}
+                      aria-hidden="true"
+                    />
+                  }
+                  onClose={() => setLockInfo(null)}
+                />
+              );
+            })()
+          : null}
       </div>
 
       {/* 2) 카드 테두리 / 글로우 — 1줄 가로 슬라이드 (4종) */}
@@ -198,15 +237,22 @@ export function CardCustomizer({
                 data-locked={unlocked ? "false" : "true"}
                 data-selected={active ? "true" : "false"}
                 aria-pressed={active}
-                disabled={!unlocked}
+                aria-label={unlocked ? `${o.label} — ${o.desc}` : `${o.label} — 잠김. ${cardTierLockLabel(o.tier)}. 누르면 해금 조건과 진행률을 볼 수 있어요`}
                 title={unlocked ? o.desc : cardTierLockLabel(o.tier)}
-                onClick={() => onChange({ ...value, frame: o.id })}
+                onClick={() => {
+                  if (unlocked) {
+                    onChange({ ...value, frame: o.id });
+                    setLockInfo(null);
+                  } else {
+                    setLockInfo({ group: "frame", id: o.id });
+                  }
+                }}
                 className={`flex w-[152px] shrink-0 snap-start items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
                       ? "border-sky-100 bg-white hover:border-blue-300"
-                      : "cursor-not-allowed border-slate-100 bg-slate-50/70"
+                      : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
                 }`}
               >
                 <span
@@ -235,6 +281,32 @@ export function CardCustomizer({
             );
           })}
         </div>
+        {lockInfo?.group === "frame"
+          ? (() => {
+              const o = CARD_FRAMES.find((x) => x.id === lockInfo.id);
+              if (!o) return null;
+              const p = cardTierProgress(o.tier, unlockStats);
+              return (
+                <UnlockInfoBox
+                  testId="card-unlock-info"
+                  closeTestId="card-unlock-info-close"
+                  progressTestId="card-unlock-info-progress"
+                  progressTextTestId="card-unlock-info-progress-text"
+                  title={`${o.label} · 카드 테두리`}
+                  condition={p.condition}
+                  pct={p.pct}
+                  progressText={p.progressText}
+                  preview={
+                    <span
+                      aria-hidden="true"
+                      className={`block h-6 w-9 rounded-md border bg-white ${cardFrameClass(o.id)}`}
+                    />
+                  }
+                  onClose={() => setLockInfo(null)}
+                />
+              );
+            })()
+          : null}
       </div>
 
       {/* 3) 대표 PB 배너 톤 — 1줄 가로 슬라이드 (4종) */}
@@ -257,15 +329,22 @@ export function CardCustomizer({
                 data-locked={unlocked ? "false" : "true"}
                 data-selected={active ? "true" : "false"}
                 aria-pressed={active}
-                disabled={!unlocked}
+                aria-label={unlocked ? `${o.label} — ${o.desc}` : `${o.label} — 잠김. ${cardTierLockLabel(o.tier)}. 누르면 해금 조건과 진행률을 볼 수 있어요`}
                 title={unlocked ? o.desc : cardTierLockLabel(o.tier)}
-                onClick={() => onChange({ ...value, pbTone: o.id })}
+                onClick={() => {
+                  if (unlocked) {
+                    onChange({ ...value, pbTone: o.id });
+                    setLockInfo(null);
+                  } else {
+                    setLockInfo({ group: "pbTone", id: o.id });
+                  }
+                }}
                 className={`w-[124px] shrink-0 snap-start rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
                     : unlocked
                       ? "border-sky-100 bg-white hover:border-blue-300"
-                      : "cursor-not-allowed border-slate-100 bg-slate-50/70"
+                      : "border-slate-200 bg-slate-50/80 hover:border-amber-300"
                 }`}
               >
                 <span
@@ -292,6 +371,36 @@ export function CardCustomizer({
             );
           })}
         </div>
+        {lockInfo?.group === "pbTone"
+          ? (() => {
+              const o = CARD_PB_TONES.find((x) => x.id === lockInfo.id);
+              if (!o) return null;
+              const p = cardTierProgress(o.tier, unlockStats);
+              return (
+                <UnlockInfoBox
+                  testId="card-unlock-info"
+                  closeTestId="card-unlock-info-close"
+                  progressTestId="card-unlock-info-progress"
+                  progressTextTestId="card-unlock-info-progress-text"
+                  title={`${o.label} · 대표 PB 배너`}
+                  condition={p.condition}
+                  pct={p.pct}
+                  progressText={p.progressText}
+                  barBackground={o.previewGradient}
+                  preview={
+                    <span
+                      aria-hidden="true"
+                      className="flex h-5 w-9 items-center justify-center rounded-md text-[8px] font-extrabold tracking-wide text-white"
+                      style={{ background: o.previewGradient }}
+                    >
+                      PB
+                    </span>
+                  }
+                  onClose={() => setLockInfo(null)}
+                />
+              );
+            })()
+          : null}
       </div>
 
       {/* 4) MY CARD 대표 뱃지 선택 — 1줄 가로 슬라이드 (최대 3개) */}
@@ -390,7 +499,7 @@ export function CardCustomizer({
       ) : null}
 
       <div className="mt-2.5 flex items-center justify-end gap-2">
-        <span className="text-[10.5px] text-slate-400">잠긴 옵션은 조건을 달성하면 자동으로 열려요</span>
+        <span className="text-[10.5px] text-slate-400">잠긴 옵션을 누르면 해금 조건과 진행률을 볼 수 있어요</span>
         <button
           type="button"
           data-testid="card-style-save"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BadgeEmblem, TIER_BAR_CLASS, TIER_CHIP_CLASS, TIER_DETAIL_CLASS } from "@/components/badge-emblem";
 import { CrewModal } from "@/components/crew-modal";
@@ -38,6 +38,16 @@ export function CrewBadgeBoard({
   const [onlyEarned, setOnlyEarned] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalId, setModalId] = useState<string | null>(null);
+  const inlineDetailRef = useRef<HTMLDivElement>(null);
+
+  // 모달 안 보드(detailAsModal=false)에서 잠긴 뱃지를 탭하면 아래 인라인 상세(조건·진행률)가 보이도록 스크롤
+  useEffect(() => {
+    if (detailAsModal || !selectedId) return;
+    const raf = window.requestAnimationFrame(() => {
+      inlineDetailRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [selectedId, detailAsModal]);
 
   const total = badges.length;
   const earnedCount = countEarnedCrewBadges(badges);
@@ -291,6 +301,7 @@ export function CrewBadgeBoard({
       {/* 인라인 상세 (모달 안 보드에서 사용) */}
       {!detailAsModal && selected ? (
         <div
+          ref={inlineDetailRef}
           data-testid="crew-badge-detail-inline"
           data-badge-id={selected.id}
           data-earned={selected.earned ? "true" : "false"}
