@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { BadgeEmblem } from "@/components/badge-emblem";
 import { ColorSlideBar } from "@/components/color-slide-bar";
 import { CrewAvatar } from "@/components/crew-avatar";
+import { PHOTO_DELETE_BTN_CLASS, PHOTO_UPLOAD_BTN_CLASS } from "@/components/photo-action-btn";
 import { CrewEmblem } from "@/components/crew-emblem";
 import { MileageThemeBox, MonthlyMileageGauge } from "@/components/crew-card";
 import { CrewEmblemFramePicker } from "@/components/crew-emblem-frame-picker";
@@ -1286,7 +1287,7 @@ export function CrewSettingsGear({
                   data-testid={`${testIdPrefix}-symbol-upload`}
                   disabled={busy != null}
                   onClick={() => symbolInputRef.current?.click()}
-                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                  className={PHOTO_UPLOAD_BTN_CLASS}
                 >
                   {busy === "symbol" ? "저장 중…" : avatar ? "교체" : "업로드"}
                 </button>
@@ -1296,7 +1297,7 @@ export function CrewSettingsGear({
                     data-testid={`${testIdPrefix}-symbol-delete`}
                     disabled={busy != null}
                     onClick={() => void removeSymbol()}
-                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    className={PHOTO_DELETE_BTN_CLASS}
                   >
                     {busy === "symbolDelete" ? "삭제 중…" : "🗑️ 삭제"}
                   </button>
@@ -1327,9 +1328,9 @@ export function CrewSettingsGear({
                   data-testid={`${testIdPrefix}-cover-upload`}
                   disabled={busy != null}
                   onClick={() => inputRef.current?.click()}
-                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                  className={PHOTO_UPLOAD_BTN_CLASS}
                 >
-                  {busy === "cover" ? "저장 중…" : cover ? "📷 교체" : "📷 업로드"}
+                  {busy === "cover" ? "저장 중…" : cover ? "교체" : "업로드"}
                 </button>
                 {cover ? (
                   <button
@@ -1337,7 +1338,7 @@ export function CrewSettingsGear({
                     data-testid={`${testIdPrefix}-cover-delete`}
                     disabled={busy != null}
                     onClick={() => void removeCover()}
-                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    className={PHOTO_DELETE_BTN_CLASS}
                   >
                     {busy === "delete" ? "삭제 중…" : "🗑️ 삭제"}
                   </button>

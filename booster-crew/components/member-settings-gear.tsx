@@ -10,6 +10,7 @@ import { CrewModal } from "@/components/crew-modal";
 import { compressCoverImage, compressSquareImage } from "@/components/image-uploader";
 import { MemberAvatar } from "@/components/member-avatar";
 import { MemberCard, type MemberCardVdot } from "@/components/member-card";
+import { PHOTO_DELETE_BTN_CLASS, PHOTO_UPLOAD_BTN_CLASS } from "@/components/photo-action-btn";
 import { normalizeInstagramHandle } from "@/lib/account";
 import type { MemberBadgeResult } from "@/lib/badges";
 import {
@@ -406,7 +407,7 @@ export function MemberSettingsGear({
                   data-testid={`${testIdPrefix}-avatar-upload`}
                   disabled={busy != null}
                   onClick={() => avatarInputRef.current?.click()}
-                  className="btn-ghost !h-8 !px-2.5 !py-0 !text-[11.5px] disabled:opacity-50"
+                  className={PHOTO_UPLOAD_BTN_CLASS}
                 >
                   {busy === "avatar" ? "저장 중…" : avatar ? "교체" : "업로드"}
                 </button>
@@ -416,7 +417,7 @@ export function MemberSettingsGear({
                     data-testid={`${testIdPrefix}-avatar-delete`}
                     disabled={busy != null}
                     onClick={() => void removeAvatar()}
-                    className="rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    className={PHOTO_DELETE_BTN_CLASS}
                   >
                     {busy === "avatarDelete" ? "삭제 중…" : "🗑️ 삭제"}
                   </button>
@@ -442,25 +443,25 @@ export function MemberSettingsGear({
             className="rounded-2xl border border-sky-100 bg-white p-3"
             data-testid={`${testIdPrefix}-cover-section`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               {cover ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={cover}
                   alt="카드 배경 사진 미리보기"
                   data-testid={`${testIdPrefix}-cover-preview`}
-                  className="h-11 w-16 shrink-0 rounded-lg border border-sky-100 object-cover"
+                  className="h-10 w-14 shrink-0 rounded-lg border border-sky-100 object-cover"
                 />
               ) : (
                 <div
                   data-testid={`${testIdPrefix}-cover-empty`}
-                  className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-sky-50/60 text-[9.5px] font-bold text-slate-400"
+                  className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-sky-50/60 text-[9.5px] font-bold text-slate-400"
                 >
                   사진 없음
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-[11.5px] font-extrabold text-slate-700">📷 커버 배경 사진</div>
+                <div className="text-[11.5px] font-extrabold whitespace-nowrap text-slate-700">📷 커버 배경 사진</div>
                 <p className="mt-0.5 text-[10px] leading-snug font-semibold text-slate-400">
                   앞면에 은은하게 깔리고, 뒤집으면 뒷면에 크게 보여요
                 </p>
@@ -471,7 +472,7 @@ export function MemberSettingsGear({
                   data-testid={`${testIdPrefix}-cover-upload`}
                   disabled={busy != null}
                   onClick={() => inputRef.current?.click()}
-                  className="btn-ghost !px-2.5 !py-1 !text-[11px] disabled:opacity-50"
+                  className={PHOTO_UPLOAD_BTN_CLASS}
                 >
                   {busy === "cover" ? "저장 중…" : cover ? "교체" : "업로드"}
                 </button>
@@ -481,9 +482,9 @@ export function MemberSettingsGear({
                     data-testid={`${testIdPrefix}-cover-delete`}
                     disabled={busy != null}
                     onClick={() => void removeCover()}
-                    className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    className={PHOTO_DELETE_BTN_CLASS}
                   >
-                    {busy === "delete" ? "삭제 중…" : "삭제"}
+                    {busy === "delete" ? "삭제 중…" : "🗑️ 삭제"}
                   </button>
                 ) : null}
               </div>
