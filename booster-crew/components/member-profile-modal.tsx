@@ -10,7 +10,6 @@ import { MemberBadgeMiniRow } from "@/components/badge-collection";
 import { FlipPhotoBack } from "@/components/flip-photo-back";
 import { MemberAvatar } from "@/components/member-avatar";
 import { PbFlipCard } from "@/components/pb-flip-card";
-import { RoomHeroFlip } from "@/components/room-hero-flip";
 import type { MemberBadgeResult } from "@/lib/badges";
 import { cardFrameClass, getTopColor, parseCardCustomization } from "@/lib/card-custom";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
@@ -124,6 +123,13 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
   const [subBusy, setSubBusy] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const [socialMsg, setSocialMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // 전체 카드 3D 플립 — 누른 사진 1장만 모달 전체를 뒤집어 크게 보여준다
+  // (되돌릴 때 회전 중 사진이 사라지지 않도록 src 는 남겨 두고 flipped 만 끈다 · 다른 회원이면 아래 파생값이 자동으로 앞면이 된다)
+  const [photoFlip, setPhotoFlip] = useState<{ memberId: string; src: string | null; flipped: boolean } | null>(null);
+  const photoFlipActive = photoFlip !== null && photoFlip.memberId === memberId;
+  const photoFlipped = photoFlipActive ? photoFlip.flipped : false;
+  const photoFlipSrc = photoFlipActive ? photoFlip.src : null;
+  const closePhotoFlip = () => setPhotoFlip((cur) => (cur ? { ...cur, flipped: false } : cur));
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -305,13 +311,30 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
       onClick={close}
       role="presentation"
     >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${name} 프로필`}
+        data-testid="member-profile-modal"
+        className="relative max-h-[90dvh] w-full max-w-lg [perspective:1600px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 모달 카드 전체 3D 플립 — 앞면: MY CARD 헤더 + 프로필 전체 / 뒷면: 누른 사진 1장만 모달 전체에 크게 */}
+        <div
+          data-testid="member-profile-flip"
+          data-flipped={photoFlipped ? "true" : "false"}
+          className={`relative max-h-[90dvh] transition-transform duration-500 ease-out [transform-style:preserve-3d] ${
+            photoFlipped ? "[transform:rotateY(180deg)]" : "[transform:rotateY(0deg)]"
+          }`}
+        >
+          {/* 앞면 — 기존 모달 패널 그대로 (내부 스크롤 · overscroll-contain 유지) */}
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${name} 프로필`}
-            data-testid="member-profile-modal"
-            className="panel max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain p-5"
-            onClick={(e) => e.stopPropagation()}
+            data-testid="member-profile-flip-front"
+            inert={photoFlipped}
+            aria-hidden={photoFlipped}
+            className={`panel max-h-[90dvh] overflow-y-auto overscroll-contain p-5 [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${
+              photoFlipped ? "pointer-events-none" : ""
+            }`}
           >
             {error ? (
               <div className="py-6 text-center">
@@ -337,105 +360,112 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
                   </button>
                 </div>
 
-                {/* 회원 프로필 카드 — 카드 배경 사진(coverPhotoUrl)이 있을 때만 은은하게 깐 배경 + 우측 상단 `↻` 아이콘으로 풀블리드 3D 플립
+                {/* 회원 프로필 카드 — 카드 배경 사진(coverPhotoUrl)이 있을 때만 은은하게 깐 배경 + 우측 상단 `↻` 아이콘(기존 자리 그대로)
+                    · 누르면 모달 카드 전체가 3D 플립하며 이 사진 1장만 크게 보인다
                     · 배경 사진이 없으면 플립 버튼 자체를 숨기고 깔끔한 블루톤 라이트 기본 배경 (프로필 원 사진은 배경·뒷면에 쓰지 않는다) */}
-                <div className="[perspective:1400px]" data-testid="member-profile-card-flip-wrap">
-                  <RoomHeroFlip
-                    testIdPrefix="member-profile"
-                    backClassName="rounded-2xl"
-                    showFlipButton={Boolean(profile.coverPhotoUrl)}
-                    flipAriaLabel="카드 뒤집기"
-                    flipTitle="뒤집어서 카드 배경 사진 보기"
-                    backAriaLabel="앞면으로 돌아가기"
-                    front={
+                <div data-testid="member-profile-card-flip-wrap">
+                  <div
+                    data-testid="member-profile-card"
+                    data-card-top-color={cardTopColor.id}
+                    data-card-frame={cardCustom.frame}
+                    data-card-pb-tone={cardCustom.pbTone}
+                    data-card-avatar-frame={cardCustom.avatarFrame}
+                    className={`relative overflow-hidden rounded-2xl border border-sky-100 bg-white ${cardFrame}`}
+                  >
+                    <span
+                      data-testid="member-profile-card-top-bar"
+                      className="absolute inset-x-0 top-0 z-10 h-1.5"
+                      style={{ background: cardTopColor.gradient }}
+                      aria-hidden="true"
+                    />
+                    {profile.coverPhotoUrl ? (
                       <div
-                        data-testid="member-profile-card"
-                        data-card-top-color={cardTopColor.id}
-                        data-card-frame={cardCustom.frame}
-                        data-card-pb-tone={cardCustom.pbTone}
-                        data-card-avatar-frame={cardCustom.avatarFrame}
-                        className={`relative overflow-hidden rounded-2xl border border-sky-100 bg-white ${cardFrame}`}
+                        className="pointer-events-none absolute inset-0 overflow-hidden"
+                        aria-hidden="true"
+                        data-testid="member-profile-card-cover"
                       >
-                        <span
-                          data-testid="member-profile-card-top-bar"
-                          className="absolute inset-x-0 top-0 z-10 h-1.5"
-                          style={{ background: cardTopColor.gradient }}
-                          aria-hidden="true"
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={profile.coverPhotoUrl}
+                          alt=""
+                          className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
                         />
-                        {profile.coverPhotoUrl ? (
-                          <div
-                            className="pointer-events-none absolute inset-0 overflow-hidden"
-                            aria-hidden="true"
-                            data-testid="member-profile-card-cover"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={profile.coverPhotoUrl}
-                              alt=""
-                              className="h-full w-full scale-110 object-cover object-center opacity-60 blur-[16px] saturate-125"
-                            />
-                            <div className="my-card-cover-scrim absolute inset-0" />
-                          </div>
-                        ) : (
-                          <div
-                            className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-br from-sky-50 via-white to-blue-50"
-                            aria-hidden="true"
-                            data-testid="member-profile-card-default-bg"
-                          >
-                            <div className="absolute -right-12 -top-14 h-36 w-36 rounded-full bg-blue-100/70 blur-3xl" />
-                          </div>
-                        )}
-                        <div
-                          className={`relative flex min-h-[112px] items-center gap-3 p-3.5 ${
-                            profile.coverPhotoUrl ? "pr-[44px]" : "pr-3.5"
-                          }`}
-                        >
-                          <MemberAvatar
-                            name={profile.name}
-                            avatarUrl={profile.avatarUrl ?? null}
-                            size={52}
-                            frame={cardCustom.avatarFrame}
-                            testId="member-profile-avatar"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>
-                              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
-                                {ROLE_LABEL[profile.crewRole] ?? "크루원"}
-                              </span>
-                            </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                              {profile.team && (
-                                <span
-                                  className="rounded-full px-2 py-0.5"
-                                  style={{ background: `${profile.team.color}22`, color: profile.team.color }}
-                                >
-                                  {profile.team.name}
-                                </span>
-                              )}
-                              {profile.garminConnected ? (
-                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
-                                  ⌚ 가민 연동 인증
-                                </span>
-                              ) : (
-                                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">직접 입력</span>
-                              )}
-                            </div>
-                          </div>
+                        <div className="my-card-cover-scrim absolute inset-0" />
+                      </div>
+                    ) : (
+                      <div
+                        className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-br from-sky-50 via-white to-blue-50"
+                        aria-hidden="true"
+                        data-testid="member-profile-card-default-bg"
+                      >
+                        <div className="absolute -right-12 -top-14 h-36 w-36 rounded-full bg-blue-100/70 blur-3xl" />
+                      </div>
+                    )}
+                    <div
+                      className={`relative flex min-h-[112px] items-center gap-3 p-3.5 ${
+                        profile.coverPhotoUrl ? "pr-[44px]" : "pr-3.5"
+                      }`}
+                    >
+                      <MemberAvatar
+                        name={profile.name}
+                        avatarUrl={profile.avatarUrl ?? null}
+                        size={52}
+                        frame={cardCustom.avatarFrame}
+                        testId="member-profile-avatar"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[18px] font-extrabold text-slate-900">{profile.name}</span>
+                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-slate-800">
+                            {ROLE_LABEL[profile.crewRole] ?? "크루원"}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                          {profile.team && (
+                            <span
+                              className="rounded-full px-2 py-0.5"
+                              style={{ background: `${profile.team.color}22`, color: profile.team.color }}
+                            >
+                              {profile.team.name}
+                            </span>
+                          )}
+                          {profile.garminConnected ? (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                              ⌚ 가민 연동 인증
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-slate-500">직접 입력</span>
+                          )}
                         </div>
                       </div>
-                    }
-                    back={
-                      profile.coverPhotoUrl ? (
-                        <FlipPhotoBack
-                          src={profile.coverPhotoUrl}
-                          alt={`${profile.name} 카드 배경 사진`}
-                          testId="member-profile-photo-back"
-                          className="rounded-2xl"
-                        />
-                      ) : null
-                    }
-                  />
+                    </div>
+                    {profile.coverPhotoUrl ? (
+                      <button
+                        type="button"
+                        data-testid="member-profile-flip-button"
+                        aria-label="카드 뒤집기"
+                        title="뒤집어서 카드 배경 사진 크게 보기"
+                        onClick={() =>
+                          setPhotoFlip({ memberId, src: profile.coverPhotoUrl ?? null, flipped: true })
+                        }
+                        className="absolute top-1.5 right-1.5 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                          <path d="M21 3v6h-6" />
+                        </svg>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 {/* ❤️ 좋아요 · 🔔 팔로우 · 조용한 차단 (낙관적 UI) */}
@@ -767,6 +797,54 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
               </div>
             )}
           </div>
+
+          {/* 뒷면 — 누른 사진 1장만 모달 전체에 크게 (사진 탭으로도 앞면 복귀 · 좋아요·PB·마일리지 등 다른 내용은 보이지 않는다) */}
+          <div
+            data-testid="member-profile-flip-back"
+            inert={!photoFlipped}
+            aria-hidden={!photoFlipped}
+            onClick={closePhotoFlip}
+            className={`absolute inset-0 overflow-hidden rounded-[1.25rem] bg-slate-900 [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${
+              photoFlipped ? "cursor-pointer" : "pointer-events-none"
+            }`}
+          >
+            {photoFlipSrc ? (
+              <>
+                <FlipPhotoBack
+                  src={photoFlipSrc}
+                  alt={`${profile?.name ?? name} 카드 배경 사진`}
+                  testId="member-profile-photo-back"
+                />
+                <button
+                  type="button"
+                  data-testid="member-profile-flip-back-button"
+                  aria-label="앞면으로 돌아가기"
+                  title="앞면으로 돌아가기"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closePhotoFlip();
+                  }}
+                  className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/30 bg-slate-900/45 text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.4}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 12a9 9 0 1 0 2.64-6.36" />
+                    <path d="M3 21v-6h6" />
+                  </svg>
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </div>,
     document.body,
   );

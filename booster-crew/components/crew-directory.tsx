@@ -11,7 +11,6 @@ import { CrewDdayPill } from "@/components/crew-dday-pill";
 import { MemberAvatarStack, MileageThemeBox, MonthlyMileageGauge, Sub3Badge } from "@/components/crew-card";
 import { CrewSettingsGear } from "@/components/crew-settings-gear";
 import { InstagramIconButton } from "@/components/instagram-link";
-import { RoomHeroFlip } from "@/components/room-hero-flip";
 import { crewAchievementGlow } from "@/components/crew-card-utils";
 import { countEarnedCrewBadges, type CrewBadgeResult } from "@/lib/crew-badges";
 import {
@@ -576,6 +575,10 @@ export function CrewIntroModal({
   const [customOverride, setCustomOverride] = useState<CrewCardCustomization | null>(null);
   const [coverOverride, setCoverOverride] = useState<string | undefined>(undefined);
   const [emblemOverride, setEmblemOverride] = useState<CrewEmblemFrameId | null | undefined>(undefined);
+  // 전체 모달 카드 3D 플립 — 크루 카드 우상단 `↻` → 모달 전체가 뒤집히며 크루 커버 사진 1장만 크게 보인다
+  // (다른 크루로 바뀌면 아래 파생값이 자동으로 앞면으로 돌아간다 · 닫히면 언마운트로 초기화)
+  const [photoFlipCrewId, setPhotoFlipCrewId] = useState<string | null>(null);
+  const photoFlipped = photoFlipCrewId === entry.id;
 
   if (typeof document === "undefined") return null;
 
@@ -712,26 +715,51 @@ export function CrewIntroModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-pop relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-blue-200 bg-white shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)]">
-        {/* 크루방 히어로 카드 · MY CREW 와 동일한 디자인 언어 — 3D 플립(커버 단체사진) */}
-        <article
-          data-testid="crew-detail-card"
-          data-has-cover={hasCover ? "true" : "false"}
-          data-member-visibility={memberVis}
-          className={`crew-card ${entry.borderClass} ${glowClass} relative overflow-hidden !rounded-b-none !border-0 !border-b !border-b-sky-100 !p-0 !shadow-none [perspective:1600px]`}
+      <div
+        data-testid="crew-intro-panel"
+        className="animate-pop relative max-h-[92vh] w-full max-w-md [perspective:1600px]"
+      >
+        {/* 모달 카드 전체 3D 플립 — 앞면: 크루 카드 + 소개·가입·하단 버튼 / 뒷면: 크루 커버 사진 1장만 크게 */}
+        <div
+          data-testid="crew-detail-flip"
+          data-flipped={photoFlipped ? "true" : "false"}
+          className={`relative max-h-[92vh] transition-transform duration-500 ease-out [transform-style:preserve-3d] ${
+            photoFlipped ? "[transform:rotateY(180deg)]" : "[transform:rotateY(0deg)]"
+          }`}
         >
-          <span
-            className="absolute inset-x-0 top-0 z-10 h-1.5"
-            style={{ background: crewCardTopBarBackground(cardCustom.topColor, entry.color) }}
-            aria-hidden="true"
-            data-testid="crew-detail-topbar"
-          />
-          <RoomHeroFlip
-            testIdPrefix="crew-detail"
-            showFlipButton={hasCover || canManage}
-            clickToFlip
-            frontActions={
-              <>
+          {/* 앞면 — 크루 카드 · 소개 · 가입 · 하단 버튼 (내부 스크롤) */}
+          <div
+            data-testid="crew-detail-front"
+            inert={photoFlipped}
+            aria-hidden={photoFlipped}
+            className={`max-h-[92vh] overflow-y-auto overscroll-contain rounded-3xl border border-blue-200 bg-white shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)] [-webkit-backface-visibility:hidden] [backface-visibility:hidden] ${
+              photoFlipped ? "pointer-events-none" : ""
+            }`}
+          >
+            {/* 크루방 히어로 카드 · MY CREW 와 동일한 디자인 언어 — 3D 플립(커버 단체사진) */}
+            <article
+              data-testid="crew-detail-card"
+              data-has-cover={hasCover ? "true" : "false"}
+              data-member-visibility={memberVis}
+              onClick={(e) => {
+                // 기존처럼 카드 본문(제목·빈 곳)을 눌러도 뒤집힌다 — 버튼·링크·입력 등 인터랙티브 요소 클릭은 제외
+                const target = e.target as HTMLElement | null;
+                if (target && target.closest('button, a, input, textarea, select, label, [role="button"], [data-no-flip]')) return;
+                setPhotoFlipCrewId(entry.id);
+              }}
+              className={`crew-card ${entry.borderClass} ${glowClass} relative cursor-pointer overflow-hidden !rounded-b-none !border-0 !border-b !border-b-sky-100 !p-0 !shadow-none`}
+            >
+              <span
+                className="absolute inset-x-0 top-0 z-10 h-1.5"
+                style={{ background: crewCardTopBarBackground(cardCustom.topColor, entry.color) }}
+                aria-hidden="true"
+                data-testid="crew-detail-topbar"
+              />
+              {/* 우측 상단 액션 — [인스타] [⚙] [↻] 기존 자리 그대로 (↻ 는 커버가 있거나 관리자일 때) */}
+              <div
+                data-testid="crew-detail-front-actions"
+                className="absolute top-1.5 right-1.5 z-20 flex items-center gap-2"
+              >
                 <InstagramIconButton handle={entry.instagramHandle} testId="crew-intro-instagram" stopPropagation />
                 {canManage ? (
                   <CrewSettingsGear
@@ -772,252 +800,308 @@ export function CrewIntroModal({
                     testIdPrefix="crew-detail-gear"
                   />
                 ) : null}
-              </>
-            }
-            flipAriaLabel="카드 뒤집기"
-            flipTitle="뒤집어서 크루 단체사진(커버) 풀블리드로 보기"
-            backAriaLabel="앞면으로 돌아가기"
-            front={
-              <>
-                {hasCover ? (
-                  <div className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="crew-detail-cover">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={coverUrl}
-                      alt=""
-                      className="h-full w-full object-cover object-center"
-                    />
-                    <div className="room-hero-cover-scrim absolute inset-0" />
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      className="pointer-events-none absolute inset-x-0 top-1.5 h-28"
-                      style={{ background: `linear-gradient(135deg, ${entry.color}22, transparent 72%)` }}
+                {hasCover || canManage ? (
+                  <button
+                    type="button"
+                    data-testid="crew-detail-flip-button"
+                    aria-label="카드 뒤집기"
+                    title="뒤집어서 크루 단체사진(커버) 크게 보기"
+                    onClick={() => setPhotoFlipCrewId(entry.id)}
+                    className="inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-600 shadow-[0_6px_16px_-10px_rgba(15,23,42,0.55)] backdrop-blur-sm transition hover:border-blue-300 hover:bg-white hover:text-blue-700 active:scale-95"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2.4}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                       aria-hidden="true"
+                    >
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <path d="M21 3v6h-6" />
+                    </svg>
+                  </button>
+                ) : null}
+              </div>
+              {hasCover ? (
+                <div className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="crew-detail-cover">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverUrl}
+                    alt=""
+                    className="h-full w-full object-cover object-center"
+                  />
+                  <div className="room-hero-cover-scrim absolute inset-0" />
+                </div>
+              ) : (
+                <>
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-1.5 h-28"
+                    style={{ background: `linear-gradient(135deg, ${entry.color}22, transparent 72%)` }}
+                    aria-hidden="true"
+                  />
+                  <div className="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-sky-200/25 blur-3xl" aria-hidden="true" />
+                </>
+              )}
+
+              <div className={`relative flex flex-1 flex-col p-5 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
+                {/* 상단 여백 — 우측 상단 [인스타] [⚙] [↻] 아이콘 자리 */}
+                <div className="flex min-h-[30px] items-center justify-end pr-[84px]" />
+
+                <div className="mt-1 flex items-start gap-3">
+                  <span data-testid="crew-detail-avatar" className="flex shrink-0">
+                    <CrewEmblem
+                      name={entry.name}
+                      color={entry.color}
+                      avatarUrl={entry.avatarUrl}
+                      visualId={emblemDisplay.visualId}
+                      size={56}
+                      outerTestId={`crew-detail-avatar-ring-${entry.id}`}
                     />
-                    <div className="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-sky-200/25 blur-3xl" aria-hidden="true" />
-                  </>
-                )}
-
-                <div className={`relative flex flex-1 flex-col p-5 ${CREW_CARD_MIN_HEIGHT_CLASS}`}>
-                  {/* 상단 여백 — 우측 상단 [인스타] [⚙] [↻] 아이콘 자리 */}
-                  <div className="flex min-h-[30px] items-center justify-end pr-[84px]" />
-
-                  <div className="mt-1 flex items-start gap-3">
-                    <span data-testid="crew-detail-avatar" className="flex shrink-0">
-                      <CrewEmblem
-                        name={entry.name}
-                        color={entry.color}
-                        avatarUrl={entry.avatarUrl}
-                        visualId={emblemDisplay.visualId}
-                        size={56}
-                        outerTestId={`crew-detail-avatar-ring-${entry.id}`}
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h2
-                        id="crew-intro-title"
-                        className={`min-w-0 max-w-full pr-8 leading-snug break-words text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[24px] ${entry.fontClass}`}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2
+                      id="crew-intro-title"
+                      className={`min-w-0 max-w-full pr-8 leading-snug break-words text-[22px] font-extrabold tracking-tight text-slate-900 sm:text-[24px] ${entry.fontClass}`}
+                    >
+                      {entry.name}
+                    </h2>
+                    <p className={`mt-0.5 text-[12.5px] text-slate-500 ${entry.fontClass}`}>
+                      {entry.tagline ?? "같이 달리는 사람들"}
+                    </p>
+                    {entry.dday ? (
+                      <div className="mt-1.5" data-testid="crew-detail-dday-row">
+                        <CrewDdayPill dday={entry.dday} testId="crew-detail-dday" />
+                      </div>
+                    ) : null}
+                    {!accepting ? (
+                      <span
+                        data-testid="crew-detail-recruiting-closed"
+                        className="mt-1.5 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-600 ring-1 ring-slate-200"
                       >
-                        {entry.name}
-                      </h2>
-                      <p className={`mt-0.5 text-[12.5px] text-slate-500 ${entry.fontClass}`}>
-                        {entry.tagline ?? "같이 달리는 사람들"}
-                      </p>
-                      {entry.dday ? (
-                        <div className="mt-1.5" data-testid="crew-detail-dday-row">
-                          <CrewDdayPill dday={entry.dday} testId="crew-detail-dday" />
+                        모집 마감
+                      </span>
+                    ) : null}
+                    <div
+                      className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
+                      data-testid="crew-detail-members"
+                      data-member-visibility={memberVis}
+                    >
+                      {showMemberCount ? (
+                        <div className="flex items-end gap-1.5">
+                          <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
+                            {memberCountEff}
+                          </span>
+                          <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
                         </div>
                       ) : null}
-                      {!accepting ? (
-                        <span
-                          data-testid="crew-detail-recruiting-closed"
-                          className="mt-1.5 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-600 ring-1 ring-slate-200"
-                        >
-                          모집 마감
+                      {showMemberAvatars ? (
+                        <MemberAvatarStack
+                          avatars={memberAvatarsEff}
+                          total={memberCountEff}
+                          size={24}
+                          testIdPrefix="crew-detail"
+                          hideNames={!showMemberNames}
+                        />
+                      ) : null}
+                      {!hideCrewItem("sub3") && entry.sub3Count > 0 ? (
+                        <span data-testid="crew-sub3-banner" className="inline-flex">
+                          <Sub3Badge count={entry.sub3Count} compact />
                         </span>
                       ) : null}
-                      <div
-                        className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
-                        data-testid="crew-detail-members"
-                        data-member-visibility={memberVis}
-                      >
-                        {showMemberCount ? (
-                          <div className="flex items-end gap-1.5">
-                            <span className="text-[17px] leading-none font-extrabold tabular-nums text-slate-900">
-                              {memberCountEff}
-                            </span>
-                            <span className="text-[11px] leading-none font-bold text-slate-400">크루원</span>
-                          </div>
-                        ) : null}
-                        {showMemberAvatars ? (
-                          <MemberAvatarStack
-                            avatars={memberAvatarsEff}
-                            total={memberCountEff}
-                            size={24}
-                            testIdPrefix="crew-detail"
-                            hideNames={!showMemberNames}
-                          />
-                        ) : null}
-                        {!hideCrewItem("sub3") && entry.sub3Count > 0 ? (
-                          <span data-testid="crew-sub3-banner" className="inline-flex">
-                            <Sub3Badge count={entry.sub3Count} compact />
-                          </span>
-                        ) : null}
-                      </div>
-                      {showMemberNames && showMemberAvatars ? (
-                        <p
-                          data-testid="crew-detail-member-names"
-                          className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-slate-500"
-                        >
-                          {memberAvatarsEff.map((m) => m.name).join(" · ")}
-                          {memberCountEff > memberAvatarsEff.length
-                            ? ` 외 ${memberCountEff - memberAvatarsEff.length}명`
-                            : ""}
-                        </p>
-                      ) : null}
                     </div>
-                  </div>
-
-                  {/* 메탈릭 크루 뱃지 아이콘 줄 — MY CREW 카드와 동일 (호버·터치 툴팁) */}
-                  {crewBadgeData && !hideCrewItem("badges") ? (
-                    <CrewBadgeSummary
-                      badges={crewBadgeData.badges}
-                      pickedIds={cardCustom.badgeIds}
-                      testId="crew-detail-badges"
-                      className="mt-3"
-                    />
-                  ) : null}
-
-                  {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 고정) */}
-                  <div className="mt-auto pt-3" data-testid="crew-detail-bottom">
-                  {/* 하단 3칸 지표 — 지역 순위 · 이달 출석 · 크루 뱃지 (MY CREW 카드와 동일) */}
-                  {detailStats.length > 0 ? (
-                  <div className={`grid ${detailStatCols} gap-1.5`} data-testid="crew-detail-stats">
-                    {detailStats.map((s) => (
-                      <div
-                        key={s.key}
-                        data-testid={s.testId}
-                        title={s.title}
-                        className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
+                    {showMemberNames && showMemberAvatars ? (
+                      <p
+                        data-testid="crew-detail-member-names"
+                        className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-slate-500"
                       >
-                        <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">{s.label}</div>
-                        <div className="mt-1 truncate text-[14px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
-                          {s.value}
-                        </div>
-                        <div className="mt-1 truncate text-[9px] leading-none font-semibold text-slate-400">{s.sub}</div>
+                        {memberAvatarsEff.map((m) => m.name).join(" · ")}
+                        {memberCountEff > memberAvatarsEff.length
+                          ? ` 외 ${memberCountEff - memberAvatarsEff.length}명`
+                          : ""}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* 메탈릭 크루 뱃지 아이콘 줄 — MY CREW 카드와 동일 (호버·터치 툴팁) */}
+                {crewBadgeData && !hideCrewItem("badges") ? (
+                  <CrewBadgeSummary
+                    badges={crewBadgeData.badges}
+                    pickedIds={cardCustom.badgeIds}
+                    testId="crew-detail-badges"
+                    className="mt-3"
+                  />
+                ) : null}
+
+                {/* 하단 고정 블록 — 3칸 지표 → 마일리지 게이지 (mt-auto 로 카드 맨 바닥에 고정) */}
+                <div className="mt-auto pt-3" data-testid="crew-detail-bottom">
+                {/* 하단 3칸 지표 — 지역 순위 · 이달 출석 · 크루 뱃지 (MY CREW 카드와 동일) */}
+                {detailStats.length > 0 ? (
+                <div className={`grid ${detailStatCols} gap-1.5`} data-testid="crew-detail-stats">
+                  {detailStats.map((s) => (
+                    <div
+                      key={s.key}
+                      data-testid={s.testId}
+                      title={s.title}
+                      className="min-w-0 rounded-xl border border-sky-100 bg-white/85 px-1.5 py-2 text-center backdrop-blur-sm"
+                    >
+                      <div className="truncate text-[9.5px] leading-none font-bold text-slate-500">{s.label}</div>
+                      <div className="mt-1 truncate text-[14px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
+                        {s.value}
                       </div>
-                    ))}
-                  </div>
-                  ) : null}
-
-                  {/* 마일리지 게이지 — MY CREW 카드와 같은 2줄 표기 (마일리지 / 목표 Nkm · Nkm N%) — 마일리지 창 색상 테마 적용 */}
-                  {!hideCrewItem("gauge") ? (
-                    <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="crew-detail-gauge">
-                      <MonthlyMileageGauge
-                        km={entry.monthlyKm}
-                        targetKm={entry.monthlyTargetKm}
-                        large
-                        variant="simple"
-                        theme={cardCustom.mileageTheme}
-                      />
-                    </MileageThemeBox>
-                  ) : null}
-                  </div>
+                      <div className="mt-1 truncate text-[9px] leading-none font-semibold text-slate-400">{s.sub}</div>
+                    </div>
+                  ))}
                 </div>
-              </>
-            }
-            back={
-              <CrewCardFlipBack
-                crewId={entry.id}
-                coverUrl={coverUrl}
-                crewName={entry.name}
-                canManage={canManage}
-                onCoverChange={(url) => setCoverOverride(url)}
-                testIdPrefix="crew-detail"
-                emptyTitle="등록된 커버 사진이 없어요"
-                emptyHint={
-                  canManage
-                    ? "아래 [📷 사진 넣기]로 크루 단체사진을 올리면 카드 앞면 배경과 뒷면에 크게 보입니다."
-                    : "크루 단체사진을 올리면 카드 뒷면에 크게 보입니다."
-                }
-              />
-            }
-          />
-        </article>
+                ) : null}
 
-        <div className="space-y-3 bg-white px-5 py-4">
-          {showAbout ? (
-            <p
-              data-testid="crew-detail-about"
-              className={`text-[13px] leading-[1.75] whitespace-pre-line text-slate-700 ${entry.fontClass}`}
-            >
-              {entry.description ?? "아직 소개글이 없어요. 함께 달리다 보면 채워질 거예요."}
-            </p>
-          ) : null}
-
-          {infoRows.length > 0 ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {infoRows.map((row) => (
-                <div key={row.label} className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2.5">
-                  <div className="text-[10px] font-bold text-slate-500">{row.label}</div>
-                  <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">{row.value}</div>
+                {/* 마일리지 게이지 — MY CREW 카드와 같은 2줄 표기 (마일리지 / 목표 Nkm · Nkm N%) — 마일리지 창 색상 테마 적용 */}
+                {!hideCrewItem("gauge") ? (
+                  <MileageThemeBox theme={cardCustom.mileageTheme} data-testid="crew-detail-gauge">
+                    <MonthlyMileageGauge
+                      km={entry.monthlyKm}
+                      targetKm={entry.monthlyTargetKm}
+                      large
+                      variant="simple"
+                      theme={cardCustom.mileageTheme}
+                    />
+                  </MileageThemeBox>
+                ) : null}
                 </div>
-              ))}
-            </div>
-          ) : null}
+              </div>
+            </article>
 
-          {showSeason && entry.seasonTotalKm !== null ? (
-            <div
-              data-testid="crew-detail-season-line"
-              className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-1.5 text-[11.5px] font-bold text-slate-700"
-            >
-              <span className="text-[10.5px] font-extrabold text-blue-600">
-                {seasonName ?? "이번 시즌"} · 참전 {seasonCrewCount}개 크루
-              </span>
-              <span>
-                총 누적 <b className="text-blue-600">{formatKm(entry.seasonTotalKm)}km</b>
-              </span>
-              <span>1인 평균 {formatKm(entry.seasonAvgPerMemberKm ?? 0)}km</span>
-              {entry.seasonRank !== null ? <span>{entry.seasonRank}위</span> : null}
-            </div>
-          ) : null}
+            <div className="space-y-3 bg-white px-5 py-4">
+              {showAbout ? (
+                <p
+                  data-testid="crew-detail-about"
+                  className={`text-[13px] leading-[1.75] whitespace-pre-line text-slate-700 ${entry.fontClass}`}
+                >
+                  {entry.description ?? "아직 소개글이 없어요. 함께 달리다 보면 채워질 거예요."}
+                </p>
+              ) : null}
 
-          {viewer?.loggedIn && viewer.myCrewId === entry.id ? null : (
-            <div>
-              {viewer?.loggedIn ? (
-                <CrewApplyBox
-                  entryId={entry.id}
-                  crewName={entry.name}
-                  canApply={(viewer.memberStatus ?? "approved") === "approved"}
-                  accepting={accepting}
-                />
-              ) : (
-                <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
+              {infoRows.length > 0 ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {infoRows.map((row) => (
+                    <div key={row.label} className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2.5">
+                      <div className="text-[10px] font-bold text-slate-500">{row.label}</div>
+                      <div className="mt-0.5 text-[12.5px] font-bold text-slate-900">{row.value}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {showSeason && entry.seasonTotalKm !== null ? (
+                <div
+                  data-testid="crew-detail-season-line"
+                  className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-amber-100 bg-amber-50/60 px-3 py-1.5 text-[11.5px] font-bold text-slate-700"
+                >
+                  <span className="text-[10.5px] font-extrabold text-blue-600">
+                    {seasonName ?? "이번 시즌"} · 참전 {seasonCrewCount}개 크루
+                  </span>
+                  <span>
+                    총 누적 <b className="text-blue-600">{formatKm(entry.seasonTotalKm)}km</b>
+                  </span>
+                  <span>1인 평균 {formatKm(entry.seasonAvgPerMemberKm ?? 0)}km</span>
+                  {entry.seasonRank !== null ? <span>{entry.seasonRank}위</span> : null}
+                </div>
+              ) : null}
+
+              {viewer?.loggedIn && viewer.myCrewId === entry.id ? null : (
+                <div>
+                  {viewer?.loggedIn ? (
+                    <CrewApplyBox
+                      entryId={entry.id}
+                      crewName={entry.name}
+                      canApply={(viewer.memberStatus ?? "approved") === "approved"}
+                      accepting={accepting}
+                    />
+                  ) : (
+                    <p className="text-[12px] text-slate-500">크루 코드만 받으면 바로 합류 — 크루장에게 코드를 요청하세요.</p>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        {/* 하단 버튼 — 닫기 / 크루 페이지 보기 → */}
-        <div className="flex gap-2 border-t border-sky-100 px-5 py-3.5">
-          <button
-            type="button"
-            data-testid="crew-intro-close"
-            onClick={onClose}
-            aria-label="닫기"
-            className="btn-ghost flex-1 !py-2.5 !text-[13px]"
+            {/* 하단 버튼 — 닫기 / 크루 페이지 보기 → */}
+            <div className="flex gap-2 border-t border-sky-100 px-5 py-3.5">
+              <button
+                type="button"
+                data-testid="crew-intro-close"
+                onClick={onClose}
+                aria-label="닫기"
+                className="btn-ghost flex-1 !py-2.5 !text-[13px]"
+              >
+                닫기
+              </button>
+              <Link
+                href={`/crews/${entry.id}`}
+                data-testid="crew-intro-page-link"
+                className="btn-primary flex-1 !py-2.5 !text-[13px]"
+              >
+                크루 페이지 보기 →
+              </Link>
+            </div>
+          </div>
+
+          {/* 뒷면 — 누른 크루 커버 사진 1장만 모달 전체에 크게 (사진 탭으로도 앞면 복귀 · 소개·지표 등 다른 내용은 보이지 않는다) */}
+          <div
+            data-testid="crew-detail-back"
+            inert={!photoFlipped}
+            aria-hidden={!photoFlipped}
+            onClick={(e) => {
+              const target = e.target as HTMLElement | null;
+              if (target && target.closest('button, a, input, [data-no-flip]')) return;
+              setPhotoFlipCrewId(null);
+            }}
+            className={`absolute inset-0 overflow-hidden rounded-3xl bg-slate-900 [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [transform:rotateY(180deg)] ${
+              photoFlipped ? "cursor-pointer" : "pointer-events-none"
+            }`}
           >
-            닫기
-          </button>
-          <Link
-            href={`/crews/${entry.id}`}
-            data-testid="crew-intro-page-link"
-            className="btn-primary flex-1 !py-2.5 !text-[13px]"
-          >
-            크루 페이지 보기 →
-          </Link>
+            <CrewCardFlipBack
+              crewId={entry.id}
+              coverUrl={coverUrl}
+              crewName={entry.name}
+              canManage={canManage}
+              onCoverChange={(url) => setCoverOverride(url)}
+              testIdPrefix="crew-detail"
+              emptyTitle="등록된 커버 사진이 없어요"
+              emptyHint={
+                canManage
+                  ? "아래 [📷 사진 넣기]로 크루 단체사진을 올리면 카드 앞면 배경과 뒷면에 크게 보입니다."
+                  : "크루 단체사진을 올리면 카드 뒷면에 크게 보입니다."
+              }
+            />
+            <button
+              type="button"
+              data-testid="crew-detail-flip-back-button"
+              aria-label="앞면으로 돌아가기"
+              title="앞면으로 돌아가기"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPhotoFlipCrewId(null);
+              }}
+              className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 shrink-0 aspect-square items-center justify-center rounded-full border border-white/30 bg-slate-900/45 text-white shadow-[0_6px_16px_-10px_rgba(15,23,42,0.75)] backdrop-blur-sm transition hover:bg-slate-900/65 active:scale-95"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 2.64-6.36" />
+                <path d="M3 21v-6h6" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>,
