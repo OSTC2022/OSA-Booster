@@ -124,15 +124,14 @@ export async function getMemberShopTier(
     snapshot ? Promise.resolve(snapshot) : loadSeasonBattleSnapshot(),
     db
       .from("crew_mileage_logs")
-      .select("credited_km")
+      .select("distance_km")
       .eq("member_id", member.id)
-      .eq("mileage_counted", true)
       .gte("activity_date", since)
       .lte("activity_date", today),
   ]);
   const recentKm = Math.round(
-    (((logsRes.data as { credited_km: number | string }[] | null) ?? []).reduce(
-      (sum, row) => sum + Number(row.credited_km ?? 0),
+    (((logsRes.data as { distance_km: number | string }[] | null) ?? []).reduce(
+      (sum, row) => sum + Number(row.distance_km ?? 0),
       0,
     )) * 10,
   ) / 10;

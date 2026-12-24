@@ -23,6 +23,7 @@ import {
   CATEGORY_EMOJI,
   CATEGORY_LABELS,
   isActivityCategory,
+  ruleChipLabels,
   toRuleConfig,
 } from "@/lib/rules";
 import { seasonPhase, seasonWindow, type SeasonPhase } from "@/lib/season";
@@ -52,17 +53,16 @@ function seasonPeriodLabel(season: CrewSeasonRow): string {
 }
 
 function seasonRuleChips(season: CrewSeasonRow): string[] {
-  const r = toRuleConfig(season);
-  return [
-    `인정 종목 ${
-      r.allowedTypes.length === 0
-        ? "없음"
-        : r.allowedTypes.map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t)).join(" · ")
-    }`,
-    `최소 거리 ${r.minDistanceKm}km`,
-    `일일 최대 인정 ${r.dailyMaxKm}km`,
-    `주말 ${r.weekendBonusMultiplier}배 보너스`,
-  ];
+  // 설정하지 않은 룰(NULL)은 "없음"으로 표시한다 — 시즌/대항전 점수에만 적용되는 룰이다.
+  return ruleChipLabels(toRuleConfig(season)).map((label) =>
+    label.startsWith("인정 종목 ")
+      ? `인정 종목 ${label
+          .slice("인정 종목 ".length)
+          .split(" · ")
+          .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
+          .join(" · ")}`
+      : label,
+  );
 }
 
 function RankBadge({ rank }: { rank: number }) {
@@ -273,18 +273,15 @@ export default async function BoardPage() {
 
   // 시즌 히어로 카드(앞면 ↔ 참전 크루 전체 목록 3D 플립)용 데이터
   const heroRuleChips = rules
-    ? [
-        `인정 종목 ${
-          rules.allowedTypes.length === 0
-            ? "없음"
-            : rules.allowedTypes
-                .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
-                .join(" · ")
-        }`,
-        `최소 거리 ${rules.minDistanceKm}km`,
-        `일일 최대 인정 ${rules.dailyMaxKm}km`,
-        `주말 ${rules.weekendBonusMultiplier}배 보너스`,
-      ]
+    ? ruleChipLabels(rules).map((label) =>
+        label.startsWith("인정 종목 ")
+          ? `인정 종목 ${label
+              .slice("인정 종목 ".length)
+              .split(" · ")
+              .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
+              .join(" · ")}`
+          : label,
+      )
     : [];
   const heroParticipants = participating.map((stat) => {
     const dir = entryMap[stat.crew.id];
@@ -690,11 +687,11 @@ function FeedList({
             </div>
             <div className="shrink-0 text-right">
               <div className="font-mono text-[14px] font-bold text-blue-600">
-                +{formatKm2(log.credited_km)}km
+                +{formatKm2(log.season_counted_km ?? 0)}km
               </div>
-              {Number(log.distance_km) !== Number(log.credited_km) && (
+              {log.season_counted_km != null && Number(log.distance_km) !== Number(log.season_counted_km) && (
                 <div className="text-[10px] text-slate-500">
-                  원거리 {formatKm2(log.distance_km)}km
+                  실제 {formatKm2(log.distance_km)}km
                 </div>
               )}
             </div>

@@ -356,13 +356,6 @@ export type SuuntoApplyResult = {
   skipped?: string;
 };
 
-const DEFAULT_CREW_RULES: RuleConfig = {
-  allowedTypes: [...ACTIVITY_CATEGORIES],
-  minDistanceKm: 1,
-  dailyMaxKm: 20,
-  weekendBonusMultiplier: 1.2,
-};
-
 function suuntoEpochMs(value: unknown): number | null {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -418,7 +411,8 @@ async function getSuuntoSeasonEntry(seasonId: string, crewId: string): Promise<C
  * 순토 WORKOUT_CREATED 워크아웃 1건을 크루원 기록으로 적재.
  *  · username → crew_suunto_connections → 회원
  *  · 대항전·챌린지 실적은 대항전 대표 크루(is_competition_crew) 1곳에만 적재(이중 집계 방지)
- *  · 러닝 계열(activityId)만 적재, 룰 미달·일일 상한 초과는 mileage_counted=false 로 훈련 분석용만 남긴다
+ *  · 러닝 계열(activityId)만 적재. 개인 마일리지(credited_km)는 실제 원거리 100%,
+ *    시즌/대항전 점수(season_counted_km)만 진행 중 시즌 참전 크루의 설정 룰을 적용한다
  *  · 중복 방지: source='suunto' + external_id=workoutKey (UNIQUE)
  */
 export async function applySuuntoWorkoutToCrew(
@@ -499,46 +493,50 @@ export async function applySuuntoWorkoutToCrew(
   // 시즌이 시작 전·종료 후여도 활동 로그 적재(개인 월간 마일리지)는 막지 않는다.
   const seasons = (seasonsRes.data as CrewSeasonRow[] | null) ?? [];
   const season = pickActiveSeasonForSuunto(seasons, activityDate, activityAt, now);
-  const latestSeason = seasons[0] ?? null;
-  const ruleSeason = season ?? latestSeason;
 
-  // 3차 배치 — 시즌 참전 정보(크루 오버라이드) + 같은 날 이미 인정된 거리(일일 상한)
-  const [entry, todayLogsRes] = await Promise.all([
-    ruleSeason ? getSuuntoSeasonEntry(ruleSeason.id, competitionCrewId) : Promise.resolve(null),
-    db
-      .from("crew_mileage_logs")
-      .select("credited_km")
-      .eq("member_id", member.id)
-      .eq("activity_date", activityDate)
-      .eq("mileage_counted", true),
+  // 개인 마일리지 = 실제 원거리 100% (어떤 룰도 적용하지 않는다).
+  // 시즌/대항전 점수(season_counted_km)만 "진행 중 시즌 + 참전 크루(entry)"일 때 그 시즌/크루가 설정한 룰로 계산한다.
+  const [entry, todaySeasonLogsRes] = await Promise.all([
+    season ? getSuuntoSeasonEntry(season.id, competitionCrewId) : Promise.resolve(null),
+    season
+      ? db
+          .from("crew_mileage_logs")
+          .select("season_counted_km")
+          .eq("member_id", member.id)
+          .eq("activity_date", activityDate)
+          .eq("season_id", season.id)
+          .not("season_counted_km", "is", null)
+      : Promise.resolve({ data: [] as { season_counted_km: number | string | null }[] }),
   ]);
   const inSeason = Boolean(season && entry);
-  const rules: RuleConfig = ruleSeason ? resolveRules(ruleSeason, entry) : DEFAULT_CREW_RULES;
-  const creditedSoFarKm = ((todayLogsRes.data as { credited_km: number | string }[] | null) ?? []).reduce(
-    (sum, row) => sum + Number(row.credited_km ?? 0),
-    0,
-  );
-
-  const evaluation = evaluateRules({
-    category,
-    distanceKm,
-    dateKey: activityDate,
-    rules,
-    creditedSoFarKm,
-  });
-
-  const ruleNote = evaluation.accepted
-    ? [evaluation.note, inSeason ? null : "월간 마일리지 반영"].filter(Boolean).join(" · ") || null
-    : `${evaluation.reason ?? "룰 미달"} · 훈련 분석용`;
+  let seasonCountedKm: number | null = null;
+  if (season && entry) {
+    const rules: RuleConfig = resolveRules(season, entry);
+    const countedSoFarKm = ((todaySeasonLogsRes.data as { season_counted_km: number | string | null }[] | null) ?? []).reduce(
+      (sum, r) => sum + Number(r.season_counted_km ?? 0),
+      0,
+    );
+    const evaluation = evaluateRules({
+      category,
+      distanceKm,
+      dateKey: activityDate,
+      rules,
+      creditedSoFarKm: countedSoFarKm,
+    });
+    seasonCountedKm = evaluation.accepted ? evaluation.creditedKm : 0;
+  }
+  // 시즌 점수로 인정된 기록만 season_id 를 붙인다 — 시즌 룰 미달 기록은 개인 마일리지에만 남는다.
+  const seasonId = inSeason && seasonCountedKm !== null && seasonCountedKm > 0 ? season!.id : null;
 
   const row = {
     crew_id: competitionCrewId,
     member_id: member.id,
-    season_id: inSeason ? (season?.id ?? null) : null,
+    season_id: seasonId,
     team_id: competitionTeamId,
     activity_date: activityDate,
     distance_km: distanceKm,
-    credited_km: evaluation.accepted ? evaluation.creditedKm : 0,
+    credited_km: distanceKm,
+    season_counted_km: inSeason ? seasonCountedKm : null,
     duration_seconds: durationSec,
     activity_type: category,
     raw_activity_type: workout.activityId !== undefined && workout.activityId !== null ? `suunto:${String(workout.activityId)}` : null,
@@ -546,9 +544,9 @@ export async function applySuuntoWorkoutToCrew(
     source: "suunto",
     external_id: workoutKey,
     verification_status: "suunto_verified",
-    rule_note: ruleNote,
+    rule_note: null,
     raw_payload: input as unknown as Record<string, unknown>,
-    mileage_counted: evaluation.accepted,
+    mileage_counted: true,
   };
 
   // 마지막 동기화 시각 갱신은 insert 와 병렬로 (실패해도 적재 결과에는 영향 없음)
@@ -567,15 +565,7 @@ export async function applySuuntoWorkoutToCrew(
     throw new Error(insertError.message);
   }
 
-  if (!evaluation.accepted) {
-    console.info("[suunto] rule skip", {
-      workoutKey,
-      memberId: member.id,
-      reason: evaluation.reason,
-    });
-    return { known: true, applied: false, creditedKm: 0, skipped: evaluation.reason ?? "rule_rejected" };
-  }
-  return { known: true, applied: true, creditedKm: evaluation.creditedKm };
+  return { known: true, applied: true, creditedKm: distanceKm };
 }
 
 export type { ActivityCategory };

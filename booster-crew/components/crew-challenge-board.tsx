@@ -80,7 +80,7 @@ function defaultForm(today: string): ChallengeFormState {
     startDate: today,
     endDate: addDaysToDateKey(today, 13),
     targetKm: "100",
-    minDistanceKm: "1",
+    minDistanceKm: "0",
     dailyMaxKm: "",
     scope: "all",
     rewardText: "",

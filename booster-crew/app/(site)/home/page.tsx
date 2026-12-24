@@ -97,19 +97,18 @@ export default async function HomePage({
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     getCrewDirectory(),
+    // 개인 마일리지 = 항상 실제 원거리(distance_km) 100% — 룰·상한·배수·최소 거리 컷 없음
     db
       .from("crew_mileage_logs")
-      .select("credited_km")
+      .select("distance_km")
       .eq("member_id", member.id)
-      .eq("activity_date", today)
-      .eq("mileage_counted", true),
+      .eq("activity_date", today),
     db
       .from("crew_mileage_logs")
-      .select("credited_km")
+      .select("distance_km")
       .eq("member_id", member.id)
       .gte("activity_date", monthStart)
-      .lte("activity_date", today)
-      .eq("mileage_counted", true),
+      .lte("activity_date", today),
     db
       .from("crew_garmin_connections")
       .select("garmin_user_id, connected_at")
@@ -197,11 +196,11 @@ export default async function HomePage({
   const members = activeView?.approvalMembers ?? [];
 
   const team = teams.find((t) => t.id === member.team_id) ?? null;
-  const todayLogs = (todayLogsRes.data as { credited_km: number | string }[]) ?? [];
+  const todayLogs = (todayLogsRes.data as { distance_km: number | string }[]) ?? [];
   const todayCount = todayLogs.length;
-  const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
-  const monthLogs = (monthLogsRes.data as { credited_km: number | string }[]) ?? [];
-  const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
+  const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.distance_km ?? 0), 0);
+  const monthLogs = (monthLogsRes.data as { distance_km: number | string }[]) ?? [];
+  const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.distance_km ?? 0), 0);
   let featuredPbDetail: PbDetail | null = pbDetailFor(normalizePbDetails(member.pb_details), featuredPb);
   const myOfficialRows = (officialRecordsRes.data as OfficialRecordRowLite[] | null) ?? [];
   if (!featuredPbDetail) {

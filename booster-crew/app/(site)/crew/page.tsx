@@ -285,9 +285,12 @@ export default async function CrewConsolePage({
               endsAt: season.ends_at,
               defaults: {
                 allowedTypes: season.allowed_types,
-                minDistanceKm: Number(season.min_distance_km),
-                dailyMaxKm: Number(season.daily_max_km),
-                weekendBonusMultiplier: Number(season.weekend_bonus_multiplier),
+                minDistanceKm: season.min_distance_km === null ? null : Number(season.min_distance_km),
+                dailyMaxKm: season.daily_max_km === null ? null : Number(season.daily_max_km),
+                weekendBonusMultiplier:
+                  season.weekend_bonus_multiplier === null
+                    ? null
+                    : Number(season.weekend_bonus_multiplier),
               },
             }
           : null

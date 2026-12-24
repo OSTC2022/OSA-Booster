@@ -49,7 +49,8 @@ export function formatPhone(normalized: string): string {
 export function formatKm(value: number | string | null | undefined): string {
   const n = Number(value ?? 0);
   if (!Number.isFinite(n)) return "0.0";
-  return n >= 100 ? n.toFixed(0) : n.toFixed(1);
+  // 23.15 처럼 소수 둘째 자리가 5 인 값이 부동소수점 오차로 23.1 로 내려가지 않게 반올림한다(23.2).
+  return n >= 100 ? (Math.round(n + Number.EPSILON)).toFixed(0) : (Math.round((n + Number.EPSILON) * 10) / 10).toFixed(1);
 }
 
 export function formatKm2(value: number | string | null | undefined): string {

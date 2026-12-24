@@ -358,7 +358,7 @@ export default async function MePage({
       records={myRecords}
       recordsPublic={member.records_public !== false}
       badges={badges}
-      monthKm={badgeSummary.countedMonthKm}
+      monthKm={badgeSummary.monthKm}
       isAdmin={isPlatformAdmin(member) || member.crew_role === "owner"}
       banner={sp.garmin ? { status: sp.garmin, reason: sp.reason ?? "", bf: sp.bf ?? "" } : null}
       suunto={suuntoState}

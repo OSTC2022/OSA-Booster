@@ -107,11 +107,18 @@ export async function POST(request: Request) {
     .filter((t) => (ACTIVITY_CATEGORIES as readonly string[]).includes(t));
   if (allowedTypes.length === 0) return jsonError("인정 종목을 하나 이상 선택해 주세요.");
 
-  const minDistanceKm = num(body.minDistanceKm) ?? 1;
-  const dailyMaxKm = num(body.dailyMaxKm) ?? 20;
-  const weekendBonusMultiplier = num(body.weekendBonusMultiplier) ?? 1;
-  if (minDistanceKm < 0 || dailyMaxKm <= 0) return jsonError("거리 설정을 확인해 주세요.");
-  if (weekendBonusMultiplier < 1 || weekendBonusMultiplier > 3) {
+  // 룰은 "설정했을 때만" 적용된다 — 비우면 NULL(미설정: 최소 거리 없음 · 일일 상한 없음 · 주말 배수 1배).
+  // 이 룰은 진행 중 시즌에 참전한 크루의 시즌/대항전 점수(season_counted_km)에만 쓰인다.
+  const minDistanceKm = num(body.minDistanceKm);
+  const dailyMaxKm = num(body.dailyMaxKm);
+  const weekendBonusMultiplier = num(body.weekendBonusMultiplier);
+  if (minDistanceKm !== null && (minDistanceKm < 0 || minDistanceKm > 100)) {
+    return jsonError("최소 거리를 확인해 주세요.");
+  }
+  if (dailyMaxKm !== null && (dailyMaxKm <= 0 || dailyMaxKm > 500)) {
+    return jsonError("일일 최대 인정 거리를 확인해 주세요.");
+  }
+  if (weekendBonusMultiplier !== null && (weekendBonusMultiplier < 1 || weekendBonusMultiplier > 3)) {
     return jsonError("주말 보너스 배율은 1~3 사이로 입력해 주세요.");
   }
 

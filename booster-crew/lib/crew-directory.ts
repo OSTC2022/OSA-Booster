@@ -195,7 +195,8 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
         .eq("join_status", "approved"),
       // 다중 크루(crew_memberships) 기준 소속 쌍 — 2번째 크루도 인원·Sub-3·대항전 평균에 포함
       getAllApprovedMemberships().catch(() => []),
-      db.from("crew_mileage_logs").select("crew_id, member_id, credited_km, activity_date").eq("mileage_counted", true),
+      // 단순 크루 마일리지 = 실제 원거리(distance_km) 100% — 개인 기록에는 룰을 적용하지 않는다
+      db.from("crew_mileage_logs").select("crew_id, member_id, distance_km, activity_date"),
       db.from("crew_posts").select("id, crew_id, created_at"),
       db.from("crew_meetup_rsvps").select("post_id, created_at").gte("created_at", cutoff),
       db.from("crew_lounge_posts").select("author_id, created_at").gte("created_at", cutoff),
@@ -225,7 +226,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
       avatarFrame: m.avatarFrame ?? "default",
     }));
     const allLogs =
-      (logsRes.data as { crew_id: string; member_id: string; credited_km: number | string; activity_date: string }[]) ?? [];
+      (logsRes.data as { crew_id: string; member_id: string; distance_km: number | string; activity_date: string }[]) ?? [];
     // 단순 크루 마일리지(월간 게이지·최근 28일·누적 뱃지·활성 점수)는 기록의 member_id 가 승인된 크루 전부에 반영.
     //  · 2개 크루 가입자의 한 기록이 양쪽 크루에 모두 반영(crew_mileage_logs 는 1행 유지 — 중복 0건)
     //  · 공식 시즌 기록(seasonByCrew, 아래 buildCrewStats)은 기존처럼 crew_id 기준 그대로 둔다.
@@ -293,7 +294,7 @@ async function loadCrewDirectory(): Promise<CrewDirectoryData> {
     const monthlyKmByCrew = new Map<string, number>();
     const totalKmByCrew = new Map<string, number>();
     for (const log of allLogs) {
-      const km = Number(log.credited_km ?? 0);
+      const km = Number(log.distance_km ?? 0);
       const dateKey = log.activity_date ?? "";
       for (const crewId of simpleMileageCrewIds(log.member_id, log.crew_id, memberCrews)) {
         totalKmByCrew.set(crewId, (totalKmByCrew.get(crewId) ?? 0) + km);

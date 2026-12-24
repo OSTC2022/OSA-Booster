@@ -92,7 +92,7 @@ type Props = {
     rules: {
       allowedTypes: string[];
       minDistanceKm: number;
-      dailyMaxKm: number;
+      dailyMaxKm: number | null;
       weekendBonusMultiplier: number;
     };
   } | null;
@@ -243,9 +243,7 @@ export function MeView({
   const [date, setDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [minutes, setMinutes] = useState("");
-  const [category, setCategory] = useState<string>(
-    season?.rules.allowedTypes[0] ?? ACTIVITY_CATEGORIES[0],
-  );
+  const [category, setCategory] = useState<string>(ACTIVITY_CATEGORIES[0]);
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -268,9 +266,8 @@ export function MeView({
     [records],
   );
 
-  const allowedCategories = ACTIVITY_CATEGORIES.filter(
-    (c) => !season || season.rules.allowedTypes.includes(c),
-  );
+  // 개인 기록은 종목 구분 없이 모두 실제 거리 그대로 마일리지에 반영된다 (시즌 룰은 시즌 점수에만 적용)
+  const allowedCategories = [...ACTIVITY_CATEGORIES];
 
   async function onSubmitRecord(e: React.FormEvent) {
     e.preventDefault();
@@ -294,11 +291,7 @@ export function MeView({
         throw new Error(typeof data.error === "string" ? data.error : "등록하지 못했습니다.");
       }
       const log = data.log as CrewMileageLogRow;
-      setFormSuccess(
-        `기록 등록 완료 — 인정 거리 +${formatKm2(log.credited_km)}km${
-          log.rule_note ? ` (${log.rule_note})` : ""
-        }`,
-      );
+      setFormSuccess(`기록 등록 완료 — +${formatKm2(log.distance_km)}km`);
       setDistance("");
       setMinutes("");
       setMemo("");
@@ -451,7 +444,7 @@ export function MeView({
         </div>
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-        시계 러닝(야외·트레드밀·트레일·트랙)은 모두 마일리지에 반영되고, 최소 거리·일일 상한 등 룰에서 빠진 기록만 훈련 분석용으로 표시됩니다.
+        실제 러닝 거리가 개인 마일리지에 그대로 반영됩니다. 일일 상한·주말 배수 등은 해당 룰이 설정된 시즌·챌린지 집계에만 별도 적용됩니다.
       </p>
       <p
         data-testid="records-visibility-hint"
@@ -478,7 +471,6 @@ export function MeView({
           const garminLog = log.source === "garmin";
           const suuntoLog = log.source === "suunto";
           const corosLog = log.source === "coros";
-          const uncounted = log.mileage_counted === false;
           const paceSec =
             log.duration_seconds && Number(log.distance_km) > 0
               ? Number(log.duration_seconds) / Number(log.distance_km)
@@ -511,30 +503,17 @@ export function MeView({
                   >
                     {garminLog ? "⌚ 가민" : suuntoLog ? "⌚ 순토" : corosLog ? "⌚ 코로스" : "✍️ 직접 입력"}
                   </span>
-                  {uncounted && (
-                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
-                      훈련 분석용 · 마일리지 미반영
-                    </span>
-                  )}
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-slate-500">
                   {log.duration_seconds ? `${formatDuration(log.duration_seconds)}` : ""}
                   {paceText ? ` · ${paceText}` : ""}
-                  {log.rule_note ? ` · ${log.rule_note}` : ""}
                   {log.memo ? ` · ${log.memo}` : ""}
                 </div>
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-mono text-[14px] font-bold text-blue-600">
-                  {uncounted
-                    ? `${formatKm2(log.distance_km)}km`
-                    : `+${formatKm2(log.credited_km)}km`}
+                  +{formatKm2(log.distance_km)}km
                 </div>
-                {!uncounted && Number(log.distance_km) !== Number(log.credited_km) && (
-                  <div className="text-[10px] text-slate-500">
-                    원거리 {formatKm2(log.distance_km)}km
-                  </div>
-                )}
               </div>
               <button
                 type="button"
@@ -1252,18 +1231,13 @@ export function MeView({
           <>
           <section className="panel p-5">
             <h2 className="text-[15px] font-extrabold text-slate-900">✍️ 직접 입력 (비가민 러너)</h2>
-            {!season || !season.joined || season.phase !== "active" ? (
-              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12px] text-amber-700">
-                {!season
-                  ? "진행 중인 시즌이 없어 지금은 기록을 올릴 수 없습니다."
-                  : season.phase === "scheduled"
-                    ? `⏳ 시즌이 아직 시작되지 않았습니다. ${formatKstDateTime(season.startsAt)}에 시작되며, 그 시각부터 기록이 집계됩니다.`
-                    : season.phase === "ended"
-                      ? "🏁 종료된 시즌입니다. 종료된 시즌에는 새 기록이 집계되지 않습니다."
-                      : "소속 크루가 이번 시즌에 참전하면 직접 입력을 할 수 있습니다. 크루장에게 참전을 요청하세요."}
-              </p>
-            ) : (
-              <form onSubmit={onSubmitRecord} className="mt-3 space-y-3">
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              입력한 실제 거리가 그대로 개인 마일리지에 반영됩니다.
+              {season && season.joined && season.phase === "active"
+                ? " 참전 중인 시즌 점수에는 시즌·크루 룰이 함께 적용됩니다."
+                : ""}
+            </p>
+            <form onSubmit={onSubmitRecord} className="mt-3 space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-[12px] font-bold text-slate-700" htmlFor="rec-date">
@@ -1342,10 +1316,6 @@ export function MeView({
                     onChange={(e) => setMemo(e.target.value)}
                   />
                 </div>
-                <div className="rounded-xl bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
-                  적용 룰 · 최소 {season.rules.minDistanceKm}km · 일일 최대 {season.rules.dailyMaxKm}km · 주말{" "}
-                  {season.rules.weekendBonusMultiplier}배
-                </div>
                 {formError && (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600">
                     {formError}
@@ -1360,7 +1330,6 @@ export function MeView({
                   {busy ? "등록 중…" : "기록 등록하기"}
                 </button>
               </form>
-            )}
           </section>
           </>
           ) : null}

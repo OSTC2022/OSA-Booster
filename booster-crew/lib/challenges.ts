@@ -14,7 +14,7 @@ import type {
 /**
  * 크루방 내부 마일리지 챌린지 (원스텝 "이겨라" 마일리지 챌린지 벤치마킹)
  *  · 크루장·운영진이 룰(제목·설명/보상·개인전/팀전·기간·목표 km·인정 최소 거리·인정 종목)을 정해 시작/종료
- *  · 집계는 crew_mileage_logs(mileage_counted = true) 중 챌린지 기간·룰에 맞는 기록을 자동 합산
+ *  · 집계는 crew_mileage_logs(실제 원거리 distance_km) 중 챌린지 기간·룰에 맞는 기록을 자동 합산
  *  · 핸디캡(+km)·패널티(-km) 보정(개인/팀)과 깜짝 이벤트·선물을 크루장·운영진이 부여
  *  · 개인전 = 멤버별 순위·거리·횟수·진행률 / 팀전 = 팀 합계·1인 평균·기여 순위
  */
@@ -88,7 +88,7 @@ export function parseChallengeInput(
   }
 
   const minRaw = body.minDistanceKm;
-  const minDistanceKm = minRaw === "" || minRaw === null || minRaw === undefined ? 1 : Number(minRaw);
+  const minDistanceKm = minRaw === "" || minRaw === null || minRaw === undefined ? 0 : Number(minRaw);
   if (!Number.isFinite(minDistanceKm) || minDistanceKm < 0 || minDistanceKm > 1000) {
     return { ok: false, error: "인정 최소 거리(km)는 0 이상의 숫자로 입력해 주세요." };
   }
@@ -130,12 +130,15 @@ export function parseChallengeInput(
   };
 }
 
-/** 챌린지 기간·룰에 맞는 마일리지 기록인지 판별 */
+/**
+ * 챌린지 기간·룰에 맞는 마일리지 기록인지 판별.
+ *  · 개인 기록은 항상 실제 원거리(distance_km)로 집계하고, 챌린지가 설정한 기간·최소 거리·종목 범위만 이 화면에서 적용한다.
+ *  · 하루 최대 인정(daily_max_km)은 buildChallengeBoard 에서 별도로 적용한다(미설정 NULL = 무제한).
+ */
 export function isChallengeLogEligible(
-  log: Pick<CrewMileageLogRow, "activity_date" | "distance_km" | "credited_km" | "activity_type" | "mileage_counted">,
+  log: Pick<CrewMileageLogRow, "activity_date" | "distance_km" | "activity_type">,
   challenge: Pick<CrewChallengeRow, "start_date" | "end_date" | "min_distance_km" | "activity_scope">,
 ): boolean {
-  if (log.mileage_counted === false) return false;
   const date = String(log.activity_date ?? "").slice(0, 10);
   if (!isDateKey(date)) return false;
   if (date < challenge.start_date || date > challenge.end_date) return false;
@@ -266,9 +269,7 @@ type ChallengeLogLite = Pick<
   | "crew_id"
   | "activity_date"
   | "distance_km"
-  | "credited_km"
   | "activity_type"
-  | "mileage_counted"
   | "team_id"
 >;
 
@@ -327,7 +328,7 @@ export function buildChallengeBoard(input: {
       continue;
     }
     if (!memberById.has(log.member_id)) continue;
-    const km = Number(log.credited_km ?? 0);
+    const km = Number(log.distance_km ?? 0);
     if (!Number.isFinite(km) || km <= 0) continue;
     const date = String(log.activity_date ?? "").slice(0, 10);
     const key = dayKey(log.member_id, date);
@@ -577,14 +578,13 @@ export async function getChallengesByCrew(crewId: string): Promise<CrewChallenge
   });
 }
 
-/** 챌린지 집계용 마일리지 기록 — 크루의 집계 포함(mileage_counted) 기록 전체를 읽고 기간은 메모리에서 거른다 */
+/** 챌린지 집계용 마일리지 기록 — 크루의 전체 러닝 기록(실제 원거리)을 읽고 기간·룰은 메모리에서 거른다 */
 export async function getChallengeSourceLogs(crewId: string): Promise<ChallengeLogLite[]> {
   const db = getDb();
   const { data, error } = await db
     .from("crew_mileage_logs")
-    .select("member_id, crew_id, activity_date, distance_km, credited_km, activity_type, mileage_counted, team_id")
+    .select("member_id, crew_id, activity_date, distance_km, activity_type, team_id")
     .eq("crew_id", crewId)
-    .eq("mileage_counted", true)
     .order("activity_date", { ascending: false })
     .limit(5000);
   if (error) {

@@ -55,7 +55,7 @@ type AdminMemberRow = Pick<
   | "card_customization"
 >;
 
-type MileageLite = { member_id: string; crew_id: string; credited_km: number | string; created_at: string };
+type MileageLite = { member_id: string; crew_id: string; distance_km: number | string; season_counted_km: number | string | null; created_at: string };
 
 type MembershipAdminRow = {
   id: string;
@@ -111,7 +111,7 @@ export default async function AdminPage() {
       .order("created_at", { ascending: false })
       .limit(20),
     db.from("crew_garmin_connections").select("member_id"),
-    db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at").eq("mileage_counted", true),
+    db.from("crew_mileage_logs").select("member_id, crew_id, distance_km, season_counted_km, created_at"),
     getBetaInstantCrewApproval(),
     getAllApprovedMemberships().catch(() => []),
     db
@@ -141,7 +141,7 @@ export default async function AdminPage() {
   const recentRunsByCrew = new Map<string, number>();
   const recentKmByCrew = new Map<string, number>();
   for (const log of allLogs) {
-    const km = Number(log.credited_km ?? 0);
+    const km = Number(log.distance_km ?? 0);
     totalKmByMember.set(log.member_id, (totalKmByMember.get(log.member_id) ?? 0) + km);
     if (log.created_at >= recentCutoffIso) {
       for (const crewId of simpleMileageCrewIds(log.member_id, log.crew_id, memberCrews)) {
@@ -153,7 +153,7 @@ export default async function AdminPage() {
 
   const seasonTotalByCrew = new Map<string, number>();
   for (const log of logs) {
-    seasonTotalByCrew.set(log.crew_id, (seasonTotalByCrew.get(log.crew_id) ?? 0) + Number(log.credited_km ?? 0));
+    seasonTotalByCrew.set(log.crew_id, (seasonTotalByCrew.get(log.crew_id) ?? 0) + Number(log.season_counted_km ?? 0));
   }
   const memberCountByCrew = new Map<string, number>();
   const ownerByCrew = new Map<string, string>();
@@ -272,9 +272,10 @@ export default async function AdminPage() {
       status: s.status,
       phase,
       allowedTypes: s.allowed_types,
-      minDistanceKm: Number(s.min_distance_km),
-      dailyMaxKm: Number(s.daily_max_km),
-      weekendBonusMultiplier: Number(s.weekend_bonus_multiplier),
+      minDistanceKm: s.min_distance_km === null ? null : Number(s.min_distance_km),
+      dailyMaxKm: s.daily_max_km === null ? null : Number(s.daily_max_km),
+      weekendBonusMultiplier:
+        s.weekend_bonus_multiplier === null ? null : Number(s.weekend_bonus_multiplier),
       isActive: s.is_active,
       current: current?.season.id === s.id,
     };

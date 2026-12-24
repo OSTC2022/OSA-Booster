@@ -107,9 +107,9 @@ type Props = {
     endsAt: string | null;
     defaults: {
       allowedTypes: string[];
-      minDistanceKm: number;
-      dailyMaxKm: number;
-      weekendBonusMultiplier: number;
+      minDistanceKm: number | null;
+      dailyMaxKm: number | null;
+      weekendBonusMultiplier: number | null;
     };
   } | null;
   entry: {
@@ -585,14 +585,22 @@ export function CrewConsole({
   const [allowedTypes, setAllowedTypes] = useState<string[]>(
     entry?.allowedTypes ?? season?.defaults.allowedTypes ?? [...ACTIVITY_CATEGORIES],
   );
+  // 룰 입력은 비워 두면 "미설정(제한 없음 · 1배)" — 시즌/대항전 점수에만 적용된다
+  const blankIfNull = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
   const [minDistance, setMinDistance] = useState(
-    String(entry?.minDistanceKm ?? season?.defaults.minDistanceKm ?? 1),
+    entry?.minDistanceKm !== null && entry?.minDistanceKm !== undefined
+      ? String(entry.minDistanceKm)
+      : blankIfNull(season?.defaults.minDistanceKm),
   );
   const [dailyMax, setDailyMax] = useState(
-    String(entry?.dailyMaxKm ?? season?.defaults.dailyMaxKm ?? 20),
+    entry?.dailyMaxKm !== null && entry?.dailyMaxKm !== undefined
+      ? String(entry.dailyMaxKm)
+      : blankIfNull(season?.defaults.dailyMaxKm),
   );
   const [weekendBonus, setWeekendBonus] = useState(
-    String(entry?.weekendBonusMultiplier ?? season?.defaults.weekendBonusMultiplier ?? 1.2),
+    entry?.weekendBonusMultiplier !== null && entry?.weekendBonusMultiplier !== undefined
+      ? String(entry.weekendBonusMultiplier)
+      : blankIfNull(season?.defaults.weekendBonusMultiplier),
   );
 
   // 팀 추가
@@ -2525,6 +2533,9 @@ export function CrewConsole({
                 </label>
               </div>
 
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                이 룰은 시즌·대항전 점수에만 적용됩니다. 개인 마일리지(오늘·이번 달·내 훈련 러닝 기록)에는 실제 거리가 그대로 반영되고, 비워 둔 항목은 제한 없음으로 동작합니다.
+              </p>
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[11px] font-bold text-slate-500" htmlFor="target-km">
@@ -2551,7 +2562,11 @@ export function CrewConsole({
                     min="0"
                     className="field"
                     disabled={useDefaults}
-                    placeholder={`기본 ${season.defaults.minDistanceKm}`}
+                    placeholder={
+                      season.defaults.minDistanceKm === null
+                        ? "미설정(제한 없음)"
+                        : `기본 ${season.defaults.minDistanceKm}`
+                    }
                     value={useDefaults ? "" : minDistance}
                     onChange={(e) => setMinDistance(e.target.value)}
                   />
@@ -2567,7 +2582,9 @@ export function CrewConsole({
                     min="1"
                     className="field"
                     disabled={useDefaults}
-                    placeholder={`기본 ${season.defaults.dailyMaxKm}`}
+                    placeholder={
+                      season.defaults.dailyMaxKm === null ? "미설정(무제한)" : `기본 ${season.defaults.dailyMaxKm}`
+                    }
                     value={useDefaults ? "" : dailyMax}
                     onChange={(e) => setDailyMax(e.target.value)}
                   />
@@ -2584,7 +2601,11 @@ export function CrewConsole({
                     max="3"
                     className="field"
                     disabled={useDefaults}
-                    placeholder={`기본 ${season.defaults.weekendBonusMultiplier}`}
+                    placeholder={
+                      season.defaults.weekendBonusMultiplier === null
+                        ? "미설정(1배)"
+                        : `기본 ${season.defaults.weekendBonusMultiplier}`
+                    }
                     value={useDefaults ? "" : weekendBonus}
                     onChange={(e) => setWeekendBonus(e.target.value)}
                   />
@@ -2638,9 +2659,10 @@ export function CrewConsole({
                         joined: true,
                         teamTargetKm: Number(targetKm) || 200,
                         allowedTypes: useDefaults ? null : allowedTypes,
-                        minDistanceKm: useDefaults ? null : Number(minDistance),
-                        dailyMaxKm: useDefaults ? null : Number(dailyMax),
-                        weekendBonusMultiplier: useDefaults ? null : Number(weekendBonus),
+                        minDistanceKm: useDefaults || minDistance.trim() === "" ? null : Number(minDistance),
+                        dailyMaxKm: useDefaults || dailyMax.trim() === "" ? null : Number(dailyMax),
+                        weekendBonusMultiplier:
+                          useDefaults || weekendBonus.trim() === "" ? null : Number(weekendBonus),
                       },
                       "시즌 참전·크루 룰을 저장했습니다.",
                     )

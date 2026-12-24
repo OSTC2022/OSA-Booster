@@ -66,9 +66,9 @@ export type CrewSeasonRow = {
   activated_at: string | null;
   ended_at: string | null;
   allowed_types: string[];
-  min_distance_km: number | string;
-  daily_max_km: number | string;
-  weekend_bonus_multiplier: number | string;
+  min_distance_km: number | string | null;
+  daily_max_km: number | string | null;
+  weekend_bonus_multiplier: number | string | null;
   is_active: boolean;
   /** 시즌 경품·보상 배너 (운영자 사이드바에서 설정, /board 상단 표시) */
   prize_badge?: string | null;
@@ -166,8 +166,12 @@ export type CrewMileageLogRow = {
   season_id: string | null;
   team_id: string | null;
   activity_date: string;
+  /** 실제 원거리(km) — 항상 원본 그대로 */
   distance_km: number | string;
+  /** 개인 마일리지 인정 거리(km) — 실제 원거리와 같다(어떤 룰도 적용하지 않음) */
   credited_km: number | string;
+  /** 대항전/시즌 점수 전용 거리(km) — 활성 시즌 참전 크루가 설정한 룰을 적용한 값. 시즌 밖이면 null */
+  season_counted_km?: number | string | null;
   duration_seconds: number | null;
   activity_type: string;
   raw_activity_type: string | null;
@@ -178,7 +182,7 @@ export type CrewMileageLogRow = {
   external_id?: string | null;
   verification_status: "garmin_verified" | "manual" | "suunto_verified" | "coros_verified";
   rule_note: string | null;
-  /** 크루 마일리지/랭킹 집계 포함 여부 (가민 연동 connected_at 이후 활동만 true) */
+  /** 개인 마일리지 포함 여부 — 모든 러닝 기록이 true (과거 룰 컷 기록도 원거리로 재계산됨) */
   mileage_counted?: boolean;
   created_at: string;
   updated_at: string;

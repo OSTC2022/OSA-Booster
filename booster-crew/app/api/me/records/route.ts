@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { jsonError, jsonOk, num, readJsonBody, requireSession, str } from "@/lib/api";
 import { getCompetitionMembership } from "@/lib/crew-memberships";
-import { resolveManualRecordSeason, getSeasonEntry } from "@/lib/data";
+import { findActiveSeasonForDate, getSeasonEntry } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { evaluateRules, isActivityCategory, resolveRules } from "@/lib/rules";
 import { getDb } from "@/lib/supabase";
@@ -10,7 +10,7 @@ import type { CrewMileageLogRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** 비가민 러너용 수동 기록 등록 — 등록 시점에 크루 룰(크루대항전)을 적용한다 */
+/** 비가민 러너용 수동 기록 등록 — 개인 마일리지는 실제 거리 그대로, 시즌 룰은 시즌 점수에만 적용 */
 export async function POST(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
@@ -34,39 +34,44 @@ export async function POST(request: Request) {
   }
   if (!isActivityCategory(category)) return jsonError("종목을 선택해 주세요.");
 
-  // 시작 전(scheduled)·종료 후(ended) 시즌에는 수동 기록을 집계하지 않는다 (서버단 차단)
-  const { season, reason: seasonReason } = await resolveManualRecordSeason(dateKey);
-  if (!season) return jsonError(seasonReason ?? "해당 날짜에 진행 중인 시즌이 없습니다.", 409);
-  // 대항전·챌린지 실적은 회원당 '대항전 대표 크루' 1곳에만 집계된다 (이중 집계 방지)
+  // 수동 기록은 시즌과 무관하게 항상 개인 마일리지에 실제 거리 그대로 저장한다.
+  // (예전에는 진행 중 시즌이 없으면 등록 자체가 막혔고, 최신 시즌 룰로 상한·배수가 적용됐다.)
+  const season = await findActiveSeasonForDate(dateKey);
+  // 대항전·챌린지 실적은 회원당 '대항전 대표 크루' 1곳에만 적재된다 (이중 집계 방지)
   const competition = await getCompetitionMembership(member.id);
-  if (!competition) return jsonError("대항전·챌린지 기록을 받을 메인 크루가 없습니다. 먼저 크루에 가입해 주세요.");
+  if (!competition) return jsonError("기록을 받을 크루가 없습니다. 먼저 크루에 가입해 주세요.");
   const compCrewId = competition.crew_id;
   const compTeamId = competition.team_id ?? null;
-  const entry = await getSeasonEntry(season.id, compCrewId);
-  if (!entry) return jsonError("메인 크루가 이번 시즌에 참전하지 않았습니다.");
-
-  const rules = resolveRules(season, entry);
+  const entry = season ? await getSeasonEntry(season.id, compCrewId) : null;
+  const distanceRounded = Math.round(distanceKm * 100) / 100;
   const db = getDb();
-  const { data: todayLogs } = await db
-    .from("crew_mileage_logs")
-    .select("credited_km")
-    .eq("member_id", member.id)
-    .eq("activity_date", dateKey)
-    .eq("mileage_counted", true);
-  const creditedSoFarKm = ((todayLogs as { credited_km: number | string }[]) ?? []).reduce(
-    (sum, row) => sum + Number(row.credited_km ?? 0),
-    0,
-  );
 
-  const evaluation = evaluateRules({
-    category,
-    distanceKm,
-    dateKey,
-    rules,
-    creditedSoFarKm,
-  });
-  if (!evaluation.accepted) {
-    return jsonError(evaluation.reason ?? "룰에 맞지 않는 기록입니다.");
+  // 시즌/대항전 점수(season_counted_km)는 진행 중 시즌에 참전(entry)한 크루에 한해서만,
+  // 그 시즌/크루가 설정한 룰로 계산한다. 참전하지 않았거나 룰이 없으면 아무 제한도 하지 않는다.
+  let seasonCountedKm: number | null = null;
+  let seasonId: string | null = null;
+  if (season && entry) {
+    const rules = resolveRules(season, entry);
+    const { data: todaySeasonLogs } = await db
+      .from("crew_mileage_logs")
+      .select("season_counted_km")
+      .eq("member_id", member.id)
+      .eq("activity_date", dateKey)
+      .eq("season_id", season.id)
+      .not("season_counted_km", "is", null);
+    const countedSoFarKm = ((todaySeasonLogs as { season_counted_km: number | string | null }[] | null) ?? []).reduce(
+      (sum, row) => sum + Number(row.season_counted_km ?? 0),
+      0,
+    );
+    const evaluation = evaluateRules({
+      category,
+      distanceKm: distanceRounded,
+      dateKey,
+      rules,
+      creditedSoFarKm: countedSoFarKm,
+    });
+    seasonCountedKm = evaluation.accepted ? evaluation.creditedKm : 0;
+    if (seasonCountedKm > 0) seasonId = season.id;
   }
 
   const { data: inserted, error } = await db
@@ -74,18 +79,20 @@ export async function POST(request: Request) {
     .insert({
       crew_id: compCrewId,
       member_id: member.id,
-      season_id: season.id,
+      season_id: seasonId,
       team_id: compTeamId,
       activity_date: dateKey,
-      distance_km: Math.round(distanceKm * 100) / 100,
-      credited_km: evaluation.creditedKm,
+      distance_km: distanceRounded,
+      credited_km: distanceRounded,
+      season_counted_km: season && entry ? seasonCountedKm : null,
       duration_seconds:
         durationMinutes !== null && durationMinutes > 0 ? Math.round(durationMinutes * 60) : null,
       activity_type: category,
       memo: memo || null,
       source: "manual",
       verification_status: "manual",
-      rule_note: evaluation.note || null,
+      rule_note: null,
+      mileage_counted: true,
     })
     .select("*")
     .single();
@@ -95,7 +102,7 @@ export async function POST(request: Request) {
 
   return jsonOk({
     log: inserted as CrewMileageLogRow,
-    evaluation,
+    evaluation: { accepted: true, creditedKm: distanceRounded, seasonCountedKm },
   });
 }
 

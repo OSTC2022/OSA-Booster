@@ -34,7 +34,7 @@ function isFullDistance(raw: unknown): boolean {
 /**
  * 크루 1개의 전용 크루 뱃지(31종) 판정 — 서버 실데이터를 모두 병렬 조회해 계산한다.
  *  · 규모: 승인 정식 크루원 수
- *  · 월간·누적 마일리지: crew_mileage_logs(mileage_counted=true) credited_km — 크루 디렉터리와 동일 규칙
+ *  · 월간·누적 마일리지: crew_mileage_logs.distance_km(실제 원거리) — 크루 디렉터리와 동일 규칙
  *  · 같은 대회 동시 참가: crew_shared_marathon_signups + crew_marathon_signups 를 대회(event_id)별 고유 크루원 집계
  *  · Sub-3 주자: 승인 크루원 pb_full 3:00:00 미만 ∪ crew_official_records 활성 풀코스 3:00:00 미만
  *  · 정기런: crew_training_days(is_regular_run=true, 노출, 오늘까지) · 출석: crew_attendance_records(status='attended')
@@ -73,8 +73,7 @@ export async function loadCrewBadges(
       // 과거 원래 crew_id 기록도 포함해 탈퇴 후에도 누적이 줄지 않게). 공식 시즌 집계는 아래에서 crew_id 기준 유지.
       db
         .from("crew_mileage_logs")
-        .select("activity_date, credited_km")
-        .eq("mileage_counted", true)
+        .select("activity_date, distance_km")
         .or(simpleMileageCrewFilter(crew.id, memberIds)),
       memberIds.length > 0
         ? db
@@ -110,11 +109,11 @@ export async function loadCrewBadges(
     ]);
 
     /* ── 마일리지 ── */
-    const logs = (logsRes.data as { activity_date: string | null; credited_km: number | string | null }[] | null) ?? [];
+    const logs = (logsRes.data as { activity_date: string | null; distance_km: number | string | null }[] | null) ?? [];
     let monthlyKm = 0;
     let totalKm = 0;
     for (const log of logs) {
-      const km = Number(log.credited_km ?? 0);
+      const km = Number(log.distance_km ?? 0);
       if (!Number.isFinite(km) || km <= 0) continue;
       totalKm += km;
       if (String(log.activity_date ?? "").slice(0, 7) === monthKey) monthlyKm += km;

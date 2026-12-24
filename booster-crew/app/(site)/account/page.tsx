@@ -87,21 +87,19 @@ export default async function AccountPage({
       .select("coros_open_id, connected_at")
       .eq("member_id", member.id)
       .maybeSingle(),
-    // 오늘 마일리지
+    // 오늘 마일리지 — 항상 실제 원거리(distance_km) 100%
     db
       .from("crew_mileage_logs")
-      .select("credited_km")
+      .select("distance_km")
       .eq("member_id", member.id)
-      .eq("activity_date", today)
-      .eq("mileage_counted", true),
-    // 이번 달 마일리지
+      .eq("activity_date", today),
+    // 이번 달 마일리지 — 항상 실제 원거리(distance_km) 100%
     db
       .from("crew_mileage_logs")
-      .select("credited_km")
+      .select("distance_km")
       .eq("member_id", member.id)
       .gte("activity_date", monthStart)
-      .lte("activity_date", today)
-      .eq("mileage_counted", true),
+      .lte("activity_date", today),
     // 가민 실제 러닝 데이터 기준 VDOT — 홈 MY CARD 와 동일
     loadVdotGarminLogs(db, member),
     // MY CARD ❤️ 좋아요 · 🔔 구독자 수
@@ -139,11 +137,11 @@ export default async function AccountPage({
   });
   const cardCustomization = resolveCardCustomization(parseCardCustomization(member.card_customization), cardStats);
 
-  const todayLogs = (todayLogsRes.data as { credited_km: number | string }[] | null) ?? [];
+  const todayLogs = (todayLogsRes.data as { distance_km: number | string }[] | null) ?? [];
   const todayCount = todayLogs.length;
-  const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
-  const monthLogs = (monthLogsRes.data as { credited_km: number | string }[] | null) ?? [];
-  const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.credited_km ?? 0), 0);
+  const todayKm = todayLogs.reduce((sum, row) => sum + Number(row.distance_km ?? 0), 0);
+  const monthLogs = (monthLogsRes.data as { distance_km: number | string }[] | null) ?? [];
+  const monthKm = monthLogs.reduce((sum, row) => sum + Number(row.distance_km ?? 0), 0);
 
   const garminConn =
     (garminRes.data as Pick<CrewGarminConnectionRow, "garmin_user_id" | "connected_at"> | null) ?? null;

@@ -169,12 +169,11 @@ export default async function CrewRoomPage({
       memberIds.length > 0
         ? db
             .from("crew_mileage_logs")
-            .select("member_id, credited_km, activity_date")
+            .select("member_id, distance_km, activity_date")
             .in("member_id", memberIds)
-            .eq("mileage_counted", true)
             .gte("activity_date", monthStart)
             .lte("activity_date", monthEnd)
-        : Promise.resolve({ data: [] as { member_id: string; credited_km: number | string; activity_date: string }[], error: null }),
+        : Promise.resolve({ data: [] as { member_id: string; distance_km: number | string; activity_date: string }[], error: null }),
       db
         .from("crew_attendance_records")
         .select("member_id")
@@ -191,8 +190,8 @@ export default async function CrewRoomPage({
 
     const kmByMember = new Map<string, number>();
     const runsByMember = new Map<string, number>();
-    for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
-      const km = Number(log.credited_km ?? 0);
+    for (const log of (logsRes.data as { member_id: string; distance_km: number | string }[] | null) ?? []) {
+      const km = Number(log.distance_km ?? 0);
       kmByMember.set(log.member_id, (kmByMember.get(log.member_id) ?? 0) + km);
       runsByMember.set(log.member_id, (runsByMember.get(log.member_id) ?? 0) + 1);
     }
@@ -746,12 +745,11 @@ export default async function CrewRoomPage({
       memberIds.length > 0
         ? db
             .from("crew_mileage_logs")
-            .select("member_id, credited_km, activity_date")
+            .select("member_id, distance_km, activity_date")
             .in("member_id", memberIds)
-            .eq("mileage_counted", true)
             .gte("activity_date", monthStart)
             .lte("activity_date", monthEnd)
-        : Promise.resolve({ data: [] as { member_id: string; credited_km: number | string; activity_date: string }[], error: null }),
+        : Promise.resolve({ data: [] as { member_id: string; distance_km: number | string; activity_date: string }[], error: null }),
       db
         .from("crew_attendance_records")
         .select("member_id")
@@ -767,22 +765,21 @@ export default async function CrewRoomPage({
       memberIds.length > 0
         ? await db
             .from("crew_mileage_logs")
-            .select("member_id, credited_km")
+            .select("member_id, distance_km")
             .in("member_id", memberIds)
-            .eq("mileage_counted", true)
-        : { data: [] as { member_id: string; credited_km: number | string }[], error: null };
+        : { data: [] as { member_id: string; distance_km: number | string }[], error: null };
     const crewEntryRaw = directory.entries.find((e) => e.id === crew.id) ?? null;
     // ⚙ 카드 꾸미기·크루원 공개 범위는 TTL 디렉터리 캐시 대신 이 요청의 최신 crews 행 값으로 덮어써 저장 직후 즉시 반영
     const crewEntry = crewEntryRaw
       ? { ...crewEntryRaw, cardCustomization: parseCrewCardCustomization(crew.card_customization) }
       : null;
     const monthly = new Map<string, number>();
-    for (const log of (logsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
-      monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + Number(log.credited_km ?? 0));
+    for (const log of (logsRes.data as { member_id: string; distance_km: number | string }[] | null) ?? []) {
+      monthly.set(log.member_id, (monthly.get(log.member_id) ?? 0) + Number(log.distance_km ?? 0));
     }
     const total = new Map<string, number>();
-    for (const log of (allLogsRes.data as { member_id: string; credited_km: number | string }[] | null) ?? []) {
-      total.set(log.member_id, (total.get(log.member_id) ?? 0) + Number(log.credited_km ?? 0));
+    for (const log of (allLogsRes.data as { member_id: string; distance_km: number | string }[] | null) ?? []) {
+      total.set(log.member_id, (total.get(log.member_id) ?? 0) + Number(log.distance_km ?? 0));
     }
     const attendanceMap = new Map<string, number>();
     for (const row of (attendanceRes.data as { member_id: string }[] | null) ?? []) {

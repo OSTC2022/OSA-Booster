@@ -20,6 +20,7 @@ import {
   CATEGORY_LABELS,
   isActivityCategory,
   resolveRules,
+  ruleChipLabels,
 } from "@/lib/rules";
 import { buildCrewStats, buildMemberStats, buildTeamStats } from "@/lib/stats";
 import { getDb } from "@/lib/supabase";
@@ -149,15 +150,18 @@ export default async function CrewPage({
 
         {rules && (
           <div className="relative mt-4 flex flex-wrap gap-1.5">
-            <span className="chip">
-              인정 종목{" "}
-              {rules.allowedTypes
-                .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
-                .join(" · ")}
-            </span>
-            <span className="chip">최소 {rules.minDistanceKm}km</span>
-            <span className="chip">일일 최대 {rules.dailyMaxKm}km</span>
-            <span className="chip">주말 {rules.weekendBonusMultiplier}배</span>
+            {ruleChipLabels(rules).map((label) => (
+              <span key={label} className="chip">
+                {label.startsWith("인정 종목 ")
+                  ? `인정 종목 ${label
+                      .slice("인정 종목 ".length)
+                      .split(" · ")
+                      .map((t) => (isActivityCategory(t) ? CATEGORY_LABELS[t] : t))
+                      .join(" · ")}`
+                  : label}
+              </span>
+            ))}
+            <span className="chip">시즌 점수에만 적용</span>
           </div>
         )}
       </section>
@@ -451,17 +455,16 @@ export default async function CrewPage({
                           ? CATEGORY_LABELS[log.activity_type]
                           : log.activity_type}
                         {log.duration_seconds ? ` · ${formatDuration(log.duration_seconds)}` : ""}
-                        {log.rule_note ? ` · ${log.rule_note}` : ""}
                         {log.memo ? ` · ${log.memo}` : ""}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
                       <div className="font-mono text-[14px] font-bold text-blue-600">
-                        +{formatKm2(log.credited_km)}km
+                        +{formatKm2(log.season_counted_km ?? 0)}km
                       </div>
-                      {Number(log.distance_km) !== Number(log.credited_km) && (
+                      {log.season_counted_km != null && Number(log.distance_km) !== Number(log.season_counted_km) && (
                         <div className="text-[10px] text-slate-500">
-                          원거리 {formatKm2(log.distance_km)}km
+                          실제 {formatKm2(log.distance_km)}km
                         </div>
                       )}
                     </div>

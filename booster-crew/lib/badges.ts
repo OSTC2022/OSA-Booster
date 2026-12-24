@@ -8,8 +8,8 @@
  *      - community 출석·커뮤니티 (6종)   — 정기런 출석 · 게시글 · 팔로워 · 공식 기록 인증
  *      - special   스페셜·스타일 (5종)   — 가민 연동 · 얼리버드 · 나이트 · 주말 · 챌린지
  *  · 별도 수동 DB 조작 없이 서버 실데이터로 즉시 판정한다.
- *  · 마일리지 뱃지는 "내가 실제로 달린 기록"(가민 백필 포함 distance_km)을 기준으로 한다.
- *    (크루 챌린지 집계용 mileage_counted=true 규칙과는 별개 — 월간 마일리지 뱃지도 내 러닝 기록 기준)
+ *  · 마일리지 뱃지는 "내가 실제로 달린 기록"(distance_km)을 기준으로 한다.
+ *    (개인 마일리지에는 어떤 룰도 적용되지 않는다 — 시즌/챌린지 점수만 별도 룰을 적용)
  */
 
 export type BadgeTier = "bronze" | "silver" | "gold" | "platinum" | "legend";
@@ -314,7 +314,7 @@ export type OfficialRecordLite = {
 };
 
 export type MemberBadgeSummary = {
-  /** 이번 달 집계 마일리지(mileage_counted=true credited_km) — 공유 카드 해금 등 기존 크루 집계 규칙 유지 */
+  /** 이번 달 개인 마일리지(실제 원거리 distance_km 합계) — 공유 카드 해금 등에 사용 */
   countedMonthKm: number;
   /** 이번 달 내 전체 러닝 거리(가민 백필 포함) */
   monthKm: number;
@@ -458,7 +458,7 @@ export function summarizeBadgeLogs(logs: BadgeLogLike[], today: string): MemberB
     daySet.add(date);
     if (isWeekend(date)) weekendRuns += 1;
 
-    // 개인 러닝 거리 — 가민 백필 포함 distance_km 우선(직접 입력도 distance_km 사용)
+    // 개인 러닝 거리 — 항상 실제 원거리(distance_km) 100%. 룰·상한·배수로 자르거나 부풀리지 않는다.
     const dist = Number(log.distance_km ?? 0);
     const credited = Number(log.credited_km ?? 0);
     const km = Number.isFinite(dist) && dist > 0 ? dist : Number.isFinite(credited) && credited > 0 ? credited : 0;
@@ -469,12 +469,7 @@ export function summarizeBadgeLogs(logs: BadgeLogLike[], today: string): MemberB
       if (km >= 21.0975) runsHalf += 1;
       const mk = date.slice(0, 7);
       distanceMonthTotals.set(mk, (distanceMonthTotals.get(mk) ?? 0) + km);
-    }
-
-    // 기존 크루 집계 규칙(챌린지·공유카드 해금용): 연동 이후 mileage_counted=true credited_km 만
-    if (log.mileage_counted !== false && Number.isFinite(credited) && credited > 0) {
-      const mk = date.slice(0, 7);
-      countedMonthTotals.set(mk, (countedMonthTotals.get(mk) ?? 0) + credited);
+      countedMonthTotals.set(mk, (countedMonthTotals.get(mk) ?? 0) + km);
     }
 
     // 시작 시각 — 가민 raw_payload 에서만 추출

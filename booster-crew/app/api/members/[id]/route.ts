@@ -77,7 +77,7 @@ export async function GET(
     db.from("crew_garmin_connections").select("connected_at").eq("member_id", member.id).maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("id, season_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, rule_note, memo, created_at, mileage_counted")
+      .select("id, season_id, activity_date, distance_km, credited_km, season_counted_km, duration_seconds, activity_type, source, rule_note, memo, created_at, mileage_counted")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false }),
@@ -131,6 +131,7 @@ export async function GET(
     | "activity_date"
     | "distance_km"
     | "credited_km"
+    | "season_counted_km"
     | "duration_seconds"
     | "activity_type"
     | "source"
@@ -149,13 +150,12 @@ export async function GET(
   let paceKm = 0;
 
   for (const log of logs) {
-    // 마일리지 통계(이번 달·시즌·누적)는 집계 대상(mileage_counted=true) 기록의 인정 거리(credited_km)만 합산
-    if (log.mileage_counted === false) continue;
-    const credited = Number(log.credited_km ?? 0);
+    // 개인 마일리지(이번 달·누적)는 항상 실제 원거리(distance_km) 100%.
+    // 시즌 점수(seasonKm)만 시즌/크루가 설정한 룰을 적용한 season_counted_km 를 합산한다.
     const distance = Number(log.distance_km ?? 0);
-    totalKm += credited;
-    if (season && log.season_id === season.season.id) seasonKm += credited;
-    if (String(log.activity_date).startsWith(monthKey)) monthKm += credited;
+    totalKm += distance;
+    if (season && log.season_id === season.season.id) seasonKm += Number(log.season_counted_km ?? 0);
+    if (String(log.activity_date).startsWith(monthKey)) monthKm += distance;
     if (log.duration_seconds && log.duration_seconds > 0 && distance > 0) {
       totalSeconds += Number(log.duration_seconds);
       paceKm += distance;
@@ -170,7 +170,7 @@ export async function GET(
         id: l.id,
         activityDate: l.activity_date,
         distanceKm: Number(l.distance_km ?? 0),
-        creditedKm: Number(l.credited_km ?? 0),
+        creditedKm: Number(l.distance_km ?? 0),
         durationSeconds: l.duration_seconds,
         activityType: l.activity_type,
         activityLabel: categoryLabel(l.activity_type),

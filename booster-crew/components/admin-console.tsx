@@ -96,9 +96,9 @@ type SeasonView = {
   status: string;
   phase: SeasonPhase;
   allowedTypes: string[];
-  minDistanceKm: number;
-  dailyMaxKm: number;
-  weekendBonusMultiplier: number;
+  minDistanceKm: number | null;
+  dailyMaxKm: number | null;
+  weekendBonusMultiplier: number | null;
   isActive: boolean;
   current: boolean;
 };
@@ -188,9 +188,12 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   const [allowedTypes, setAllowedTypes] = useState<string[]>(
     current?.allowedTypes ?? [...ACTIVITY_CATEGORIES],
   );
-  const [minDistance, setMinDistance] = useState(String(current?.minDistanceKm ?? 1));
-  const [dailyMax, setDailyMax] = useState(String(current?.dailyMaxKm ?? 20));
-  const [weekendBonus, setWeekendBonus] = useState(String(current?.weekendBonusMultiplier ?? 1.2));
+  // 룰 입력은 비워 두면 "미설정(제한 없음 · 1배)" — 시즌/대항전 점수에만 적용된다
+  const [minDistance, setMinDistance] = useState(current?.minDistanceKm == null ? "" : String(current.minDistanceKm));
+  const [dailyMax, setDailyMax] = useState(current?.dailyMaxKm == null ? "" : String(current.dailyMaxKm));
+  const [weekendBonus, setWeekendBonus] = useState(
+    current?.weekendBonusMultiplier == null ? "" : String(current.weekendBonusMultiplier),
+  );
   const [isActive, setIsActive] = useState(current?.isActive ?? true);
 
   const selectedSeason = seasons.find((s) => s.id === editId) ?? null;
@@ -201,9 +204,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     setStartsAtLocal(s.startsAtLocal);
     setEndsAtLocal(s.endsAtLocal);
     setAllowedTypes(s.allowedTypes);
-    setMinDistance(String(s.minDistanceKm));
-    setDailyMax(String(s.dailyMaxKm));
-    setWeekendBonus(String(s.weekendBonusMultiplier));
+    setMinDistance(s.minDistanceKm == null ? "" : String(s.minDistanceKm));
+    setDailyMax(s.dailyMaxKm == null ? "" : String(s.dailyMaxKm));
+    setWeekendBonus(s.weekendBonusMultiplier == null ? "" : String(s.weekendBonusMultiplier));
     setIsActive(s.isActive);
     setMessage(null);
   }
@@ -214,9 +217,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     setStartsAtLocal("2027-01-01T00:00");
     setEndsAtLocal("2027-01-31T23:59");
     setAllowedTypes([...ACTIVITY_CATEGORIES]);
-    setMinDistance("1");
-    setDailyMax("20");
-    setWeekendBonus("1.2");
+    setMinDistance("");
+    setDailyMax("");
+    setWeekendBonus("");
     setIsActive(true);
     setMessage(null);
   }
@@ -251,9 +254,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
           startsAt: startsAtLocal,
           endsAt: endsAtLocal,
           allowedTypes,
-          minDistanceKm: Number(minDistance),
-          dailyMaxKm: Number(dailyMax),
-          weekendBonusMultiplier: Number(weekendBonus),
+          minDistanceKm: minDistance.trim() === "" ? null : Number(minDistance),
+          dailyMaxKm: dailyMax.trim() === "" ? null : Number(dailyMax),
+          weekendBonusMultiplier: weekendBonus.trim() === "" ? null : Number(weekendBonus),
           isActive,
         },
         "season-save",
@@ -1449,7 +1452,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                 id="season-min"
                 type="number"
                 step="0.1"
+                min="0"
                 className="field"
+                placeholder="비우면 제한 없음"
                 value={minDistance}
                 onChange={(e) => setMinDistance(e.target.value)}
               />
@@ -1462,7 +1467,9 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                 id="season-max"
                 type="number"
                 step="0.5"
+                min="0.5"
                 className="field"
+                placeholder="비우면 무제한"
                 value={dailyMax}
                 onChange={(e) => setDailyMax(e.target.value)}
               />
@@ -1475,13 +1482,19 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                 id="season-bonus"
                 type="number"
                 step="0.05"
+                min="1"
+                max="3"
                 className="field"
+                placeholder="비우면 1배(없음)"
                 value={weekendBonus}
                 onChange={(e) => setWeekendBonus(e.target.value)}
               />
             </div>
           </div>
 
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            시즌 룰은 시즌·대항전 점수에만 적용됩니다. 개인 마일리지(오늘·이번 달·내 훈련 러닝 기록)에는 실제 거리가 그대로 반영되고, 비워 둔 항목은 제한 없음으로 동작합니다.
+          </p>
           <div>
             <span className="mb-1 block text-[11px] font-bold text-slate-500">기본 인정 종목</span>
             <div className="flex flex-wrap gap-2">
