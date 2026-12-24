@@ -57,6 +57,16 @@ type AdminMemberRow = Pick<
 
 type MileageLite = { member_id: string; crew_id: string; credited_km: number | string; created_at: string };
 
+type MembershipAdminRow = {
+  id: string;
+  member_id: string;
+  crew_id: string;
+  role: string;
+  join_status: string;
+  is_primary: boolean;
+  is_competition_crew: boolean;
+};
+
 export default async function AdminPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/admin");
@@ -78,7 +88,7 @@ export default async function AdminPage() {
   const recentCutoffIso = new Date(now.getTime() - 28 * 86_400_000).toISOString();
 
   // 현재 시즌·베타 스위치도 같은 병렬 단계로 (기존: 순차 await 2회)
-  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval, membershipRows] = await Promise.all([
+  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval, membershipRows, allMembershipsRes] = await Promise.all([
     getCurrentSeason(),
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db
@@ -104,6 +114,10 @@ export default async function AdminPage() {
     db.from("crew_mileage_logs").select("member_id, crew_id, credited_km, created_at").eq("mileage_counted", true),
     getBetaInstantCrewApproval(),
     getAllApprovedMemberships().catch(() => []),
+    db
+      .from("crew_memberships")
+      .select("id, member_id, crew_id, role, join_status, is_primary, is_competition_crew")
+      .order("is_primary", { ascending: false }),
   ]);
   const season = current?.season ?? null;
   const crews = (crewsRes.data as CrewRow[]) ?? [];
@@ -174,8 +188,31 @@ export default async function AdminPage() {
     cardUnlockAll: parseCrewCardCustomization(c.card_customization).adminUnlockAll === true,
   }));
 
+  // 회원별 전체 크루 소속(최대 2개) — 운영자 콘솔 회원 관리(배정·이동·추방) 모달에서 사용
+  const membershipsByMember = new Map<string, MembershipAdminRow[]>();
+  for (const ms of (allMembershipsRes?.data as MembershipAdminRow[] | null) ?? []) {
+    if (!crewById.has(ms.crew_id)) continue;
+    const list = membershipsByMember.get(ms.member_id) ?? [];
+    list.push(ms);
+    membershipsByMember.set(ms.member_id, list);
+  }
+
   const memberRows = members.map((m) => {
     const crew = crewById.get(m.crew_id);
+    const memberships = (membershipsByMember.get(m.id) ?? [])
+      .map((ms) => {
+        const c = crewById.get(ms.crew_id);
+        return {
+          crewId: ms.crew_id,
+          crewName: c?.name ?? "-",
+          crewColor: c?.color ?? "#2563eb",
+          role: ms.role ?? "member",
+          joinStatus: ms.join_status ?? "approved",
+          isPrimary: Boolean(ms.is_primary),
+          isCompetitionCrew: Boolean(ms.is_competition_crew),
+        };
+      })
+      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
     return {
       id: m.id,
       name: m.name,
@@ -199,6 +236,7 @@ export default async function AdminPage() {
       createdAt: m.created_at,
       // 운영자 꾸미기 전체 해금(테스터 혜택) 상태 — MY CARD 꾸미기 잠금 해제
       cardUnlockAll: parseCardCustomization(m.card_customization).adminUnlockAll === true,
+      memberships,
     };
   });
 

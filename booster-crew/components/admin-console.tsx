@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { CopyButton } from "@/components/copy-button";
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
@@ -46,6 +47,16 @@ type CrewRowView = {
   cardUnlockAll: boolean;
 };
 
+type MemberMembershipView = {
+  crewId: string;
+  crewName: string;
+  crewColor: string;
+  role: string;
+  joinStatus: string;
+  isPrimary: boolean;
+  isCompetitionCrew: boolean;
+};
+
 type MemberRowView = {
   id: string;
   name: string;
@@ -69,6 +80,8 @@ type MemberRowView = {
   createdAt: string;
   /** 운영자 꾸미기 전체 해금(테스터 혜택) — MY CARD 꾸미기 잠금 해제 여부 */
   cardUnlockAll: boolean;
+  /** 회원의 전체 크루 소속(최대 2개) — 주 크루 우선 */
+  memberships: MemberMembershipView[];
 };
 
 type SeasonView = {
@@ -134,6 +147,17 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
   // 크루장 지정(양도) — 크루별 선택한 크루원 id / 이전 크루장 전환 역할
   const [ownerPicks, setOwnerPicks] = useState<Record<string, string>>({});
   const [ownerDemotes, setOwnerDemotes] = useState<Record<string, "manager" | "member">>({});
+  // 회원 관리(총관리자 전용) — 크루 배정 · 이동 · 역할 변경 · 크루에서 추방
+  const [manageMemberId, setManageMemberId] = useState<string | null>(null);
+  const [manageCrewId, setManageCrewId] = useState<string>("");
+  const [manageRole, setManageRole] = useState<"member" | "manager" | "owner">("member");
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [removeMemberTarget, setRemoveMemberTarget] = useState<{
+    member: MemberRowView;
+    crewId: string;
+    crewName: string;
+  } | null>(null);
+  const [removeMemberError, setRemoveMemberError] = useState<string | null>(null);
   // 안전 삭제 모달("삭제" 입력 필수) — 크루 삭제 · 시즌 삭제
   const [deleteCrewTarget, setDeleteCrewTarget] = useState<{ id: string; name: string } | null>(null);
   const [seasonDeleteOpen, setSeasonDeleteOpen] = useState(false);
@@ -384,6 +408,77 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     }
   }
 
+  // ── 회원 관리(총관리자 전용) — 크루 배정 · 이동 · 역할 변경 · 크루에서 추방 ──
+  function openManage(m: MemberRowView) {
+    setManageError(null);
+    setManageMemberId(m.id);
+    setManageCrewId(m.crewId || m.memberships[0]?.crewId || crewRows[0]?.id || "");
+    setManageRole(m.crewRole === "owner" || m.crewRole === "manager" ? m.crewRole : "member");
+  }
+
+  function onManageCrewChange(nextCrewId: string) {
+    setManageCrewId(nextCrewId);
+    const m = memberRows.find((x) => x.id === manageMemberId);
+    const ms = m?.memberships.find((x) => x.crewId === nextCrewId);
+    setManageRole(ms && (ms.role === "owner" || ms.role === "manager") ? ms.role : "member");
+  }
+
+  async function submitManage() {
+    const m = memberRows.find((x) => x.id === manageMemberId);
+    if (!m) return;
+    if (m.platformRole === "admin") {
+      setManageError("총관리자 보호 계정은 변경할 수 없습니다.");
+      return;
+    }
+    const crew = crewRows.find((c) => c.id === manageCrewId);
+    if (!crew) {
+      setManageError("크루를 선택해 주세요.");
+      return;
+    }
+    setManageError(null);
+    const prevCrewId = m.crewId;
+    try {
+      await post(
+        "/api/admin/members",
+        { action: "assign", memberId: m.id, crewId: crew.id, role: manageRole },
+        "admin-member-assign",
+      );
+      const what = !prevCrewId ? "배정" : prevCrewId === crew.id ? "역할 변경" : "이동";
+      const text = `[${m.name}] 회원을 [${crew.name}] · ${roleLabel(manageRole)} 역할로 ${what}했습니다.`;
+      setMessage({ type: "ok", text });
+      showToast(`✅ ${text}`);
+      setManageMemberId(null);
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "회원 정보를 변경하지 못했습니다.";
+      setManageError(msg);
+      setMessage({ type: "err", text: msg });
+    }
+  }
+
+  async function confirmRemoveMember() {
+    const target = removeMemberTarget;
+    if (!target) return;
+    setRemoveMemberError(null);
+    try {
+      await post(
+        "/api/admin/members",
+        { action: "remove", memberId: target.member.id, crewId: target.crewId },
+        "admin-member-remove",
+      );
+      const text = `[${target.member.name}] 회원을 [${target.crewName}] 크루에서 추방했습니다. 계정은 삭제되지 않았습니다.`;
+      setRemoveMemberTarget(null);
+      setManageMemberId(null);
+      setMessage({ type: "ok", text });
+      showToast(`✅ ${text}`);
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "크루에서 추방하지 못했습니다.";
+      setRemoveMemberError(msg);
+      setMessage({ type: "err", text: msg });
+    }
+  }
+
   const pendingCrews = crewRows.filter((c) => c.approvalStatus !== "approved");
   const cleanNote = (note: string | null) =>
     (note ?? "").replace(/14일 무료\s*체험 시작/g, "이용 시작").replace(/무료\s*체험/g, "무료 이용");
@@ -397,6 +492,28 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
     return hay.includes(q);
   });
   const roleLabel = (role: string) => (role === "owner" ? "크루장" : role === "manager" ? "운영진" : "크루원");
+
+  // 회원 관리 모달 파생값
+  const manageMember = manageMemberId ? (memberRows.find((m) => m.id === manageMemberId) ?? null) : null;
+  const manageCrew = crewRows.find((c) => c.id === manageCrewId) ?? null;
+  const manageMembership = manageMember?.memberships.find((ms) => ms.crewId === manageCrewId) ?? null;
+  const manageProtected = manageMember?.platformRole === "admin";
+  const manageSameCrew = Boolean(manageMember && manageMember.crewId === manageCrewId);
+  const manageIsOwnerThere = manageMembership?.role === "owner";
+  const manageAssignLabel = !manageMember
+    ? "배정"
+    : manageProtected
+      ? "🛡️ 보호 계정"
+      : manageIsOwnerThere
+        ? "이미 크루장"
+        : manageSameCrew
+          ? "역할 변경"
+          : manageMember.crewId
+            ? "이 크루로 이동"
+            : "크루에 배정";
+  const manageAssignDisabled = !manageMember || manageProtected || manageIsOwnerThere;
+  const manageRemoveDisabled = !manageMember || manageProtected || !manageMembership || manageIsOwnerThere;
+  const manageBusy = busyKey === "admin-member-assign";
 
   return (
     <div className="space-y-5">
@@ -549,49 +666,182 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
             {filteredMembers.length}명 / 전체 {memberRows.length}명
           </span>
         </div>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[1240px] text-left text-[12px]">
+        {/* 모바일(390px) — 2~3행 카드형: 이름·역할·소속 크루 배지는 절대 줄바꿈 없이 한 줄 */}
+        <div className="mt-3 space-y-2 md:hidden" data-testid="admin-member-cards">
+          {filteredMembers.length === 0 ? (
+            <p className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-5 text-center text-[12px] text-slate-500">
+              검색 결과가 없습니다.
+            </p>
+          ) : (
+            filteredMembers.map((m) => {
+              const pbText = [
+                m.pb5k && `5K ${m.pb5k}`,
+                m.pb10k && `10K ${m.pb10k}`,
+                m.pbHalf && `하프 ${m.pbHalf}`,
+                m.pbFull && `풀 ${m.pbFull}`,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <div
+                  key={m.id}
+                  data-member-id={m.id}
+                  data-testid={`admin-member-card-${m.id}`}
+                  className="rounded-xl border border-sky-100 bg-sky-50/50 p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span
+                      data-field="name"
+                      className="shrink-0 whitespace-nowrap text-[13.5px] leading-5 font-extrabold text-slate-900"
+                    >
+                      {m.name}
+                    </span>
+                    <span
+                      data-field="role"
+                      className="shrink-0 whitespace-nowrap rounded-full border border-sky-100 bg-white px-2 py-0.5 text-[10.5px] leading-4 font-bold text-slate-600"
+                    >
+                      {roleLabel(m.crewRole)}
+                    </span>
+                    <span
+                      data-field="crew"
+                      className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] leading-4 font-bold"
+                      style={{ background: `${m.crewColor}1f`, color: m.crewColor }}
+                    >
+                      {m.crewName}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid={`admin-member-manage-m-${m.id}`}
+                      onClick={() => openManage(m)}
+                      className="ml-auto inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg border border-blue-200 bg-white px-2 text-[11px] font-extrabold text-blue-700 transition hover:bg-blue-50"
+                    >
+                      ⚙️ 관리
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600" title={m.username}>
+                      {m.username || "-"}
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] font-bold text-blue-600">
+                      {formatKm(m.totalKm)}km
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
+                    <span className="whitespace-nowrap font-mono">{formatPhone(m.phone)}</span>
+                    <span className="whitespace-nowrap">
+                      {formatBirthGender(m.birthDate6, m.genderDigit) || "-"}
+                      {m.genderDigit ? (
+                        <span className="ml-1 text-[10px] text-slate-500">{genderDigitLabel(m.genderDigit)}</span>
+                      ) : null}
+                    </span>
+                    {m.garminConnected ? (
+                      <span className="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        ⌚ 연동
+                      </span>
+                    ) : null}
+                    <span className="whitespace-nowrap text-slate-500">
+                      가입 {formatKoreanDate(m.createdAt.slice(0, 10))}
+                    </span>
+                  </div>
+                  {m.address ? (
+                    <div className="mt-1 truncate text-[11px] text-slate-500" title={m.address}>
+                      📍 {m.address}
+                    </div>
+                  ) : null}
+                  {pbText ? <div className="mt-0.5 truncate text-[11px] text-slate-500">PB {pbText}</div> : null}
+                  <div className="mt-2 flex items-center justify-end">
+                    <button
+                      type="button"
+                      data-testid={`admin-member-unlock-m-${m.id}`}
+                      data-unlocked={m.cardUnlockAll ? "true" : "false"}
+                      aria-pressed={m.cardUnlockAll}
+                      title={m.cardUnlockAll ? "클릭하면 꾸미기 잠금을 복구합니다" : "테스터 혜택 — 이 회원의 MY CARD 꾸미기 잠금을 모두 해제합니다"}
+                      disabled={busyKey === `unlock-member-${m.id}`}
+                      onClick={() => void toggleCardUnlock("member", m.id, m.name, !m.cardUnlockAll)}
+                      className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition disabled:opacity-50 ${
+                        m.cardUnlockAll
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                      }`}
+                    >
+                      {busyKey === `unlock-member-${m.id}` ? "저장 중…" : m.cardUnlockAll ? "🔓 해금됨 · 잠금" : "🔓 전체 해금"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* 데스크톱(md+) — 전체 컬럼 표. 이름·역할·소속 크루 배지는 whitespace-nowrap 로 한 줄 고정 */}
+        <div className="mt-3 hidden overflow-x-auto md:block" data-testid="admin-member-table-wrap">
+          <table className="w-full min-w-[1360px] text-left text-[12px]">
             <thead className="text-[11px] text-slate-500">
               <tr className="border-b border-sky-100">
-                <th className="py-2 pr-3 font-bold">이름</th>
-                <th className="py-2 pr-3 font-bold">아이디</th>
-                <th className="py-2 pr-3 font-bold">소속 크루</th>
-                <th className="py-2 pr-3 font-bold">역할</th>
-                <th className="py-2 pr-3 font-bold">연락처</th>
-                <th className="py-2 pr-3 font-bold">생년월일 · 성별</th>
-                <th className="py-2 pr-3 font-bold">주소</th>
-                <th className="py-2 pr-3 font-bold">PB</th>
-                <th className="py-2 pr-3 font-bold">가민</th>
-                <th className="py-2 pr-3 text-right font-bold">총 마일리지</th>
-                <th className="py-2 pr-3 font-bold">꾸미기 해금</th>
-                <th className="py-2 font-bold">가입일</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">이름</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">관리</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">아이디</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">소속 크루</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">역할</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">연락처</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">생년월일 · 성별</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">주소</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">PB</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">가민</th>
+                <th className="whitespace-nowrap py-2 pr-3 text-right font-bold">총 마일리지</th>
+                <th className="whitespace-nowrap py-2 pr-3 font-bold">꾸미기 해금</th>
+                <th className="whitespace-nowrap py-2 font-bold">가입일</th>
               </tr>
             </thead>
             <tbody>
               {filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-6 text-center text-slate-500">
+                  <td colSpan={13} className="py-6 text-center text-slate-500">
                     검색 결과가 없습니다.
                   </td>
                 </tr>
               ) : (
                 filteredMembers.map((m) => (
-                  <tr key={m.id} className="border-b border-sky-100 align-top" data-member-id={m.id}>
-                    <td className="py-2.5 pr-3">
-                      <span className="font-bold text-slate-900">{m.name}</span>
+                  <tr key={m.id} className="border-b border-sky-100 align-middle" data-member-id={m.id}>
+                    <td className="whitespace-nowrap py-2.5 pr-3">
+                      <span data-field="name" className="whitespace-nowrap font-bold text-slate-900">
+                        {m.name}
+                      </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">{m.username || "-"}</td>
-                    <td className="py-2.5 pr-3">
+                    <td className="whitespace-nowrap py-2.5 pr-3">
+                      <button
+                        type="button"
+                        data-testid={`admin-member-manage-${m.id}`}
+                        onClick={() => openManage(m)}
+                        className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg border border-blue-200 bg-white px-2 text-[10.5px] font-extrabold text-blue-700 transition hover:bg-blue-50"
+                      >
+                        ⚙️ 관리
+                      </button>
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-slate-700">
+                      <span className="block max-w-[190px] truncate" title={m.username}>
+                        {m.username || "-"}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3">
                       <span
-                        className="inline-block rounded-full px-2 py-0.5 text-[11px] font-bold"
+                        data-field="crew"
+                        className="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold"
                         style={{ background: `${m.crewColor}1f`, color: m.crewColor }}
+                        title={m.memberships.length > 1 ? m.memberships.map((ms) => ms.crewName).join(", ") : undefined}
                       >
                         {m.crewName}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-700">{roleLabel(m.crewRole)}</td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">{formatPhone(m.phone)}</td>
-                    <td className="py-2.5 pr-3 text-slate-700">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-slate-700">
+                      <span data-field="role" className="whitespace-nowrap">
+                        {roleLabel(m.crewRole)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-slate-700">
+                      {formatPhone(m.phone)}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-slate-700">
                       {formatBirthGender(m.birthDate6, m.genderDigit) || "-"}
                       {m.genderDigit ? (
                         <span className="ml-1 text-[10px] text-slate-500">{genderDigitLabel(m.genderDigit)}</span>
@@ -600,24 +850,24 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                     <td className="max-w-[180px] truncate py-2.5 pr-3 text-slate-700" title={m.address || ""}>
                       {m.address || "-"}
                     </td>
-                    <td className="py-2.5 pr-3 text-[11px] text-slate-700">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-[11px] text-slate-700">
                       {[m.pb5k && `5K ${m.pb5k}`, m.pb10k && `10K ${m.pb10k}`, m.pbHalf && `하프 ${m.pbHalf}`, m.pbFull && `풀 ${m.pbFull}`]
                         .filter(Boolean)
                         .join(" · ") || "-"}
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="whitespace-nowrap py-2.5 pr-3">
                       {m.garminConnected ? (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           ⌚ 연동
                         </span>
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono font-bold text-blue-600">
                       {formatKm(m.totalKm)}km
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="whitespace-nowrap py-2.5 pr-3">
                       <button
                         type="button"
                         data-testid={`admin-member-unlock-${m.id}`}
@@ -635,7 +885,7 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
                         {busyKey === `unlock-member-${m.id}` ? "저장 중…" : m.cardUnlockAll ? "🔓 해금됨 · 잠금" : "🔓 전체 해금"}
                       </button>
                     </td>
-                    <td className="py-2.5 text-slate-500">{formatKoreanDate(m.createdAt.slice(0, 10))}</td>
+                    <td className="whitespace-nowrap py-2.5 text-slate-500">{formatKoreanDate(m.createdAt.slice(0, 10))}</td>
                   </tr>
                 ))
               )}
@@ -1372,6 +1622,190 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
         error={deleteModalError}
         testIdPrefix="confirm-delete-season"
         onConfirm={() => void deleteSeason()}
+      />
+
+      {/* 회원 관리 모달 — 크루 배정 · 이동 · 역할 변경 · 크루에서 추방 (총관리자 전용) */}
+      {manageMember && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[85] flex items-end justify-center bg-slate-900/45 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-member-modal-title"
+              data-testid="admin-member-modal"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget && busyKey === null) setManageMemberId(null);
+              }}
+            >
+              <div className="panel relative max-h-[88vh] w-full max-w-md overflow-y-auto p-5 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.55)]">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3
+                      id="admin-member-modal-title"
+                      className="text-[16px] leading-snug font-extrabold text-slate-900"
+                    >
+                      회원 관리 — {manageMember.name}
+                    </h3>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500" title={manageMember.username}>
+                      {manageMember.username || "-"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="닫기"
+                    data-testid="admin-member-modal-close"
+                    disabled={busyKey !== null}
+                    onClick={() => setManageMemberId(null)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-white text-[14px] font-bold text-slate-500 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700 disabled:opacity-40"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {manageProtected ? (
+                  <div
+                    data-testid="admin-member-protected"
+                    className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800"
+                  >
+                    🛡️ 총관리자 보호 계정입니다. 크루 배정·이동·추방·역할 변경이 차단되어 있습니다.
+                  </div>
+                ) : null}
+
+                <div className="mt-3" data-testid="admin-member-memberships">
+                  <div className="text-[11px] font-extrabold text-slate-500">현재 소속 크루</div>
+                  {manageMember.memberships.length === 0 ? (
+                    <p className="mt-1 text-[12px] text-slate-500">무소속 (-)</p>
+                  ) : (
+                    <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                      {manageMember.memberships.map((ms) => (
+                        <li
+                          key={ms.crewId}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold"
+                          style={{ background: `${ms.crewColor}1f`, color: ms.crewColor }}
+                          title={ms.isPrimary ? "주 크루" : "추가 소속"}
+                        >
+                          {ms.crewName} · {roleLabel(ms.role)}
+                          {ms.isPrimary ? <span className="text-[9.5px] text-slate-500">주 크루</span> : null}
+                          {ms.joinStatus !== "approved" ? (
+                            <span className="text-[9.5px] text-amber-600">승인 대기</span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-bold text-slate-600">크루</span>
+                    <select
+                      data-testid="admin-member-crew-select"
+                      className="field !py-2 !text-[12.5px]"
+                      value={manageCrewId}
+                      onChange={(e) => onManageCrewChange(e.target.value)}
+                      disabled={manageProtected}
+                    >
+                      <option value="">크루 선택</option>
+                      {crewRows.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-bold text-slate-600">역할</span>
+                    <select
+                      data-testid="admin-member-role-select"
+                      className="field !py-2 !text-[12.5px]"
+                      value={manageRole}
+                      onChange={(e) =>
+                        setManageRole(e.target.value === "owner" ? "owner" : e.target.value === "manager" ? "manager" : "member")
+                      }
+                      disabled={manageProtected || manageIsOwnerThere}
+                    >
+                      <option value="member">크루원</option>
+                      <option value="manager">운영진</option>
+                      <option value="owner">크루장</option>
+                    </select>
+                  </label>
+                </div>
+
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                  · <b className="text-slate-700">이동</b>하면 기존 주 크루 소속이 해제되고 선택한 크루로 옮겨집니다. (두 번째
+                  크루 소속은 유지 · 최대 2개)
+                  <br />· <b className="text-slate-700">크루장</b>으로 지정하면 기존 크루장은 운영진으로 전환됩니다.
+                  <br />· <b className="text-slate-700">크루에서 추방</b>은 선택한 크루 소속만 해제하며 계정은 삭제되지 않습니다.
+                </p>
+
+                {manageError ? (
+                  <p
+                    role="alert"
+                    data-testid="admin-member-modal-error"
+                    className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-600"
+                  >
+                    {manageError}
+                  </p>
+                ) : null}
+
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    data-testid="admin-member-remove-btn"
+                    disabled={manageRemoveDisabled || busyKey !== null}
+                    onClick={() => {
+                      if (!manageMember) return;
+                      setRemoveMemberError(null);
+                      setRemoveMemberTarget({
+                        member: manageMember,
+                        crewId: manageCrewId,
+                        crewName: manageCrew?.name ?? "크루",
+                      });
+                    }}
+                    className="btn-danger !px-3 !py-2 !text-[12px] disabled:opacity-40"
+                  >
+                    크루에서 추방
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-member-assign-btn"
+                    disabled={manageAssignDisabled || busyKey !== null}
+                    onClick={() => void submitManage()}
+                    className="btn-primary !px-3.5 !py-2 !text-[12px]"
+                  >
+                    {manageBusy ? "처리 중…" : manageAssignLabel}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      <ConfirmDeleteModal
+        open={!!removeMemberTarget}
+        onClose={() => {
+          if (busyKey !== null) return;
+          setRemoveMemberTarget(null);
+          setRemoveMemberError(null);
+        }}
+        title="크루에서 추방"
+        targetLabel="추방할 회원 · 소속 크루"
+        targetName={removeMemberTarget ? `${removeMemberTarget.member.name} (${removeMemberTarget.crewName})` : ""}
+        warning={
+          <>
+            · 선택한 크루에서 이 회원의 소속이 해제됩니다. (추방)
+            <br />· 회원 계정 자체는 삭제되지 않으며, 다른 크루 소속은 그대로 유지됩니다.
+            <br />· 이 크루가 주 크루였고 남은 크루가 없으면 무소속(-)이 됩니다.
+          </>
+        }
+        busy={busyKey === "admin-member-remove"}
+        error={removeMemberError}
+        confirmLabel="추방"
+        confirmKeyword="추방"
+        busyLabel="추방 중…"
+        testIdPrefix="confirm-remove-member"
+        onConfirm={() => void confirmRemoveMember()}
       />
 
       {/* 꾸미기 전체 해금 토글 토스트 (2.4초) */}

@@ -18,6 +18,8 @@ export function ConfirmDeleteModal({
   busy = false,
   error = null,
   confirmLabel = "삭제",
+  confirmKeyword = "삭제",
+  busyLabel = "삭제 중…",
   testIdPrefix = "confirm-delete",
   onConfirm,
 }: {
@@ -30,15 +32,19 @@ export function ConfirmDeleteModal({
   busy?: boolean;
   error?: string | null;
   confirmLabel?: string;
+  /** 계속하려면 정확히 입력해야 하는 단어 (기본 "삭제") */
+  confirmKeyword?: string;
+  busyLabel?: string;
   testIdPrefix?: string;
   onConfirm: () => void;
 }) {
   const [value, setValue] = useState("");
-
-  // 열릴 때마다 입력값 초기화 — 이전에 입력한 "삭제"가 남아 다시 열자마자 활성화되지 않게
-  useEffect(() => {
+  // 열릴 때마다 입력값 초기화 — 이전에 입력한 확인 단어가 남아 다시 열자마자 활성화되지 않게
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setValue("");
-  }, [open]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -51,7 +57,7 @@ export function ConfirmDeleteModal({
 
   if (!open || typeof document === "undefined") return null;
 
-  const unlocked = value.trim() === "삭제";
+  const unlocked = value.trim() === confirmKeyword;
 
   return createPortal(
     <div
@@ -93,14 +99,14 @@ export function ConfirmDeleteModal({
         ) : null}
 
         <label htmlFor={`${testIdPrefix}-input`} className="mt-3 block text-[12px] font-bold text-slate-700">
-          계속하려면 아래에 <b className="text-rose-600">삭제</b>를 정확히 입력하세요
+          계속하려면 아래에 <b className="text-rose-600">{confirmKeyword}</b>를 정확히 입력하세요
         </label>
         <input
           id={`${testIdPrefix}-input`}
           data-testid={`${testIdPrefix}-input`}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="삭제"
+          placeholder={confirmKeyword}
           autoComplete="off"
           disabled={busy}
           className="field mt-1.5"
@@ -135,7 +141,7 @@ export function ConfirmDeleteModal({
             }}
             className="inline-flex h-9 items-center justify-center rounded-xl bg-rose-600 px-4 text-[12px] font-extrabold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
-            {busy ? "삭제 중…" : `🗑️ ${confirmLabel}`}
+            {busy ? busyLabel : `🗑️ ${confirmLabel}`}
           </button>
         </div>
       </div>
