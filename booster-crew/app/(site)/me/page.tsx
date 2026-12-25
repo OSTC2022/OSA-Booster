@@ -10,7 +10,7 @@ import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { resolveReturnTo } from "@/lib/return-to";
 import { extractAvgHrFromRaw, extractLapsFromRaw, extractMaxHrFromRaw, type ShareLap } from "@/lib/share-card";
-import { extractRoutePointsFromRaw } from "@/lib/run-sticker";
+import { extractRoutePointsFromRaw, extractStickerMetricsFromRaw } from "@/lib/run-sticker";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getSuuntoConfig } from "@/lib/suunto";
@@ -291,10 +291,15 @@ export default async function MePage({
           : rest.garmin_summary_id
             ? (garminLapMap.get(String(rest.garmin_summary_id)) ?? [])
             : [];
+      const metrics = extractStickerMetricsFromRaw(raw_payload);
       return {
         ...rest,
         avg_hr: extractAvgHrFromRaw(raw_payload),
         max_hr: extractMaxHrFromRaw(raw_payload),
+        cadence_spm: metrics.cadenceSpm,
+        calories_kcal: metrics.caloriesKcal,
+        elevation_gain_m: metrics.elevationGainM,
+        elevation_loss_m: metrics.elevationLossM,
         laps,
         route_points: extractRoutePointsFromRaw(raw_payload),
       };

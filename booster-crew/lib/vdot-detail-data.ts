@@ -1,6 +1,6 @@
 import { formatDuration } from "@/lib/format";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
-import { extractRoutePointsFromRaw, type StickerRoutePoint } from "@/lib/run-sticker";
+import { extractRoutePointsFromRaw, extractStickerMetricsFromRaw, type StickerRoutePoint } from "@/lib/run-sticker";
 import { extractLapsFromRaw, type ShareLap } from "@/lib/share-card";
 import { todayKstDateKey } from "@/lib/kst";
 import { getDb } from "@/lib/supabase";
@@ -24,6 +24,14 @@ export type VdotDetailRun = {
   laps: ShareLap[];
   /** 가민 raw_payload.routePoints — GPS 코스 [lat, lng][] (없으면 빈 배열) */
   routePoints: StickerRoutePoint[];
+  /** 평균 케이던스 (spm) — 없으면 null */
+  cadenceSpm: number | null;
+  /** 활동 칼로리 (kcal) — 없으면 null */
+  caloriesKcal: number | null;
+  /** 오르막 상승 누적 (m) — 없으면 null */
+  elevationGainM: number | null;
+  /** 내리막 하강 누적 (m) — 없으면 null */
+  elevationLossM: number | null;
   /** 시작 시각 epoch (초, UTC) — 정렬용 */
   startEpoch: number;
   /** "12월 24일 (수) 20:41" */
@@ -203,11 +211,17 @@ export async function loadVdotDetailData(member: CrewMemberRow): Promise<VdotDet
           ? Math.round(durationSec / distanceKm)
           : 0;
 
+    const metrics = extractStickerMetricsFromRaw(raw);
+
     parsed.push({
       id: r.id,
       dateKey: String(r.activity_date).slice(0, 10),
       laps: extractLapsFromRaw(raw),
       routePoints: extractRoutePointsFromRaw(raw),
+      cadenceSpm: metrics.cadenceSpm,
+      caloriesKcal: metrics.caloriesKcal,
+      elevationGainM: metrics.elevationGainM,
+      elevationLossM: metrics.elevationLossM,
       startEpoch,
       dateLabel: labels.dateLabel,
       shortDateLabel: labels.shortDateLabel,

@@ -8,8 +8,20 @@ import assert from "node:assert/strict";
 import {
   STICKER_ACCENTS,
   STICKER_BRAND,
+  STICKER_CANVAS_NO_HR_TITLE,
+  STICKER_CANVAS_NO_MAP_SUB,
+  STICKER_CANVAS_NO_MAP_TITLE,
+  STICKER_CANVAS_NO_ROUTE_SUB,
+  STICKER_CANVAS_NO_ROUTE_TITLE,
+  STICKER_CANVAS_NO_SPLIT_SUB,
+  STICKER_CANVAS_NO_SPLIT_TITLE,
   STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
+  STICKER_MAP_ATTRIBUTION,
+  STICKER_MAP_ROUTE_BOX,
+  STICKER_MAP_TILE_SIZE,
+  STICKER_NO_MAP_MESSAGE,
+  STICKER_NO_MAP_TITLE,
   STICKER_NO_ROUTE_MESSAGE,
   STICKER_NO_ROUTE_TITLE,
   STICKER_NO_SPLIT_MESSAGE,
@@ -27,17 +39,23 @@ import {
   buildStickerRecord,
   buildStickerViewModel,
   computeSplitLayout,
+  computeStickerMapLayout,
   computeStickerZone,
   extractKmSplits,
   extractLapSplits,
   extractRoutePointsFromRaw,
+  extractStickerMetricsFromRaw,
   formatStickerClock,
   formatStickerDateDot,
   formatStickerKm,
   formatStickerPace,
+  formatStickerWeekdayEn,
+  formatStickerWeekdayFullEn,
   projectStickerRoute,
   stickerAccentById,
   stickerFileName,
+  stickerMapStyle,
+  stickerMapTileUrl,
   stickerTemplateNotice,
   stickerThemeById,
 } from "../lib/run-sticker.ts";
@@ -59,15 +77,17 @@ const REAL_LAPS = [
   { index: 14, distanceKm: 0.225, durationSeconds: 58, paceSecPerKm: 259.65 },
 ];
 
-test("템플릿 8종이 계획서 순서 그대로이고 맨 끝이 GPS 코스 라인 · 브랜드는 CREWONE (타사 로고 없음)", () => {
+test("템플릿 9종이 계획서 순서 그대로이고 맨 끝이 지도 + 기록 카드 · 브랜드는 CREWONE (타사 로고 없음)", () => {
   assert.deepEqual(
     STICKER_TEMPLATES.map((t) => t.id),
-    ["vertical", "minimalBar", "heroNumber", "withHr", "recordCard", "kmSplits", "lapSplits", "route"],
+    ["vertical", "minimalBar", "heroNumber", "withHr", "recordCard", "kmSplits", "lapSplits", "route", "mapPoster"],
   );
-  assert.equal(STICKER_TEMPLATES.length, 8);
+  assert.equal(STICKER_TEMPLATES.length, 9);
   assert.equal(STICKER_TEMPLATES[7].id, "route");
   assert.equal(STICKER_TEMPLATES[7].name, "GPS 코스 라인");
   assert.equal(STICKER_TEMPLATES[7].sub, "지도 없이 뛴 코스 선만 투명하게");
+  assert.equal(STICKER_TEMPLATES[8].id, "mapPoster");
+  assert.equal(STICKER_TEMPLATES[8].name, "지도 + 기록 카드");
   assert.equal(STICKER_BRAND, "CREWONE");
   assert.equal(STICKER_WIDTH, 1080);
   assert.equal(STICKER_HEIGHT, 1920);
@@ -93,8 +113,10 @@ test("포맷 — 페이스 · 시간 · 거리 · 날짜", () => {
   assert.equal(formatStickerClock(2713), "45:13");
   assert.equal(formatStickerKm(13.22), "13.22");
   assert.equal(formatStickerKm(10.007), "10.01");
-  assert.equal(formatStickerDateDot("2026-12-22"), "2026.12.22 (화)");
+  assert.equal(formatStickerDateDot("2026-12-22"), "2026.12.22 (TUE)");
   assert.equal(stickerFileName("2026-12-22"), "crewone-run-2026-12-22.png");
+  // 캔버스(이미지) 안 텍스트는 100% 영문 — 요일도 영문 약어
+  assert.equal(formatStickerDateDot("2026-12-25"), "2026.12.25 (FRI)");
 });
 
 test("buildStickerRecord — 페이스 자동 계산 · 활동 코드 표기 · 심박 유효성", () => {
@@ -109,11 +131,24 @@ test("buildStickerRecord — 페이스 자동 계산 · 활동 코드 표기 · 
     laps: REAL_LAPS,
   });
   assert.equal(rec.paceSecPerKm, 272);
-  assert.equal(rec.activityLabel, "트레드밀 러닝");
+  assert.equal(rec.activityLabel, "TREADMILL RUN");
   assert.equal(rec.avgHr, 128);
   assert.equal(rec.maxHr, 149);
-  assert.equal(buildStickerRecord({ id: "y", dateKey: "2026-12-22", distanceKm: 5, activityRaw: "OUTDOOR_RUN" }).activityLabel, "야외 러닝");
+  assert.equal(buildStickerRecord({ id: "y", dateKey: "2026-12-22", distanceKm: 5, activityRaw: "OUTDOOR_RUN" }).activityLabel, "OUTDOOR RUN");
   assert.equal(buildStickerRecord({ id: "z", dateKey: "2026-12-22", distanceKm: 5, avgHr: 5 }).avgHr, null);
+  // 앱에서 넘어오는 한글 활동 표시명은 영문 캔버스 라벨로 바뀐다
+  assert.equal(
+    buildStickerRecord({ id: "k", dateKey: "2026-12-22", distanceKm: 5, activityLabel: "야외 러닝" }).activityLabel,
+    "OUTDOOR RUN",
+  );
+  assert.equal(
+    buildStickerRecord({ id: "k2", dateKey: "2026-12-22", distanceKm: 5, activityLabel: "트레드밀 러닝" }).activityLabel,
+    "TREADMILL RUN",
+  );
+  assert.equal(
+    buildStickerRecord({ id: "k3", dateKey: "2026-12-22", distanceKm: 5, activityRaw: "TRAIL_RUNNING" }).activityLabel,
+    "TRAIL RUN",
+  );
 });
 
 test("심박 훈련 존 배지 — HRmax 비율 경계", () => {
@@ -145,8 +180,8 @@ test("KM Splits — 실제 1km 랩 13개만 (부분 랩 제외) · 가장 빠른
 test("랩타임 스플릿 — 워치 랩 14개 전체, 마지막 0.225km 부분 랩 표시", () => {
   const laps = extractLapSplits(REAL_LAPS);
   assert.equal(laps.length, 14);
-  assert.equal(laps[0].label, "1랩");
-  assert.equal(laps[13].label, "14랩");
+  assert.equal(laps[0].label, "LAP 1");
+  assert.equal(laps[13].label, "LAP 14");
   assert.equal(laps[13].isPartial, true);
   assert.equal(laps[13].distanceKm, 0.23);
   assert.equal(laps[0].isPartial, false);
@@ -191,10 +226,12 @@ test("뷰모델 — 실데이터(13.22km · 1:00:01 · 평균 128bpm)로 스플�
   assert.equal(vm.distanceText, "13.22 km");
   assert.equal(vm.pace, "4'32\"");
   assert.equal(vm.clock, "1:00:01");
-  assert.equal(vm.dateDot, "2026.12.22 (화)");
+  assert.equal(vm.dateDot, "2026.12.22 (TUE)");
+  assert.equal(vm.weekdayEn, "TUE");
+  assert.equal(vm.weekdayFullEn, "TUESDAY");
   assert.equal(vm.avgHrText, "128 bpm");
-  assert.equal(vm.maxHrText, "최대 149 bpm");
-  assert.equal(vm.zone?.label, "Z2 · 유산소 베이스");
+  assert.equal(vm.maxHrText, "MAX 149 bpm");
+  assert.equal(vm.zone?.label, "Z2 · AEROBIC");
   assert.equal(vm.kmSplits.length, 13);
   assert.equal(vm.lapSplits.length, 14);
   assert.equal(stickerTemplateNotice("kmSplits", vm), null);
@@ -409,3 +446,392 @@ test("projectStickerRoute — cos(평균 위도) 비율 보정 · 박스 안 비
   const same = projectStickerRoute([[37.15, 127.07], [37.15, 127.07]], box);
   assert.ok(same && same.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
 });
+
+/* ── 9번 지도 + 기록 카드 (CartoDB 무료 타일 · 포스터) ────────── */
+
+// 오산 시내 ~ 서울 도심을 닮은 10km급 야외 러닝 코스 [lat, lng]
+const ROUTE_10K = [
+  [37.1515, 127.0712],
+  [37.1568, 127.0738],
+  [37.1621, 127.0752],
+  [37.1675, 127.0721],
+  [37.1732, 127.0685],
+  [37.1778, 127.0739],
+  [37.1801, 127.0802],
+  [37.1746, 127.0835],
+  [37.1682, 127.0801],
+  [37.1618, 127.0774],
+  [37.1552, 127.0746],
+  [37.1515, 127.0712],
+];
+
+test("지도 포스터 — 빈 상태 문구(계획서 고정) · 테마→지도 스타일 자동 매칭 · 크레딧 · 타사 로고 없음", () => {
+  assert.equal(STICKER_NO_MAP_TITLE, "이 기록엔 GPS 지도 데이터가 없어요");
+  assert.equal(STICKER_NO_MAP_MESSAGE, "야외 러닝을 가민으로 뛰면 지도 포스터가 자동으로 만들어져요");
+  assert.equal(STICKER_MAP_ATTRIBUTION, "© OpenStreetMap · CARTO");
+  // 화이트 글자 = 다크 지도(dark_all) · 블랙 글자 = 라이트 지도(light_all)
+  assert.equal(stickerMapStyle("white"), "dark_all");
+  assert.equal(stickerMapStyle("black"), "light_all");
+  // 무료 CartoDB 래스터 타일 URL (@2x = 512px 선명한 타일 · a~d 서브도메인)
+  const url = stickerMapTileUrl(3400, 1550, 12, "dark_all");
+  assert.match(url, /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/dark_all\/12\/3400\/1550@2x\.png$/);
+  assert.match(stickerMapTileUrl(1, 1, 2, "light_all"), /light_all\/2\/1\/1@2x\.png$/);
+
+  // GPS 좌표 없는 기록(트레드밀) → 안내 상태 · 가짜 지도 금지
+  const tm = buildStickerViewModel(
+    buildStickerRecord({ id: "tm", dateKey: "2026-12-25", distanceKm: 9.66, durationSec: 2617, avgHr: 142 }),
+  );
+  assert.equal(tm.hasRoute, false);
+  assert.equal(stickerTemplateNotice("mapPoster", tm), STICKER_NO_MAP_MESSAGE);
+  assert.equal(computeStickerMapLayout([], "white"), null);
+  assert.equal(computeStickerMapLayout([[37.15, 127.07]], "white"), null);
+  assert.equal(computeStickerMapLayout(null, "black"), null);
+
+  const outdoor = buildStickerViewModel(
+    buildStickerRecord({
+      id: "out",
+      dateKey: "2026-12-25",
+      distanceKm: 10.02,
+      durationSec: 2910,
+      avgHr: 142,
+      activityLabel: "야외 러닝",
+      routePoints: ROUTE_10K,
+    }),
+  );
+  assert.equal(outdoor.hasRoute, true);
+  assert.equal(stickerTemplateNotice("mapPoster", outdoor), null);
+});
+
+test("computeStickerMapLayout — 10km 코스에 맞는 줌 · 1080×1920 타일 전체 커버 · routeBox 중앙 배치", () => {
+  assert.equal(STICKER_MAP_TILE_SIZE, 512);
+  assert.deepEqual(STICKER_MAP_ROUTE_BOX, { x: 120, y: 440, w: 840, h: 960 });
+
+  const layout = computeStickerMapLayout(ROUTE_10K, "white");
+  assert.ok(layout);
+  assert.ok(layout.zoom >= 2 && layout.zoom <= 18, `zoom=${layout.zoom}`);
+  // 10km 코스는 대략 도시 스케일 줌(10~15)
+  assert.ok(layout.zoom >= 10 && layout.zoom <= 15, `zoom=${layout.zoom}`);
+  assert.equal(layout.tileSize, STICKER_MAP_TILE_SIZE);
+  assert.equal(layout.points.length, ROUTE_10K.length);
+
+  // 좌표 변환이 Web Mercator: 경도 차이는 cos(위도)만큼 좁아진다
+  const [a, b] = layout.points;
+  const dLng = ROUTE_10K[1][1] - ROUTE_10K[0][1];
+  const dLat = ROUTE_10K[1][0] - ROUTE_10K[0][0];
+  const cosLat = Math.cos((37.155 * Math.PI) / 180);
+  const ratio = Math.abs(b.x - a.x) / Math.abs(b.y - a.y);
+  assert.ok(Math.abs(ratio / (dLng / dLat) - cosLat) < 0.02, `ratio=${ratio}`);
+
+  // 코스는 routeBox 안에 들어가고 가로·세로 중앙에 놓인다
+  const xs = layout.points.map((p) => p.x);
+  const ys = layout.points.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const box = STICKER_MAP_ROUTE_BOX;
+  assert.ok(minX >= box.x - 0.5 && maxX <= box.x + box.w + 0.5, `x ${minX}..${maxX}`);
+  assert.ok(minY >= box.y - 0.5 && maxY <= box.y + box.h + 0.5, `y ${minY}..${maxY}`);
+  assert.ok(Math.abs((minX + maxX) / 2 - (box.x + box.w / 2)) < 0.5);
+  assert.ok(Math.abs((minY + maxY) / 2 - (box.y + box.h / 2)) < 0.5);
+  // 줌은 박스에 꽉 차게 가장 큰 값 — 한 축은 박스의 50% 이상을 쓴다 (여백 2배 이상 남기지 않는다)
+  assert.ok(Math.max(maxX - minX, maxY - minY) >= Math.min(box.w, box.h) / 2);
+
+  // 타일이 1080×1920 캔버스를 빈틈없이 덮는다
+  assert.ok(layout.tiles.length > 0);
+  for (const t of layout.tiles) {
+    assert.equal(t.z, layout.zoom);
+    assert.equal(t.y >= 0 && t.y < 2 ** layout.zoom, true);
+    assert.match(t.url, new RegExp(`/dark_all/${layout.zoom}/\\d+/\\d+@2x\\.png$`));
+  }
+  let minDx = Infinity, minDy = Infinity, maxRight = -Infinity, maxBottom = -Infinity;
+  for (const t of layout.tiles) {
+    minDx = Math.min(minDx, t.dx);
+    minDy = Math.min(minDy, t.dy);
+    maxRight = Math.max(maxRight, t.dx + layout.tileSize);
+    maxBottom = Math.max(maxBottom, t.dy + layout.tileSize);
+  }
+  assert.ok(minDx <= 0, `minDx=${minDx}`);
+  assert.ok(minDy <= 0, `minDy=${minDy}`);
+  assert.ok(maxRight >= STICKER_WIDTH - 0.01, `maxRight=${maxRight}`);
+  assert.ok(maxBottom >= STICKER_HEIGHT - 0.01, `maxBottom=${maxBottom}`);
+
+  // 블랙 테마는 라이트 지도(light_all)
+  const light = computeStickerMapLayout(ROUTE_10K, "black");
+  assert.ok(light && light.tiles.every((t) => t.url.includes("/light_all/")));
+  assert.equal(light.zoom, layout.zoom);
+});
+
+test("computeStickerMapLayout — 한 지점뿐인 기록·극단 좌표도 유한값으로 안전", () => {
+  // 같은 좌표만 → 동네 스케일 고정 줌 15, NaN 없음
+  const same = computeStickerMapLayout(
+    [
+      [37.15, 127.07],
+      [37.15, 127.07],
+    ],
+    "white",
+  );
+  assert.ok(same);
+  assert.equal(same.zoom, 15);
+  assert.ok(same.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+  assert.ok(same.tiles.length > 0);
+
+  // 아주 가까운(수십 m) 코스도 최대 줌에서 안전
+  const tiny = computeStickerMapLayout(
+    [
+      [37.15, 127.07],
+      [37.1505, 127.0705],
+    ],
+    "white",
+  );
+  assert.ok(tiny && tiny.zoom <= 18 && tiny.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+
+  // 아주 먼 두 점(대륙 스케일)도 최소 줌에서 안전하고 타일이 캔버스를 덮는다
+  const far = computeStickerMapLayout(
+    [
+      [37.15, 127.07],
+      [-33.86, 151.21],
+    ],
+    "black",
+  );
+  assert.ok(far && far.zoom >= 2 && far.tiles.length > 0);
+  for (const t of far.tiles) {
+    assert.ok(Number.isFinite(t.dx) && Number.isFinite(t.dy));
+  }
+});
+
+/* ── 추가 지표: 케이던스 · 칼로리 · ↑오르막 / ↓내리막 (가민 raw_payload) ── */
+
+test("extractStickerMetricsFromRaw — 가민 웹훅 raw_payload 키를 읽고 없으면 null (가짜 수치 금지)", () => {
+  const raw = {
+    activityType: "RUNNING",
+    averageHeartRateInBeatsPerMinute: 128,
+    maxHeartRateInBeatsPerMinute: 149,
+    averageRunCadenceInStepsPerMinute: 167.7,
+    activeKilocalories: 412.4,
+    totalElevationGainInMeters: 42.2,
+    totalElevationLossInMeters: 38.6,
+  };
+  assert.deepEqual(extractStickerMetricsFromRaw(raw), {
+    cadenceSpm: 168,
+    caloriesKcal: 412,
+    elevationGainM: 42,
+    elevationLossM: 39,
+  });
+
+  // runCadence 가 분당 스트라이드(cycles)면 ×2 해서 spm
+  assert.equal(extractStickerMetricsFromRaw({ runCadence: 84 }).cadenceSpm, 168);
+  assert.equal(extractStickerMetricsFromRaw({ runCadence: 172 }).cadenceSpm, 172);
+
+  // 중첩: summary / activityDetails.summary
+  const nested = extractStickerMetricsFromRaw({
+    summary: { averageRunCadenceInStepsPerMinute: 164, activeKilocalories: 300 },
+  });
+  assert.equal(nested.cadenceSpm, 164);
+  assert.equal(nested.caloriesKcal, 300);
+  const details = extractStickerMetricsFromRaw({
+    activityDetails: {
+      summary: { totalElevationGainInMeters: 120, totalElevationLossInMeters: 118, activeKilocalories: 890 },
+    },
+  });
+  assert.equal(details.elevationGainM, 120);
+  assert.equal(details.elevationLossM, 118);
+  assert.equal(details.caloriesKcal, 890);
+
+  // 값이 없으면 모두 null — 트레드밀처럼 경사·좌표가 없어도 있는 값만 채운다
+  assert.deepEqual(extractStickerMetricsFromRaw(null), {
+    cadenceSpm: null,
+    caloriesKcal: null,
+    elevationGainM: null,
+    elevationLossM: null,
+  });
+  assert.deepEqual(extractStickerMetricsFromRaw({ activityType: "TREADMILL_RUNNING" }), {
+    cadenceSpm: null,
+    caloriesKcal: null,
+    elevationGainM: null,
+    elevationLossM: null,
+  });
+  assert.deepEqual(extractStickerMetricsFromRaw({ activeKilocalories: 0, totalElevationGainInMeters: 0 }), {
+    cadenceSpm: null,
+    caloriesKcal: null,
+    elevationGainM: null,
+    elevationLossM: null,
+  });
+});
+
+test("케이던스 · 칼로리 · 오르내리막 — 뷰모델 extraChips / extraLine (값 있는 것만 표시)", () => {
+  const full = buildStickerViewModel(
+    buildStickerRecord({
+      id: "out",
+      dateKey: "2026-12-25",
+      distanceKm: 10.02,
+      durationSec: 2910,
+      avgHr: 142,
+      maxHr: 160,
+      cadenceSpm: 168,
+      caloriesKcal: 412,
+      elevationGainM: 42,
+      elevationLossM: 38,
+      activityLabel: "야외 러닝",
+      routePoints: ROUTE_10K,
+    }),
+  );
+  assert.equal(full.cadenceText, "168 spm");
+  assert.equal(full.caloriesText, "412 kcal");
+  assert.equal(full.elevationGainText, "ELEV +42 m");
+  assert.equal(full.elevationLossText, "LOSS -38 m");
+  assert.equal(full.elevationText, "ELEV +42 m / LOSS -38 m");
+  assert.equal(full.hasCadence, true);
+  assert.equal(full.hasCalories, true);
+  assert.equal(full.hasElevation, true);
+  assert.deepEqual(full.extraChips, ["CADENCE 168 spm", "CAL 412 kcal", "ELEV +42 m / LOSS -38 m"]);
+  assert.equal(full.extraLine, "HR 142 bpm · CADENCE 168 spm · CAL 412 kcal · ELEV +42 m / LOSS -38 m");
+
+  // 트레드밀: 심박·케이던스·칼로리만 (오르내리막 없음 · GPS 없음)
+  const treadmill = buildStickerViewModel(
+    buildStickerRecord({
+      id: "tm",
+      dateKey: "2026-12-25",
+      distanceKm: 9.66,
+      durationSec: 2617,
+      avgHr: 142,
+      cadenceSpm: 174,
+      caloriesKcal: 601,
+      activityRaw: "TREADMILL_RUNNING",
+    }),
+  );
+  assert.equal(treadmill.hasElevation, false);
+  assert.equal(treadmill.elevationText, null);
+  assert.deepEqual(treadmill.extraChips, ["CADENCE 174 spm", "CAL 601 kcal"]);
+  assert.equal(treadmill.extraLine, "HR 142 bpm · CADENCE 174 spm · CAL 601 kcal");
+  assert.equal(treadmill.hasRoute, false);
+
+  // 아무 추가 값도 없으면 chips/line 모두 비움 (4번 템플릿 추가 줄 생략 · 지도 포스터 바 기본 높이)
+  const bare = buildStickerViewModel(
+    buildStickerRecord({ id: "b", dateKey: "2026-12-25", distanceKm: 5, durationSec: 1500 }),
+  );
+  assert.deepEqual(bare.extraChips, []);
+  assert.equal(bare.extraLine, null);
+  assert.equal(bare.cadenceText, null);
+  assert.equal(bare.caloriesText, null);
+  assert.equal(bare.elevationText, null);
+
+  // 오르막만 있으면 ↑만, 내리막만 있으면 ↓만
+  const onlyGain = buildStickerViewModel(
+    buildStickerRecord({ id: "g", dateKey: "2026-12-25", distanceKm: 5, durationSec: 1500, elevationGainM: 25 }),
+  );
+  assert.equal(onlyGain.elevationText, "ELEV +25 m");
+  assert.deepEqual(onlyGain.extraChips, ["ELEV +25 m"]);
+  const onlyLoss = buildStickerViewModel(
+    buildStickerRecord({ id: "l", dateKey: "2026-12-25", distanceKm: 5, durationSec: 1500, elevationLossM: 30 }),
+  );
+  assert.equal(onlyLoss.elevationText, "LOSS -30 m");
+
+  // 범위 밖 이상값은 버린다 (케이던스 50 spm · 칼로리 0 · 오르막 99999)
+  const invalid = buildStickerRecord({
+    id: "x",
+    dateKey: "2026-12-25",
+    distanceKm: 5,
+    cadenceSpm: 50,
+    caloriesKcal: 0,
+    elevationGainM: 99999,
+    elevationLossM: -3,
+  });
+  assert.equal(invalid.cadenceSpm, null);
+  assert.equal(invalid.caloriesKcal, null);
+  assert.equal(invalid.elevationGainM, null);
+  assert.equal(invalid.elevationLossM, null);
+});
+
+/* ── 캔버스(이미지) 안 문구는 100% 영문 — 한글 0자 ─────────────── */
+
+const HAS_HANGUL = /[\uAC00-\uD7A3]/;
+
+test("포맷터 — 요일 영문 약어/풀네임 · 한글 없음", () => {
+  assert.equal(formatStickerWeekdayEn("2026-12-22"), "TUE");
+  assert.equal(formatStickerWeekdayFullEn("2026-12-22"), "TUESDAY");
+  assert.equal(formatStickerWeekdayEn("2026-12-27"), "SUN");
+  assert.equal(formatStickerWeekdayEn("not-a-date"), "-");
+  assert.equal(formatStickerWeekdayFullEn("not-a-date"), "-");
+});
+
+test("캔버스(이미지) 안 문구 · 빈 상태 안내 · 훈련 존 라벨 전부 영문 (한글 0자)", () => {
+  const vm = buildStickerViewModel(
+    buildStickerRecord({
+      id: "out",
+      dateKey: "2026-12-25",
+      distanceKm: 10.02,
+      durationSec: 2910,
+      avgHr: 142,
+      maxHr: 160,
+      cadenceSpm: 168,
+      caloriesKcal: 412,
+      elevationGainM: 42,
+      elevationLossM: 38,
+      activityLabel: "야외 러닝",
+      laps: REAL_LAPS,
+    }),
+  );
+  const canvasTexts = [
+    vm.dateDot,
+    vm.dateShort,
+    vm.monthDay,
+    vm.weekdayEn,
+    vm.weekdayFullEn,
+    vm.activityLabel,
+    vm.distanceText,
+    vm.paceText,
+    vm.clock,
+    vm.avgHrText,
+    vm.maxHrText,
+    vm.cadenceText,
+    vm.caloriesText,
+    vm.elevationGainText,
+    vm.elevationLossText,
+    vm.elevationText,
+    vm.extraLine,
+    ...vm.extraChips,
+    vm.zone?.label,
+    ...vm.kmSplits.map((s) => s.label),
+    ...vm.lapSplits.map((s) => s.label),
+    STICKER_CANVAS_NO_SPLIT_TITLE,
+    STICKER_CANVAS_NO_SPLIT_SUB,
+    STICKER_CANVAS_NO_HR_TITLE,
+    STICKER_CANVAS_NO_ROUTE_TITLE,
+    STICKER_CANVAS_NO_ROUTE_SUB,
+    STICKER_CANVAS_NO_MAP_TITLE,
+    STICKER_CANVAS_NO_MAP_SUB,
+    STICKER_MAP_ATTRIBUTION,
+    STICKER_BRAND,
+    ...STICKER_HR_ZONE_LABELS(),
+  ];
+  for (const s of canvasTexts) {
+    assert.ok(typeof s === "string" && s.length > 0, `빈 문구: ${JSON.stringify(s)}`);
+    assert.ok(!HAS_HANGUL.test(s), `캔버스 문구에 한글: ${s}`);
+  }
+  // 빈 상태 캔버스 문구 — 계획서의 깔끔한 영문
+  assert.equal(STICKER_CANVAS_NO_SPLIT_TITLE, "NO SPLIT DATA");
+  assert.equal(STICKER_CANVAS_NO_ROUTE_TITLE, "NO GPS DATA");
+  assert.equal(STICKER_CANVAS_NO_MAP_TITLE, "NO GPS DATA");
+  assert.equal(STICKER_CANVAS_NO_HR_TITLE, "NO HEART RATE DATA");
+  // 훈련 존 라벨 — Z1~Z7 영문
+  assert.deepEqual(STICKER_HR_ZONE_LABELS(), [
+    "Z1 · RECOVERY",
+    "Z2 · AEROBIC",
+    "Z3 · TEMPO",
+    "Z4 · THRESHOLD",
+    "Z5 · LACTATE THRESHOLD",
+    "Z6 · 10K RACE",
+    "Z7 · VO2 MAX",
+  ]);
+  // 랩 라벨·오버플로 문구도 영문
+  assert.equal(extractLapSplits(REAL_LAPS)[0].label, "LAP 1");
+});
+
+// STICKER_HR_ZONES 는 computeStickerZone 이 내부에서 쓰는 라벨과 같은 배열이다
+function STICKER_HR_ZONE_LABELS() {
+  const out = [];
+  for (const hr of [50, 100, 128, 140, 150, 160, 165, 170]) {
+    const z = computeStickerZone(hr, 175);
+    if (z && !out.includes(z.label)) out.push(z.label);
+  }
+  return out;
+}

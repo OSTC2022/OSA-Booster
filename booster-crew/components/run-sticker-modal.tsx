@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { canvasToStickerPngBlob, renderRunSticker } from "@/components/run-sticker-canvas";
+import { canvasToStickerPngBlob, preloadRunStickerMap, renderRunSticker } from "@/components/run-sticker-canvas";
 import {
   STICKER_ACCENTS,
   STICKER_DEFAULT_ACCENT,
@@ -36,9 +36,9 @@ type CarouselSlide = {
 };
 
 /**
- * 무한 순환 캐러셀 — [마지막 복제, 1..8 실제, 첫 복제] 10장.
- *  · 1번에서 왼쪽(‹ · 오른쪽으로 당기기) → 0번 자리(마지막 복제)를 보여 주고, 스냅이 멈추면 실제 8번으로 순간 이동.
- *  · 8번에서 오른쪽(› · 왼쪽으로 밀기) → 9번 자리(첫 복제)를 보여 주고, 실제 1번으로 순간 이동.
+ * 무한 순환 캐러셀 — [마지막 복제, 1..9 실제, 첫 복제] 11장.
+ *  · 1번에서 왼쪽(‹ · 오른쪽으로 당기기) → 0번 자리(마지막 복제)를 보여 주고, 스냅이 멈추면 실제 9번으로 순간 이동.
+ *  · 9번에서 오른쪽(› · 왼쪽으로 밀기) → 10번 자리(첫 복제)를 보여 주고, 실제 1번으로 순간 이동.
  */
 const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
   { key: "clone-last", template: STICKER_TEMPLATES[SLIDE_COUNT - 1], isClone: true },
@@ -46,7 +46,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
   { key: "clone-first", template: STICKER_TEMPLATES[0], isClone: true },
 ];
 
-/** 캐러셀 위치(0=마지막 복제 · 1..8=실제 · 9=첫 복제) → 템플릿 번호(0..7) */
+/** 캐러셀 위치(0=마지막 복제 · 1..9=실제 · 10=첫 복제) → 템플릿 번호(0..8) */
 function toLogicalIndex(slidePos: number): number {
   if (slidePos < 1) return SLIDE_COUNT - 1;
   if (slidePos > SLIDE_COUNT) return 0;
@@ -68,7 +68,8 @@ function triggerDownload(blob: Blob, fileName: string): void {
  * 크루원 투명 PNG 오버레이 스티커 공유 모달 (순수 클라이언트 Canvas · 추가 비용 0)
  *
  *  · 1080×1920(인스타 스토리 9:16) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
- *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○) 템플릿 8종 — 양 끝은 무한 순환(1↔8).
+ *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○○) 템플릿 9종 — 양 끝은 무한 순환(1↔9).
+ *  · 9번「지도 + 기록 카드」는 CartoDB 지도 타일을 비동기 로드해 포스터로 합성(실패 시 자동 폴백 배경).
  *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(블루/오렌지/라임 · 기본 블루).
  *  · 다운로드 · 이미지 클립보드 복사 · Web Share 시트(미지원 시 다운로드 폴백).
  *  · createPortal(document.body) → 스크롤 위치와 무관하게 화면 정중앙 고정.
@@ -86,7 +87,7 @@ export function RunStickerModal({
   memberName?: string;
   onClose: () => void;
 }) {
-  // 캐러셀 위치 — 1..8 이 실제 템플릿, 0·9 는 양 끝 복제 슬라이드 (열릴 때 항상 1번에서 시작)
+  // 캐러셀 위치 — 1..9 이 실제 템플릿, 0·10 는 양 끝 복제 슬라이드 (열릴 때 항상 1번에서 시작)
   const [slidePos, setSlidePos] = useState(1);
   const [theme, setTheme] = useState<StickerTextThemeId>("white");
   const [accent, setAccent] = useState<StickerAccentId>(STICKER_DEFAULT_ACCENT);
@@ -122,23 +123,34 @@ export function RunStickerModal({
     [record, hrMax],
   );
 
-  // 활성 템플릿 ±1 슬라이드 + 복제에서 실제로 넘어갈 자리만 그린다 (8장 전체 렌더 부담 최소화)
+  // 활성 템플릿 ±1 슬라이드 + 복제에서 실제로 넘어갈 자리만 그린다 (9장 전체 렌더 부담 최소화)
   useEffect(() => {
     if (!open || !record) return;
     const logical = toLogicalIndex(slidePos);
     const targets = new Set<number>([slidePos - 1, slidePos, slidePos + 1, logical + 1]);
+    let cancelled = false;
     for (const i of targets) {
       if (i < 0 || i > SLIDE_COUNT + 1) continue;
       const canvas = canvasRefs.current[i];
       if (!canvas) continue;
-      renderRunSticker(canvas, {
+      const opts = {
         template: CAROUSEL_SLIDES[i].template.id,
         theme,
         accent,
         record,
         hrMax: hrMax ?? 175,
-      });
+      };
+      renderRunSticker(canvas, opts);
+      // 지도 포스터는 타일 로드가 끝나면 다시 그려 지도 위에 코스를 합성한다 (실패 타일은 폴백 배경)
+      if (opts.template === "mapPoster") {
+        void preloadRunStickerMap(opts).then(() => {
+          if (!cancelled) renderRunSticker(canvas, opts);
+        });
+      }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [open, record, slidePos, theme, accent, hrMax]);
 
   // 열릴 때 0번(마지막 복제)이 아니라 실제 1번 슬라이드에 맞춰 시작
@@ -274,13 +286,19 @@ export function RunStickerModal({
     const canvas = canvasRefs.current[index + 1];
     if (!canvas) return null;
     // 화면에 덜 그려진 슬라이드여도 내보내기 직전에 현재 옵션으로 한 번 더 그린다
-    renderRunSticker(canvas, {
+    const opts = {
       template: STICKER_TEMPLATES[index].id,
       theme,
       accent,
       record,
       hrMax: hrMax ?? 175,
-    });
+    };
+    renderRunSticker(canvas, opts);
+    // 지도 포스터는 타일이 모두 로드된 뒤 다시 그려서 지도까지 담아 저장한다
+    if (opts.template === "mapPoster") {
+      await preloadRunStickerMap(opts);
+      renderRunSticker(canvas, opts);
+    }
     const blob = await canvasToStickerPngBlob(canvas);
     return { blob, fileName: stickerFileName(record.dateKey) };
   }, [record, index, theme, accent, hrMax]);
@@ -293,7 +311,11 @@ export function RunStickerModal({
       const out = await buildBlob();
       if (!out) throw new Error("no canvas");
       triggerDownload(out.blob, out.fileName);
-      setMessage(`투명 PNG 를 저장했어요 (${STICKER_WIDTH}×${STICKER_HEIGHT} · ${out.fileName})`);
+      setMessage(
+        STICKER_TEMPLATES[index].id === "mapPoster"
+          ? `지도 포스터 PNG 를 저장했어요 (${STICKER_WIDTH}×${STICKER_HEIGHT} · ${out.fileName})`
+          : `투명 PNG 를 저장했어요 (${STICKER_WIDTH}×${STICKER_HEIGHT} · ${out.fileName})`,
+      );
     } catch {
       setMessage("이미지 저장에 실패했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -364,7 +386,6 @@ export function RunStickerModal({
 
   const active = STICKER_TEMPLATES[index];
   const notice = stickerTemplateNotice(active.id, vm);
-
   return createPortal(
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm"
@@ -386,7 +407,7 @@ export function RunStickerModal({
               📸 스티커 공유
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug font-semibold text-slate-500">
-              사진 위에 얹는 투명 PNG · 좌우로 넘겨 템플릿 8종을 골라요
+              사진 위에 얹는 투명 스티커 · 실제 지도 포스터 — 좌우로 넘겨 템플릿 9종을 골라요
             </p>
           </div>
           <button
@@ -459,7 +480,7 @@ export function RunStickerModal({
           </button>
         </div>
 
-        {/* 하단 점 인디케이터 ●○○○○○○○ */}
+        {/* 하단 점 인디케이터 ●○○○○○○○○ */}
         <div className="mt-2 flex items-center justify-center gap-1.5" data-testid="sticker-dots">
           {STICKER_TEMPLATES.map((t, i) => (
             <button
@@ -478,7 +499,7 @@ export function RunStickerModal({
 
         <div className="mt-1.5 text-center">
           <div className="text-[12.5px] font-extrabold text-slate-800" data-testid="sticker-template-name">
-            {index + 1}/8 · {active.name}
+            {index + 1}/{SLIDE_COUNT} · {active.name}
           </div>
           <div className="text-[11px] font-semibold text-slate-500">{active.sub}</div>
           {notice ? (
@@ -598,7 +619,8 @@ export function RunStickerModal({
           {message}
         </p>
         <p className="mt-1 text-center text-[10.5px] font-semibold text-slate-400">
-          완전 투명 PNG · {STICKER_WIDTH}×{STICKER_HEIGHT} · {stickerFileName(record.dateKey)}
+          {active.id === "mapPoster" ? "지도 포스터 PNG" : "완전 투명 PNG"} · {STICKER_WIDTH}×{STICKER_HEIGHT} ·{" "}
+          {stickerFileName(record.dateKey)}
         </p>
       </div>
     </div>,

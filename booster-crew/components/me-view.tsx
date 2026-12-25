@@ -34,6 +34,14 @@ export type MyRecord = CrewMileageLogRow & {
   avg_hr?: number | null;
   /** 가민 raw_payload 에서 추출한 최대 심박(없으면 null) — 스티커 심박 템플릿용 */
   max_hr?: number | null;
+  /** 가민 raw_payload 에서 추출한 평균 케이던스(spm) — 스티커 케이던스·지도 포스터용 */
+  cadence_spm?: number | null;
+  /** 가민 raw_payload 에서 추출한 활동 칼로리(kcal) */
+  calories_kcal?: number | null;
+  /** 가민 raw_payload 에서 추출한 오르막 상승 누적(m) */
+  elevation_gain_m?: number | null;
+  /** 가민 raw_payload 에서 추출한 내리막 하강 누적(m) */
+  elevation_loss_m?: number | null;
   /** 가민 raw_payload 에서 추출한 랩타임(없으면 빈 배열) */
   laps?: ShareLap[] | null;
   /** 가민 raw_payload.routePoints — GPS 코스 [lat, lng][] (없으면 빈 배열) */
@@ -290,6 +298,10 @@ export function MeView({
       durationSec: r.duration_seconds,
       avgHr: r.avg_hr ?? null,
       maxHr: r.max_hr ?? null,
+      cadenceSpm: r.cadence_spm ?? null,
+      caloriesKcal: r.calories_kcal ?? null,
+      elevationGainM: r.elevation_gain_m ?? null,
+      elevationLossM: r.elevation_loss_m ?? null,
       activityRaw: r.activity_type ?? "",
       source: r.source ?? null,
       laps: r.laps ?? [],

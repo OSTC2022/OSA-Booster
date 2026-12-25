@@ -3,17 +3,21 @@
  *
  *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·배지·코스 선만 그린다 → 배경 α=0.
  *  · 사진 위에 얹는 스티커라서 사진·그라데이션 배경을 절대 칠하지 않는다.
- *  · 텍스트 테마(화이트/블랙) × 포인트 컬러(오렌지/블루/라임) × 템플릿 8종.
+ *  · 예외: 9번 「지도 + 기록 카드」(mapPoster)는 사진 위 스티커가 아니라 그 자체로 완성된 포스터 —
+ *    CartoDB 무료 지도 타일을 1080×1920 전체에 합성한다(타일 실패 시 테마 그라데이션 + 미세 격자로 자동 폴백).
+ *  · 텍스트 테마(화이트/블랙) × 포인트 컬러(오렌지/블루/라임) × 템플릿 9종.
  *  · 타 브랜드 상표·로고·이름 없이 CREWONE 워드마크만 찍는다.
  */
 
 import {
   STICKER_BRAND,
   STICKER_HEIGHT,
+  STICKER_MAP_ATTRIBUTION,
   STICKER_SPLIT_MAX_ROWS,
   STICKER_WIDTH,
   buildStickerViewModel,
   computeSplitLayout,
+  computeStickerMapLayout,
   projectStickerRoute,
   stickerAccentById,
   stickerThemeById,
@@ -24,10 +28,13 @@ import {
   type StickerViewModel,
 } from "@/lib/run-sticker";
 import {
-  STICKER_NO_ROUTE_MESSAGE,
-  STICKER_NO_ROUTE_TITLE,
-  STICKER_NO_SPLIT_MESSAGE,
-  STICKER_NO_SPLIT_TITLE,
+  STICKER_CANVAS_NO_HR_TITLE,
+  STICKER_CANVAS_NO_MAP_SUB,
+  STICKER_CANVAS_NO_MAP_TITLE,
+  STICKER_CANVAS_NO_ROUTE_SUB,
+  STICKER_CANVAS_NO_ROUTE_TITLE,
+  STICKER_CANVAS_NO_SPLIT_SUB,
+  STICKER_CANVAS_NO_SPLIT_TITLE,
 } from "@/lib/run-sticker";
 
 export type RunStickerRenderOptions = {
@@ -243,9 +250,9 @@ function drawVertical(d: Draw): void {
   drawDistanceHero(d, 1000, 250, 64, 900);
   fillBar(d, cx - 60, 1034, 120, 12, d.accent);
 
-  drawText(d, "페이스", cx - 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
+  drawText(d, "PACE", cx - 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
   drawText(d, d.vm.paceText, cx - 192, 1196, { font: `900 52px ${d.body}` });
-  drawText(d, "시간", cx + 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
+  drawText(d, "TIME", cx + 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
   drawText(d, d.vm.clock, cx + 192, 1196, { font: `900 52px ${d.body}` });
 
   drawBrand(d, 1500);
@@ -297,7 +304,7 @@ function drawHeroNumber(d: Draw): void {
   drawText(d, d.vm.dateDot, cx, 620, { font: `800 32px ${d.body}`, color: d.sub, spacing: 4 });
   drawDistanceHero(d, 1040, 420, 96, 940);
   fillBar(d, cx - 80, 1082, 160, 14, d.accent);
-  drawText(d, `페이스 ${d.vm.paceText} · ${d.vm.clock}`, cx, 1190, { font: `800 46px ${d.body}` });
+  drawText(d, `PACE ${d.vm.paceText} · ${d.vm.clock}`, cx, 1190, { font: `800 46px ${d.body}` });
   drawText(d, d.vm.activityLabel, cx, 1256, { font: `700 30px ${d.body}`, color: d.sub, spacing: 2 });
   drawBrand(d, 1500);
 }
@@ -305,6 +312,7 @@ function drawHeroNumber(d: Draw): void {
 /* ── 템플릿 4: 심박 · 강도 포함 ─────────────────────────────── */
 
 function drawWithHr(d: Draw): void {
+  const { ctx } = d;
   const cx = d.W / 2;
   drawText(d, `${d.vm.dateDot} · ${d.vm.activityLabel}`, cx, 620, {
     font: `800 30px ${d.body}`,
@@ -314,9 +322,9 @@ function drawWithHr(d: Draw): void {
   drawDistanceHero(d, 872, 220, 60, 900);
   fillBar(d, cx - 54, 906, 108, 12, d.accent);
 
-  drawText(d, "페이스", cx - 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
+  drawText(d, "PACE", cx - 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
   drawText(d, d.vm.paceText, cx - 192, 1062, { font: `900 52px ${d.body}` });
-  drawText(d, "시간", cx + 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
+  drawText(d, "TIME", cx + 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
   drawText(d, d.vm.clock, cx + 192, 1062, { font: `900 52px ${d.body}` });
 
   if (d.vm.zone && d.vm.avgHrText) {
@@ -328,11 +336,11 @@ function drawWithHr(d: Draw): void {
       padX: 34,
     });
     const hrLine = d.vm.maxHrText
-      ? `평균 심박 ${d.vm.avgHrText} · ${d.vm.maxHrText}`
-      : `평균 심박 ${d.vm.avgHrText}`;
+      ? `AVG HR ${d.vm.avgHrText} · ${d.vm.maxHrText}`
+      : `AVG HR ${d.vm.avgHrText}`;
     drawText(d, hrLine, cx, 1256, { font: `800 34px ${d.body}` });
   } else {
-    drawPill(d, "이 기록엔 심박 데이터가 없어요", cx, 1196, {
+    drawPill(d, STICKER_CANVAS_NO_HR_TITLE, cx, 1196, {
       font: `800 30px ${d.body}`,
       fill: d.panel,
       color: d.fg,
@@ -340,6 +348,12 @@ function drawWithHr(d: Draw): void {
       padX: 34,
       stroke: d.panelStroke,
     });
+  }
+  // 케이던스 · 칼로리 · ↑오르막 / ↓내리막 — 값이 있는 것만 깔끔하게 한 줄 (트레드밀에서도 표시)
+  if (d.vm.extraChips.length > 0) {
+    const extra = d.vm.extraChips.join(" · ");
+    const extraSize = fitSize(ctx, extra, 700, 30, d.body, 920, 20);
+    drawText(d, extra, cx, 1326, { font: `700 ${extraSize}px ${d.body}`, color: d.sub });
   }
   drawBrand(d, 1500);
 }
@@ -382,7 +396,7 @@ function drawRecordCard(d: Draw): void {
   ctx.font = `900 ${dateSize}px ${d.body}`;
   const dateW = ctx.measureText(d.vm.monthDay).width;
   ctx.restore();
-  drawText(d, d.vm.weekdayKo, x + pad + dateW + 22, y + 144, {
+  drawText(d, d.vm.weekdayFullEn, x + pad + dateW + 22, y + 144, {
     font: `800 40px ${d.body}`,
     color: d.sub,
     align: "left",
@@ -416,9 +430,9 @@ function drawRecordCard(d: Draw): void {
 
   // 핵심 수치 3칸
   const cols: { label: string; value: string; dx: number; maxW: number }[] = [
-    { label: "거리", value: d.vm.distanceText, dx: 0, maxW: 270 },
-    { label: "페이스", value: d.vm.paceText, dx: 292, maxW: 250 },
-    { label: "시간", value: d.vm.clock, dx: 566, maxW: 230 },
+    { label: "DISTANCE", value: d.vm.distanceText, dx: 0, maxW: 280 },
+    { label: "PACE", value: d.vm.paceText, dx: 292, maxW: 250 },
+    { label: "TIME", value: d.vm.clock, dx: 566, maxW: 230 },
   ];
   for (const c of cols) {
     drawText(d, c.label, x + pad + c.dx, y + 320, {
@@ -438,8 +452,8 @@ function drawRecordCard(d: Draw): void {
 
   if (d.vm.hasHr && d.vm.avgHrText) {
     const hrLine = d.vm.maxHrText
-      ? `평균 심박 ${d.vm.avgHrText} · ${d.vm.maxHrText}`
-      : `평균 심박 ${d.vm.avgHrText}`;
+      ? `AVG HR ${d.vm.avgHrText} · ${d.vm.maxHrText}`
+      : `AVG HR ${d.vm.avgHrText}`;
     drawText(d, hrLine, x + pad, y + 506, {
       font: `800 30px ${d.body}`,
       color: d.sub,
@@ -490,12 +504,12 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
   const sub =
     kind === "km"
       ? `${d.vm.distanceText} · ${d.vm.dateShort} · ${d.vm.activityLabel}`
-      : `${splits.length > 0 ? `${splits.length}랩` : "랩"} · ${d.vm.distanceText} · ${d.vm.dateShort}`;
+      : `${splits.length > 0 ? `${splits.length} LAPS` : "LAPS"} · ${d.vm.distanceText} · ${d.vm.dateShort}`;
   drawText(d, sub, cx, 400, { font: `800 30px ${d.body}`, color: d.sub, spacing: 1 });
 
   if (splits.length === 0) {
     // 데이터가 없으면 가짜 숫자를 만들지 않는다 — 안내 상태만 깔끔하게
-    drawNoticeBox(d, STICKER_NO_SPLIT_TITLE, STICKER_NO_SPLIT_MESSAGE);
+    drawNoticeBox(d, STICKER_CANVAS_NO_SPLIT_TITLE, STICKER_CANVAS_NO_SPLIT_SUB);
     return;
   }
 
@@ -532,7 +546,7 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
   });
 
   if (hasOverflow && overflowNoteY != null) {
-    drawText(d, `… 외 ${splits.length - STICKER_SPLIT_MAX_ROWS}랩`, cx, overflowNoteY, {
+    drawText(d, `… +${splits.length - STICKER_SPLIT_MAX_ROWS} LAPS`, cx, overflowNoteY, {
       font: `700 26px ${d.body}`,
       color: d.sub,
     });
@@ -564,7 +578,7 @@ function drawRoute(d: Draw): void {
   const shape = projectStickerRoute(d.vm.routePoints, ROUTE_AREA);
   if (!shape) {
     // 트레드밀·좌표 없는 기록 → 가짜 코스를 만들지 않고 안내 상태만
-    drawNoticeBox(d, STICKER_NO_ROUTE_TITLE, STICKER_NO_ROUTE_MESSAGE);
+    drawNoticeBox(d, STICKER_CANVAS_NO_ROUTE_TITLE, STICKER_CANVAS_NO_ROUTE_SUB);
     return;
   }
 
@@ -625,6 +639,300 @@ function drawRoute(d: Draw): void {
   drawBrand(d, 1600);
 }
 
+/* ── 템플릿 9: 지도 + 기록 카드 (포스터 · 실제 지도 타일) ──────── */
+
+type StickerTileEntry = {
+  status: "loading" | "loaded" | "error";
+  img: HTMLImageElement | null;
+  promise: Promise<void>;
+};
+
+/** 타일 캐시 — 같은 URL 은 다시 요청하지 않고, 로드 실패도 기억해 같은 실패를 반복하지 않는다 */
+const stickerTileCache = new Map<string, StickerTileEntry>();
+
+function ensureStickerTile(url: string): StickerTileEntry {
+  const hit = stickerTileCache.get(url);
+  if (hit) return hit;
+  const entry: StickerTileEntry = { status: "loading", img: null, promise: Promise.resolve() };
+  entry.promise = new Promise<void>((resolve) => {
+    if (typeof Image === "undefined") {
+      entry.status = "error";
+      resolve();
+      return;
+    }
+    const img = new Image();
+    // Canvas 가 오염되어 저장(toBlob)이 막히지 않도록 CORS 요청 — 허용하지 않으면 onerror → 폴백 배경이 대신한다
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      entry.img = img;
+      entry.status = img.naturalWidth > 0 ? "loaded" : "error";
+      resolve();
+    };
+    img.onerror = () => {
+      entry.status = "error";
+      resolve();
+    };
+    img.src = url;
+  });
+  stickerTileCache.set(url, entry);
+  return entry;
+}
+
+/** 지도 포스터 타일을 미리 불러온다 — 성공·실패 무관하게 모두 끝나면 resolve(실패 타일은 폴백 배경) */
+export function preloadRunStickerMap(options: Pick<RunStickerRenderOptions, "record" | "theme">): Promise<void> {
+  const layout = computeStickerMapLayout(options.record.routePoints, options.theme);
+  if (!layout) return Promise.resolve();
+  return Promise.all(layout.tiles.map((t) => ensureStickerTile(t.url).promise)).then(() => undefined);
+}
+
+/** 지도 타일이 없거나 실패했을 때의 폴백 — 테마에 맞는 그라데이션 + 미세 격자 + 은은한 블루 글로우 */
+function paintMapFallback(d: Draw): void {
+  const { ctx } = d;
+  const W = d.W;
+  const H = d.H;
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  if (d.theme === "white") {
+    g.addColorStop(0, "#0B1324");
+    g.addColorStop(0.5, "#14233F");
+    g.addColorStop(1, "#0A101E");
+  } else {
+    g.addColorStop(0, "#F5F9FF");
+    g.addColorStop(0.5, "#E4EDFB");
+    g.addColorStop(1, "#F2F6FD");
+  }
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // 미세 그리드 — 지도 도면 느낌의 여백
+  const step = 120;
+  ctx.strokeStyle = d.theme === "white" ? "rgba(148,163,184,0.10)" : "rgba(37,99,235,0.09)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = step / 2; x < W; x += step) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+  }
+  for (let y = step / 2; y < H; y += step) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+
+  const radial = ctx.createRadialGradient(W / 2, H * 0.48, 60, W / 2, H * 0.48, 720);
+  radial.addColorStop(0, d.theme === "white" ? "rgba(37,99,235,0.22)" : "rgba(37,99,235,0.10)");
+  radial.addColorStop(1, "rgba(37,99,235,0)");
+  ctx.fillStyle = radial;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function drawMapPoster(d: Draw): void {
+  const { ctx } = d;
+  const W = d.W;
+  const H = d.H;
+  const cx = W / 2;
+
+  // 0) 폴백 배경 먼저 — 타일이 로드되면 위에 덮이고, 로딩 중·실패(CORS)·타일 없음에도 절대 깨지지 않는다
+  paintMapFallback(d);
+
+  const layout = computeStickerMapLayout(d.vm.routePoints, d.theme);
+  if (!layout) {
+    // 트레드밀·좌표 없는 기록 → 가짜 지도를 만들지 않고 안내 상태만
+    drawNoticeBox(d, STICKER_CANVAS_NO_MAP_TITLE, STICKER_CANVAS_NO_MAP_SUB);
+    return;
+  }
+
+  // 1) 로드된 지도 타일 — 이음매가 생기지 않게 픽셀 경계로 정렬해 그린다
+  for (const t of layout.tiles) {
+    const entry = stickerTileCache.get(t.url);
+    if (!entry || entry.status !== "loaded" || !entry.img) continue;
+    const x0 = Math.floor(t.dx);
+    const y0 = Math.floor(t.dy);
+    const x1 = Math.ceil(t.dx + layout.tileSize);
+    const y1 = Math.ceil(t.dy + layout.tileSize);
+    ctx.drawImage(entry.img, x0, y0, x1 - x0, y1 - y0);
+  }
+
+  // 2) 상단·하단 가독성 그라데이션
+  const topFade = ctx.createLinearGradient(0, 0, 0, 560);
+  topFade.addColorStop(0, d.theme === "white" ? "rgba(2,6,23,0.86)" : "rgba(248,250,255,0.94)");
+  topFade.addColorStop(1, d.theme === "white" ? "rgba(2,6,23,0)" : "rgba(248,250,255,0)");
+  ctx.fillStyle = topFade;
+  ctx.fillRect(0, 0, W, 560);
+  const botFade = ctx.createLinearGradient(0, 1180, 0, H);
+  botFade.addColorStop(0, d.theme === "white" ? "rgba(2,6,23,0)" : "rgba(248,250,255,0)");
+  botFade.addColorStop(0.62, d.theme === "white" ? "rgba(2,6,23,0.72)" : "rgba(248,250,255,0.86)");
+  botFade.addColorStop(1, d.theme === "white" ? "rgba(2,6,23,0.94)" : "rgba(248,250,255,0.96)");
+  ctx.fillStyle = botFade;
+  ctx.fillRect(0, 1180, W, H - 1180);
+
+  // 3) 상단 — 날짜 · 러닝 타입 · CREWONE 워터마크 · 훈련 존 배지
+  drawText(d, d.vm.dateDot, 64, 128, { font: `800 30px ${d.body}`, color: d.sub, align: "left", spacing: 2 });
+  const actSize = fitSize(ctx, d.vm.activityLabel, 900, 68, d.body, 520, 40);
+  drawText(d, d.vm.activityLabel, 64, 214, { font: `900 ${actSize}px ${d.body}`, align: "left" });
+  drawBrand(d, 126, { x: 1016, align: "right", size: 28 });
+  if (d.vm.zone && d.vm.avgHrText) {
+    const zoneLabel = `${d.vm.zone.label} · ${d.vm.zone.percent}%`;
+    ctx.save();
+    ctx.font = `800 27px ${d.body}`;
+    const tw = ctx.measureText(zoneLabel).width;
+    ctx.restore();
+    const pw = Math.min(W - 128, tw + 60);
+    drawPill(d, zoneLabel, 1016 - pw / 2, 212, {
+      font: `800 27px ${d.body}`,
+      fill: d.accent,
+      color: d.onAccent,
+      h: 56,
+      padX: 30,
+    });
+  }
+
+  // 4) 코스 — 글로우 + 헤일로 + 크루원 블루 본선 (Web Mercator → cos(위도) 보정 자동)
+  const pts = layout.points;
+  const halo = d.theme === "white" ? "rgba(226,232,240,0.9)" : "rgba(255,255,255,0.96)";
+  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.65)" : "rgba(15,23,42,0.35)";
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.globalAlpha = 0.5;
+  ctx.shadowColor = d.accent;
+  ctx.shadowBlur = 40;
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = 26;
+  strokeRoutePath(ctx, pts);
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.globalAlpha = 0.96;
+  ctx.strokeStyle = halo;
+  ctx.lineWidth = 34;
+  strokeRoutePath(ctx, pts);
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 4;
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = 17;
+  strokeRoutePath(ctx, pts);
+  ctx.restore();
+
+  // 출발점 — 속이 빈 원(링), 도착점 — 포인트 컬러를 채운 원
+  const start = pts[0];
+  const end = pts[pts.length - 1];
+  ctx.save();
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.strokeStyle = halo;
+  ctx.lineWidth = 28;
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = 12;
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  fillCircle(ctx, end.x, end.y, 27, halo);
+  fillCircle(ctx, end.x, end.y, 18, d.accent);
+  ctx.restore();
+
+  // 5) 하단 플로팅 유리(Glass) 스탯 카드 — 1줄: 거리 · 평균 페이스 · 시간  /  컴팩트 줄: 평균 심박 · 케이던스 · 칼로리 · ↑오르막 / ↓내리막
+  const extraLine = d.vm.extraLine;
+  const barX = 54;
+  const barW = 972;
+  const barH = extraLine ? 276 : 210;
+  const barR = 46;
+  const barBottom = 1722;
+  const barY = barBottom - barH;
+  ctx.save();
+  ctx.shadowColor = "rgba(2,6,23,0.35)";
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 12;
+  roundRectPath(ctx, barX, barY, barW, barH, barR);
+  ctx.fillStyle = d.theme === "white" ? "rgba(15,23,42,0.66)" : "rgba(255,255,255,0.88)";
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  roundRectPath(ctx, barX, barY, barW, barH, barR);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = d.theme === "white" ? "rgba(255,255,255,0.24)" : "rgba(15,23,42,0.10)";
+  ctx.stroke();
+  ctx.restore();
+
+  const stats: Array<{ label: string; value: string }> = [
+    { label: "DISTANCE", value: d.vm.distanceText },
+    { label: "AVG PACE", value: d.vm.paceText },
+    { label: "TIME", value: d.vm.clock },
+  ];
+
+  const padX = 42;
+  const colW = (barW - padX * 2) / stats.length;
+  stats.forEach((s, i) => {
+    const colCx = barX + padX + colW * i + colW / 2;
+    if (i > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = d.panelStroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(barX + padX + colW * i, barY + 48);
+      ctx.lineTo(barX + padX + colW * i, barY + barH - 48);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawText(d, s.label, colCx, barY + 68, {
+      font: `700 25px ${d.body}`,
+      color: d.sub,
+      spacing: 1.5,
+      shadow: false,
+    });
+    const size = fitSize(ctx, s.value, 900, 46, d.body, colW - 18, 24);
+    drawText(d, s.value, colCx, barY + 150, { font: `900 ${size}px ${d.body}`, shadow: false });
+  });
+
+  if (extraLine) {
+    // 컴팩트 줄 — 구분선 아래 한 줄, 폭에 맞춰 글자 크기 자동 축소
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = d.panelStroke;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(barX + padX, barY + 190);
+    ctx.lineTo(barX + barW - padX, barY + 190);
+    ctx.stroke();
+    ctx.restore();
+    const extraSize = fitSize(ctx, extraLine, 700, 27, d.body, barW - padX * 2 - 8, 18);
+    drawText(d, extraLine, cx, barY + 240, {
+      font: `700 ${extraSize}px ${d.body}`,
+      color: d.sub,
+      shadow: false,
+    });
+  }
+
+  // 6) 지도 타일 크레딧 — 아주 작고 단정하게
+  drawText(d, STICKER_MAP_ATTRIBUTION, cx, 1808, {
+    font: `600 22px ${d.body}`,
+    color: d.sub,
+    spacing: 1,
+  });
+}
+
 /* ── 메인 렌더 ─────────────────────────────────────────────── */
 
 export function renderRunSticker(canvas: HTMLCanvasElement, options: RunStickerRenderOptions): void {
@@ -683,6 +991,9 @@ export function renderRunSticker(canvas: HTMLCanvasElement, options: RunStickerR
       break;
     case "route":
       drawRoute(d);
+      break;
+    case "mapPoster":
+      drawMapPoster(d);
       break;
     default:
       drawVertical(d);
