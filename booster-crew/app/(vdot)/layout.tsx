@@ -3,8 +3,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
 /**
- * 관리자 전용 /pace 전용 레이아웃 — (site) 레이아웃과 같은 헤더·푸터를 쓰되,
- * (site)/loading.tsx 스트리밍 경계 밖에 두어 notFound() 가 실제 HTTP 404 로 나가게 한다.
+ * CrewOne 트레이닝 랩(/pace) 전용 레이아웃 — (site) 레이아웃과 같은 헤더·푸터를 쓰되,
+ * (site)/loading.tsx 스트리밍 경계 밖에 두어 비로그인 redirect() 가 실제 HTTP 307 로 나가게 한다.
  */
 export default function VdotLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

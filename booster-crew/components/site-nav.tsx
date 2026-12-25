@@ -10,7 +10,7 @@ import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
 import { LogoutButton } from "@/components/logout-button";
 import { NotificationBell } from "@/components/notification-bell";
 
-type NavItem = { href: string; label: string };
+type NavItem = { href: string; label: string; testId?: string; mobileTestId?: string };
 
 export type SiteNavProps = {
   isLoggedIn: boolean;
@@ -93,12 +93,21 @@ export function SiteNav({
     };
   }, [adminOpen]);
 
+  // CrewOne 트레이닝 랩(/pace) — 로그인한 모든 회원(일반·관리자)에게만 노출하고 비로그인 메뉴에는 두지 않는다.
+  //  모바일 2열: 홈|우리 크루방 · 광장|공식랭킹 · 트레이닝 랩|대항전 · 상점|플랫폼 관리(관리자)
+  const trainingLabItem: NavItem = {
+    href: "/pace",
+    label: "트레이닝 랩",
+    testId: "nav-training-lab",
+    mobileTestId: "mobile-training-lab",
+  };
   const links: NavItem[] = isLoggedIn
     ? pendingCrew
       ? [
           { href: "/home", label: "홈" },
           { href: "/account", label: "계정 설정" },
           { href: "/ranking", label: "공식랭킹" },
+          trainingLabItem,
           { href: "/shop", label: "상점" },
         ]
       : [
@@ -106,6 +115,7 @@ export function SiteNav({
           ...(crewId ? [{ href: `/crews/${crewId}/room`, label: "우리 크루방" }] : []),
           { href: "/lounge", label: "광장" },
           { href: "/ranking", label: "공식랭킹" },
+          trainingLabItem,
           { href: "/board", label: "대항전" },
           { href: "/shop", label: "상점" },
         ]
@@ -141,6 +151,7 @@ export function SiteNav({
               key={l.href}
               href={l.href}
               prefetch
+              data-testid={l.testId}
               className={linkClass(l.href)}
               onClick={() => {
                 setMobileOpen(false);
@@ -187,17 +198,6 @@ export function SiteNav({
                       className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
                     >
                       플랫폼 관리
-                    </Link>
-                  )}
-                  {isPlatformAdmin && (
-                    <Link
-                      role="menuitem"
-                      href="/pace"
-                      data-testid="nav-vdot-detail"
-                      onClick={() => setAdminOpen(false)}
-                      className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
-                    >
-                      📊 VDOT 분석
                     </Link>
                   )}
                   {showCreateCrewLink && (
@@ -393,6 +393,7 @@ export function SiteNav({
                   key={l.href}
                   href={l.href}
                   prefetch
+                  data-testid={l.mobileTestId}
                   onClick={closeMobileSoon}
                   className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
                     isActivePath(pathname, l.href)
@@ -423,18 +424,6 @@ export function SiteNav({
                   }`}
                 >
                   플랫폼 관리
-                </Link>
-              )}
-              {isPlatformAdmin && (
-                <Link
-                  href="/pace"
-                  data-testid="mobile-vdot-detail"
-                  onClick={closeMobileSoon}
-                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
-                    isActivePath(pathname, "/pace") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
-                  }`}
-                >
-                  📊 VDOT 분석
                 </Link>
               )}
               {showCreateCrewLink && (

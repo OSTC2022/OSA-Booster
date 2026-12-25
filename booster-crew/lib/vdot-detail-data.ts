@@ -6,7 +6,7 @@ import { computeVdotTrainingSummary } from "@/lib/training-vdot";
 import type { CrewMemberRow } from "@/lib/types";
 
 /**
- * VDOT · LT1/LT2 상세 분석 (관리자 전용 /pace) 서버 데이터.
+ * CrewOne 트레이닝 랩 (/pace) 서버 데이터 — 로그인한 회원 본인의 기록만 불러온다.
  *
  *  · 가민 기록은 crew_mileage_logs(source='garmin') 의 raw_payload 에서
  *    평균/최대 심박수·평균 페이스·시작 시각을 꺼내 최신순으로 정리한다.

@@ -487,6 +487,7 @@ export default async function HomePage({
             ddayRaces: ddayRaceOptions,
           }}
           coverUploadHref="/account#cover-photo"
+          vdotHref="/pace"
         />
         }
       />

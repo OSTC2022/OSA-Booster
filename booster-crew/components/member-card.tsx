@@ -86,6 +86,7 @@ export function MemberCard({
   nameHref = "/ranking",
   showSocial = true,
   mileageHref = "/me?tab=logs&focus=1",
+  vdotHref = "/pace",
   settings,
   previewMode = false,
 }: {
@@ -112,6 +113,8 @@ export function MemberCard({
   showSocial?: boolean;
   /** 마일리지 박스 클릭 시 이동할 경로(기본: /me 러닝 기록 탭). null 이면 클릭 비활성(타인 카드·미리보기용) */
   mileageHref?: string | null;
+  /** VDOT 박스 클릭 시 이동할 경로(기본: /pace CrewOne 트레이닝 랩). null 이면 클릭 비활성(미리보기용) */
+  vdotHref?: string | null;
   /** 본인 /home MY CARD 전용 ⚙ 내 카드 설정 모달 초기값 — 전달될 때만 ⚙ 버튼이 보인다 (/account 미리보기에는 미전달) */
   settings?: MemberCardSettings;
   /** MY CARD 꾸미기 상단 라이브 미리보기용 — 뒤집기 버튼을 숨기고 링크 이동을 끈다(겉모습만). MY CREW ⚙ 모달 미리보기와 동일하게 'MY CARD' 라벨 줄 없이 p-4 pt-4 · 아바타 44px 로 카드 상단 바로 아래에 원형을 배치한다 */
@@ -121,6 +124,7 @@ export function MemberCard({
   // MY CARD 3칸 링크 → /me focus 모드에서 ← 아이콘으로 원래 누른 화면(/home · /account)으로 바로 돌아오게 from 을 붙인다
   const focusFrom = testIdPrefix.startsWith("account") ? "account" : "home";
   const cardMileageHref = previewMode ? null : mileageHref;
+  const cardVdotHref = previewMode ? null : vdotHref;
   const short = testIdPrefix.replace(/-my-card$/, "-my");
   const tid = {
     flip: testIdPrefix,
@@ -439,42 +443,61 @@ export function MemberCard({
                   );
                 })()}
 
-                {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 */}
-                {hideItem("vdot") ? null : vdot ? (
-                  <Link
-                    href={withFrom("/me?tab=vdot&focus=1", focusFrom)}
-                    data-testid={tid.vdotCard}
-                    className="mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
-                      <MyCardSectionArrow label="훈련 페이스 보기" />
+                {/* 가민 실제 러닝 데이터 기준 VDOT — MY CARD 하단 컴팩트 박스 → CrewOne 트레이닝 랩(/pace) */}
+                {hideItem("vdot") ? null : (() => {
+                  if (vdot) {
+                    const body = (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
+                          <MyCardSectionArrow label="트레이닝 랩 보기" />
+                        </div>
+                        <div className="mt-1.5 flex items-baseline gap-1.5">
+                          <span
+                            data-testid={tid.vdotValue}
+                            className="font-mono text-[26px] leading-none font-extrabold tracking-tight text-blue-700"
+                          >
+                            {vdot.vdotLabel}
+                          </span>
+                          <span className="text-[11.5px] font-extrabold text-blue-600">· {vdot.level}</span>
+                        </div>
+                      </>
+                    );
+                    const cls =
+                      "mt-3 block rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50";
+                    return cardVdotHref ? (
+                      <Link href={cardVdotHref} data-testid={tid.vdotCard} className={cls}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <div data-testid={tid.vdotCard} className={cls}>
+                        {body}
+                      </div>
+                    );
+                  }
+                  const emptyBody = (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
+                        <MyCardSectionArrow label="트레이닝 랩 보기" />
+                      </div>
+                      <div className="mt-1 text-[11.5px] font-bold text-slate-600">
+                        시계 연동 시 최근 러닝 기준 VDOT 자동 계산
+                      </div>
+                    </>
+                  );
+                  const emptyCls =
+                    "mt-3 block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50";
+                  return cardVdotHref ? (
+                    <Link href={cardVdotHref} data-testid={tid.vdotEmpty} className={emptyCls}>
+                      {emptyBody}
+                    </Link>
+                  ) : (
+                    <div data-testid={tid.vdotEmpty} className={emptyCls}>
+                      {emptyBody}
                     </div>
-                    <div className="mt-1.5 flex items-baseline gap-1.5">
-                      <span
-                        data-testid={tid.vdotValue}
-                        className="font-mono text-[26px] leading-none font-extrabold tracking-tight text-blue-700"
-                      >
-                        {vdot.vdotLabel}
-                      </span>
-                      <span className="text-[11.5px] font-extrabold text-blue-600">· {vdot.level}</span>
-                    </div>
-                  </Link>
-                ) : (
-                  <Link
-                    href={withFrom("/me?tab=vdot&focus=1", focusFrom)}
-                    data-testid={tid.vdotEmpty}
-                    className="mt-3 block rounded-2xl border border-dashed border-blue-200 bg-blue-50/70 px-3.5 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-500">VDOT</span>
-                      <MyCardSectionArrow label="훈련 페이스 보기" />
-                    </div>
-                    <div className="mt-1 text-[11.5px] font-bold text-slate-600">
-                      시계 연동 시 최근 러닝 기준 VDOT 자동 계산
-                    </div>
-                  </Link>
-                )}
+                  );
+                })()}
                 </div>
               </div>
             </div>

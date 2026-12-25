@@ -32,13 +32,15 @@ import { buildVdotResultFromVdot } from "@/lib/vdot";
 export type VdotDetailViewProps = {
   runs: VdotDetailRun[];
   vdot: number | null;
-  vdotLevel: string | null;
   vdotHint: string | null;
   checklist: VdotChecklistData;
   defaultRunId: string | null;
   defaultHrMax?: number;
-  memberName: string;
 };
+
+/** 가민 기록이 없는 로그인 회원의 직접 입력 시작값 — 예시값 그대로 두고 거리·시간·심박수를 바로 수정할 수 있다 */
+const SAMPLE_MANUAL_INPUT = { dist: "10.01", min: "46", sec: "13", hr: "121" } as const;
+const TRAINING_LAB_HIGHLIGHTS = ["LT1·LT2 구분", "Sub-Threshold 빌드업", "트레드밀 심박 드리프트 체크"];
 
 type PaceInfo = { fast: number; slow: number; name: string; purpose: string };
 
@@ -312,21 +314,21 @@ function LactateChartSvg({
 export function VdotDetailView({
   runs,
   vdot,
-  vdotLevel,
   vdotHint,
   checklist,
   defaultRunId,
   defaultHrMax = DEFAULT_HR_MAX,
-  memberName,
 }: VdotDetailViewProps) {
   const initialRun = runs.find((r) => r.id === defaultRunId) ?? runs.find((r) => r.avgHr != null) ?? runs[0] ?? null;
+  // 가민 기록이 없는 회원은 「직접 입력」 탭을 기본으로 열고 예시값(10.01km · 46:13 · 121bpm)으로 시작한다
+  const hasGarminRuns = runs.length > 0;
 
-  const [mode, setMode] = useState<"garmin" | "manual">(runs.length > 0 ? "garmin" : "manual");
+  const [mode, setMode] = useState<"garmin" | "manual">(hasGarminRuns ? "garmin" : "manual");
   const [runId, setRunId] = useState<string>(initialRun?.id ?? "");
-  const [manualDist, setManualDist] = useState<string>(initialRun ? String(initialRun.distanceKm) : "10");
-  const [manualMin, setManualMin] = useState<string>(initialRun ? String(Math.floor(initialRun.durationSec / 60)) : "46");
-  const [manualSec, setManualSec] = useState<string>(initialRun ? String(initialRun.durationSec % 60) : "0");
-  const [manualHr, setManualHr] = useState<string>(initialRun?.avgHr != null ? String(initialRun.avgHr) : "");
+  const [manualDist, setManualDist] = useState<string>(initialRun ? String(initialRun.distanceKm) : SAMPLE_MANUAL_INPUT.dist);
+  const [manualMin, setManualMin] = useState<string>(initialRun ? String(Math.floor(initialRun.durationSec / 60)) : SAMPLE_MANUAL_INPUT.min);
+  const [manualSec, setManualSec] = useState<string>(initialRun ? String(initialRun.durationSec % 60) : SAMPLE_MANUAL_INPUT.sec);
+  const [manualHr, setManualHr] = useState<string>(initialRun?.avgHr != null ? String(initialRun.avgHr) : SAMPLE_MANUAL_INPUT.hr);
 
   const [hrMax, setHrMax] = useState<number>(clampHrMax(defaultHrMax));
   const [hrRestStr, setHrRestStr] = useState<string>("");
@@ -479,25 +481,39 @@ export function VdotDetailView({
 
   return (
     <div className="mx-auto w-full max-w-[560px] space-y-6 pb-4" data-testid="vdot-detail">
-      {/* ── 헤더 ───────────────────────────────────────────── */}
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700 ring-1 ring-blue-100">
-            🔒 관리자 전용 · {memberName || "나만"} 보기
-          </span>
-          {vdot != null ? (
-            <span
-              className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-100"
-              data-testid="vdot-badge"
-            >
-              VDOT {vdot.toFixed(1)} · {vdotLevel}
-            </span>
-          ) : null}
+      {/* ── 헤더 — CrewOne 트레이닝 랩 브랜딩 (핵심 강조가 VDOT보다 먼저) ── */}
+      <header className="space-y-2" data-testid="vdot-header">
+        <span
+          className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700 ring-1 ring-blue-100"
+          data-testid="vdot-coach-badge"
+        >
+          전 국가대표 · 현장 코칭 노하우 설계
+        </span>
+        <div className="space-y-0.5">
+          <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-slate-900" data-testid="vdot-title">
+            CrewOne 트레이닝 랩
+          </h1>
+          <p className="text-[14px] font-extrabold text-blue-600" data-testid="vdot-subtitle">
+            역치 · 심박 · 페이스 실전 훈련 설계
+          </p>
         </div>
-        <h1 className="text-[22px] font-extrabold leading-tight tracking-tight text-slate-900">📊 VDOT · LT1/LT2 상세 분석</h1>
-        <p className="text-[13px] leading-relaxed text-slate-500">
-          가민 최근 기록과 최대심박수를 기준으로 심박 구간·LT1/LT2·역치 세션을 한 화면에서 계산해. 이 페이지는 운영자 계정에만 보인다.
+        <p className="text-[12.5px] leading-relaxed text-slate-500" data-testid="vdot-coach-line">
+          전 국가대표 · 현장 코칭 노하우로 디테일하게 설계
         </p>
+        <ul className="flex flex-wrap gap-1.5" data-testid="vdot-highlights" aria-label="트레이닝 랩 핵심">
+          {TRAINING_LAB_HIGHLIGHTS.map((label, i) => (
+            <li
+              key={label}
+              data-testid={`vdot-highlight-${i + 1}`}
+              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-blue-700 ring-1 ring-blue-100 shadow-[var(--shadow-soft)]"
+            >
+              <span aria-hidden="true" className="text-emerald-500">
+                ✓
+              </span>
+              {label}
+            </li>
+          ))}
+        </ul>
       </header>
 
       {/* ── 1. 최근 러닝 기록 분석 ───────────────────────────── */}
@@ -538,6 +554,20 @@ export function VdotDetailView({
             </span>
           </div>
 
+          {!hasGarminRuns ? (
+            <div
+              className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5"
+              data-testid="vdot-garmin-cta"
+            >
+              <p className="min-w-0 text-[11.5px] leading-snug font-semibold text-slate-600">
+                가민을 연동하면 최근 러닝 기록으로 VDOT·훈련 페이스를 자동으로 계산해.
+              </p>
+              <a href="/api/me/garmin/start" className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]">
+                ⌚ 가민 연동하기
+              </a>
+            </div>
+          ) : null}
+
           {mode === "garmin" ? (
             <div className="mt-2.5">
               <label htmlFor="vdot-run-select" className="sr-only">
@@ -567,6 +597,11 @@ export function VdotDetailView({
             </div>
           ) : (
             <div className="mt-2.5 grid grid-cols-2 gap-2" data-testid="vdot-manual-inputs">
+              {!hasGarminRuns ? (
+                <p className="col-span-2 rounded-lg bg-blue-50/70 px-2.5 py-1.5 text-[11px] leading-snug font-semibold text-blue-700" data-testid="vdot-manual-sample-note">
+                  가민 기록이 없어 예시값으로 시작했어. 거리·시간·심박수를 내 기록으로 바꿔 입력하면 바로 계산돼.
+                </p>
+              ) : null}
               <label className="block">
                 <span className="text-[11px] font-bold text-slate-500">훈련 거리 (km)</span>
                 <input
@@ -814,8 +849,13 @@ export function VdotDetailView({
           <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-pace-card">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-[13.5px] font-extrabold text-slate-900">VDOT 페이스 (E · M · T · I · R)</h3>
-              <span className="text-[11px] font-bold text-slate-400" data-testid="vdot-pace-vdot">
-                VDOT {vdotResult.vdotLabel} · {vdotResult.level}
+              <span
+                className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-100"
+                data-testid="vdot-badge"
+              >
+                <span data-testid="vdot-pace-vdot">
+                  VDOT {vdotResult.vdotLabel} · {vdotResult.level}
+                </span>
               </span>
             </div>
             <div className="mt-3 space-y-2">
@@ -1047,9 +1087,20 @@ export function VdotDetailView({
         </div>
       </section>
 
-      <p className="px-1 pt-1 text-center text-[11px] text-slate-400">
-        이 페이지는 운영자(관리자) 계정에만 보여. 다른 회원·비로그인 사용자에게는 메뉴도 페이지도 노출되지 않아.
-      </p>
+      {/* ── 상표권 안전 고지 ───────────────────────────────── */}
+      <footer
+        className="space-y-1.5 border-t border-sky-100 px-1 pt-4 text-center"
+        data-testid="vdot-trademark-notice"
+      >
+        <p className="text-[11px] leading-relaxed text-slate-400">
+          {
+            "페이스 기준값은 공개된 Daniels' Running Formula를 참고했습니다 (VDOT®는 The Run SMART Project, LLC의 등록상표). 심박 구간·LT1/LT2·역치 세션 구성은 전 국가대표 및 현장 코칭 노하우를 바탕으로 설계했습니다."
+          }
+        </p>
+        <p className="text-[10.5px] leading-relaxed text-slate-400">
+          기록·VDOT는 로그인한 본인의 가민 러닝 기록만으로 계산합니다.
+        </p>
+      </footer>
     </div>
   );
 }
