@@ -629,45 +629,85 @@ export function AdminConsole({ crewRows, memberRows, inviteLinks, myCrewId, seas
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-[12px]" data-testid="admin-invite-table">
-              <thead className="text-[11px] text-slate-500">
-                <tr className="border-b border-sky-100">
-                  <th className="py-2 pr-3 font-bold">슬러그</th>
-                  <th className="py-2 pr-3 text-right font-bold">방문수</th>
-                  <th className="py-2 pr-3 text-right font-bold">가입수</th>
-                  <th className="py-2 pr-3 text-right font-bold">전환율</th>
-                  <th className="py-2 pr-3 text-right font-bold">최근 방문 시각</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inviteLinks.map((link) => (
-                  <tr
-                    key={link.slug}
-                    className="border-b border-sky-100 last:border-b-0"
-                    data-testid={`admin-invite-row-${link.slug}`}
-                  >
-                    <td className="py-2.5 pr-3">
-                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 font-mono text-[11.5px] font-bold text-blue-600">
-                        ?from={link.slug}
-                      </span>
-                      <span className="mt-1 block max-w-[260px] truncate font-mono text-[10px] text-slate-400">
-                        {inviteLinkUrl(link.slug)}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-slate-900">{link.visits}</td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">{link.signups}</td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-emerald-700">
-                      {formatInviteConversionRate(link.conversionRate)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right text-slate-500">
-                      {link.lastVisitAt ? formatKstDateTime(link.lastVisitAt) : "—"}
-                    </td>
+          <>
+            {/* 모바일(＜640px): 슬러그 카드 + 방문·가입·전환율·최근 방문을 한 화면에 */}
+            <ul className="space-y-2 sm:hidden" data-testid="admin-invite-cards">
+              {inviteLinks.map((link) => (
+                <li
+                  key={link.slug}
+                  className="rounded-xl border border-sky-100 bg-sky-50/50 p-3"
+                  data-testid={`admin-invite-card-${link.slug}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-blue-50 px-2 py-0.5 font-mono text-[11.5px] font-bold text-blue-600">
+                      ?from={link.slug}
+                    </span>
+                    <span className="min-w-0 truncate font-mono text-[10px] text-slate-400">
+                      {inviteLinkUrl(link.slug)}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-1 text-center">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500">방문수</div>
+                      <div className="font-mono text-[15px] font-extrabold text-slate-900">{link.visits}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500">가입수</div>
+                      <div className="font-mono text-[15px] font-extrabold text-blue-600">{link.signups}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500">전환율</div>
+                      <div className="font-mono text-[15px] font-extrabold text-emerald-700">
+                        {formatInviteConversionRate(link.conversionRate)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-center text-[10.5px] text-slate-500">
+                    최근 방문 {link.lastVisitAt ? formatKstDateTime(link.lastVisitAt) : "—"}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[560px] text-left text-[12px]" data-testid="admin-invite-table">
+                <thead className="text-[11px] text-slate-500">
+                  <tr className="border-b border-sky-100">
+                    <th className="py-2 pr-3 font-bold">슬러그</th>
+                    <th className="py-2 pr-3 text-right font-bold">방문수</th>
+                    <th className="py-2 pr-3 text-right font-bold">가입수</th>
+                    <th className="py-2 pr-3 text-right font-bold">전환율</th>
+                    <th className="py-2 pr-3 text-right font-bold">최근 방문 시각</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {inviteLinks.map((link) => (
+                    <tr
+                      key={link.slug}
+                      className="border-b border-sky-100 last:border-b-0"
+                      data-testid={`admin-invite-row-${link.slug}`}
+                    >
+                      <td className="py-2.5 pr-3">
+                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 font-mono text-[11.5px] font-bold text-blue-600">
+                          ?from={link.slug}
+                        </span>
+                        <span className="mt-1 block max-w-[260px] truncate font-mono text-[10px] text-slate-400">
+                          {inviteLinkUrl(link.slug)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3 text-right font-mono font-bold text-slate-900">{link.visits}</td>
+                      <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">{link.signups}</td>
+                      <td className="py-2.5 pr-3 text-right font-mono font-bold text-emerald-700">
+                        {formatInviteConversionRate(link.conversionRate)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right text-slate-500">
+                        {link.lastVisitAt ? formatKstDateTime(link.lastVisitAt) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
