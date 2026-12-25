@@ -639,7 +639,7 @@ function drawRacePass(d: Draw): void {
   ctx.lineTo(left + r, bottom);
   ctx.arcTo(left, bottom, left, bottom - r, r);
   ctx.lineTo(left, cy + notch);
-  ctx.arc(left, cy, notch, Math.PI / 2, Math.PI * 1.5, false);
+  ctx.arc(left, cy, notch, Math.PI / 2, -Math.PI / 2, true);
   ctx.lineTo(left, top + r);
   ctx.arcTo(left, top, left + r, top, r);
   ctx.closePath();
