@@ -8,6 +8,7 @@ import { BadgeCollection } from "@/components/badge-collection";
 import { BackButton } from "@/components/back-button";
 import { CrewModal } from "@/components/crew-modal";
 import { MeCardSlider } from "@/components/me-card-slider";
+import { RunStickerModal } from "@/components/run-sticker-modal";
 import { ShareCardStudio } from "@/components/share-card-studio";
 import type { MemberBadgeResult } from "@/lib/badges";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
@@ -20,6 +21,7 @@ import {
   categoryLabel,
 } from "@/lib/rules";
 import { buildShareRecord, type ShareLap, type ShareRecord } from "@/lib/share-card";
+import { buildStickerRecord } from "@/lib/run-sticker";
 import {
   GARMIN_BACKFILL_TONE_CLASS,
   garminBackfillStatusInfo,
@@ -30,6 +32,8 @@ import type { CrewMileageLogRow } from "@/lib/types";
 export type MyRecord = CrewMileageLogRow & {
   /** 가민 raw_payload 에서 추출한 평균 심박(없으면 null) */
   avg_hr?: number | null;
+  /** 가민 raw_payload 에서 추출한 최대 심박(없으면 null) — 스티커 심박 템플릿용 */
+  max_hr?: number | null;
   /** 가민 raw_payload 에서 추출한 랩타임(없으면 빈 배열) */
   laps?: ShareLap[] | null;
 };
@@ -265,6 +269,30 @@ export function MeView({
     () => records.map((r) => buildShareRecord(r)),
     [records],
   );
+
+  // 투명 PNG 오버레이 스티커 공유 모달 — 기록 목록의 📸 버튼마다 그 기록으로 연다
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [stickerRecordId, setStickerRecordId] = useState<string | null>(null);
+  const openSticker = useCallback((id: string | null) => {
+    setStickerRecordId(id);
+    setStickerOpen(true);
+  }, []);
+  const closeSticker = useCallback(() => setStickerOpen(false), []);
+  const stickerRecord = useMemo(() => {
+    const r = records.find((x) => x.id === stickerRecordId) ?? records[0];
+    if (!r) return null;
+    return buildStickerRecord({
+      id: r.id,
+      dateKey: String(r.activity_date ?? "").slice(0, 10),
+      distanceKm: r.distance_km,
+      durationSec: r.duration_seconds,
+      avgHr: r.avg_hr ?? null,
+      maxHr: r.max_hr ?? null,
+      activityRaw: r.activity_type ?? "",
+      source: r.source ?? null,
+      laps: r.laps ?? [],
+    });
+  }, [records, stickerRecordId]);
 
   // 개인 기록은 종목 구분 없이 모두 실제 거리 그대로 마일리지에 반영된다 (시즌 룰은 시즌 점수에만 적용)
   const allowedCategories = [...ACTIVITY_CATEGORIES];
@@ -524,6 +552,16 @@ export function MeView({
                 className="shrink-0 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-extrabold text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
               >
                 공유
+              </button>
+              <button
+                type="button"
+                data-testid="record-sticker-button"
+                onClick={() => openSticker(log.id)}
+                aria-label="이 기록을 투명 PNG 스티커로 공유"
+                title="투명 PNG 스티커로 공유"
+                className="shrink-0 rounded-lg border border-sky-200 bg-white px-1.5 py-1 text-[11px] leading-none text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
+              >
+                📸
               </button>
               {log.source === "manual" && (
                 <button
@@ -1364,6 +1402,15 @@ export function MeView({
         badges={badges}
         isAdmin={isAdmin}
         onClose={closeShare}
+      />
+
+      {/* 투명 PNG 오버레이 스티커 공유 모달 */}
+      <RunStickerModal
+        key={stickerOpen ? (stickerRecordId ?? "open") : "closed"}
+        open={stickerOpen}
+        record={stickerRecord}
+        memberName={member.name}
+        onClose={closeSticker}
       />
     </div>
   );

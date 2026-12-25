@@ -9,7 +9,7 @@ import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { resolveReturnTo } from "@/lib/return-to";
-import { extractAvgHrFromRaw, extractLapsFromRaw, type ShareLap } from "@/lib/share-card";
+import { extractAvgHrFromRaw, extractLapsFromRaw, extractMaxHrFromRaw, type ShareLap } from "@/lib/share-card";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getSuuntoConfig } from "@/lib/suunto";
@@ -293,6 +293,7 @@ export default async function MePage({
       return {
         ...rest,
         avg_hr: extractAvgHrFromRaw(raw_payload),
+        max_hr: extractMaxHrFromRaw(raw_payload),
         laps,
       };
     },

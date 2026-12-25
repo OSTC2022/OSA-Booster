@@ -180,6 +180,23 @@ export function extractAvgHrFromRaw(raw: unknown): number | null {
   return null;
 }
 
+/** 가민 activity 요약(raw_payload)에서 최대 심박을 꺼낸다 (스티커 심박 템플릿용) */
+export function extractMaxHrFromRaw(raw: unknown): number | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const direct = pickNum(obj, [
+    "maxHR",
+    "maxHr",
+    "max_hr",
+    "maxHeartRateInBeatsPerMinute",
+    "maxHeartRate",
+  ]);
+  if (direct !== null && direct > 30 && direct < 260) return Math.round(direct);
+  const nested = obj.summary ?? obj.activitySummary;
+  if (nested && typeof nested === "object") return extractMaxHrFromRaw(nested);
+  return null;
+}
+
 const LAP_ARRAY_KEYS = [
   "laps",
   "lapDTOs",

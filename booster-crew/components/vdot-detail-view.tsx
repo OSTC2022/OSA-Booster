@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { VdotChecklistData, VdotDetailRun } from "@/lib/vdot-detail-data";
 import {
@@ -38,6 +38,8 @@ import {
   type StoredHrSettings,
 } from "@/lib/vdot-hr-zones";
 import { buildVdotResultFromVdot, formatRaceTime } from "@/lib/vdot";
+import { RunStickerModal } from "@/components/run-sticker-modal";
+import { buildStickerRecord } from "@/lib/run-sticker";
 
 export type VdotDetailViewProps = {
   /** 로그인한 회원 id — localStorage 심박 설정을 계정별로 분리하는 데 쓴다 */
@@ -466,6 +468,9 @@ export function VdotDetailView({
     persistHrSettings({ hrMax, hrRestStr, useKarvonen: !useKarvonen });
   };
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  // 투명 PNG 스티커 공유 모달 — 지금 선택한 가민 러닝 기록 기준
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const closeSticker = useCallback(() => setStickerOpen(false), [setStickerOpen]);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const garminMaxHrSuggest = normalizeGarminMaxHr(garminMaxHr);
 
@@ -481,6 +486,23 @@ export function VdotDetailView({
   const karv = karvonenActive(hrMax, hrRest, useKarvonen);
 
   const garminRun = mode === "garmin" ? (runs.find((r) => r.id === runId) ?? null) : null;
+  const stickerRecord = useMemo(
+    () =>
+      garminRun
+        ? buildStickerRecord({
+            id: garminRun.id,
+            dateKey: garminRun.dateKey,
+            distanceKm: garminRun.distanceKm,
+            durationSec: garminRun.durationSec,
+            paceSecPerKm: garminRun.paceSecPerKm,
+            avgHr: garminRun.avgHr,
+            maxHr: garminRun.maxHr,
+            activityLabel: garminRun.activityLabel,
+            laps: garminRun.laps ?? [],
+          })
+        : null,
+    [garminRun],
+  );
 
   const manualDistNum = Number(manualDist);
   const manualDistValid =
@@ -813,9 +835,22 @@ export function VdotDetailView({
                 ))}
               </select>
               {garminRun ? (
-                <div className="mt-1.5 text-[11px] font-semibold text-slate-400" data-testid="vdot-run-meta">
-                  {garminRun.dateLabel}
-                  {garminRun.deviceName ? ` · ${garminRun.deviceName}` : ""}
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 text-[11px] font-semibold text-slate-400" data-testid="vdot-run-meta">
+                    {garminRun.dateLabel}
+                    {garminRun.deviceName ? ` · ${garminRun.deviceName}` : ""}
+                  </div>
+                  {stickerRecord ? (
+                    <button
+                      type="button"
+                      data-testid="vdot-sticker-button"
+                      onClick={() => setStickerOpen(true)}
+                      aria-label="이 러닝을 투명 PNG 스티커로 공유"
+                      className="shrink-0 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] leading-none font-extrabold text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
+                    >
+                      📸 스티커 공유
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -1506,6 +1541,15 @@ export function VdotDetailView({
           기록·VDOT는 로그인한 본인의 가민 러닝 기록만으로 계산합니다.
         </p>
       </footer>
+
+      {/* 투명 PNG 오버레이 스티커 공유 모달 (선택한 가민 러닝 기록 기준) */}
+      <RunStickerModal
+        key={stickerOpen ? (garminRun?.id ?? "open") : "closed"}
+        open={stickerOpen}
+        record={stickerRecord}
+        hrMax={hrMax}
+        onClose={closeSticker}
+      />
     </div>
   );
 }
