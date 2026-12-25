@@ -19,13 +19,21 @@ import {
   type StickerTextThemeId,
 } from "@/lib/run-sticker";
 
-const CHECKER_STYLE: React.CSSProperties = {
-  backgroundColor: "#f1f5f9",
-  backgroundImage:
-    "linear-gradient(45deg,#cbd5e1 25%,transparent 25%),linear-gradient(-45deg,#cbd5e1 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#cbd5e1 75%),linear-gradient(-45deg,transparent 75%,#cbd5e1 75%)",
-  backgroundSize: "18px 18px",
-  backgroundPosition: "0 0,0 9px,9px -9px,-9px 0",
-};
+/**
+ * 미리보기 체크보드 — CSS 배경일 뿐 실제 저장 PNG(canvas → toBlob)는 항상 완전 투명(α=0)이다.
+ *  · 텍스트: 블랙 → 밝은 체크보드(기존)
+ *  · 텍스트: 화이트 → 어두운 다크 슬레이트 체크보드 (흰 글자가 밝은 배경에 묻혀 빈 화면처럼 보이지 않게)
+ */
+function checkerStyle(dark: boolean): React.CSSProperties {
+  const base = dark ? "#1e2430" : "#f1f5f9";
+  const tile = dark ? "#283142" : "#cbd5e1";
+  return {
+    backgroundColor: base,
+    backgroundImage: `linear-gradient(45deg,${tile} 25%,transparent 25%),linear-gradient(-45deg,${tile} 25%,transparent 25%),linear-gradient(45deg,transparent 75%,${tile} 75%),linear-gradient(-45deg,transparent 75%,${tile} 75%)`,
+    backgroundSize: "18px 18px",
+    backgroundPosition: "0 0,0 9px,9px -9px,-9px 0",
+  };
+}
 
 const SLIDE_COUNT = STICKER_TEMPLATES.length;
 
@@ -68,7 +76,7 @@ function triggerDownload(blob: Blob, fileName: string): void {
  * 크루원 투명 PNG 오버레이 스티커 공유 모달 (순수 클라이언트 Canvas · 추가 비용 0)
  *
  *  · 1080×1920(인스타 스토리 9:16) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
- *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○○) 템플릿 9종 — 양 끝은 무한 순환(1↔9).
+ *  · 체크보드 미리보기(화이트 텍스트=다크 슬레이트 · 블랙 텍스트=밝은 체크) + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○○) 템플릿 9종 — 양 끝은 무한 순환(1↔9).
  *  · 9번「지도 + 기록 카드」는 CartoDB 지도 타일을 비동기 로드해 포스터로 합성(실패 시 자동 폴백 배경).
  *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(블루/오렌지/라임 · 기본 블루).
  *  · 다운로드 · 이미지 클립보드 복사 · Web Share 시트(미지원 시 다운로드 폴백).
@@ -441,7 +449,8 @@ export function RunStickerModal({
                 >
                   <div
                     className="relative mx-auto aspect-[9/16] w-full max-w-[282px] overflow-hidden rounded-2xl ring-1 ring-slate-200"
-                    style={CHECKER_STYLE}
+                    style={checkerStyle(theme === "white")}
+                    data-preview-bg={theme === "white" ? "dark" : "light"}
                     data-testid={s.isClone ? `sticker-clone-preview-${t.id}` : `sticker-preview-${t.id}`}
                   >
                     <canvas
