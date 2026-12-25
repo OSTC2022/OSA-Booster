@@ -7,8 +7,11 @@
  *  · 정기런: crew_training_days.is_regular_run
  */
 import {
+  expandCrewEventRecurrence,
+  isCrewEventRecurrence,
   isCrewEventType,
   monthRangeOf,
+  nextCrewEventOccurrenceOnOrAfter,
   parseCrewDdaySetting,
   resolveCrewDday,
   type CrewCalendarEventItem,
@@ -19,6 +22,7 @@ import {
   type CrewDday,
   type CrewDdayCandidate,
   type CrewDdaySetting,
+  type CrewEventRecurrence,
 } from "@/lib/crew-events";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getMembersByCrew } from "@/lib/data";
@@ -249,24 +253,28 @@ async function loadCrewRaceItems(
   );
 }
 
-/** 한 달치 크루방 캘린더 데이터 */
+/** 한 달치 크루방 캘린더 데이터
+ *  · 반복 일정은 원본 1행을 이 달의 날짜들로 펼쳐서 events 에 넣는다(같은 id · dateKey 는 회차 날짜, seriesDateKey 는 시작일)
+ *  · opts.publicView: 공개 공유 링크(/cal/{token}) — 크루원 이름·대회 참가자·작성자 등 개인정보를 모두 뺀다
+ */
 export async function loadCrewCalendarMonth(
-  crew: Pick<CrewRow, "id" | "card_customization">,
+  crew: Pick<CrewRow, "id" | "card_customization"> & { name?: string | null },
   rawMonthKey: string | null | undefined,
-  opts?: { canManage?: boolean },
+  opts?: { canManage?: boolean; publicView?: boolean },
 ): Promise<CrewCalendarMonth> {
   const db = getDb();
+  const publicView = opts?.publicView === true;
   const todayKey = todayKstDateKey();
   const monthKey = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonthKey ?? "") ? (rawMonthKey as string) : todayKey.slice(0, 7);
   const { start: from, end: to } = monthRangeOf(monthKey);
 
   const [members, eventsRes, regularRes] = await Promise.all([
-    loadMemberLites(crew.id),
+    publicView ? Promise.resolve([] as MemberLite[]) : loadMemberLites(crew.id),
+    // 반복 일정은 시작일이 이 달보다 이전이어도 이 달에 회차가 있을 수 있어 event_date <= 말일 까지 읽고 JS에서 펼친다
     db
       .from("crew_events")
       .select("*")
       .eq("crew_id", crew.id)
-      .gte("event_date", from)
       .lte("event_date", to)
       .order("event_date", { ascending: true })
       .order("created_at", { ascending: true }),
@@ -283,7 +291,7 @@ export async function loadCrewCalendarMonth(
   if (eventsRes.error) console.error("[crew-events] month events", eventsRes.error.message);
   if (regularRes.error) console.error("[crew-events] month regular runs", regularRes.error.message);
 
-  const races = await loadCrewRaceItems(crew.id, members, { from, to });
+  const races = publicView ? [] : await loadCrewRaceItems(crew.id, members, { from, to });
   const memberNameById = new Map(members.map((m) => [m.id, m.name]));
 
   type EventRow = {
@@ -295,20 +303,39 @@ export async function loadCrewCalendarMonth(
     location: string | null;
     memo: string | null;
     is_pinned_dday: boolean;
+    is_regular_run?: boolean | null;
+    recurrence?: string | null;
+    recurrence_until?: string | null;
     created_by: string | null;
   };
-  const events: CrewCalendarEventItem[] = ((eventsRes.data ?? []) as EventRow[]).map((row) => ({
-    id: row.id,
-    title: row.title,
-    eventType: isCrewEventType(row.event_type) ? row.event_type : "기타",
-    dateKey: String(row.event_date ?? "").slice(0, 10),
-    startTime: (row.start_time ?? "").trim() || null,
-    location: (row.location ?? "").trim() || null,
-    memo: (row.memo ?? "").trim() || null,
-    isPinnedDday: row.is_pinned_dday === true,
-    createdBy: row.created_by ?? null,
-    createdByName: row.created_by ? memberNameById.get(row.created_by) ?? null : null,
-  }));
+  const events: CrewCalendarEventItem[] = [];
+  for (const row of ((eventsRes.data ?? []) as EventRow[])) {
+    const seriesDateKey = String(row.event_date ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(seriesDateKey)) continue;
+    const recurrence: CrewEventRecurrence = isCrewEventRecurrence(row.recurrence) ? row.recurrence : "none";
+    const untilRaw = row.recurrence_until ? String(row.recurrence_until).slice(0, 10) : null;
+    const recurrenceUntil = recurrence !== "none" && untilRaw && /^\d{4}-\d{2}-\d{2}$/.test(untilRaw) ? untilRaw : null;
+    const occurrenceDates = expandCrewEventRecurrence(seriesDateKey, recurrence, recurrenceUntil, from, to);
+    for (const dateKey of occurrenceDates) {
+      events.push({
+        id: row.id,
+        title: row.title,
+        eventType: isCrewEventType(row.event_type) ? row.event_type : "기타",
+        dateKey,
+        seriesDateKey,
+        startTime: (row.start_time ?? "").trim() || null,
+        location: (row.location ?? "").trim() || null,
+        memo: (row.memo ?? "").trim() || null,
+        isPinnedDday: row.is_pinned_dday === true,
+        isRegularRun: row.is_regular_run === true,
+        recurrence,
+        recurrenceUntil,
+        createdBy: publicView ? null : row.created_by ?? null,
+        createdByName: publicView || !row.created_by ? null : memberNameById.get(row.created_by) ?? null,
+      });
+    }
+  }
+  events.sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.title.localeCompare(b.title, "ko"));
 
   type RegularRow = {
     id: string;
@@ -331,6 +358,7 @@ export async function loadCrewCalendarMonth(
 
   return {
     crewId: crew.id,
+    crewName: crew.name ?? undefined,
     monthKey,
     from,
     to,
@@ -340,6 +368,7 @@ export async function loadCrewCalendarMonth(
     regularRuns,
     pinnedEventId,
     canManage: opts?.canManage === true,
+    publicView,
   };
 }
 
@@ -362,9 +391,10 @@ export async function loadCrewDdayContext(
     loadMemberLites(crew.id),
     db
       .from("crew_events")
-      .select("id, title, event_date, is_pinned_dday")
+      .select("id, title, event_date, is_pinned_dday, recurrence, recurrence_until")
       .eq("crew_id", crew.id)
-      .gte("event_date", todayKey)
+      // 다가오는 일정 + 지난 시작일의 반복 일정(다음 회차가 오늘 이후일 수 있음)
+      .or(`recurrence.neq.none,event_date.gte.${todayKey}`)
       .order("event_date", { ascending: true })
       .order("created_at", { ascending: true }),
     db
@@ -382,14 +412,25 @@ export async function loadCrewDdayContext(
 
   const upcomingRaces = await loadCrewRaceItems(crew.id, members, { from: todayKey, to: "9999-12-31" });
 
-  const events = ((eventsRes.data ?? []) as { id: string; title: string; event_date: string; is_pinned_dday: boolean }[]).map(
-    (row) => ({
-      id: row.id,
-      title: row.title,
-      dateKey: String(row.event_date ?? "").slice(0, 10),
-      pinned: row.is_pinned_dday === true,
-    }),
-  );
+  type DdayEventRow = {
+    id: string;
+    title: string;
+    event_date: string;
+    is_pinned_dday: boolean;
+    recurrence?: string | null;
+    recurrence_until?: string | null;
+  };
+  const events = ((eventsRes.data ?? []) as DdayEventRow[])
+    .map((row) => {
+      const startDate = String(row.event_date ?? "").slice(0, 10);
+      const recurrence: CrewEventRecurrence = isCrewEventRecurrence(row.recurrence) ? row.recurrence : "none";
+      const until = row.recurrence_until ? String(row.recurrence_until).slice(0, 10) : null;
+      const dateKey = nextCrewEventOccurrenceOnOrAfter(startDate, recurrence, until, todayKey);
+      if (!dateKey) return null;
+      return { id: row.id, title: row.title, dateKey, pinned: row.is_pinned_dday === true };
+    })
+    .filter((e): e is { id: string; title: string; dateKey: string; pinned: boolean } => e !== null)
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.title.localeCompare(b.title, "ko"));
   const regularRuns = ((regularRes.data ?? []) as { id: string; schedule_date: string; training_summary: string | null }[]).map(
     (row) => ({
       id: row.id,
@@ -462,8 +503,8 @@ export async function loadCrewDdayMap(
     const [eventsRes, regularRes, signupsRes, pinsRes, crewRaceRes] = await Promise.all([
       db
         .from("crew_events")
-        .select("id, crew_id, title, event_date, is_pinned_dday")
-        .gte("event_date", todayKey),
+        .select("id, crew_id, title, event_date, is_pinned_dday, recurrence, recurrence_until")
+        .or(`recurrence.neq.none,event_date.gte.${todayKey}`),
       db
         .from("crew_training_days")
         .select("id, crew_id, schedule_date, training_summary")
@@ -491,13 +532,26 @@ export async function loadCrewDdayMap(
     if (crewRaceRes.error) console.error("[crew-events] dday map crew races", crewRaceRes.error.message);
 
     const eventsByCrew = new Map<string, { id: string; title: string; dateKey: string; pinned: boolean }[]>();
-    for (const row of ((eventsRes.data ?? []) as { id: string; crew_id: string; title: string; event_date: string; is_pinned_dday: boolean }[])) {
+    for (const row of ((eventsRes.data ?? []) as {
+      id: string;
+      crew_id: string;
+      title: string;
+      event_date: string;
+      is_pinned_dday: boolean;
+      recurrence?: string | null;
+      recurrence_until?: string | null;
+    }[])) {
       if (!crewIds.has(row.crew_id)) continue;
+      const startDate = String(row.event_date ?? "").slice(0, 10);
+      const recurrence: CrewEventRecurrence = isCrewEventRecurrence(row.recurrence) ? row.recurrence : "none";
+      const until = row.recurrence_until ? String(row.recurrence_until).slice(0, 10) : null;
+      const dateKey = nextCrewEventOccurrenceOnOrAfter(startDate, recurrence, until, todayKey);
+      if (!dateKey) continue;
       const list = eventsByCrew.get(row.crew_id) ?? [];
       list.push({
         id: row.id,
         title: row.title,
-        dateKey: String(row.event_date ?? "").slice(0, 10),
+        dateKey,
         pinned: row.is_pinned_dday === true,
       });
       eventsByCrew.set(row.crew_id, list);

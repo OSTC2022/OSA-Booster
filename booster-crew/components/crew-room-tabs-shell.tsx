@@ -36,6 +36,7 @@ export function CrewRoomTabsShell({
   if (pathname.endsWith("/training")) active = "training";
   else if (pathname.endsWith("/marathon")) active = "marathon";
   else if (pathname.endsWith("/calendar")) active = "calendar";
+  else if (pathname.endsWith("/votes")) active = "votes";
   else if (pathname.endsWith("/challenge")) active = "challenge";
   else {
     // 크루방(/crews/[id]/room) — ?tab= 이 없으면 운영진이 저장한 순서의 맨 앞 탭

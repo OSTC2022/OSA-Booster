@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { CrewCalendarBoard } from "@/components/crew-calendar-board";
 import { getSession, isCrewAdmin, isPendingCrewMember, isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
+import { getCrewCalendarShare } from "@/lib/crew-calendar-share";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { isCalendarMonthKey, parseCrewDdaySetting } from "@/lib/crew-events";
 import { loadCrewCalendarMonth, loadCrewDdayContext } from "@/lib/crew-events-server";
@@ -75,9 +76,10 @@ export default async function CrewCalendarPage({
   const canManage = isCrewAdmin(viewer) || isPlatformAdmin(viewer);
   const ddaySetting = parseCrewDdaySetting(parseCrewCardCustomization(crew.card_customization).ddaySetting);
 
-  const [initialMonth, ddayContext] = await Promise.all([
+  const [initialMonth, ddayContext, share] = await Promise.all([
     loadCrewCalendarMonth(crew, monthParam, { canManage }),
     loadCrewDdayContext(crew),
+    getCrewCalendarShare(crew.id),
   ]);
 
   return (
@@ -86,6 +88,8 @@ export default async function CrewCalendarPage({
         initialMonth={initialMonth}
         initialDdaySetting={ddaySetting}
         initialDday={ddayContext.dday}
+        initialShareToken={share?.token ?? null}
+        canManageShare={canManage}
       />
     </div>
   );

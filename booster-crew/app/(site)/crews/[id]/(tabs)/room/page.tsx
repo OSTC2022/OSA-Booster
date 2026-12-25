@@ -168,6 +168,7 @@ export default async function CrewRoomPage({
   if (activeTab === "training") redirect(`/crews/${crew.id}/training`);
   if (activeTab === "marathon") redirect(`/crews/${crew.id}/marathon`);
   if (activeTab === "calendar") redirect(`/crews/${crew.id}/calendar`);
+  if (activeTab === "votes") redirect(`/crews/${crew.id}/votes`);
   if (activeTab === "challenge") redirect(`/crews/${crew.id}/challenge`);
 
   const base = `/crews/${crew.id}/room`;

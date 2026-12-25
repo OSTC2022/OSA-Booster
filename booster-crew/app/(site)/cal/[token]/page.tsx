@@ -1,0 +1,142 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+
+import { CrewCalendarBoard } from "@/components/crew-calendar-board";
+import { getSession } from "@/lib/auth";
+import { resolveCrewCalendarShareByToken } from "@/lib/crew-calendar-share";
+import { isCalendarMonthKey } from "@/lib/crew-events";
+import { loadCrewCalendarMonth } from "@/lib/crew-events-server";
+import {
+  SITE_LOCALE,
+  SITE_NAME,
+  SITE_NAME_EN,
+  SITE_OG_IMAGE,
+  SITE_OG_IMAGE_ALT,
+  SITE_OG_IMAGE_HEIGHT,
+  SITE_OG_IMAGE_WIDTH,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site-brand";
+
+export const dynamic = "force-dynamic";
+
+const getShared = cache(async (token: string) => resolveCrewCalendarShareByToken(token));
+
+type PageProps = {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ month?: string }>;
+};
+
+/** 카톡·문자 미리보기 — `[크루명] 크루 캘린더` */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { token } = await params;
+  const found = await getShared(token);
+  if (!found) {
+    return {
+      title: "크루 캘린더",
+      description: "공유 크루 캘린더 링크를 찾을 수 없습니다.",
+      alternates: { canonical: "/" },
+    };
+  }
+  const { crew, share } = found;
+  const title = `${crew.name} 캘린더`;
+  const description = "크루 일정과 정기런을 한 눈에 — 로그인 없이 보는 크루원 공유 캘린더";
+  const url = `${SITE_URL}/cal/${share.token}`;
+  return {
+    title: `${title} · ${SITE_NAME}`,
+    description,
+    // 추측 불가능한 공유 토큰 페이지 — 검색엔진 색인은 막고 카톡·문자 미리보기만 허용
+    robots: { index: false, follow: false },
+    alternates: { canonical: `/cal/${share.token}` },
+    openGraph: {
+      title: `${title} · ${SITE_TITLE}`,
+      description,
+      url,
+      siteName: SITE_NAME_EN,
+      locale: SITE_LOCALE,
+      type: "website",
+      images: [
+        {
+          url: SITE_OG_IMAGE,
+          width: SITE_OG_IMAGE_WIDTH,
+          height: SITE_OG_IMAGE_HEIGHT,
+          alt: SITE_OG_IMAGE_ALT,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} · ${SITE_NAME}`,
+      description,
+      images: [SITE_OG_IMAGE],
+    },
+  };
+}
+
+/**
+ * 공개 크루 캘린더 — `/cal/{token}`
+ *  · 크루방 캘린더의 [🔗 링크 복사] 로 만든 공유 링크 · 로그인 없이 열람(읽기 전용)
+ *  · 크루 일정(제목·종류·날짜·시간·장소·메모·반복·정기런) + 정기런만 공개
+ *    — 작성자 이름 · 크루원 이름 · 대회 참가자 명단은 표시하지 않는다
+ *  · 달 이동(< > · 좌우 스와이프 · 오늘)은 GET /api/public/calendar/{token}?month=YYYY-MM
+ */
+export default async function SharedCrewCalendarPage({ params, searchParams }: PageProps) {
+  const [{ token }, sp, session] = await Promise.all([params, searchParams, getSession()]);
+  const found = await getShared(token);
+  if (!found) notFound();
+  const { crew } = found;
+  const monthParam = isCalendarMonthKey(sp.month) ? sp.month : null;
+
+  const initialMonth = await loadCrewCalendarMonth(
+    { id: crew.id, card_customization: crew.card_customization, name: crew.name },
+    monthParam,
+    { canManage: false, publicView: true },
+  );
+
+  const loginHref = `/login?next=${encodeURIComponent(`/crews/${crew.id}/calendar`)}`;
+
+  return (
+    <div className="space-y-4" data-testid="shared-calendar-page">
+      <div
+        className="panel flex flex-wrap items-center justify-between gap-2 p-3.5"
+        data-testid="shared-calendar-guest-banner"
+      >
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-extrabold text-slate-900">
+            {crew.name} · 크루 캘린더
+          </p>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+            로그인 없이 볼 수 있는 공유 캘린더예요. 크루 일정과 정기런 일정이 표시되며, 크루원 이름·참가자 명단은
+            공개되지 않습니다.
+          </p>
+        </div>
+        {session ? (
+          <Link
+            href={`/crews/${crew.id}/calendar`}
+            data-testid="shared-calendar-room-link"
+            className="btn-primary !h-9 !px-3.5 !py-0 !text-[12.5px]"
+          >
+            크루방 캘린더로 가기 →
+          </Link>
+        ) : (
+          <Link
+            href={loginHref}
+            data-testid="shared-calendar-login-button"
+            className="btn-primary !h-9 !px-3.5 !py-0 !text-[12.5px]"
+          >
+            🔑 로그인하고 크루방 가기
+          </Link>
+        )}
+      </div>
+
+      <CrewCalendarBoard
+        initialMonth={initialMonth}
+        initialDdaySetting={{ enabled: false, sourceType: "auto" }}
+        initialDday={null}
+        publicToken={token}
+      />
+    </div>
+  );
+}
