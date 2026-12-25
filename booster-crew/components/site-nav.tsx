@@ -189,6 +189,17 @@ export function SiteNav({
                       플랫폼 관리
                     </Link>
                   )}
+                  {isPlatformAdmin && (
+                    <Link
+                      role="menuitem"
+                      href="/pace"
+                      data-testid="nav-vdot-detail"
+                      onClick={() => setAdminOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-[12.5px] font-bold text-slate-700 hover:bg-sky-50 hover:text-blue-700"
+                    >
+                      📊 VDOT 분석
+                    </Link>
+                  )}
                   {showCreateCrewLink && (
                     <Link
                       role="menuitem"
@@ -412,6 +423,18 @@ export function SiteNav({
                   }`}
                 >
                   플랫폼 관리
+                </Link>
+              )}
+              {isPlatformAdmin && (
+                <Link
+                  href="/pace"
+                  data-testid="mobile-vdot-detail"
+                  onClick={closeMobileSoon}
+                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
+                    isActivePath(pathname, "/pace") ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50"
+                  }`}
+                >
+                  📊 VDOT 분석
                 </Link>
               )}
               {showCreateCrewLink && (

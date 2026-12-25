@@ -1,0 +1,1055 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import type { VdotChecklistData, VdotDetailRun } from "@/lib/vdot-detail-data";
+import {
+  DEFAULT_HR_MAX,
+  HR_MAX_MAX,
+  HR_MAX_MIN,
+  HR_REST_MAX,
+  HR_REST_MIN,
+  LT_MID_PCT,
+  LACTATE_DOMAIN,
+  SESSION_SET_OPTIONS,
+  buildHrZones,
+  buildLactateCurve,
+  buildLtRanges,
+  buildThresholdSession,
+  clampHrMax,
+  computeRunIntensity,
+  estimateZoneLabel,
+  formatPaceMinSec,
+  formatPaceRange,
+  isValidHrRest,
+  karvonenActive,
+  type ChecklistState,
+  type LactatePoint,
+  type SessionSetCount,
+} from "@/lib/vdot-hr-zones";
+import { buildVdotResultFromVdot } from "@/lib/vdot";
+
+export type VdotDetailViewProps = {
+  runs: VdotDetailRun[];
+  vdot: number | null;
+  vdotLevel: string | null;
+  vdotHint: string | null;
+  checklist: VdotChecklistData;
+  defaultRunId: string | null;
+  defaultHrMax?: number;
+  memberName: string;
+};
+
+type PaceInfo = { fast: number; slow: number; name: string; purpose: string };
+
+function fmtKm(value: number): string {
+  return value.toFixed(2).replace(/\.?0+$/, "");
+}
+
+/** 운동 시간 — 초 2자리 고정 (예: "46분 08초") */
+function formatRunDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}시간 ${String(m).padStart(2, "0")}분`;
+  if (m > 0) return s > 0 ? `${m}분 ${String(s).padStart(2, "0")}초` : `${m}분`;
+  return `${s}초`;
+}
+
+function SectionTitle({
+  no,
+  title,
+  children,
+}: {
+  no: string;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div>
+      <h2 className="flex items-start gap-2 text-[17px] font-extrabold leading-snug tracking-tight text-slate-900">
+        <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-600 text-[11px] font-extrabold text-white">
+          {no}
+        </span>
+        <span>{title}</span>
+      </h2>
+      {children ? <div className="mt-1.5 text-[13px] leading-[1.7] text-slate-600">{children}</div> : null}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  testId,
+}: {
+  label: string;
+  value: React.ReactNode;
+  testId?: string;
+}) {
+  return (
+    <div>
+      <div className="text-[11px] font-bold text-slate-400">{label}</div>
+      <div className="mt-1 text-[21px] font-extrabold leading-tight tracking-tight text-slate-900 tabular-nums" data-testid={testId}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+/** 강도 % 위치를 표시하는 색상 구간 위 마커 */
+function intensityColor(pct: number): string {
+  if (pct < 55) return "#94a3b8";
+  if (pct < 65) return "#94a3b8";
+  if (pct < 75) return "#3b82f6";
+  if (pct < 82) return "#22c55e";
+  if (pct < 88) return "#a3b018";
+  if (pct < 92) return "#f59e0b";
+  if (pct < 95) return "#f97316";
+  return "#ef4444";
+}
+
+const STATE_META: Record<ChecklistState, { label: string; chip: string; dot: string }> = {
+  ok: {
+    label: "✓ 확보",
+    chip: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    dot: "bg-emerald-500",
+  },
+  partial: {
+    label: "△ 부분",
+    chip: "bg-amber-50 text-amber-700 ring-amber-200",
+    dot: "bg-amber-500",
+  },
+  missing: {
+    label: "✗ 없음",
+    chip: "bg-slate-100 text-slate-500 ring-slate-200",
+    dot: "bg-slate-300",
+  },
+};
+
+function LactateChartSvg({
+  lt1,
+  lt2,
+}: {
+  lt1: { low: number; high: number };
+  lt2: { low: number; high: number };
+}) {
+  const W = 360;
+  const H = 236;
+  const left = 44;
+  const right = 348;
+  const top = 18;
+  const bottom = 186;
+  const plotW = right - left;
+  const plotH = bottom - top;
+  const xPct = (pct: number) => left + ((pct - LACTATE_DOMAIN.from) / (LACTATE_DOMAIN.to - LACTATE_DOMAIN.from)) * plotW;
+  const yMmol = (mmol: number) => bottom - (mmol / LACTATE_DOMAIN.maxMmol) * plotH;
+
+  const t1 = LT_MID_PCT.lt1;
+  const t2 = LT_MID_PCT.lt2;
+  const x1 = xPct(t1);
+  const x2 = xPct(t2);
+
+  const curve: LactatePoint[] = useMemo(() => buildLactateCurve(1), []);
+  const curvePoints = curve.map((p) => `${xPct(p.pct).toFixed(1)},${yMmol(p.lactate).toFixed(1)}`).join(" ");
+  const lt1Mmol = curve.find((p) => p.pct === Math.round(t1))?.lactate ?? 1.9;
+  const lt2Mmol = curve.find((p) => p.pct === Math.round(t2))?.lactate ?? 4.2;
+  const y1 = yMmol(lt1Mmol);
+  const y2 = yMmol(lt2Mmol);
+
+  const ticks = [0, 2, 4, 6, 8, 10, 12];
+  const bandLabels: Array<{ text: string; from: number; to: number }> = useMemo(
+    () => [
+      { text: "저강도", from: LACTATE_DOMAIN.from, to: t1 },
+      { text: "유산소", from: t1, to: t2 },
+      { text: "고강도", from: t2, to: LACTATE_DOMAIN.to },
+    ],
+    [t1, t2],
+  );
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="mt-2 w-full select-none"
+      role="img"
+      aria-label={`운동강도에 따른 혈중 젖산 변화 예시 곡선. LT1 ${lt1.low}~${lt1.high} bpm, LT2 ${lt2.low}~${lt2.high} bpm.`}
+      data-testid="vdot-lactate-chart"
+    >
+      {/* 3영역 음영 */}
+      <rect x={left} y={top} width={x1 - left} height={plotH} fill="#eef4ff" />
+      <rect x={x1} y={top} width={x2 - x1} height={plotH} fill="#eefaf1" />
+      <rect x={x2} y={top} width={right - x2} height={plotH} fill="#fff3ec" />
+
+      {/* 가로 그리드 + y축 눈금 */}
+      {ticks.map((m) => (
+        <g key={m}>
+          <line x1={left} x2={right} y1={yMmol(m)} y2={yMmol(m)} stroke="#eef2f7" strokeWidth={0.8} />
+          <text x={left - 6} y={yMmol(m) + 3.2} textAnchor="end" fontSize={9.5} fill="#94a3b8" fontWeight={600}>
+            {m}
+          </text>
+        </g>
+      ))}
+      <text x={2} y={11} fontSize={8.5} fill="#94a3b8" fontWeight={700}>
+        mmol/L
+      </text>
+
+      {/* 영역 이름 — 상단 */}
+      {bandLabels.map((b) => (
+        <text
+          key={`top-${b.text}`}
+          x={xPct((b.from + b.to) / 2)}
+          y={top + 15}
+          textAnchor="middle"
+          fontSize={11}
+          fontWeight={800}
+          fill="#475569"
+        >
+          {b.text}
+        </text>
+      ))}
+
+      {/* LT1 · LT2 세로 점선 */}
+      <line x1={x1} x2={x1} y1={top} y2={bottom} stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />
+      <line x1={x2} x2={x2} y1={top} y2={bottom} stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />
+
+      {/* 축 */}
+      <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="#cbd5e1" strokeWidth={1} />
+      <line x1={left} x2={left} y1={top} y2={bottom} stroke="#cbd5e1" strokeWidth={1} />
+
+      {/* 예시 젖산 곡선 */}
+      <polyline
+        points={curvePoints}
+        fill="none"
+        stroke="#e07a3f"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        data-testid="vdot-lactate-curve"
+      />
+
+      {/* LT1 마커 */}
+      <circle cx={x1} cy={y1} r={4.2} fill="#ffffff" stroke="#16a34a" strokeWidth={2.4} data-testid="vdot-lt1-marker" />
+      <text
+        x={x1}
+        y={y1 - 21}
+        textAnchor="middle"
+        fontSize={11}
+        fontWeight={800}
+        fill="#16a34a"
+        stroke="#eefaf1"
+        strokeWidth={3}
+        paintOrder="stroke"
+      >
+        LT1
+      </text>
+      <text
+        x={x1}
+        y={y1 - 9}
+        textAnchor="middle"
+        fontSize={9.5}
+        fontWeight={700}
+        fill="#15803d"
+        stroke="#eefaf1"
+        strokeWidth={3}
+        paintOrder="stroke"
+        data-testid="vdot-lt1-chart-hr"
+      >
+        {lt1.low}~{lt1.high}
+      </text>
+
+      {/* LT2 마커 */}
+      <circle cx={x2} cy={y2} r={4.2} fill="#ffffff" stroke="#ea580c" strokeWidth={2.4} data-testid="vdot-lt2-marker" />
+      <text
+        x={x2}
+        y={y2 - 21}
+        textAnchor="middle"
+        fontSize={11}
+        fontWeight={800}
+        fill="#ea580c"
+        stroke="#fff3ec"
+        strokeWidth={3}
+        paintOrder="stroke"
+      >
+        LT2
+      </text>
+      <text
+        x={x2}
+        y={y2 - 9}
+        textAnchor="middle"
+        fontSize={9.5}
+        fontWeight={700}
+        fill="#c2410c"
+        stroke="#fff3ec"
+        strokeWidth={3}
+        paintOrder="stroke"
+        data-testid="vdot-lt2-chart-hr"
+      >
+        {lt2.low}~{lt2.high}
+      </text>
+
+      {/* 영역 이름 — 하단 */}
+      {bandLabels.map((b) => (
+        <text
+          key={`bottom-${b.text}`}
+          x={xPct((b.from + b.to) / 2)}
+          y={bottom + 14}
+          textAnchor="middle"
+          fontSize={10}
+          fontWeight={700}
+          fill="#64748b"
+        >
+          {b.text}
+        </text>
+      ))}
+      <text x={(left + right) / 2} y={bottom + 30} textAnchor="middle" fontSize={10} fontWeight={700} fill="#475569">
+        운동강도 증가 →
+      </text>
+    </svg>
+  );
+}
+
+export function VdotDetailView({
+  runs,
+  vdot,
+  vdotLevel,
+  vdotHint,
+  checklist,
+  defaultRunId,
+  defaultHrMax = DEFAULT_HR_MAX,
+  memberName,
+}: VdotDetailViewProps) {
+  const initialRun = runs.find((r) => r.id === defaultRunId) ?? runs.find((r) => r.avgHr != null) ?? runs[0] ?? null;
+
+  const [mode, setMode] = useState<"garmin" | "manual">(runs.length > 0 ? "garmin" : "manual");
+  const [runId, setRunId] = useState<string>(initialRun?.id ?? "");
+  const [manualDist, setManualDist] = useState<string>(initialRun ? String(initialRun.distanceKm) : "10");
+  const [manualMin, setManualMin] = useState<string>(initialRun ? String(Math.floor(initialRun.durationSec / 60)) : "46");
+  const [manualSec, setManualSec] = useState<string>(initialRun ? String(initialRun.durationSec % 60) : "0");
+  const [manualHr, setManualHr] = useState<string>(initialRun?.avgHr != null ? String(initialRun.avgHr) : "");
+
+  const [hrMax, setHrMax] = useState<number>(clampHrMax(defaultHrMax));
+  const [hrRestStr, setHrRestStr] = useState<string>("");
+  const [useKarvonen, setUseKarvonen] = useState<boolean>(false);
+  const [setCount, setSetCount] = useState<SessionSetCount>(3);
+
+  const hrRest = hrRestStr.trim() === "" ? null : Number(hrRestStr);
+  const hrRestValid = isValidHrRest(hrRest, hrMax);
+  const karv = karvonenActive(hrMax, hrRest, useKarvonen);
+
+  const garminRun = mode === "garmin" ? (runs.find((r) => r.id === runId) ?? null) : null;
+
+  const manualDistNum = Number(manualDist);
+  const manualDistValid =
+    manualDist.trim() !== "" && Number.isFinite(manualDistNum) && manualDistNum >= 0.1 && manualDistNum <= 300;
+  const manualMinNum = manualMin.trim() === "" ? 0 : Number(manualMin);
+  const manualSecNum = manualSec.trim() === "" ? 0 : Number(manualSec);
+  const manualDurationSec =
+    Number.isFinite(manualMinNum) && Number.isFinite(manualSecNum) && manualMinNum >= 0 && manualSecNum >= 0 && manualSecNum < 60
+      ? Math.round(manualMinNum) * 60 + Math.round(manualSecNum)
+      : 0;
+  const manualDurationValid = manualDurationSec > 0;
+  const manualHrNum = manualHr.trim() === "" ? null : Number(manualHr);
+  const manualHrValid = manualHrNum != null && Number.isFinite(manualHrNum) && manualHrNum >= 40 && manualHrNum <= 250;
+
+  const activeRun: {
+    label: string;
+    distanceKm: number | null;
+    durationSec: number | null;
+    paceSecPerKm: number | null;
+    avgHr: number | null;
+    maxHr: number | null;
+    deviceName: string | null;
+  } =
+    mode === "garmin"
+      ? garminRun
+        ? {
+            label: `${garminRun.dateLabel} · ${garminRun.activityLabel}`,
+            distanceKm: garminRun.distanceKm,
+            durationSec: garminRun.durationSec,
+            paceSecPerKm: garminRun.paceSecPerKm,
+            avgHr: garminRun.avgHr,
+            maxHr: garminRun.maxHr,
+            deviceName: garminRun.deviceName,
+          }
+        : { label: "가민 기록 없음", distanceKm: null, durationSec: null, paceSecPerKm: null, avgHr: null, maxHr: null, deviceName: null }
+      : {
+          label: "직접 입력",
+          distanceKm: manualDistValid ? manualDistNum : null,
+          durationSec: manualDurationValid ? manualDurationSec : null,
+          paceSecPerKm: manualDistValid && manualDurationValid ? manualDurationSec / manualDistNum : null,
+          avgHr: manualHrValid ? Math.round(Number(manualHrNum)) : null,
+          maxHr: null,
+          deviceName: null,
+        };
+
+  const zones = useMemo(() => buildHrZones({ hrMax, hrRest, useKarvonen: karv }), [hrMax, hrRest, karv]);
+  const lt = useMemo(() => buildLtRanges({ hrMax, hrRest, useKarvonen: karv }), [hrMax, hrRest, karv]);
+  const intensity = computeRunIntensity({ avgHr: activeRun.avgHr, hrMax, hrRest, useKarvonen: karv });
+  const session = useMemo(
+    () => buildThresholdSession({ hrMax, hrRest, useKarvonen: karv, sets: setCount }),
+    [hrMax, hrRest, karv, setCount],
+  );
+
+  const vdotResult = useMemo(() => (vdot != null ? buildVdotResultFromVdot(vdot) : null), [vdot]);
+  const paceMap: Record<string, PaceInfo> = {};
+  if (vdotResult) {
+    for (const z of vdotResult.zones) {
+      paceMap[z.key] = { fast: z.fastSecPerKm, slow: z.slowSecPerKm, name: z.name, purpose: z.purpose };
+    }
+  }
+
+  const paceText = activeRun.paceSecPerKm != null ? `${formatPaceMinSec(activeRun.paceSecPerKm)}/km` : "—";
+  const durationText = activeRun.durationSec != null ? formatRunDuration(activeRun.durationSec) : "—";
+  const distanceText = activeRun.distanceKm != null ? `${fmtKm(activeRun.distanceKm)} km` : "—";
+  const hrText = activeRun.avgHr != null ? `${activeRun.avgHr} bpm` : "—";
+  const intensityPercentText = intensity ? `${intensity.percent.toFixed(1)}%` : "—";
+  const zoneLabelText = intensity ? estimateZoneLabel(intensity.clamped) : "평균 심박수가 없으면 훈련 영역을 추정할 수 없어.";
+  const intensityZoneColor = intensity ? intensityColor(intensity.clamped) : "#cbd5e1";
+
+  const coachZonePhrase = intensity
+    ? estimateZoneLabel(intensity.clamped).replace(" 영역으로 추정", "")
+    : "";
+  const coachNote =
+    activeRun.avgHr != null && activeRun.paceSecPerKm != null && activeRun.durationSec != null && intensity
+      ? `${formatPaceMinSec(activeRun.paceSecPerKm)} 페이스로 ${formatRunDuration(activeRun.durationSec)}를 뛰면서 평균 심박수가 ${activeRun.avgHr}${intensity.mode === "hrr" ? `(심박 여유량 ${intensity.percent.toFixed(1)}%)` : ""}이라면, 측정값이 정확하다는 전제에서 해당 속도는 비교적 여유 있는 ${coachZonePhrase} 영역일 가능성이 높아.`
+      : null;
+
+  const lt1Pace = paceMap["M"];
+  const lt2Pace = paceMap["T"];
+
+  const checklistItems: Array<{ label: string; purpose: string; state: ChecklistState; note: string }> = [
+    {
+      label: "실제 최대심박수",
+      purpose: "심박 구간 설정",
+      state: "missing",
+      note:
+        checklist.maxObservedHr != null
+          ? `가민 기록 최고 ${checklist.maxObservedHr} bpm · 실제 최대치 측정 필요(현재 ${hrMax}은 가정값)`
+          : `현재 ${hrMax}은 가정값 · 실제 최대치 측정 필요`,
+    },
+    {
+      label: "안정시 심박수",
+      purpose: "심박 여유량 계산",
+      state: hrRestValid ? "ok" : "missing",
+      note: hrRestValid ? `입력됨 · ${hrRest} bpm` : "위 구간 설정에서 입력하면 자동 반영",
+    },
+    {
+      label: "최근 5km 또는 10km 전력 기록",
+      purpose: "역치 페이스 추정",
+      state: checklist.pb5k || checklist.pb10k ? "ok" : "missing",
+      note:
+        checklist.pb5k || checklist.pb10k
+          ? `PB 5K ${checklist.pb5k ?? "—"} · 10K ${checklist.pb10k ?? "—"}`
+          : "5K·10K 전력 기록 없음",
+    },
+    {
+      label: "20~30분 지속주 심박 그래프",
+      purpose: "역치 심박 추정",
+      state: checklist.longRunCount > 0 ? "partial" : "missing",
+      note:
+        checklist.longRunCount > 0 && checklist.longRunSummary
+          ? `20분 이상 ${checklist.longRunCount}건 · 최장 ${checklist.longRunSummary} (구간별 그래프 없음)`
+          : "20분 이상 지속주 심박 기록 없음",
+    },
+    {
+      label: "가민 젖산역치 측정값",
+      purpose: "교차 검증",
+      state: checklist.hasGarminLactate ? "ok" : "missing",
+      note: checklist.hasGarminLactate ? "가민 기록에서 확인됨" : "가민 기록에 젖산역치 값 없음",
+    },
+    {
+      label: "트레드밀 경사도",
+      purpose: "운동 부하 확인",
+      state: checklist.hasTreadmillSlope ? "ok" : "missing",
+      note:
+        checklist.treadmillRunCount > 0
+          ? `트레드밀 기록 ${checklist.treadmillRunCount}건 · 경사도 값 없음`
+          : "트레드밀 기록 없음",
+    },
+  ];
+
+  const paceOrder: Array<{ key: "E" | "M" | "T" | "I" | "R"; label: string }> = [
+    { key: "E", label: "Easy · 회복·유산소" },
+    { key: "M", label: "Marathon · 마라톤" },
+    { key: "T", label: "Threshold · 젖산역치" },
+    { key: "I", label: "Interval · VO₂max" },
+    { key: "R", label: "Repetition · 스피드" },
+  ];
+
+  return (
+    <div className="mx-auto w-full max-w-[560px] space-y-6 pb-4" data-testid="vdot-detail">
+      {/* ── 헤더 ───────────────────────────────────────────── */}
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-700 ring-1 ring-blue-100">
+            🔒 관리자 전용 · {memberName || "나만"} 보기
+          </span>
+          {vdot != null ? (
+            <span
+              className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-100"
+              data-testid="vdot-badge"
+            >
+              VDOT {vdot.toFixed(1)} · {vdotLevel}
+            </span>
+          ) : null}
+        </div>
+        <h1 className="text-[22px] font-extrabold leading-tight tracking-tight text-slate-900">📊 VDOT · LT1/LT2 상세 분석</h1>
+        <p className="text-[13px] leading-relaxed text-slate-500">
+          가민 최근 기록과 최대심박수를 기준으로 심박 구간·LT1/LT2·역치 세션을 한 화면에서 계산해. 이 페이지는 운영자 계정에만 보인다.
+        </p>
+      </header>
+
+      {/* ── 1. 최근 러닝 기록 분석 ───────────────────────────── */}
+      <section className="space-y-2.5" data-testid="vdot-section-run">
+        <SectionTitle no="1" title="최근 러닝 기록 분석" />
+
+        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[12px] font-bold" role="tablist" aria-label="기록 입력 방식">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "garmin"}
+                data-testid="vdot-mode-garmin"
+                disabled={runs.length === 0}
+                onClick={() => setMode("garmin")}
+                className={`rounded-[10px] px-3 py-1.5 transition-colors disabled:opacity-40 ${
+                  mode === "garmin" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                가민 기록
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "manual"}
+                data-testid="vdot-mode-manual"
+                onClick={() => setMode("manual")}
+                className={`rounded-[10px] px-3 py-1.5 transition-colors ${
+                  mode === "manual" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                직접 입력
+              </button>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-400">
+              {mode === "garmin" ? `가민 최근 러닝 ${runs.length}건` : "직접 입력값 기준"}
+            </span>
+          </div>
+
+          {mode === "garmin" ? (
+            <div className="mt-2.5">
+              <label htmlFor="vdot-run-select" className="sr-only">
+                가민 최근 기록 선택
+              </label>
+              <select
+                id="vdot-run-select"
+                data-testid="vdot-run-select"
+                value={runId}
+                onChange={(e) => setRunId(e.target.value)}
+                className="w-full rounded-xl border border-sky-100 bg-sky-50/50 px-3 py-2.5 text-[13px] font-bold text-slate-800 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+              >
+                {runs.length === 0 ? <option value="">가민 기록이 없어</option> : null}
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.shortDateLabel} · {r.activityLabel.replace(" 러닝", "")} {fmtKm(r.distanceKm)} km ·
+                    {r.avgHr != null ? ` ${r.avgHr}bpm` : " 심박 없음"}
+                  </option>
+                ))}
+              </select>
+              {garminRun ? (
+                <div className="mt-1.5 text-[11px] font-semibold text-slate-400" data-testid="vdot-run-meta">
+                  {garminRun.dateLabel}
+                  {garminRun.deviceName ? ` · ${garminRun.deviceName}` : ""}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="mt-2.5 grid grid-cols-2 gap-2" data-testid="vdot-manual-inputs">
+              <label className="block">
+                <span className="text-[11px] font-bold text-slate-500">훈련 거리 (km)</span>
+                <input
+                  data-testid="vdot-manual-distance"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.1"
+                  value={manualDist}
+                  onChange={(e) => setManualDist(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-sky-100 bg-sky-50/40 px-3 py-2 text-[14px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-bold text-slate-500">평균 심박수 (bpm)</span>
+                <input
+                  data-testid="vdot-manual-hr"
+                  type="number"
+                  inputMode="numeric"
+                  step="1"
+                  min="40"
+                  max="250"
+                  placeholder="예: 121"
+                  value={manualHr}
+                  onChange={(e) => setManualHr(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-sky-100 bg-sky-50/40 px-3 py-2 text-[14px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-bold text-slate-500">시간 (분)</span>
+                <input
+                  data-testid="vdot-manual-min"
+                  type="number"
+                  inputMode="numeric"
+                  step="1"
+                  min="0"
+                  value={manualMin}
+                  onChange={(e) => setManualMin(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-sky-100 bg-sky-50/40 px-3 py-2 text-[14px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-bold text-slate-500">시간 (초)</span>
+                <input
+                  data-testid="vdot-manual-sec"
+                  type="number"
+                  inputMode="numeric"
+                  step="1"
+                  min="0"
+                  max="59"
+                  value={manualSec}
+                  onChange={(e) => setManualSec(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-sky-100 bg-sky-50/40 px-3 py-2 text-[14px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3.5 border-t border-sky-50 pt-4">
+            <Stat label="평균 페이스" value={paceText} testId="vdot-stat-pace" />
+            <Stat label="평균 심박수" value={hrText} testId="vdot-stat-hr" />
+            <Stat label="훈련 거리" value={distanceText} testId="vdot-stat-distance" />
+            <Stat label="운동 시간" value={durationText} testId="vdot-stat-duration" />
+          </div>
+
+          <div className="mt-4 border-t border-sky-50 pt-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[12px] font-bold text-slate-500" data-testid="vdot-intensity-basis">
+                {karv ? `최대심박수 ${hrMax} · 안정시 ${hrRest} 기준` : `최대심박수 ${hrMax} 기준`}
+              </span>
+              <span className="text-[15px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-intensity-percent">
+                {intensityPercentText}
+              </span>
+            </div>
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100" data-testid="vdot-intensity-bar">
+              <div
+                className="h-full rounded-full transition-[width] duration-300"
+                style={{
+                  width: `${intensity ? Math.max(0, Math.min(100, intensity.percent)) : 0}%`,
+                  background: intensity
+                    ? "linear-gradient(90deg,#93c5fd 0%,#2563eb 100%)"
+                    : undefined,
+                }}
+              />
+            </div>
+            <p className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-600" data-testid="vdot-intensity-zone">
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: intensityZoneColor }} aria-hidden="true" />
+              {zoneLabelText}
+            </p>
+          </div>
+        </div>
+
+        {coachNote ? (
+          <p className="px-1 text-[13.5px] leading-[1.7] text-slate-700" data-testid="vdot-coach-note">
+            {coachNote}
+          </p>
+        ) : (
+          <p className="px-1 text-[12.5px] leading-relaxed text-slate-400">
+            평균 심박수가 있는 기록을 고르거나 직접 입력하면 강도와 추정 영역을 계산해.
+          </p>
+        )}
+      </section>
+
+      {/* ── 2. 심박수 기준 훈련 구간 설정 ─────────────────────── */}
+      <section className="space-y-2.5" data-testid="vdot-section-zones">
+        <SectionTitle no="2" title="심박수 기준 훈련 구간 설정">
+          최대심박수를 변경하면 아래 구간도 자동으로 변경되도록 설정했어.
+        </SectionTitle>
+
+        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="vdot-hrmax" className="text-[13.5px] font-extrabold text-slate-900">
+              최대심박수(HRmax)
+            </label>
+            <span className="text-[20px] font-extrabold leading-none tabular-nums text-slate-900">
+              <span data-testid="vdot-hrmax-value">{hrMax}</span>{" "}
+              <span className="text-[12px] font-bold text-slate-400">bpm</span>
+            </span>
+          </div>
+          <input
+            id="vdot-hrmax"
+            data-testid="vdot-hrmax-slider"
+            type="range"
+            min={HR_MAX_MIN}
+            max={HR_MAX_MAX}
+            step={1}
+            value={hrMax}
+            onChange={(e) => {
+              const next = clampHrMax(Number(e.target.value));
+              setHrMax(next);
+              if (!isValidHrRest(hrRest, next)) setUseKarvonen(false);
+            }}
+            className="mt-3 h-2 w-full cursor-pointer accent-blue-600"
+          />
+          <div className="mt-0.5 flex justify-between text-[10.5px] font-semibold text-slate-400">
+            <span>{HR_MAX_MIN}</span>
+            <span>{HR_MAX_MAX}</span>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="vdot-hrrest" className="text-[12.5px] font-extrabold text-slate-700">
+                안정시 심박수(HRrest) <span className="font-semibold text-slate-400">· 선택</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="vdot-hrrest"
+                  data-testid="vdot-hrrest-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={HR_REST_MIN}
+                  max={HR_REST_MAX}
+                  placeholder="예: 50"
+                  value={hrRestStr}
+                  onChange={(e) => {
+                    setHrRestStr(e.target.value);
+                    const next = e.target.value.trim() === "" ? null : Number(e.target.value);
+                    if (!isValidHrRest(next, hrMax)) setUseKarvonen(false);
+                  }}
+                  className="w-[78px] rounded-lg border border-sky-100 bg-white px-2 py-1.5 text-right text-[13px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+                <span className="text-[11px] font-bold text-slate-400">bpm</span>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11.5px] leading-snug text-slate-500">
+                입력하면 <b className="font-bold text-slate-700">%HRR(카르보넨)</b> 기준으로 구간을 다시 계산해.
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={karv}
+                disabled={!hrRestValid}
+                data-testid="vdot-karvonen-toggle"
+                onClick={() => setUseKarvonen((v) => !v)}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  karv ? "bg-blue-600 text-white" : "bg-white text-slate-500 ring-1 ring-sky-200"
+                }`}
+              >
+                카르보넨 {karv ? "ON" : "OFF"}
+              </button>
+            </div>
+            {hrRestStr.trim() !== "" && !hrRestValid ? (
+              <p className="mt-1.5 text-[11px] font-semibold text-amber-600" data-testid="vdot-hrrest-error">
+                안정시 심박수는 {HR_REST_MIN}~{HR_REST_MAX} bpm 사이, 최대심박수보다 20 이상 낮아야 해.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {zones.map((z) => {
+              const pace = paceMap[z.paceKey];
+              return (
+                <div key={z.key} data-testid={`vdot-zone-${z.key}`} data-low={z.low} data-high={z.high}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[12.5px] font-extrabold text-slate-800">{z.name}</span>
+                    <span className="shrink-0 text-[12.5px] font-extrabold tabular-nums text-slate-900">
+                      {z.low}~{z.high}
+                    </span>
+                  </div>
+                  <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-slate-100">
+                    <div
+                      className="absolute top-0 h-full rounded-full transition-[left,width] duration-200"
+                      style={{ left: `${z.leftPct}%`, width: `${z.widthPct}%`, background: z.color }}
+                    />
+                  </div>
+                  {pace ? (
+                    <div
+                      className="mt-1 text-right text-[10.5px] font-bold tabular-nums text-blue-600/80"
+                      data-testid={`vdot-zone-pace-${z.key}`}
+                    >
+                      VDOT {z.paceKey} {z.paceName} · {formatPaceRange(pace.fast, pace.slow)}/km
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-sky-50 pt-3.5">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500">추정 젖산역치 구간</div>
+              <div className="mt-0.5 text-[20px] font-extrabold leading-tight tabular-nums text-amber-600" data-testid="vdot-lt-summary">
+                {lt.lt2.low}~{lt.lt2.high}
+              </div>
+              <div className="text-[11px] font-bold text-slate-400">bpm</div>
+            </div>
+            <div>
+              <div className="text-[11px] font-bold text-slate-500">현재 기록 강도</div>
+              <div className="mt-0.5 text-[20px] font-extrabold leading-tight tabular-nums text-blue-600" data-testid="vdot-intensity-summary">
+                {intensityPercentText}
+              </div>
+              <div className="text-[11px] font-bold text-slate-400">
+                {intensity?.mode === "hrr" ? "심박 여유량(%HRR) 대비" : "최대심박수 대비"}
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-slate-400" data-testid="vdot-zone-note">
+            최대심박수 비율을 이용한 임시 훈련 구간이며 개인별 역치 측정 결과는 아님
+          </p>
+        </div>
+
+        {/* VDOT 페이스 매칭 */}
+        {vdotResult ? (
+          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-pace-card">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-[13.5px] font-extrabold text-slate-900">VDOT 페이스 (E · M · T · I · R)</h3>
+              <span className="text-[11px] font-bold text-slate-400" data-testid="vdot-pace-vdot">
+                VDOT {vdotResult.vdotLabel} · {vdotResult.level}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {paceOrder.map((p) => {
+                const info = paceMap[p.key];
+                if (!info) return null;
+                const range = `${formatPaceRange(info.fast, info.slow)}/km`;
+                return (
+                  <div key={p.key} className="flex items-center gap-2.5" data-testid={`vdot-pace-row-${p.key}`}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[11px] font-extrabold text-blue-700">
+                      {p.key}
+                    </span>
+                    <span className="text-[12px] font-extrabold text-slate-800">{p.label}</span>
+                    <span
+                      className="ml-auto shrink-0 text-right text-[12px] font-extrabold tabular-nums text-slate-900"
+                      data-testid={`vdot-pace-value-${p.key}`}
+                    >
+                      {range}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+              심박 구간 옆의 VDOT 페이스는 같은 강도의 짝(회복·유산소→E, 지속주→M, Sub-Threshold·역치→T, 10km·VO₂max→I)으로 맞춰 둔 참고값이야.
+              {vdotHint ? ` ${vdotHint}.` : ""}
+            </p>
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-sky-200 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
+            가민 러닝 기록이 부족해 VDOT 페이스를 산출하지 못했어. 가민 기록이 쌓이면 E/M/T/I/R 페이스를 나란히 보여 줄게.
+          </p>
+        )}
+      </section>
+
+      {/* ── 3. LT1과 LT2 구분 ──────────────────────────────── */}
+      <section className="space-y-2.5" data-testid="vdot-section-lt">
+        <SectionTitle no="3" title="LT1과 LT2를 구분해서 훈련해야 해">
+          장거리 선수라면 단순히 Zone 2, Zone 4로 구분하기보다 LT1과 LT2를 구분해서 접근하는 게 좋아.
+        </SectionTitle>
+
+        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]">
+          <h3 className="text-[13.5px] font-extrabold text-slate-900">운동강도에 따른 혈중 젖산 변화</h3>
+          <p className="mt-0.5 text-[11.5px] font-semibold text-slate-400">생리학적 개념을 설명하기 위한 예시 곡선</p>
+          <LactateChartSvg lt1={lt.lt1} lt2={lt.lt2} />
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500" data-testid="vdot-lactate-note">
+            LT1·LT2의 실제 젖산 농도는 사람마다 다르며 각각 2·4mmol/L로 고정되지 않음.
+          </p>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-[var(--shadow-soft)]">
+          <table className="w-full border-collapse text-left align-top" data-testid="vdot-lt-table">
+            <thead>
+              <tr className="border-b border-sky-100 bg-sky-50/40 text-[11.5px] font-extrabold text-slate-500">
+                <th className="w-[92px] px-3 py-2.5">구분</th>
+                <th className="px-3 py-2.5 text-slate-900">LT1</th>
+                <th className="px-3 py-2.5 text-slate-900">LT2</th>
+              </tr>
+            </thead>
+            <tbody className="text-[12px] [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_tr]:border-b [&_tr]:border-sky-50 [&_tr:last-child]:border-b-0">
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">명칭</th>
+                <td className="font-extrabold text-slate-800">유산소 역치</td>
+                <td className="font-extrabold text-slate-800">두 번째 젖산역치</td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">추정 심박수</th>
+                <td className="font-extrabold tabular-nums text-green-700" data-testid="vdot-lt1-hr">
+                  {lt.lt1.low}~{lt.lt1.high}
+                </td>
+                <td className="font-extrabold tabular-nums text-orange-600" data-testid="vdot-lt2-hr">
+                  {lt.lt2.low}~{lt.lt2.high}
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">추천 VDOT 페이스</th>
+                <td className="font-extrabold tabular-nums text-blue-700" data-testid="vdot-lt1-pace">
+                  {lt1Pace ? `M ${formatPaceRange(lt1Pace.fast, lt1Pace.slow)}` : "—"}
+                </td>
+                <td className="font-extrabold tabular-nums text-blue-700" data-testid="vdot-lt2-pace">
+                  {lt2Pace ? `T ${formatPaceRange(lt2Pace.fast, lt2Pace.slow)}` : "—"}
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">운동자각도</th>
+                <td className="font-bold text-slate-700">RPE 3~4</td>
+                <td className="font-bold text-slate-700">RPE 6~8</td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">호흡</th>
+                <td className="font-bold text-slate-700">대화 가능</td>
+                <td className="font-bold text-slate-700">짧은 문장 가능</td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-3 py-2.5 align-top text-[11.5px] font-bold text-slate-400">주요 목적</th>
+                <td className="font-bold text-slate-700">유산소 기반 향상</td>
+                <td className="font-bold text-slate-700">고강도 지속 능력 향상</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ── 4. 역치 훈련 세션 처방 ──────────────────────────── */}
+      <section className="space-y-2.5" data-testid="vdot-section-session">
+        <SectionTitle no="4" title="12분짜리 역치 훈련을 한다면">
+          앞에서 이야기한 엘리트 마라톤 선수들의 훈련 방식을 응용한다면 처음부터 LT2 상단까지 올리기보다는 역치 이하에서 시작하는 것을 추천해.
+        </SectionTitle>
+        <p className="px-1 text-[12.5px] font-extrabold text-slate-800" data-testid="vdot-session-hrmax-note">
+          최대심박수 {hrMax}가 실제 값일 경우에 한정한 구성이야.
+        </p>
+
+        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-session-card">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-[15.5px] font-extrabold tracking-tight text-slate-900" data-testid="vdot-session-title">
+                {session.title}
+              </h3>
+              <p className="mt-0.5 text-[11.5px] font-semibold text-slate-400">{session.subtitle}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <span className="text-[10.5px] font-bold text-slate-400">세트</span>
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5" role="group" aria-label="세트 수">
+              {SESSION_SET_OPTIONS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  data-testid={`vdot-set-count-${n}`}
+                  aria-pressed={setCount === n}
+                  onClick={() => setSetCount(n)}
+                  className={`rounded-[10px] px-2 py-1 text-[11.5px] font-extrabold transition-colors ${
+                    setCount === n ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3.5 space-y-3">
+            {session.blocks.map((b) => (
+              <div key={b.id} className="flex items-stretch gap-3" data-testid={`vdot-session-block-${b.id}`}>
+                <span className="w-1 shrink-0 rounded-full" style={{ background: b.color }} aria-hidden="true" />
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-extrabold leading-tight text-slate-900">{b.name}</div>
+                  <div className="mt-1 text-[11.5px] font-semibold tabular-nums text-slate-500">{b.detail}</div>
+                </div>
+                <div className="ml-auto shrink-0 self-center text-[13.5px] font-extrabold tabular-nums text-slate-900">
+                  {b.minutes}분
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-sky-50 pt-3.5">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500">총 운동시간</div>
+              <div className="mt-0.5 text-[20px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-session-total">
+                {session.totalMinutes}분
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] font-bold text-slate-500">역치 본훈련</div>
+              <div className="mt-0.5 text-[20px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-session-main">
+                {session.mainMinutes}분
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2 px-1 text-[13px] leading-[1.7] text-slate-600">
+          <p>
+            처음 시도할 때는 <b className="font-extrabold text-slate-800">12분 × 2세트</b>만 진행해도 충분해. 각 세트 초반에는 심박수가 늦게
+            올라오기 때문에 목표 심박수를 맞추려고 급격하게 속도를 높이면 안 돼.
+          </p>
+          <p>
+            또한 트레드밀에서는 체온 상승과 냉각 부족으로 <b className="font-extrabold text-slate-800">심박 드리프트</b>가 발생할 수 있으니
+            선풍기를 사용하고, 동일한 속도에서 후반 심박수가 얼마나 상승하는지도 확인하는 게 좋아.
+          </p>
+        </div>
+      </section>
+
+      {/* ── 5. 정확한 개인 역치 자료 체크리스트 ───────────────── */}
+      <section className="space-y-2.5" data-testid="vdot-section-checklist">
+        <SectionTitle no="5" title="정확한 개인 역치를 잡기 위해 필요한 자료">
+          지금 기록보다 다음 자료가 훨씬 중요해.
+        </SectionTitle>
+
+        <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-[var(--shadow-soft)]">
+          <table className="w-full border-collapse text-left align-top" data-testid="vdot-checklist-table">
+            <thead>
+              <tr className="border-b border-sky-100 bg-sky-50/40 text-[11.5px] font-extrabold text-slate-500">
+                <th className="px-3 py-2.5">필요한 데이터</th>
+                <th className="w-[84px] px-3 py-2.5">확인 목적</th>
+              </tr>
+            </thead>
+            <tbody className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_tr]:border-b [&_tr]:border-sky-50 [&_tr:last-child]:border-b-0">
+              {checklistItems.map((item, i) => {
+                const meta = STATE_META[item.state];
+                return (
+                  <tr key={item.label} data-testid={`vdot-check-row-${i}`} data-state={item.state}>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[12px] font-extrabold text-slate-800">{item.label}</span>
+                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ring-1 ${meta.chip}`} data-testid={`vdot-check-state-${i}`}>
+                          {meta.label}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[11px] leading-snug text-slate-400" data-testid={`vdot-check-note-${i}`}>
+                        {item.note}
+                      </div>
+                    </td>
+                    <td className="text-[11.5px] font-bold leading-snug text-slate-600">{item.purpose}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+          <p className="text-[12.5px] leading-[1.7] text-slate-600">
+            가민에서 최근 러닝의 상단 차트 탭에 들어가서 <b className="font-extrabold text-slate-800">심박수 그래프</b>와{" "}
+            <b className="font-extrabold text-slate-800">페이스 그래프</b>도 같이 보면 좋아. 가능하면 최근 인터벌이나 템포런 기록까지 함께 주면
+            LT1·LT2·Sub-Threshold·VO₂max를 심박과 페이스, 트레드밀 속도까지 구분해서 훨씬 정밀하게 설정할 수 있어.
+          </p>
+        </div>
+      </section>
+
+      <p className="px-1 pt-1 text-center text-[11px] text-slate-400">
+        이 페이지는 운영자(관리자) 계정에만 보여. 다른 회원·비로그인 사용자에게는 메뉴도 페이지도 노출되지 않아.
+      </p>
+    </div>
+  );
+}
