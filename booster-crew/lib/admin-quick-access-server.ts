@@ -1,0 +1,610 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  buildQuickSummary,
+  calcQuickAge,
+  normalizeQuickSearchQuery,
+  quickGenderLabel,
+  validateQuickMemberUpdate,
+  type QuickMemberDetail,
+  type QuickMemberDetailMember,
+  type QuickMemberOption,
+  type QuickMemberUpdateInput,
+  type QuickMemberUpdateTarget,
+  type QuickMembership,
+  type QuickMileageLog,
+  type QuickPendingCrew,
+  type QuickPendingPayload,
+  type QuickPendingPerson,
+  type QuickSummary,
+} from "@/lib/admin-quick-access";
+import { todayKstDateKey } from "@/lib/kst";
+import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
+import { notifyCrewApproved, notifyCrewJoinDecision } from "@/lib/social";
+
+/**
+ * 크루원 플랫폼 관리자 빠른 메뉴 — 서버 조회/수정 로직 (플랫폼 관리자 전용 API route 에서만 호출)
+ *  · 모든 함수는 권한 검증을 마친 route handler 가 호출한다 (isPlatformAdmin 은 route 에서 확인)
+ *  · 테이블: crew_members · crew_join_applications · crews · crew_memberships · crew_mileage_logs · crew_garmin_connections
+ */
+
+type CrewDir = { id: string; name: string; color: string };
+
+const MEMBER_LIST_COLUMNS =
+  "id, name, username, email, phone, crew_id, crew_role, join_status, platform_role, birth_date6, gender_digit, created_at";
+
+const MEMBER_DETAIL_COLUMNS =
+  "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, bio, instagram_handle, crew_role, join_status, platform_role, pb_5k, pb_10k, pb_half, pb_full, featured_pb, avatar_url, records_public, created_at, updated_at";
+
+async function loadCrewDirectory(db: SupabaseClient): Promise<CrewDir[]> {
+  const { data, error } = await db.from("crews").select("id, name, color").order("created_at", { ascending: true });
+  if (error) {
+    console.error("[admin-quick-access] crews directory", error.message);
+    return [];
+  }
+  return (data as CrewDir[] | null) ?? [];
+}
+
+/** 좌상단 배지 요약 — 승인 대기 회원 · 추가 크루 신청 · 개설 승인 대기 크루 */
+export async function loadQuickSummary(db: SupabaseClient): Promise<QuickSummary> {
+  const [membersRes, appsRes, crewsRes] = await Promise.all([
+    db.from("crew_members").select("id", { count: "exact", head: true }).eq("join_status", "pending"),
+    db.from("crew_join_applications").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    db.from("crews").select("id", { count: "exact", head: true }).eq("approval_status", "pending"),
+  ]);
+  if (membersRes.error) console.error("[admin-quick-access] summary members", membersRes.error.message);
+  if (appsRes.error) console.error("[admin-quick-access] summary applications", appsRes.error.message);
+  if (crewsRes.error) console.error("[admin-quick-access] summary crews", crewsRes.error.message);
+  return buildQuickSummary(membersRes.count ?? 0, appsRes.count ?? 0, crewsRes.count ?? 0);
+}
+
+type PendingMemberRow = {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  crew_id: string | null;
+  created_at: string;
+};
+
+type PendingApplicationRow = {
+  id: string;
+  crew_id: string;
+  member_id: string;
+  message: string | null;
+  created_at: string;
+};
+
+type PendingCrewRow = {
+  id: string;
+  name: string;
+  color: string;
+  region: string | null;
+  region_city: string | null;
+  main_spot: string | null;
+  owner_member_id: string | null;
+  created_at: string;
+};
+
+/** 가입 대기 탭 — 승인 대기 회원/추가 크루 신청(인물) + 개설 승인 대기 크루 */
+export async function loadQuickPending(db: SupabaseClient): Promise<QuickPendingPayload> {
+  const [membersRes, appsRes, crewsRes, dir] = await Promise.all([
+    db
+      .from("crew_members")
+      .select("id, name, username, email, phone, crew_id, created_at")
+      .eq("join_status", "pending")
+      .order("created_at", { ascending: true }),
+    db
+      .from("crew_join_applications")
+      .select("id, crew_id, member_id, message, created_at")
+      .eq("status", "pending")
+      .order("created_at", { ascending: true }),
+    db
+      .from("crews")
+      .select("id, name, color, region, region_city, main_spot, owner_member_id, created_at")
+      .eq("approval_status", "pending")
+      .order("created_at", { ascending: true }),
+    loadCrewDirectory(db),
+  ]);
+  if (membersRes.error) console.error("[admin-quick-access] pending members", membersRes.error.message);
+  if (appsRes.error) console.error("[admin-quick-access] pending applications", appsRes.error.message);
+  if (crewsRes.error) console.error("[admin-quick-access] pending crews", crewsRes.error.message);
+
+  const crewById = new Map(dir.map((c) => [c.id, c]));
+  const memberRows = (membersRes.data as PendingMemberRow[] | null) ?? [];
+  const appRows = (appsRes.data as PendingApplicationRow[] | null) ?? [];
+  const crewRows = (crewsRes.data as PendingCrewRow[] | null) ?? [];
+
+  // 추가 크루 신청자 정보 + 현재 주 크루 이름
+  const applicantIds = [...new Set(appRows.map((a) => a.member_id))];
+  const applicantById = new Map<
+    string,
+    { id: string; name: string; username: string | null; email: string | null; phone: string | null; crew_id: string | null }
+  >();
+  if (applicantIds.length > 0) {
+    const { data: applicants, error } = await db
+      .from("crew_members")
+      .select("id, name, username, email, phone, crew_id")
+      .in("id", applicantIds);
+    if (error) console.error("[admin-quick-access] applicants", error.message);
+    for (const row of (applicants as Array<{
+      id: string;
+      name: string;
+      username: string | null;
+      email: string | null;
+      phone: string | null;
+      crew_id: string | null;
+    }> | null) ?? []) {
+      applicantById.set(row.id, row);
+    }
+  }
+
+  // 개설 승인 대기 크루 — 크루장 이름 + 승인 크루원 수
+  const ownerIds = [...new Set(crewRows.map((c) => c.owner_member_id).filter((id): id is string => Boolean(id)))];
+  const ownerNameById = new Map<string, string>();
+  if (ownerIds.length > 0) {
+    const { data: owners } = await db.from("crew_members").select("id, name").in("id", ownerIds);
+    for (const row of (owners as Array<{ id: string; name: string }> | null) ?? []) {
+      ownerNameById.set(row.id, row.name);
+    }
+  }
+  const approvedCountByCrew = new Map<string, number>();
+  const pendingCrewIds = crewRows.map((c) => c.id);
+  if (pendingCrewIds.length > 0) {
+    const { data: crewMembers } = await db
+      .from("crew_members")
+      .select("crew_id")
+      .in("crew_id", pendingCrewIds)
+      .eq("join_status", "approved");
+    for (const row of (crewMembers as Array<{ crew_id: string | null }> | null) ?? []) {
+      if (!row.crew_id) continue;
+      approvedCountByCrew.set(row.crew_id, (approvedCountByCrew.get(row.crew_id) ?? 0) + 1);
+    }
+  }
+
+  const people: QuickPendingPerson[] = [];
+  for (const m of memberRows) {
+    const crew = m.crew_id ? crewById.get(m.crew_id) : undefined;
+    if (!crew) continue; // 크루 없는 대기 행은 처리 대상이 아니다(방어)
+    people.push({
+      kind: "member",
+      id: m.id,
+      memberId: m.id,
+      name: m.name,
+      username: m.username ?? null,
+      email: m.email ?? null,
+      phone: m.phone ?? null,
+      crewId: crew.id,
+      crewName: crew.name,
+      crewColor: crew.color,
+      createdAt: m.created_at,
+      message: null,
+      fromCrewName: null,
+    });
+  }
+  for (const a of appRows) {
+    const crew = crewById.get(a.crew_id);
+    const applicant = applicantById.get(a.member_id);
+    if (!crew || !applicant) continue;
+    people.push({
+      kind: "application",
+      id: a.id,
+      memberId: applicant.id,
+      name: applicant.name,
+      username: applicant.username ?? null,
+      email: applicant.email ?? null,
+      phone: applicant.phone ?? null,
+      crewId: crew.id,
+      crewName: crew.name,
+      crewColor: crew.color,
+      createdAt: a.created_at,
+      message: a.message ?? null,
+      fromCrewName: applicant.crew_id ? crewById.get(applicant.crew_id)?.name ?? null : null,
+    });
+  }
+  people.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const crews: QuickPendingCrew[] = crewRows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    color: c.color,
+    region: c.region ?? "",
+    regionCity: c.region_city ?? null,
+    mainSpot: c.main_spot ?? null,
+    ownerName: c.owner_member_id ? ownerNameById.get(c.owner_member_id) ?? null : null,
+    memberCount: approvedCountByCrew.get(c.id) ?? 0,
+    createdAt: c.created_at,
+  }));
+
+  return {
+    people,
+    crews,
+    summary: buildQuickSummary(memberRows.length, appRows.length, crewRows.length),
+  };
+}
+
+type MemberListRow = {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  crew_id: string | null;
+  crew_role: string | null;
+  join_status: string | null;
+  platform_role: string | null;
+  birth_date6: string | null;
+  gender_digit: string | null;
+  created_at: string;
+};
+
+function toQuickMemberOption(row: MemberListRow, crewById: Map<string, CrewDir>): QuickMemberOption {
+  const crew = row.crew_id ? crewById.get(row.crew_id) : undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    username: row.username ?? null,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    crewId: row.crew_id ?? null,
+    crewName: crew?.name ?? "무소속",
+    crewColor: crew?.color ?? "#64748b",
+    crewRole: row.crew_role ?? "member",
+    joinStatus: row.join_status ?? "approved",
+    platformRole: row.platform_role ?? "member",
+    birthDate6: row.birth_date6 ?? null,
+    genderDigit: row.gender_digit ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * 회원 검색 — 이름·아이디·이메일·전화번호·크루명.
+ *  · 빈 검색어면 최근 가입 회원 12명
+ *  · 검색어가 있으면 각 항목 ilike + 크루명 일치 회원 합집합 (최대 30명, 이름순)
+ */
+export async function searchQuickMembers(db: SupabaseClient, rawQuery: string): Promise<QuickMemberOption[]> {
+  const q = normalizeQuickSearchQuery(rawQuery);
+  const dir = await loadCrewDirectory(db);
+  const crewById = new Map(dir.map((c) => [c.id, c]));
+
+  if (!q) {
+    const { data, error } = await db
+      .from("crew_members")
+      .select(MEMBER_LIST_COLUMNS)
+      .order("created_at", { ascending: false })
+      .limit(12);
+    if (error) {
+      console.error("[admin-quick-access] search recent", error.message);
+      return [];
+    }
+    return ((data as MemberListRow[] | null) ?? []).map((row) => toQuickMemberOption(row, crewById));
+  }
+
+  const qNoSpace = q.replace(/\s+/g, "");
+  const like = `%${qNoSpace}%`;
+  const filters = [`name.ilike.${like}`, `username.ilike.${like}`, `email.ilike.${like}`];
+  const digits = qNoSpace.replace(/\D/g, "");
+  if (digits.length >= 2) filters.push(`phone.ilike.%${digits}%`);
+
+  const [directRes, crewMatchRes] = await Promise.all([
+    db
+      .from("crew_members")
+      .select(MEMBER_LIST_COLUMNS)
+      .or(filters.join(","))
+      .order("name", { ascending: true })
+      .limit(20),
+    db.from("crews").select("id").ilike("name", `%${q}%`),
+  ]);
+  if (directRes.error) console.error("[admin-quick-access] search direct", directRes.error.message);
+
+  const merged = new Map<string, MemberListRow>();
+  for (const row of (directRes.data as MemberListRow[] | null) ?? []) merged.set(row.id, row);
+
+  const crewMatchIds = ((crewMatchRes.data as Array<{ id: string }> | null) ?? []).map((c) => c.id);
+  if (crewMatchIds.length > 0 && merged.size < 30) {
+    const { data: byCrew, error } = await db
+      .from("crew_members")
+      .select(MEMBER_LIST_COLUMNS)
+      .in("crew_id", crewMatchIds)
+      .order("name", { ascending: true })
+      .limit(30);
+    if (error) console.error("[admin-quick-access] search by crew", error.message);
+    for (const row of (byCrew as MemberListRow[] | null) ?? []) merged.set(row.id, row);
+  }
+
+  return [...merged.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+    .slice(0, 30)
+    .map((row) => toQuickMemberOption(row, crewById));
+}
+
+type MemberDetailRow = {
+  id: string;
+  crew_id: string | null;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  birth_date6: string | null;
+  gender_digit: string | null;
+  address: string | null;
+  bio: string | null;
+  instagram_handle: string | null;
+  crew_role: string | null;
+  join_status: string | null;
+  platform_role: string | null;
+  pb_5k: string | null;
+  pb_10k: string | null;
+  pb_half: string | null;
+  pb_full: string | null;
+  featured_pb: string | null;
+  avatar_url: string | null;
+  records_public: boolean | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type MembershipRow = {
+  crew_id: string;
+  role: string | null;
+  join_status: string | null;
+  is_primary: boolean | null;
+  is_competition_crew: boolean | null;
+  joined_at: string | null;
+};
+
+type LogRow = {
+  id: string;
+  activity_date: string;
+  distance_km: number | string | null;
+  activity_type: string | null;
+  memo: string | null;
+  source: string | null;
+  duration_seconds: number | string | null;
+};
+
+/** 회원 상세 — 기본 정보 · 소속 크루(최대 2개) · 가민 연동 · 누적/이번 달 km · 최근 기록 6건 */
+export async function loadQuickMemberDetail(
+  db: SupabaseClient,
+  memberId: string,
+): Promise<QuickMemberDetail | null> {
+  const [memberRes, membershipsRes, garminRes, logsRes, totalsRes, dir] = await Promise.all([
+    db.from("crew_members").select(MEMBER_DETAIL_COLUMNS).eq("id", memberId).maybeSingle(),
+    db
+      .from("crew_memberships")
+      .select("crew_id, role, join_status, is_primary, is_competition_crew, joined_at")
+      .eq("member_id", memberId)
+      .order("is_primary", { ascending: false }),
+    db.from("crew_garmin_connections").select("connected_at").eq("member_id", memberId).maybeSingle(),
+    db
+      .from("crew_mileage_logs")
+      .select("id, activity_date, distance_km, activity_type, memo, source, duration_seconds")
+      .eq("member_id", memberId)
+      .order("activity_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(6),
+    db.from("crew_mileage_logs").select("distance_km, activity_date").eq("member_id", memberId).limit(5000),
+    loadCrewDirectory(db),
+  ]);
+
+  if (memberRes.error) console.error("[admin-quick-access] detail member", memberRes.error.message);
+  const row = memberRes.data as MemberDetailRow | null;
+  if (!row) return null;
+
+  const crewById = new Map(dir.map((c) => [c.id, c]));
+
+  const memberships: QuickMembership[] = (
+    (membershipsRes.data as MembershipRow[] | null) ?? []
+  ).map((ms) => {
+    const crew = crewById.get(ms.crew_id);
+    return {
+      crewId: ms.crew_id,
+      crewName: crew?.name ?? "-",
+      crewColor: crew?.color ?? "#2563eb",
+      role: ms.role ?? "member",
+      joinStatus: ms.join_status ?? "approved",
+      isPrimary: Boolean(ms.is_primary),
+      isCompetitionCrew: Boolean(ms.is_competition_crew),
+      joinedAt: ms.joined_at ?? row.created_at,
+    };
+  });
+  // 레거시(멤버십 행 없음) 폴백 — 주 크루(crew_members.crew_id) 기준 1건
+  if (memberships.length === 0 && row.crew_id) {
+    const crew = crewById.get(row.crew_id);
+    if (crew) {
+      memberships.push({
+        crewId: crew.id,
+        crewName: crew.name,
+        crewColor: crew.color,
+        role: row.crew_role ?? "member",
+        joinStatus: row.join_status ?? "approved",
+        isPrimary: true,
+        isCompetitionCrew: (row.join_status ?? "approved") === "approved",
+        joinedAt: row.created_at,
+      });
+    }
+  }
+
+  const member: QuickMemberDetailMember = {
+    id: row.id,
+    name: row.name,
+    username: row.username ?? null,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    birthDate6: row.birth_date6 ?? null,
+    genderDigit: row.gender_digit ?? null,
+    address: row.address ?? null,
+    bio: row.bio ?? null,
+    instagramHandle: row.instagram_handle ?? null,
+    crewId: row.crew_id ?? null,
+    crewRole: row.crew_role ?? "member",
+    joinStatus: row.join_status ?? "approved",
+    platformRole: row.platform_role ?? "member",
+    pb5k: row.pb_5k ?? null,
+    pb10k: row.pb_10k ?? null,
+    pbHalf: row.pb_half ?? null,
+    pbFull: row.pb_full ?? null,
+    featuredPb: row.featured_pb ?? null,
+    avatarUrl: row.avatar_url ?? null,
+    recordsPublic: row.records_public !== false,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+
+  const todayKey = todayKstDateKey();
+  const monthKey = todayKey.slice(0, 7);
+  let totalKm = 0;
+  let monthKm = 0;
+  for (const log of (totalsRes.data as Array<{ distance_km: number | string | null; activity_date: string | null }> | null) ?? []) {
+    const km = Number(log.distance_km ?? 0);
+    if (!Number.isFinite(km)) continue;
+    totalKm += km;
+    if (String(log.activity_date ?? "").startsWith(monthKey)) monthKm += km;
+  }
+
+  const recentLogs: QuickMileageLog[] = ((logsRes.data as LogRow[] | null) ?? []).map((log) => ({
+    id: log.id,
+    activityDate: String(log.activity_date ?? ""),
+    distanceKm: Math.round(Number(log.distance_km ?? 0) * 100) / 100,
+    activityType: log.activity_type ?? "",
+    memo: log.memo ?? null,
+    source: log.source ?? "manual",
+    durationSeconds: log.duration_seconds == null ? null : Number(log.duration_seconds),
+  }));
+
+  return {
+    member,
+    age: calcQuickAge(member.birthDate6, member.genderDigit, todayKey),
+    genderLabel: quickGenderLabel(member.genderDigit),
+    memberships,
+    garmin: {
+      connected: Boolean(garminRes.data),
+      connectedAt: (garminRes.data as { connected_at?: string | null } | null)?.connected_at ?? null,
+    },
+    totalKm: Math.round(totalKm * 100) / 100,
+    monthKm: Math.round(monthKm * 100) / 100,
+    recentLogs,
+  };
+}
+
+export type QuickMemberUpdateOutcome =
+  | { ok: true; detail: QuickMemberDetail }
+  | { ok: false; error: string; status: number };
+
+/** 크루원·운영진이 10명 이상이 된 개설 대기 크루를 자동 승인 (join-requests route 와 같은 기준) */
+async function maybeAutoApproveCrew(db: SupabaseClient, crewId: string, actorMemberId: string): Promise<boolean> {
+  const { data: crewData } = await db
+    .from("crews")
+    .select("approval_status, plan, name")
+    .eq("id", crewId)
+    .maybeSingle();
+  const crew = crewData as { approval_status?: string | null; plan?: string | null; name?: string | null } | null;
+  if (!crew || (crew.approval_status ?? "approved") !== "pending") return false;
+  const { count } = await db
+    .from("crew_members")
+    .select("id", { count: "exact", head: true })
+    .eq("crew_id", crewId)
+    .eq("join_status", "approved");
+  if ((count ?? 0) < CREW_APPROVAL_THRESHOLD) return false;
+  const { error } = await db
+    .from("crews")
+    .update({ approval_status: "approved", updated_at: new Date().toISOString() })
+    .eq("id", crewId)
+    .eq("approval_status", "pending");
+  if (error) return false;
+  await db.from("crew_subscription_events").insert({
+    crew_id: crewId,
+    event_type: "status_changed",
+    plan: crew.plan ?? "basic",
+    note: `승인 크루원 ${count}명 도달 — 개설 자동 승인`,
+  });
+  await notifyCrewApproved({ crewId, crewName: crew.name ?? "크루", actorMemberId });
+  return true;
+}
+
+/**
+ * 회원 정보 인라인 수정 — 화이트리스트 필드만 반영.
+ *  · 가입 상태가 승인/거절로 바뀌면 신청자에게 알림(notifyCrewJoinDecision)
+ *  · 승인 전환으로 개설 대기 크루가 10명을 채우면 자동 개설 승인
+ */
+export async function applyQuickMemberUpdate(
+  db: SupabaseClient,
+  memberId: string,
+  input: QuickMemberUpdateInput,
+  actorMemberId: string,
+): Promise<QuickMemberUpdateOutcome> {
+  const { data: targetData, error: targetError } = await db
+    .from("crew_members")
+    .select("id, name, phone, email, address, bio, pb_5k, pb_10k, pb_half, pb_full, crew_role, join_status, platform_role, crew_id")
+    .eq("id", memberId)
+    .maybeSingle();
+  if (targetError) {
+    console.error("[admin-quick-access] update target", targetError.message);
+    return { ok: false, error: "회원 정보를 불러오지 못했습니다.", status: 500 };
+  }
+  const target = targetData as (QuickMemberUpdateTarget & {
+    crew_id: string | null;
+    crew_role: string;
+    join_status: string;
+    platform_role: string;
+  }) | null;
+  if (!target) return { ok: false, error: "회원을 찾을 수 없습니다.", status: 404 };
+
+  const validated = validateQuickMemberUpdate(input, target);
+  if (!validated.ok) return { ok: false, error: validated.error, status: 400 };
+  const patch = validated.patch;
+
+  // 연락처 · 이메일 중복 가드 (가입 때와 같은 기준 — 다른 회원이 이미 쓰면 409)
+  if (patch.phone) {
+    const { data: dupPhone } = await db
+      .from("crew_members")
+      .select("id")
+      .eq("phone", patch.phone)
+      .neq("id", memberId)
+      .maybeSingle();
+    if (dupPhone) return { ok: false, error: "이미 다른 회원이 쓰는 연락처입니다.", status: 409 };
+  }
+  if (patch.email) {
+    const { data: dupEmail } = await db
+      .from("crew_members")
+      .select("id")
+      .eq("email", patch.email)
+      .neq("id", memberId)
+      .maybeSingle();
+    if (dupEmail) return { ok: false, error: "이미 다른 회원이 쓰는 이메일입니다.", status: 409 };
+  }
+
+  const prevJoinStatus = target.join_status ?? "approved";
+  const nowIso = new Date().toISOString();
+  const { error: updateError } = await db
+    .from("crew_members")
+    .update({ ...patch, updated_at: nowIso })
+    .eq("id", memberId);
+  if (updateError) {
+    console.error("[admin-quick-access] update member", updateError.message);
+    return { ok: false, error: `회원 정보를 저장하지 못했습니다: ${updateError.message}`, status: 500 };
+  }
+
+  // 가입 상태가 승인/거절로 바뀌면 신청자에게 알림 + 개설 대기 크루 자동 승인 확인
+  const nextJoinStatus = patch.join_status;
+  if (nextJoinStatus && nextJoinStatus !== prevJoinStatus && nextJoinStatus !== "pending" && target.crew_id) {
+    const { data: crewData } = await db.from("crews").select("name").eq("id", target.crew_id).maybeSingle();
+    const crewName = (crewData as { name?: string | null } | null)?.name ?? "크루";
+    await notifyCrewJoinDecision({
+      crewId: target.crew_id,
+      crewName,
+      applicantMemberId: memberId,
+      approved: nextJoinStatus === "approved",
+      actorMemberId,
+    }).catch(() => 0);
+    if (nextJoinStatus === "approved") {
+      await maybeAutoApproveCrew(db, target.crew_id, actorMemberId).catch(() => false);
+    }
+  }
+
+  const detail = await loadQuickMemberDetail(db, memberId);
+  if (!detail) return { ok: false, error: "저장 후 회원 정보를 불러오지 못했습니다.", status: 500 };
+  return { ok: true, detail };
+}

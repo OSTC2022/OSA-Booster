@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { AdminQuickAccessWidget } from "@/components/admin-quick-access";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { CrewOneLogo } from "@/components/crewone-logo";
 import { CrewSwitcher, type SwitchCrewItem } from "@/components/crew-switcher";
@@ -128,6 +129,8 @@ export function SiteNav({
   // 관리 드롭다운 — 크루장·운영진·플랫폼 관리자뿐 아니라 새 크루를 만들 수 있는 회원(0~1개 크루)에게도 연다 (+ 크루 생성)
   const hasAdminMenu = isLoggedIn && !pendingCrew && (isCrewAdmin || isPlatformAdmin || canCreateCrew);
   const showCreateCrewLink = isLoggedIn && !pendingCrew && canCreateCrew;
+  // 플랫폼 관리자 빠른 메뉴 — /admin 페이지는 본문 좌상단 카드가 있어 헤더 위젯은 다른 페이지에서만
+  const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const linkClass = (href: string) =>
     `whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors ${
       isActivePath(pathname, href) ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-sky-50 hover:text-blue-700"
@@ -139,6 +142,11 @@ export function SiteNav({
         <div className="flex min-w-0 shrink-0 items-center gap-1.5">
           {isLoggedIn && isPlatformAdmin && <AdminSidebar />}
           <CrewOneLogo href={isLoggedIn ? "/home" : "/"} compact symbolOnly={isLoggedIn} className="shrink-0" />
+          {isLoggedIn && isPlatformAdmin && !isAdminPage && (
+            <div className="ml-1 hidden lg:block">
+              <AdminQuickAccessWidget variant="header" />
+            </div>
+          )}
         </div>
 
         {/* 데스크톱 메뉴 */}
@@ -377,6 +385,11 @@ export function SiteNav({
               </Link>
               <LogoutButton />
             </div>
+            {isPlatformAdmin && (
+              <div className="mb-2">
+                <AdminQuickAccessWidget onBeforeOpen={() => setMobileOpen(false)} />
+              </div>
+            )}
             {crews.length > 1 ? (
               <div className="mb-2 rounded-xl border border-sky-100 bg-white px-1.5 py-1" data-testid="mobile-crew-switcher">
                 <CrewSwitcher

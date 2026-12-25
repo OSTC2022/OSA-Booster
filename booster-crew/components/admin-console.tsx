@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { AdminQuickAccessWidget } from "@/components/admin-quick-access";
 import { CopyButton } from "@/components/copy-button";
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { MemberProfileModal } from "@/components/member-profile-modal";
@@ -539,13 +540,19 @@ export function AdminConsole({ crewRows, memberRows, inviteLinks, myCrewId, seas
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <span className="chip text-blue-600">PLATFORM ADMIN</span>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루원 플랫폼 관리</h1>
-          <p className="mt-1 text-[12px] text-slate-500">
-            모든 크루·회원을 통합으로 조회하고, 개설 승인·시즌과 기본 룰을 관리합니다. (총 책임 운영자 전용)
-          </p>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          {/* 플랫폼 관리자 빠른 메뉴 — 좌상단(데스크톱) / 모바일 상단 2줄 카드 */}
+          <div className="w-full sm:w-[232px] sm:shrink-0">
+            <AdminQuickAccessWidget />
+          </div>
+          <div>
+            <span className="chip text-blue-600">PLATFORM ADMIN</span>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">크루원 플랫폼 관리</h1>
+            <p className="mt-1 text-[12px] text-slate-500">
+              모든 크루·회원을 통합으로 조회하고, 개설 승인·시즌과 기본 룰을 관리합니다. (총 책임 운영자 전용)
+            </p>
+          </div>
         </div>
         {/* 언제든 일반 화면으로 오갈 수 있는 바로가기 */}
         <div className="flex flex-wrap items-center gap-2" id="admin-view-switch">

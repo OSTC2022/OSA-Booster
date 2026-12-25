@@ -1,0 +1,455 @@
+/**
+ * 크루원 관리자 빠른 메뉴(좌상단 「가입 대기」 · 「회원 조회·수정」) — 클라이언트·서버 공용 순수 타입·헬퍼
+ *  · 외부 의존성 0 (단위 테스트: scripts/admin-quick-access.test.mjs — node --experimental-strip-types)
+ *  · 플랫폼 총관리자 전용 위젯이 쓰는 요약·가입 대기·회원 검색/상세·인라인 수정 검증 규칙
+ */
+
+export type QuickTab = "pending" | "members";
+export type QuickPendingKind = "member" | "application";
+export type QuickJoinStatus = "pending" | "approved" | "rejected";
+export type QuickCrewRole = "member" | "manager" | "owner";
+
+/** 좌상단 위젯 배지 숫자 — 승인 대기 인원(명) + 개설 승인 대기 크루(개) */
+export type QuickSummary = {
+  /** 크루 코드로 새로 가입 신청한 승인 대기 회원 수 (crew_members.join_status='pending') */
+  pendingMemberCount: number;
+  /** 다른 크루에 추가 가입 신청한 대기 건수 (crew_join_applications.status='pending') */
+  pendingApplicationCount: number;
+  /** 개설 승인 대기 크루 수 (crews.approval_status='pending') */
+  pendingCrewCount: number;
+  /** 승인 대기 인원 = pendingMemberCount + pendingApplicationCount */
+  pendingCount: number;
+};
+
+export const EMPTY_QUICK_SUMMARY: QuickSummary = {
+  pendingMemberCount: 0,
+  pendingApplicationCount: 0,
+  pendingCrewCount: 0,
+  pendingCount: 0,
+};
+
+export function buildQuickSummary(
+  pendingMemberCount: number,
+  pendingApplicationCount: number,
+  pendingCrewCount: number,
+): QuickSummary {
+  const m = Math.max(0, Math.trunc(Number(pendingMemberCount) || 0));
+  const a = Math.max(0, Math.trunc(Number(pendingApplicationCount) || 0));
+  const c = Math.max(0, Math.trunc(Number(pendingCrewCount) || 0));
+  return {
+    pendingMemberCount: m,
+    pendingApplicationCount: a,
+    pendingCrewCount: c,
+    pendingCount: m + a,
+  };
+}
+
+/** 가입 대기 탭의 인물 1건 — 크루 가입 신청(member) 또는 추가 크루 신청(application) */
+export type QuickPendingPerson = {
+  kind: QuickPendingKind;
+  /** 처리 API(/api/crew/join-requests)에 넘기는 id — member 는 crew_members.id, application 은 crew_join_applications.id */
+  id: string;
+  /** 회원 상세를 열 때 쓰는 crew_members.id */
+  memberId: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  /** 신청 대상 크루 */
+  crewId: string;
+  crewName: string;
+  crewColor: string;
+  createdAt: string;
+  /** 추가 크루 신청 한마디 */
+  message: string | null;
+  /** 추가 크루 신청자의 현재 주 크루 이름 */
+  fromCrewName: string | null;
+};
+
+/** 개설 승인 대기 크루 1건 */
+export type QuickPendingCrew = {
+  id: string;
+  name: string;
+  color: string;
+  region: string;
+  regionCity: string | null;
+  mainSpot: string | null;
+  ownerName: string | null;
+  memberCount: number;
+  createdAt: string;
+};
+
+export type QuickPendingPayload = {
+  people: QuickPendingPerson[];
+  crews: QuickPendingCrew[];
+  summary: QuickSummary;
+};
+
+export type QuickMemberOption = {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  crewId: string | null;
+  crewName: string;
+  crewColor: string;
+  crewRole: string;
+  joinStatus: string;
+  platformRole: string;
+  birthDate6: string | null;
+  genderDigit: string | null;
+  createdAt: string;
+};
+
+export type QuickMembership = {
+  crewId: string;
+  crewName: string;
+  crewColor: string;
+  role: string;
+  joinStatus: string;
+  isPrimary: boolean;
+  isCompetitionCrew: boolean;
+  joinedAt: string;
+};
+
+export type QuickMileageLog = {
+  id: string;
+  activityDate: string;
+  distanceKm: number;
+  activityType: string;
+  memo: string | null;
+  source: string;
+  durationSeconds: number | null;
+};
+
+export type QuickMemberDetailMember = {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  birthDate6: string | null;
+  genderDigit: string | null;
+  address: string | null;
+  bio: string | null;
+  instagramHandle: string | null;
+  crewId: string | null;
+  crewRole: string;
+  joinStatus: string;
+  platformRole: string;
+  pb5k: string | null;
+  pb10k: string | null;
+  pbHalf: string | null;
+  pbFull: string | null;
+  featuredPb: string | null;
+  avatarUrl: string | null;
+  recordsPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QuickMemberDetail = {
+  member: QuickMemberDetailMember;
+  age: number | null;
+  genderLabel: string;
+  memberships: QuickMembership[];
+  garmin: { connected: boolean; connectedAt: string | null };
+  totalKm: number;
+  monthKm: number;
+  recentLogs: QuickMileageLog[];
+};
+
+/** 인라인 수정 폼이 보내는 값 — 전부 선택(바뀐 항목만 반영) */
+export type QuickMemberUpdateInput = {
+  name?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  bio?: string;
+  pb5k?: string;
+  pb10k?: string;
+  pbHalf?: string;
+  pbFull?: string;
+  crewRole?: string;
+  joinStatus?: string;
+};
+
+/** crew_members 에 실제로 UPDATE 할 컬럼(화이트리스트) */
+export type QuickMemberUpdatePatch = {
+  name?: string;
+  phone?: string;
+  email?: string | null;
+  address?: string | null;
+  bio?: string | null;
+  pb_5k?: string | null;
+  pb_10k?: string | null;
+  pb_half?: string | null;
+  pb_full?: string | null;
+  crew_role?: "member" | "manager";
+  join_status?: QuickJoinStatus;
+};
+
+export type QuickMemberUpdateTarget = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  crew_role: string;
+  join_status: string;
+  platform_role: string;
+  address?: string | null;
+  bio?: string | null;
+  pb_5k?: string | null;
+  pb_10k?: string | null;
+  pb_half?: string | null;
+  pb_full?: string | null;
+};
+
+export type QuickMemberUpdateResult =
+  | { ok: true; patch: QuickMemberUpdatePatch }
+  | { ok: false; error: string };
+
+export const QUICK_JOIN_STATUS_LABEL: Record<string, string> = {
+  pending: "승인 대기",
+  approved: "승인됨",
+  rejected: "거절됨",
+};
+
+export const QUICK_CREW_ROLE_LABEL: Record<string, string> = {
+  owner: "크루장",
+  manager: "운영진",
+  member: "크루원",
+};
+
+export const QUICK_PENDING_KIND_LABEL: Record<QuickPendingKind, string> = {
+  member: "크루 가입 신청",
+  application: "추가 크루 신청",
+};
+
+export const QUICK_ACTIVITY_LABEL: Record<string, string> = {
+  OUTDOOR_RUN: "야외 러닝",
+  TREADMILL_RUN: "트레드밀",
+  TRAIL_RUN: "트레일 러닝",
+  TRACK_RUN: "트랙 러닝",
+};
+
+export const QUICK_SOURCE_LABEL: Record<string, string> = {
+  garmin: "가민",
+  manual: "수동",
+  suunto: "순토",
+  coros: "코로스",
+};
+
+export function quickJoinStatusLabel(status: string | null | undefined): string {
+  if (!status) return "-";
+  return QUICK_JOIN_STATUS_LABEL[status] ?? status;
+}
+
+export function quickCrewRoleLabel(role: string | null | undefined): string {
+  if (!role) return "-";
+  return QUICK_CREW_ROLE_LABEL[role] ?? role;
+}
+
+export function quickActivityLabel(type: string | null | undefined): string {
+  if (!type) return "러닝";
+  return QUICK_ACTIVITY_LABEL[type] ?? "러닝";
+}
+
+export function quickSourceLabel(source: string | null | undefined): string {
+  if (!source) return "";
+  return QUICK_SOURCE_LABEL[source] ?? source;
+}
+
+/** 전화번호 정규화(숫자만 · 82 국제번호 → 0 · 10자리 10… → 010…) — lib/format 과 같은 규칙 */
+export function normalizeQuickPhone(input: string | null | undefined): string {
+  let digits = String(input ?? "").replace(/\D/g, "");
+  if (digits.startsWith("82") && digits.length >= 11) {
+    digits = `0${digits.slice(2)}`;
+  }
+  if (digits.length === 10 && digits.startsWith("10")) {
+    digits = `0${digits}`;
+  }
+  return digits;
+}
+
+export function isValidQuickPhone(normalized: string): boolean {
+  return /^0\d{8,10}$/.test(normalized);
+}
+
+export function isQuickEmailLike(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+/** 생년월일 6자리 + 성별 1자리 → 만 나이 (KST 오늘 날짜 키 yyyy-MM-dd 기준) */
+export function calcQuickAge(
+  birthDate6: string | null | undefined,
+  genderDigit: string | null | undefined,
+  todayKey: string,
+): number | null {
+  const b = String(birthDate6 ?? "").trim();
+  if (!/^\d{6}$/.test(b)) return null;
+  const [ty, tm, td] = String(todayKey ?? "").slice(0, 10).split("-").map(Number);
+  if (!ty || !tm || !td) return null;
+  const yy = Number(b.slice(0, 2));
+  const bm = Number(b.slice(2, 4));
+  const bd = Number(b.slice(4, 6));
+  const g = String(genderDigit ?? "").trim();
+  let century: number;
+  if (g === "1" || g === "2") century = 1900;
+  else if (g === "3" || g === "4") century = 2000;
+  else century = yy <= ty % 100 ? 2000 : 1900;
+  const by = century + yy;
+  if (bm < 1 || bm > 12 || bd < 1 || bd > 31) return null;
+  const check = new Date(by, bm - 1, bd);
+  if (check.getFullYear() !== by || check.getMonth() !== bm - 1 || check.getDate() !== bd) return null;
+  let age = ty - by;
+  if (tm < bm || (tm === bm && td < bd)) age -= 1;
+  if (age < 0 || age > 120) return null;
+  return age;
+}
+
+/** 주민등록번호 뒷자리 1자리 → 성별 라벨 */
+export function quickGenderLabel(genderDigit: string | null | undefined): string {
+  const g = String(genderDigit ?? "").trim();
+  if (g === "1" || g === "3") return "남성";
+  if (g === "2" || g === "4") return "여성";
+  return "";
+}
+
+/** "901213-1" → "1990.12.13 (남)" · 값이 없으면 "" */
+export function formatQuickBirth(
+  birthDate6: string | null | undefined,
+  genderDigit: string | null | undefined,
+): string {
+  const b = String(birthDate6 ?? "").trim();
+  if (!/^\d{6}$/.test(b)) return "";
+  const yy = Number(b.slice(0, 2));
+  const g = String(genderDigit ?? "").trim();
+  const century = g === "3" || g === "4" ? 2000 : g === "1" || g === "2" ? 1900 : yy <= 30 ? 2000 : 1900;
+  const label = quickGenderLabel(g);
+  const date = `${century + yy}.${b.slice(2, 4)}.${b.slice(4, 6)}`;
+  return label ? `${date} (${label})` : date;
+}
+
+/** 검색어 정제 — 앞뒤 공백 제거 · 최대 60자 · PostgREST or 필터를 깨뜨리는 , ( ) % 제거 */
+export function normalizeQuickSearchQuery(raw: unknown): string {
+  return String(raw ?? "")
+    .trim()
+    .replace(/[(),%]/g, " ")
+    .replace(/\s+/g, " ")
+    .slice(0, 60)
+    .trim();
+}
+
+/** "01012345678" → "010-1234-5678" (02 지역번호는 자릿수에 맞게) */
+export function formatQuickPhone(phone: string | null | undefined): string {
+  const p = normalizeQuickPhone(phone);
+  if (!p) return "";
+  if (p.startsWith("02")) {
+    if (p.length <= 2) return p;
+    if (p.length <= 5) return `${p.slice(0, 2)}-${p.slice(2)}`;
+    if (p.length <= 9) return `${p.slice(0, 2)}-${p.slice(2, 5)}-${p.slice(5)}`;
+    return `${p.slice(0, 2)}-${p.slice(2, 6)}-${p.slice(6, 10)}`;
+  }
+  if (p.length === 11) return `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}`;
+  if (p.length === 10) return `${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}`;
+  return p;
+}
+
+/**
+ * 인라인 수정 저장 검증 — 화이트리스트(이름·전화번호·이메일·주소·소개·PB·크루 역할·가입 상태)만 허용.
+ *  · 총관리자(platform_role='admin') 계정은 역할·가입 상태 변경 불가
+ *  · 크루장(crew_role='owner') 은 역할 변경(크루장 지정으로만) · 가입 상태 변경 불가
+ *  · 비밀번호·아이디·플랫폼 권한·크루 배정은 이 폼에서 바꾸지 않는다
+ */
+export function validateQuickMemberUpdate(
+  raw: QuickMemberUpdateInput,
+  target: QuickMemberUpdateTarget,
+): QuickMemberUpdateResult {
+  const patch: QuickMemberUpdatePatch = {};
+
+  // 이름
+  if (raw.name !== undefined) {
+    const name = String(raw.name).trim();
+    if (!name) return { ok: false, error: "이름을 입력해 주세요." };
+    if (name.length < 2 || name.length > 30) return { ok: false, error: "이름은 2~30자로 입력해 주세요." };
+    if (name !== target.name) patch.name = name;
+  }
+
+  // 전화번호
+  if (raw.phone !== undefined) {
+    const phone = normalizeQuickPhone(raw.phone);
+    if (!isValidQuickPhone(phone)) return { ok: false, error: "전화번호를 정확히 입력해 주세요." };
+    if (phone !== (target.phone ?? "")) patch.phone = phone;
+  }
+
+  // 이메일 (비우면 null)
+  if (raw.email !== undefined) {
+    const email = String(raw.email ?? "").trim().toLowerCase();
+    if (email) {
+      if (email.length > 120) return { ok: false, error: "이메일이 너무 깁니다." };
+      if (!isQuickEmailLike(email)) return { ok: false, error: "이메일 형식을 확인해 주세요." };
+    }
+    const next = email || null;
+    if (next !== (target.email ?? null)) patch.email = next;
+  }
+
+  // 주소 · 한 줄 소개
+  if (raw.address !== undefined) {
+    const address = String(raw.address ?? "").trim().slice(0, 200);
+    if (address !== (target.address ?? "")) patch.address = address || null;
+  }
+  if (raw.bio !== undefined) {
+    const bio = String(raw.bio ?? "").trim().slice(0, 300);
+    if (bio !== (target.bio ?? "")) patch.bio = bio || null;
+  }
+
+  // PB (5K · 10K · 하프 · 풀)
+  const pbPairs: Array<[keyof QuickMemberUpdateInput, keyof QuickMemberUpdatePatch, string | null | undefined]> = [
+    ["pb5k", "pb_5k", target.pb_5k],
+    ["pb10k", "pb_10k", target.pb_10k],
+    ["pbHalf", "pb_half", target.pb_half],
+    ["pbFull", "pb_full", target.pb_full],
+  ];
+  for (const [inputKey, patchKey, current] of pbPairs) {
+    if (raw[inputKey] === undefined) continue;
+    const value = String(raw[inputKey] ?? "").trim().slice(0, 20);
+    if (value !== (current ?? "")) {
+      (patch as Record<string, unknown>)[patchKey] = value || null;
+    }
+  }
+
+  // 크루 역할 (크루원 ↔ 운영진)
+  if (raw.crewRole !== undefined && raw.crewRole !== target.crew_role) {
+    if (target.platform_role === "admin") {
+      return { ok: false, error: "총관리자 계정은 크루 역할을 바꿀 수 없습니다." };
+    }
+    if (target.crew_role === "owner") {
+      return { ok: false, error: "크루장 역할은 기존 회원 관리(크루장 지정)에서만 변경할 수 있습니다." };
+    }
+    if (raw.crewRole !== "member" && raw.crewRole !== "manager") {
+      return { ok: false, error: "크루 역할은 크루원 또는 운영진으로만 바꿀 수 있습니다." };
+    }
+    patch.crew_role = raw.crewRole;
+  }
+
+  // 가입 상태 (승인 대기 / 승인 / 거절)
+  if (raw.joinStatus !== undefined && raw.joinStatus !== target.join_status) {
+    if (target.platform_role === "admin") {
+      return { ok: false, error: "총관리자 계정은 가입 상태를 바꿀 수 없습니다." };
+    }
+    if (target.crew_role === "owner") {
+      return { ok: false, error: "크루장의 가입 상태는 바꿀 수 없습니다." };
+    }
+    if (raw.joinStatus !== "pending" && raw.joinStatus !== "approved" && raw.joinStatus !== "rejected") {
+      return { ok: false, error: "가입 상태 값이 올바르지 않습니다." };
+    }
+    patch.join_status = raw.joinStatus;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { ok: false, error: "변경된 내용이 없습니다." };
+  }
+  return { ok: true, patch };
+}
