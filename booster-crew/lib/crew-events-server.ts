@@ -23,6 +23,7 @@ import {
   type CrewDdayCandidate,
   type CrewDdaySetting,
   type CrewEventRecurrence,
+  type CrewGuestRsvp,
 } from "@/lib/crew-events";
 import { parseCrewCardCustomization } from "@/lib/crew-card-custom";
 import { getMembersByCrew } from "@/lib/data";
@@ -294,6 +295,34 @@ export async function loadCrewCalendarMonth(
   const races = publicView ? [] : await loadCrewRaceItems(crew.id, members, { from, to });
   const memberNameById = new Map(members.map((m) => [m.id, m.name]));
 
+  // 공개 캘린더 비로그인 참여 체크(RSVP) 명단 — 크루원 화면에서만 일정·정기런 카드에 붙여 보여 준다(056 migration)
+  const guestRsvpsByKey = new Map<string, CrewGuestRsvp[]>();
+  if (!publicView) {
+    const { data: rsvpRows, error: rsvpErr } = await db
+      .from("crew_event_rsvps")
+      .select("id, target_type, event_id, training_day_id, occurrence_date, nickname")
+      .eq("crew_id", crew.id)
+      .gte("occurrence_date", from)
+      .lte("occurrence_date", to)
+      .order("created_at", { ascending: true });
+    if (rsvpErr) console.error("[crew-events] month rsvps", rsvpErr.message);
+    for (const row of (rsvpRows ?? []) as {
+      id: string;
+      target_type: string;
+      event_id: string | null;
+      training_day_id: string | null;
+      occurrence_date: string;
+      nickname: string;
+    }[]) {
+      const targetId = row.target_type === "event" ? row.event_id : row.training_day_id;
+      if (!targetId) continue;
+      const key = `${row.target_type}:${targetId}:${String(row.occurrence_date ?? "").slice(0, 10)}`;
+      const list = guestRsvpsByKey.get(key) ?? [];
+      list.push({ id: row.id, nickname: row.nickname });
+      guestRsvpsByKey.set(key, list);
+    }
+  }
+
   type EventRow = {
     id: string;
     title: string;
@@ -332,6 +361,7 @@ export async function loadCrewCalendarMonth(
         recurrenceUntil,
         createdBy: publicView ? null : row.created_by ?? null,
         createdByName: publicView || !row.created_by ? null : memberNameById.get(row.created_by) ?? null,
+        guestRsvps: publicView ? [] : guestRsvpsByKey.get(`event:${row.id}:${dateKey}`) ?? [],
       });
     }
   }
@@ -345,14 +375,18 @@ export async function loadCrewCalendarMonth(
     location_label: string | null;
     target_distance: string | null;
   };
-  const regularRuns: CrewCalendarRegularItem[] = ((regularRes.data ?? []) as RegularRow[]).map((row) => ({
-    id: row.id,
-    dateKey: String(row.schedule_date ?? "").slice(0, 10),
-    summary: (row.training_summary ?? "").trim(),
-    time: (row.training_time ?? "").trim() || null,
-    location: (row.location_label ?? "").trim() || null,
-    targetDistance: (row.target_distance ?? "").trim() || null,
-  }));
+  const regularRuns: CrewCalendarRegularItem[] = ((regularRes.data ?? []) as RegularRow[]).map((row) => {
+    const dateKey = String(row.schedule_date ?? "").slice(0, 10);
+    return {
+      id: row.id,
+      dateKey,
+      summary: (row.training_summary ?? "").trim(),
+      time: (row.training_time ?? "").trim() || null,
+      location: (row.location_label ?? "").trim() || null,
+      targetDistance: (row.target_distance ?? "").trim() || null,
+      guestRsvps: publicView ? [] : guestRsvpsByKey.get(`regular:${row.id}:${dateKey}`) ?? [],
+    };
+  });
 
   const pinnedEventId = events.find((e) => e.isPinnedDday)?.id ?? null;
 

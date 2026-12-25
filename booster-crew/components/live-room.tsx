@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { LiveDistanceChip, LiveStatusPill } from "@/components/live-badges";
+import { PublicGrowthCta } from "@/components/public-growth-cta";
 import { formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import {
   LIVE_CHEER_REACTIONS,
@@ -1000,6 +1001,9 @@ export default function LiveRoomClient({
           </ul>
         </aside>
       </div>
+
+      {/* 비로그인 방문자(공유 링크로 온 가족·친구) — 크루원 무료 시작 유입 CTA (과하지 않게 한 줄) */}
+      {!viewer.memberId ? <PublicGrowthCta variant="live" /> : null}
 
       {/* 방 설정 모달 */}
       {settingsOpen ? (

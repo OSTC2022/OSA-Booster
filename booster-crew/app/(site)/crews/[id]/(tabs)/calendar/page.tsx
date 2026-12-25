@@ -89,6 +89,7 @@ export default async function CrewCalendarPage({
         initialDdaySetting={ddaySetting}
         initialDday={ddayContext.dday}
         initialShareToken={share?.token ?? null}
+        initialShareRsvpEnabled={share?.rsvpEnabled ?? true}
         canManageShare={canManage}
       />
     </div>

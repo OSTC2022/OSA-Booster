@@ -6,6 +6,7 @@ import {
   ensureCrewCalendarShare,
   getCrewCalendarShare,
   revokeCrewCalendarShare,
+  setCrewCalendarRsvpEnabled,
 } from "@/lib/crew-calendar-share";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export const dynamic = "force-dynamic";
  *      → 크루장·운영진·플랫폼 관리자만 · 토큰 삭제(공유 끄기, 기존 링크 즉시 무효)
  *  · GET    /api/crew/calendar-share?crewId=...
  *      → 현재 공유 상태 { enabled, share }
+ *  · PATCH  /api/crew/calendar-share  { crewId, rsvpEnabled }
+ *      → 크루장·운영진·플랫폼 관리자만 · 공개 캘린더 비로그인 참여 체크 받기 켜기/끄기
  */
 
 export async function GET(request: Request) {
@@ -42,6 +45,28 @@ export async function POST(request: Request) {
   const share = await ensureCrewCalendarShare(crewId, member.id);
   if (!share) {
     return jsonError("캘린더 공유 링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
+  }
+  revalidatePath(`/crews/${crewId}/calendar`);
+  return jsonOk({ enabled: true, share });
+}
+
+export async function PATCH(request: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const body = await readJsonBody(request);
+  const crewId = str(body.crewId);
+  const member = scopedApprovedMember(auth.session, crewId);
+  if (!member) return jsonError("이 크루의 크루원만 캘린더 공유를 관리할 수 있습니다.", 403);
+  if (!(isCrewAdmin(member) || isPlatformAdmin(member))) {
+    return jsonError("크루장·운영진만 참여 체크 설정을 바꿀 수 있습니다.", 403);
+  }
+  const rsvpEnabled = body.rsvpEnabled === true;
+  const share = await setCrewCalendarRsvpEnabled(crewId, rsvpEnabled);
+  if (share === "not_found") {
+    return jsonError("먼저 🔗 링크 복사로 공개 캘린더 링크를 만들어 주세요.", 404);
+  }
+  if (!share) {
+    return jsonError("참여 체크 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 500);
   }
   revalidatePath(`/crews/${crewId}/calendar`);
   return jsonOk({ enabled: true, share });

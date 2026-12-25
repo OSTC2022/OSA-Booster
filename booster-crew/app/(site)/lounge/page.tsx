@@ -26,13 +26,15 @@ type LoungeTab = "crews" | "marathon" | "feed";
 export default async function LoungePage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; q?: string; tab?: string; page?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; tab?: string; page?: string; crew?: string }>;
 }) {
   const sp = await searchParams;
   const tab: LoungeTab = sp.tab === "marathon" ? "marathon" : sp.tab === "feed" ? "feed" : "crews";
   const category = isLoungeCategory(sp.category) ? sp.category : null;
   const q = (sp.q ?? "").trim();
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  // 공개 캘린더·라이브 CTA 딥링크 — ?crew={id} 면 크루 탐색 탭에서 그 크루 소개(가입 신청) 모달을 바로 연다
+  const initialSelectedCrewId = /^[0-9a-f-]{36}$/i.test(sp.crew ?? "") ? (sp.crew as string) : null;
   const session = await getSession();
   if (isPendingCrewMember(session)) redirect("/home");
   if (!session && tab !== "crews") {
@@ -91,6 +93,7 @@ export default async function LoungePage({
       {tab === "crews" && directory ? (
         <CrewDirectory
           data={directory}
+          initialSelectedCrewId={initialSelectedCrewId}
           viewer={{
             loggedIn: Boolean(session),
             myCrewId: session?.crew?.id ?? null,

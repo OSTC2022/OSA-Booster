@@ -4,8 +4,11 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { CrewCalendarBoard } from "@/components/crew-calendar-board";
-import { getSession } from "@/lib/auth";
+import { PublicCalendarRsvp } from "@/components/public-calendar-rsvp";
+import { PublicGrowthCta } from "@/components/public-growth-cta";
+import { getSession, isCrewAdmin, isPlatformAdmin, sessionMemberForCrew } from "@/lib/auth";
 import { resolveCrewCalendarShareByToken } from "@/lib/crew-calendar-share";
+import { loadPublicRsvpWeek } from "@/lib/crew-rsvp-server";
 import { isCalendarMonthKey } from "@/lib/crew-events";
 import { loadCrewCalendarMonth } from "@/lib/crew-events-server";
 import {
@@ -80,19 +83,29 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  *  · 크루방 캘린더의 [🔗 링크 복사] 로 만든 공유 링크 · 로그인 없이 열람(읽기 전용)
  *  · 크루 일정(제목·종류·날짜·시간·장소·메모·반복·정기런) + 정기런만 공개
  *    — 작성자 이름 · 크루원 이름 · 대회 참가자 명단은 표시하지 않는다
+ *  · 이번 주 정기런·일정은 이름(닉네임)만으로 간편 참여 체크(RSVP) — 현재 인원·닉네임 목록 바로 표시
+ *    (레이트 리밋·중복 방지·운영진 삭제, 전화번호 등 개인정보 없음 · 크루장·운영진이 받기를 끌 수 있음)
+ *  · 비로그인 방문자에게는 크루 참여 / 내 크루 캘린더 무료로 만들기 CTA 를 하단에 조용히 연결
  *  · 달 이동(< > · 좌우 스와이프 · 오늘)은 GET /api/public/calendar/{token}?month=YYYY-MM
  */
 export default async function SharedCrewCalendarPage({ params, searchParams }: PageProps) {
   const [{ token }, sp, session] = await Promise.all([params, searchParams, getSession()]);
   const found = await getShared(token);
   if (!found) notFound();
-  const { crew } = found;
+  const { crew, share } = found;
   const monthParam = isCalendarMonthKey(sp.month) ? sp.month : null;
+  const crewLite = { id: crew.id, card_customization: crew.card_customization, name: crew.name };
 
-  const initialMonth = await loadCrewCalendarMonth(
-    { id: crew.id, card_customization: crew.card_customization, name: crew.name },
-    monthParam,
-    { canManage: false, publicView: true },
+  const [initialMonth, rsvpWeek] = await Promise.all([
+    loadCrewCalendarMonth(crewLite, monthParam, { canManage: false, publicView: true }),
+    loadPublicRsvpWeek(crewLite, share),
+  ]);
+
+  // 로그인한 해당 크루 크루장·운영진(또는 플랫폼 관리자)이면 공개 캘린더에서도 참여 체크를 삭제할 수 있다
+  const scoped = session ? sessionMemberForCrew(session, crew.id) : null;
+  const approvedScoped = scoped && (scoped.membership.joinStatus ?? "approved") === "approved" ? scoped : null;
+  const canManageRsvps = Boolean(
+    approvedScoped && (isCrewAdmin(approvedScoped.member) || isPlatformAdmin(approvedScoped.member)),
   );
 
   const loginHref = `/login?next=${encodeURIComponent(`/crews/${crew.id}/calendar`)}`;
@@ -108,8 +121,8 @@ export default async function SharedCrewCalendarPage({ params, searchParams }: P
             {crew.name} · 크루 캘린더
           </p>
           <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
-            로그인 없이 볼 수 있는 공유 캘린더예요. 크루 일정과 정기런 일정이 표시되며, 크루원 이름·참가자 명단은
-            공개되지 않습니다.
+            로그인 없이 볼 수 있는 공유 캘린더예요. 크루 일정과 정기런 일정이 표시되며, 이번 주 일정에는 이름만으로 참여
+            체크를 남길 수 있어요. 크루원 이름·연락처는 공개되지 않습니다.
           </p>
         </div>
         {session ? (
@@ -131,12 +144,26 @@ export default async function SharedCrewCalendarPage({ params, searchParams }: P
         )}
       </div>
 
+      <PublicCalendarRsvp
+        token={share.token}
+        crewId={crew.id}
+        crewName={crew.name}
+        initialTodayKey={rsvpWeek.todayKey}
+        initialEnabled={rsvpWeek.enabled}
+        initialFrom={rsvpWeek.from}
+        initialTo={rsvpWeek.to}
+        initialItems={rsvpWeek.items}
+        canManage={canManageRsvps}
+      />
+
       <CrewCalendarBoard
         initialMonth={initialMonth}
         initialDdaySetting={{ enabled: false, sourceType: "auto" }}
         initialDday={null}
         publicToken={token}
       />
+
+      {!session ? <PublicGrowthCta variant="calendar" crewId={crew.id} crewName={crew.name} /> : null}
     </div>
   );
 }
