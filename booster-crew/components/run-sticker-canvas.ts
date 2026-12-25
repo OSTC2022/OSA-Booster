@@ -10,8 +10,10 @@
 import {
   STICKER_BRAND,
   STICKER_HEIGHT,
+  STICKER_SPLIT_MAX_ROWS,
   STICKER_WIDTH,
   buildStickerViewModel,
+  computeSplitLayout,
   stickerAccentById,
   stickerThemeById,
   type StickerAccentId,
@@ -486,21 +488,19 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
     return;
   }
 
-  const maxRows = 20;
-  const shown = splits.length > maxRows ? splits.slice(0, maxRows) : splits;
-  const areaTop = 486;
-  const areaBottom = 1560;
-  const rowH = Math.min(84, Math.floor((areaBottom - areaTop) / shown.length));
-  const barH = Math.max(18, Math.min(40, rowH - 28));
+  const shown = splits.length > STICKER_SPLIT_MAX_ROWS ? splits.slice(0, STICKER_SPLIT_MAX_ROWS) : splits;
+  // 막대 간격을 좁혀(행 피치 ≈33% 축소) 블록 전체를 제목과 로고 사이 세로 중앙에 모은다
+  const hasOverflow = splits.length > STICKER_SPLIT_MAX_ROWS;
+  const layout = computeSplitLayout(shown.length, { hasOverflow });
+  const { rowH, barH, labelSize, paceSize, startY, overflowNoteY } = layout;
   const barX = 236;
   const barMaxW = 584; // 236 → 820
   const trackColor = d.theme === "white" ? "#FFFFFF" : "#0F172A";
 
   shown.forEach((s, i) => {
-    const cy = areaTop + i * rowH + rowH / 2;
+    const cy = startY + i * rowH + rowH / 2;
     const isPartial = s.isPartial;
     // 행 라벨 (1 · 1랩)
-    const labelSize = Math.min(34, Math.max(22, rowH - 36));
     drawText(d, s.label, barX - 34, cy + 2, {
       font: `800 ${labelSize}px ${d.body}`,
       color: isPartial ? d.sub : d.fg,
@@ -511,7 +511,6 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
     fillBar(d, barX, cy - barH / 2, barMaxW, barH, trackColor, d.theme === "white" ? 0.16 : 0.12);
     fillBar(d, barX, cy - barH / 2, Math.max(barH, (barMaxW * s.barPct) / 100), barH, d.accent, isPartial ? 0.62 : 1);
     // 페이스
-    const paceSize = Math.min(34, Math.max(22, rowH - 34));
     const paceStr = isPartial ? `${s.paceLabel} · ${s.distanceKm}km` : s.paceLabel;
     drawText(d, paceStr, 1012, cy + 2, {
       font: `800 ${paceSize}px ${d.body}`,
@@ -521,8 +520,8 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
     });
   });
 
-  if (splits.length > maxRows) {
-    drawText(d, `… 외 ${splits.length - maxRows}랩`, cx, areaBottom + 34, {
+  if (hasOverflow && overflowNoteY != null) {
+    drawText(d, `… 외 ${splits.length - STICKER_SPLIT_MAX_ROWS}랩`, cx, overflowNoteY, {
       font: `700 26px ${d.body}`,
       color: d.sub,
     });

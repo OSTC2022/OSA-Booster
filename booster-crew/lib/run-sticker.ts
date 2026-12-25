@@ -472,6 +472,66 @@ export function buildStickerViewModel(
   };
 }
 
+/* ── KM Splits · 랩타임 스플릿 행 레이아웃 ──────────────────── */
+
+/** 스플릿 막대 최대 표시 행 수 (초과분은 "… 외 N랩" 안내) */
+export const STICKER_SPLIT_MAX_ROWS = 20;
+
+/** 행 피치(barH + 막대 사이 간격) 상한 — 기존 84px 대비 약 33% 좁힘 */
+export const STICKER_SPLIT_MAX_ROW_STEP = 56;
+
+/** 막대 블록이 놓이는 세로 영역 (상단 부제 y≈410 아래 · 하단 CREWONE 로고 y≈1646 위) */
+export const STICKER_SPLIT_AREA_TOP = 456;
+export const STICKER_SPLIT_AREA_BOTTOM = 1608;
+/** "… 외 N랩" 안내를 아래에 둘 때 블록 하한 */
+export const STICKER_SPLIT_AREA_BOTTOM_OVERFLOW = 1556;
+/** 상단 제목·하단 로고 사이 시각적 세로 중앙 */
+export const STICKER_SPLIT_CENTER_Y = 1028;
+
+export type StickerSplitLayout = {
+  /** 행 피치 (막대 높이 + 막대 사이 간격) */
+  rowH: number;
+  /** 막대 높이 */
+  barH: number;
+  /** 행 라벨(1 · 1랩) 글자 크기 */
+  labelSize: number;
+  /** 페이스 글자 크기 */
+  paceSize: number;
+  /** 첫 행 슬롯의 상단 y */
+  startY: number;
+  /** 막대 블록 전체 높이 */
+  blockH: number;
+  /** 마지막 행 슬롯의 하단 y */
+  endY: number;
+  /** "… 외 N랩" 기준선 y (초과 없으면 null) */
+  overflowNoteY: number | null;
+};
+
+/** 행 수에 따라 좁고 밀도 있게 — 가독성(글자 크기)은 유지하고 겹침 없이 세로 중앙 정렬 */
+export function computeSplitLayout(rowCount: number, opts?: { hasOverflow?: boolean }): StickerSplitLayout {
+  const count = Math.max(1, Math.min(STICKER_SPLIT_MAX_ROWS, Math.floor(rowCount) || 1));
+  const hasOverflow = Boolean(opts?.hasOverflow);
+  const areaBottom = hasOverflow ? STICKER_SPLIT_AREA_BOTTOM_OVERFLOW : STICKER_SPLIT_AREA_BOTTOM;
+  const rowH = Math.min(STICKER_SPLIT_MAX_ROW_STEP, Math.floor((areaBottom - STICKER_SPLIT_AREA_TOP) / count));
+  const barH = Math.max(16, Math.min(38, rowH - 22));
+  const fontFloor = Math.max(24, rowH - 22);
+  const labelSize = Math.min(34, fontFloor);
+  const paceSize = Math.min(34, fontFloor);
+  const blockH = rowH * count;
+  const centered = Math.round(STICKER_SPLIT_CENTER_Y - blockH / 2);
+  const startY = Math.max(STICKER_SPLIT_AREA_TOP, Math.min(areaBottom - blockH, centered));
+  return {
+    rowH,
+    barH,
+    labelSize,
+    paceSize,
+    startY,
+    blockH,
+    endY: startY + blockH,
+    overflowNoteY: hasOverflow ? startY + blockH + 28 : null,
+  };
+}
+
 /** 템플릿이 데이터 부족으로 안내 상태를 그려야 할 때의 문구 (없으면 null) */
 export function stickerTemplateNotice(
   templateId: StickerTemplateId,

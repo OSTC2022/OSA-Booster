@@ -11,11 +11,18 @@ import {
   STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
   STICKER_NO_SPLIT_MESSAGE,
+  STICKER_SPLIT_AREA_BOTTOM,
+  STICKER_SPLIT_AREA_BOTTOM_OVERFLOW,
+  STICKER_SPLIT_AREA_TOP,
+  STICKER_SPLIT_CENTER_Y,
+  STICKER_SPLIT_MAX_ROWS,
+  STICKER_SPLIT_MAX_ROW_STEP,
   STICKER_TEMPLATES,
   STICKER_TEXT_THEMES,
   STICKER_WIDTH,
   buildStickerRecord,
   buildStickerViewModel,
+  computeSplitLayout,
   computeStickerZone,
   extractKmSplits,
   extractLapSplits,
@@ -186,4 +193,65 @@ test("뷰모델 — 실데이터(13.22km · 1:00:01 · 평균 128bpm)로 스플�
   const noHr = buildStickerViewModel(buildStickerRecord({ id: "b", dateKey: "2026-12-21", distanceKm: 10.59, durationSec: 2778 }));
   assert.equal(noHr.zone, null);
   assert.equal(stickerTemplateNotice("withHr", noHr), "이 기록엔 심박 데이터가 없어요");
+});
+
+test("스플릿 행 레이아웃 — 13행은 행 피치를 33% 좁히고 상·하 대칭으로 세로 중앙에 모은다", () => {
+  const L = computeSplitLayout(13);
+  assert.equal(STICKER_SPLIT_MAX_ROW_STEP, 56);
+  // 기존 13행 피치 82px → 56px (약 31.7% 축소)
+  assert.equal(L.rowH, 56);
+  assert.ok(L.rowH <= Math.round(82 * 0.68));
+  // 막대는 여전히 두껍고(34px), 행 사이 간격은 기존 42px → 22px
+  assert.equal(L.barH, 34);
+  assert.equal(L.rowH - L.barH, 22);
+  // 라벨·페이스 글자 크기는 34px 유지 (가독성 무변)
+  assert.equal(L.labelSize, 34);
+  assert.equal(L.paceSize, 34);
+  // 상단 부제(y≈410)와 하단 로고(y≈1646) 사이 중앙: 양쪽 여백 동일
+  assert.equal(L.startY, 664);
+  assert.equal(L.endY, 1392);
+  assert.equal(L.startY - 410, 1646 - L.endY);
+  assert.equal(L.startY + L.blockH / 2, STICKER_SPLIT_CENTER_Y);
+  assert.equal(L.overflowNoteY, null);
+});
+
+test("스플릿 행 레이아웃 — 20행·20행+ 오버플로에서도 겹침·잘림 없음", () => {
+  // 정확히 20행 (오버플로 안내 없음)
+  const L20 = computeSplitLayout(20);
+  assert.ok(L20.rowH <= STICKER_SPLIT_MAX_ROW_STEP && L20.rowH >= 54, `rowH=${L20.rowH}`);
+  assert.ok(L20.startY >= STICKER_SPLIT_AREA_TOP);
+  assert.ok(L20.endY <= STICKER_SPLIT_AREA_BOTTOM);
+  assert.ok(L20.barH >= 32 && L20.labelSize >= 32, `barH=${L20.barH} font=${L20.labelSize}`);
+  assert.equal(L20.overflowNoteY, null);
+
+  // 25행 → 20행만 표시 + "… 외 5랩" 안내
+  assert.equal(STICKER_SPLIT_MAX_ROWS, 20);
+  const L25 = computeSplitLayout(20, { hasOverflow: true });
+  assert.ok(L25.rowH <= STICKER_SPLIT_MAX_ROW_STEP && L25.rowH >= 54, `rowH=${L25.rowH}`);
+  assert.ok(L25.startY >= STICKER_SPLIT_AREA_TOP);
+  assert.ok(L25.endY <= STICKER_SPLIT_AREA_BOTTOM_OVERFLOW);
+  assert.ok(L25.overflowNoteY != null && L25.overflowNoteY > L25.endY);
+  // 안내 문구(글자 아래끝 ≈ 기준선+6)가 CREWONE 로고 상단(y≈1646)을 넘지 않는다
+  assert.ok(L25.overflowNoteY + 8 < 1646);
+
+  // 30행(초과분 안내)도 동일하게 안전
+  const L30 = computeSplitLayout(20, { hasOverflow: true });
+  assert.deepEqual(L30, L25);
+
+  // 어떤 행 수에서도 행 슬롯이 서로 겹치지 않는다 (barH < rowH)
+  for (let n = 1; n <= 20; n++) {
+    for (const hasOverflow of [false, true]) {
+      const L = computeSplitLayout(n, { hasOverflow });
+      assert.ok(L.barH < L.rowH, `n=${n} barH=${L.barH} rowH=${L.rowH}`);
+      assert.ok(L.labelSize + 12 <= L.rowH, `n=${n} label=${L.labelSize} rowH=${L.rowH}`);
+      assert.ok(L.startY >= STICKER_SPLIT_AREA_TOP, `n=${n} top`);
+      const bottom = hasOverflow ? STICKER_SPLIT_AREA_BOTTOM_OVERFLOW : STICKER_SPLIT_AREA_BOTTOM;
+      assert.ok(L.endY <= bottom, `n=${n} bottom`);
+    }
+  }
+  // 1~3행도 상한 피치(56)로 지나치게 퍼지지 않는다
+  assert.equal(computeSplitLayout(1).rowH, 56);
+  assert.equal(computeSplitLayout(3).rowH, 56);
+  // 0 이하 입력도 안전
+  assert.equal(computeSplitLayout(0).rowH, 56);
 });
