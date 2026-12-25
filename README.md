@@ -1,6 +1,7 @@
-# OSA-Booster → 크루원 (CrewOne)
+# osa-crewone → 크루원 (CrewOne)
 
 러닝 크루들이 모여 겨루는 **크루원(CrewOne)** — 크루대항전·크루 월 구독·가민 자동 인증 플랫폼입니다.
+GitHub 저장소: `https://github.com/OSTC2022/osa-crewone` (예전 이름 `OSA-Booster` — 기존 주소는 자동 리다이렉트).
 Vercel 프로젝트 `osa-booster` (`https://crewhub-kr.vercel.app`, 기존 `https://osa-booster.vercel.app` 도 계속 열림)로 배포됩니다.
 
 ## 폴더 구조
