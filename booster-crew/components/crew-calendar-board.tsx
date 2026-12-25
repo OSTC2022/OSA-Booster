@@ -10,10 +10,12 @@ import {
   CALENDAR_WEEKDAY_LABELS,
   CREW_EVENT_LOCATION_MAX,
   CREW_EVENT_MEMO_MAX,
+  CREW_EVENT_RECURRENCES,
   CREW_EVENT_TIME_REGEX,
   CREW_EVENT_TITLE_MAX,
   CREW_EVENT_TYPES,
   buildCalendarCells,
+  crewEventRecurrenceLabel,
   crewEventTypeMeta,
   monthTitle,
   raceParticipantsSummary,
@@ -24,9 +26,10 @@ import {
   type CrewCalendarRaceItem,
   type CrewDday,
   type CrewDdaySetting,
+  type CrewEventRecurrence,
   type CrewEventType,
 } from "@/lib/crew-events";
-import { weekdayOfDateKey } from "@/lib/kst";
+import { formatShortDate, weekdayOfDateKey } from "@/lib/kst";
 
 type EventForm = {
   id: string | null;
@@ -37,6 +40,9 @@ type EventForm = {
   location: string;
   memo: string;
   pinnedDday: boolean;
+  isRegularRun: boolean;
+  recurrence: CrewEventRecurrence;
+  recurrenceUntil: string;
 };
 
 type LoadResponse = {
@@ -63,30 +69,75 @@ function emptyForm(dateKey: string): EventForm {
     location: "",
     memo: "",
     pinnedDday: false,
+    isRegularRun: false,
+    recurrence: "none",
+    recurrenceUntil: "",
   };
+}
+
+/** 클립보드 복사 — navigator.clipboard 실패 시 textarea + execCommand 폴백(구형·삼성 인터넷) */
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* 폴백으로 시도 */
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * 크루방 캘린더 — 월간 달력(좌우 스와이프 · < > · 오늘) + 선택 날짜 일정/참가 크루원 패널
  *  · 크루 일정(정모·번개·훈련·대회·기타, 운영진 추가·수정·삭제) + 크루원 대회 참가 + 정기런을 한 달력에 표시
+ *  · 반복 일정(반복 안 함 / 매주 / 격주 / 매월 · 종료일 선택) — 원본 1행을 회차 날짜로 펼쳐 표시, 수정·삭제는 반복 전체
+ *  · 정기런 체크박스 — 캘린더·공유 페이지에 '정기런' 배지 표시
+ *  · [🔗 링크 복사] — 로그인 없이 볼 수 있는 공개 캘린더 링크(/cal/{token}) 복사
  *  · 운영진·크루장·플랫폼 관리자: 일정 추가/수정/삭제 · 크루 카드 D-Day 고정
+ *  · publicToken 이 있으면 공개 공유 페이지 모드: 읽기 전용 + 공개 API(/api/public/calendar/{token})로 달 이동
  */
 export function CrewCalendarBoard({
   initialMonth,
   initialDdaySetting,
   initialDday,
+  initialShareToken = null,
+  canManageShare,
+  publicToken,
 }: {
   initialMonth: CrewCalendarMonth;
   initialDdaySetting: CrewDdaySetting;
   initialDday: CrewDday | null;
+  /** 이미 만들어진 캘린더 공유 토큰(있으면 재사용 — 링크를 다시 만들지 않는다) */
+  initialShareToken?: string | null;
+  /** 공유 끄기 버튼 표시 여부(크루장·운영진·플랫폼 관리자) */
+  canManageShare?: boolean;
+  /** 공개 공유 링크(/cal/{token}) 모드 */
+  publicToken?: string;
 }) {
   const router = useRouter();
   const crewId = initialMonth.crewId;
   const canManage = initialMonth.canManage;
+  const isPublicView = Boolean(publicToken);
+  const canDisableShare = canManageShare ?? canManage;
 
   const [month, setMonth] = useState<CrewCalendarMonth>(initialMonth);
   const [ddaySetting, setDdaySetting] = useState<CrewDdaySetting>(initialDdaySetting);
   const [dday, setDday] = useState<CrewDday | null>(initialDday);
+  const [shareToken, setShareToken] = useState<string | null>(initialShareToken);
+  const [shareBusy, setShareBusy] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const { todayKey, monthKey, events, races, regularRuns } = initialMonth;
     if (todayKey.startsWith(monthKey)) return todayKey;
@@ -131,10 +182,15 @@ export function CrewCalendarBoard({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/crew/events?crewId=${encodeURIComponent(crewId)}&month=${encodeURIComponent(targetMonthKey)}`, {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
+        const res = await fetch(
+          publicToken
+            ? `/api/public/calendar/${encodeURIComponent(publicToken)}?month=${encodeURIComponent(targetMonthKey)}`
+            : `/api/crew/events?crewId=${encodeURIComponent(crewId)}&month=${encodeURIComponent(targetMonthKey)}`,
+          {
+            credentials: "same-origin",
+            cache: "no-store",
+          },
+        );
         const data = (await res.json().catch(() => null)) as LoadResponse | null;
         if (!res.ok || !data || data.ok !== true || !data.month) {
           throw new Error(data?.error || "캘린더를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -155,7 +211,7 @@ export function CrewCalendarBoard({
         setLoading(false);
       }
     },
-    [crewId],
+    [crewId, publicToken],
   );
 
   const goMonth = useCallback(
@@ -317,12 +373,75 @@ export function CrewCalendarBoard({
       id: ev.id,
       title: ev.title,
       eventType: ev.eventType,
-      eventDate: ev.dateKey,
+      // 반복 일정은 원본 1행을 고치므로 시작일을 보여 준다
+      eventDate: ev.seriesDateKey,
       startTime: ev.startTime ?? "",
       location: ev.location ?? "",
       memo: ev.memo ?? "",
       pinnedDday: ev.isPinnedDday,
+      isRegularRun: ev.isRegularRun,
+      recurrence: ev.recurrence,
+      recurrenceUntil: ev.recurrenceUntil ?? "",
     });
+  }
+
+  /* ── 로그인 없이 보는 캘린더 공유 링크 ── */
+  async function copyShareLink() {
+    if (shareBusy || isPublicView) return;
+    setShareBusy(true);
+    try {
+      let token = shareToken;
+      if (!token) {
+        const res = await fetch("/api/crew/calendar-share", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ crewId }),
+        });
+        const data = (await res.json().catch(() => null)) as
+          | { ok?: boolean; error?: string; share?: { token?: string } }
+          | null;
+        if (!res.ok || !data || data.ok !== true || !data.share?.token) {
+          throw new Error(data?.error || "캘린더 공유 링크를 만들지 못했어요.");
+        }
+        token = data.share.token;
+        setShareToken(token);
+      }
+      const url = `${window.location.origin}/cal/${token}`;
+      const copied = await copyTextToClipboard(url);
+      showToast(
+        copied
+          ? "캘린더 공유 링크를 복사했어요 · 로그인 없이 볼 수 있어요!"
+          : `링크가 준비됐어요 · 복사가 막혔으면 주소창에서 복사해 주세요: ${url}`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "캘린더 공유 링크를 만들지 못했어요.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function disableShare() {
+    if (shareBusy || isPublicView) return;
+    setShareBusy(true);
+    try {
+      const res = await fetch("/api/crew/calendar-share", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crewId }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !data || data.ok !== true) {
+        throw new Error(data?.error || "캘린더 공유를 끄지 못했어요.");
+      }
+      setShareToken(null);
+      showToast("캘린더 공유를 껐어요 · 이전에 복사한 링크는 열리지 않아요.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "캘린더 공유를 끄지 못했어요.");
+    } finally {
+      setShareBusy(false);
+    }
   }
 
   async function submitForm() {
@@ -345,6 +464,17 @@ export function CrewCalendarBoard({
       setFormError("시간은 HH:MM 형식으로 입력해 주세요.");
       return;
     }
+    const recurrenceUntil = form.recurrence === "none" ? "" : form.recurrenceUntil.trim();
+    if (recurrenceUntil) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(recurrenceUntil)) {
+        setFormError("반복 종료일을 올바르게 선택해 주세요.");
+        return;
+      }
+      if (recurrenceUntil < form.eventDate) {
+        setFormError("반복 종료일은 시작일과 같거나 이후여야 합니다.");
+        return;
+      }
+    }
     setSaving(true);
     setFormError(null);
     try {
@@ -362,6 +492,9 @@ export function CrewCalendarBoard({
           location: form.location.trim(),
           memo: form.memo.trim(),
           pinnedDday: form.pinnedDday,
+          isRegularRun: form.isRegularRun,
+          recurrence: form.recurrence,
+          recurrenceUntil,
         }),
       });
       const data = (await res.json().catch(() => null)) as (LoadResponse & { event?: CrewCalendarEventItem }) | null;
@@ -371,7 +504,15 @@ export function CrewCalendarBoard({
       const savedDate = data.event?.dateKey ?? form.eventDate;
       const wasEdit = Boolean(form.id);
       setForm(null);
-      showToast(wasEdit ? "일정을 수정했어요." : "일정을 추가했어요.");
+      showToast(
+        wasEdit
+          ? form.recurrence !== "none"
+            ? "반복 일정을 수정했어요 · 반복 전체에 적용됐어요."
+            : "일정을 수정했어요."
+          : form.recurrence !== "none"
+            ? `${crewEventRecurrenceLabel(form.recurrence)} 반복 일정을 추가했어요.`
+            : "일정을 추가했어요.",
+      );
       const targetMonth = savedDate.slice(0, 7);
       if (targetMonth !== month.monthKey) {
         await loadMonth(targetMonth);
@@ -403,7 +544,7 @@ export function CrewCalendarBoard({
         throw new Error(data?.error || "일정을 삭제하지 못했어요.");
       }
       setDeleting(null);
-      showToast("일정을 삭제했어요.");
+      showToast(deleting.recurrence !== "none" ? "반복 일정을 삭제했어요 · 반복 전체가 삭제됐어요." : "일정을 삭제했어요.");
       await loadMonth(month.monthKey, { keepSelection: true });
       router.refresh();
     } catch (err) {
@@ -422,7 +563,9 @@ export function CrewCalendarBoard({
           <div className="min-w-0">
             <h2 className="text-[17px] font-extrabold tracking-tight text-slate-900 sm:text-[19px]">📅 크루 캘린더</h2>
             <p className="mt-1 text-[11.5px] text-slate-500">
-              크루 일정 · 크루원 대회 참가 · 정기런을 한 달력에서 확인하세요
+              {isPublicView
+                ? `${month.crewName ?? "크루"} 일정과 정기런을 한 달력에서 확인하세요`
+                : "크루 일정 · 크루원 대회 참가 · 정기런을 한 달력에서 확인하세요"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -467,6 +610,32 @@ export function CrewCalendarBoard({
             >
               오늘
             </button>
+            {!isPublicView ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="calendar-share-copy"
+                  disabled={shareBusy}
+                  onClick={() => void copyShareLink()}
+                  title="로그인 없이 볼 수 있는 캘린더 공유 링크 복사"
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white px-2.5 text-[12px] font-extrabold whitespace-nowrap text-blue-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:opacity-50"
+                >
+                  🔗 {shareBusy ? "준비 중…" : "링크 복사"}
+                </button>
+                {shareToken && canDisableShare ? (
+                  <button
+                    type="button"
+                    data-testid="calendar-share-disable"
+                    disabled={shareBusy}
+                    onClick={() => void disableShare()}
+                    title="공개 공유 끄기 — 이전에 복사한 링크가 열리지 않습니다"
+                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 text-[11.5px] font-bold whitespace-nowrap text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  >
+                    공유 끄기
+                  </button>
+                ) : null}
+              </>
+            ) : null}
             {canManage ? (
               <button
                 type="button"
@@ -486,10 +655,12 @@ export function CrewCalendarBoard({
             <span className="h-2 w-2 rounded-full bg-blue-600" aria-hidden />
             크루 일정
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />
-            대회 참가
-          </span>
+          {!isPublicView ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />
+              대회 참가
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
             정기런
@@ -568,9 +739,9 @@ export function CrewCalendarBoard({
                     >
                       {dayEvents.slice(0, 2).map((ev) => (
                         <span
-                          key={`e-${ev.id}`}
+                          key={`e-${ev.id}-${ev.dateKey}`}
                           data-dot-kind="event"
-                          className={`h-1.5 w-1.5 rounded-full ${crewEventTypeMeta(ev.eventType).dotClass}`}
+                          className={`h-1.5 w-1.5 rounded-full ${ev.isRegularRun ? "bg-emerald-500" : crewEventTypeMeta(ev.eventType).dotClass}`}
                           aria-hidden
                         />
                       ))}
@@ -648,11 +819,15 @@ export function CrewCalendarBoard({
             {selectedEvents.map((ev) => {
               const meta = crewEventTypeMeta(ev.eventType);
               const pinned = isEventDdayTarget(ev.id);
+              const recurring = ev.recurrence !== "none";
               return (
                 <li
-                  key={`event-${ev.id}`}
+                  key={`event-${ev.id}-${ev.dateKey}`}
                   data-testid={`calendar-event-item-${ev.id}`}
-                  className="rounded-2xl border border-sky-100 bg-white px-3.5 py-3"
+                  data-occurrence-date={ev.dateKey}
+                  data-regular-run={ev.isRegularRun ? "true" : "false"}
+                  data-recurrence={ev.recurrence}
+                  className={`rounded-2xl border px-3.5 py-3 ${ev.isRegularRun ? "border-emerald-100 bg-gradient-to-r from-emerald-50/70 via-white to-white" : "border-sky-100 bg-white"}`}
                 >
                   <div className="flex flex-wrap items-start gap-2">
                     <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${meta.chipClass}`}>
@@ -664,6 +839,24 @@ export function CrewCalendarBoard({
                         <span className="text-[13.5px] font-extrabold text-slate-900" data-testid={`calendar-event-title-${ev.id}`}>
                           {ev.title}
                         </span>
+                        {ev.isRegularRun ? (
+                          <span
+                            data-testid={`calendar-event-regular-badge-${ev.id}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700"
+                          >
+                            🏃 정기런
+                          </span>
+                        ) : null}
+                        {recurring ? (
+                          <span
+                            data-testid={`calendar-event-recurrence-badge-${ev.id}`}
+                            title={ev.recurrenceUntil ? `${ev.recurrenceUntil}까지 반복` : "반복 종료일 없이 계속 반복"}
+                            className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700"
+                          >
+                            🔁 {crewEventRecurrenceLabel(ev.recurrence)} 반복
+                            {ev.recurrenceUntil ? ` · ~${formatShortDate(ev.recurrenceUntil)}까지` : ""}
+                          </span>
+                        ) : null}
                         {ev.isPinnedDday || pinned ? (
                           <span
                             data-testid={`calendar-event-pinned-badge-${ev.id}`}
@@ -833,7 +1026,7 @@ export function CrewCalendarBoard({
           </ul>
         )}
 
-        {anyExplicitDday || dday ? (
+        {!isPublicView && (anyExplicitDday || dday) ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-3 py-2 text-[11.5px] font-bold text-slate-600" data-testid="calendar-dday-status">
             <span className="text-blue-700">크루 카드 D-Day</span>
             {dday ? (
@@ -864,8 +1057,8 @@ export function CrewCalendarBoard({
         onOpenChange={(open) => {
           if (!open && !saving) setForm(null);
         }}
-        title={form?.id ? "일정 수정" : "크루 일정 추가"}
-        description="정모·번개·훈련처럼 크루 공용 일정을 등록하면 캘린더와 크루 카드 D-Day에 반영됩니다."
+        title={form?.id ? (form.recurrence !== "none" ? "반복 일정 수정" : "일정 수정") : "크루 일정 추가"}
+        description="정모·번개·훈련처럼 크루 공용 일정을 등록하면 캘린더와 크루 카드 D-Day에 반영됩니다. 반복·정기런을 체크할 수도 있어요."
         maxWidthClass="max-w-lg"
       >
         {form ? (
@@ -910,7 +1103,7 @@ export function CrewCalendarBoard({
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="cal-event-date" className="mb-1 block text-[11.5px] font-extrabold text-slate-700">
-                  날짜 <span className="text-rose-500">*</span>
+                  {form.recurrence !== "none" ? "시작일" : "날짜"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   id="cal-event-date"
@@ -934,6 +1127,58 @@ export function CrewCalendarBoard({
                   onChange={(e) => setForm({ ...form, startTime: e.target.value })}
                 />
               </div>
+            </div>
+            {/* 반복 — 반복 안 함 / 매주 / 격주 / 매월 · 종료일(선택) */}
+            <div>
+              <div className="mb-1 text-[11.5px] font-extrabold text-slate-700">반복</div>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="반복 주기">
+                {CREW_EVENT_RECURRENCES.map((r) => {
+                  const active = form.recurrence === r.id;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      data-testid={`calendar-event-recurrence-${r.id}`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        setForm({ ...form, recurrence: r.id, recurrenceUntil: r.id === "none" ? "" : form.recurrenceUntil })
+                      }
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-extrabold transition ${
+                        active
+                          ? "border-indigo-500 bg-indigo-600 text-white"
+                          : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-indigo-300"
+                      }`}
+                    >
+                      {r.id !== "none" ? <span aria-hidden>🔁</span> : null}
+                      {r.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {form.recurrence !== "none" ? (
+                <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2.5">
+                  <label htmlFor="cal-event-until" className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                    반복 종료일 <span className="font-bold text-slate-400">(선택 · 비우면 계속 반복)</span>
+                  </label>
+                  <input
+                    id="cal-event-until"
+                    type="date"
+                    data-testid="calendar-event-until-input"
+                    className="field"
+                    min={form.eventDate}
+                    value={form.recurrenceUntil}
+                    onChange={(e) => setForm({ ...form, recurrenceUntil: e.target.value })}
+                  />
+                  <p className="mt-1 text-[10.5px] leading-relaxed font-semibold text-slate-500">
+                    {form.recurrence === "monthly"
+                      ? "매월 같은 날에 반복됩니다(그 달에 없는 날은 말일)."
+                      : form.recurrence === "biweekly"
+                        ? "2주마다 같은 요일에 반복됩니다."
+                        : "매주 같은 요일에 반복됩니다."}{" "}
+                    {form.id ? "반복 일정은 수정·삭제가 반복 전체에 적용돼요." : "캘린더에 모든 회차가 자동으로 표시돼요."}
+                  </p>
+                </div>
+              ) : null}
             </div>
             <div>
               <label htmlFor="cal-event-location" className="mb-1 block text-[11.5px] font-extrabold text-slate-700">
@@ -963,6 +1208,29 @@ export function CrewCalendarBoard({
                 onChange={(e) => setForm({ ...form, memo: e.target.value })}
               />
             </div>
+            <label
+              htmlFor="cal-event-regular"
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2.5"
+            >
+              <span>
+                <span className="block text-[12px] font-extrabold text-slate-800">🏃 정기런</span>
+                <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                  체크하면 캘린더와 공유 페이지에 이 일정이 <b className="text-emerald-700">정기런</b> 배지로 표시됩니다.
+                </span>
+              </span>
+              <span className="relative inline-flex shrink-0">
+                <input
+                  id="cal-event-regular"
+                  type="checkbox"
+                  data-testid="calendar-event-regular-toggle"
+                  className="peer sr-only"
+                  checked={form.isRegularRun}
+                  onChange={(e) => setForm({ ...form, isRegularRun: e.target.checked })}
+                />
+                <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300" />
+                <span className="pointer-events-none absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
             <label
               htmlFor="cal-event-pinned"
               className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5"
@@ -1024,7 +1292,11 @@ export function CrewCalendarBoard({
         title="일정 삭제"
         targetLabel="삭제할 일정"
         targetName={deleting?.title ?? ""}
-        warning="삭제한 일정은 되돌릴 수 없습니다. 이 일정이 크루 카드 D-Day로 고정돼 있었다면 자동 D-Day로 바뀝니다."
+        warning={
+          deleting && deleting.recurrence !== "none"
+            ? "반복 일정이라 반복 전체(모든 회차)가 삭제됩니다. 되돌릴 수 없습니다. 이 일정이 크루 카드 D-Day로 고정돼 있었다면 자동 D-Day로 바뀝니다."
+            : "삭제한 일정은 되돌릴 수 없습니다. 이 일정이 크루 카드 D-Day로 고정돼 있었다면 자동 D-Day로 바뀝니다."
+        }
         busy={deleteBusy}
         error={deleteError}
         testIdPrefix="calendar-event-delete"

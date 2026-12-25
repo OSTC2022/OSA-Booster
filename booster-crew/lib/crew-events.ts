@@ -13,7 +13,7 @@
  *      - race   : 지정한 대회
  *      - 과거 날짜는 자동 숨김 · enabled === false 면 숨김
  */
-import { diffDateKeys, isDateKey } from "@/lib/kst";
+import { addDaysToDateKey, diffDateKeys, isDateKey } from "@/lib/kst";
 
 export const CREW_EVENT_TYPES = [
   { id: "정모", label: "정모", dotClass: "bg-blue-600", chipClass: "border-blue-200 bg-blue-50 text-blue-700" },
@@ -36,6 +36,102 @@ export function isCrewEventType(value: unknown): value is CrewEventType {
 
 export function crewEventTypeMeta(value: string | null | undefined) {
   return CREW_EVENT_TYPES.find((t) => t.id === value) ?? CREW_EVENT_TYPES[CREW_EVENT_TYPES.length - 1];
+}
+
+/* ─────────────────────────── 반복 일정 ─────────────────────────── */
+
+export const CREW_EVENT_RECURRENCES = [
+  { id: "none", label: "반복 안 함", short: "" },
+  { id: "weekly", label: "매주", short: "매주" },
+  { id: "biweekly", label: "격주", short: "격주" },
+  { id: "monthly", label: "매월", short: "매월" },
+] as const;
+
+export type CrewEventRecurrence = (typeof CREW_EVENT_RECURRENCES)[number]["id"];
+
+export function isCrewEventRecurrence(value: unknown): value is CrewEventRecurrence {
+  return typeof value === "string" && CREW_EVENT_RECURRENCES.some((r) => r.id === value);
+}
+
+export function crewEventRecurrenceLabel(value: string | null | undefined): string {
+  return CREW_EVENT_RECURRENCES.find((r) => r.id === value)?.label ?? "반복 안 함";
+}
+
+/** 월 단위 더하기 — 그 달에 없는 날짜(예: 1/31 → 2월)는 그 달 마지막 날로 맞춘다 */
+export function addMonthsClamped(dateKey: string, months: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const lastDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  const nd = Math.min(d, lastDay);
+  return `${ny}-${String(nm).padStart(2, "0")}-${String(nd).padStart(2, "0")}`;
+}
+
+const RECURRENCE_EXPAND_LIMIT = 2000;
+
+/**
+ * 반복 일정을 [rangeStart, rangeEnd] 구간의 실제 날짜들로 펼친다.
+ *  · none      : 시작일이 구간 안이면 그 날짜 1개
+ *  · weekly    : 시작일부터 7일 간격
+ *  · biweekly  : 시작일부터 14일 간격
+ *  · monthly   : 시작일과 같은 일(없는 달은 말일)마다 1회
+ *  · recurrenceUntil(포함) 이 있으면 그 날짜 이후는 만들지 않는다
+ */
+export function expandCrewEventRecurrence(
+  eventDate: string,
+  recurrence: string | null | undefined,
+  until: string | null | undefined,
+  rangeStart: string,
+  rangeEnd: string,
+): string[] {
+  if (!isDateKey(eventDate) || !isDateKey(rangeStart) || !isDateKey(rangeEnd)) return [];
+  const rec: CrewEventRecurrence = isCrewEventRecurrence(recurrence) ? recurrence : "none";
+  const untilKey = isDateKey(until ?? "") ? (until as string) : null;
+  const hardEnd = untilKey && untilKey < rangeEnd ? untilKey : rangeEnd;
+  if (hardEnd < eventDate || hardEnd < rangeStart) return [];
+  if (rec === "none") return eventDate >= rangeStart && eventDate <= rangeEnd ? [eventDate] : [];
+
+  const out: string[] = [];
+  if (rec === "monthly") {
+    for (let k = 0; k < RECURRENCE_EXPAND_LIMIT; k += 1) {
+      const key = addMonthsClamped(eventDate, k);
+      if (key > hardEnd) break;
+      if (key >= rangeStart) out.push(key);
+    }
+    return out;
+  }
+
+  const step = rec === "weekly" ? 7 : 14;
+  let k = 0;
+  if (rangeStart > eventDate) {
+    k = Math.max(0, Math.floor(diffDateKeys(eventDate, rangeStart) / step));
+  }
+  for (let i = 0; i < RECURRENCE_EXPAND_LIMIT; i += 1) {
+    const key = addDaysToDateKey(eventDate, k * step);
+    k += 1;
+    if (key > hardEnd) break;
+    if (key >= rangeStart) out.push(key);
+  }
+  return out;
+}
+
+/** fromDateKey(포함) 이후 첫 회차 날짜 — 지난 시작일의 반복 일정을 D-Day·다가오는 일정에 쓰기 위함 */
+export function nextCrewEventOccurrenceOnOrAfter(
+  eventDate: string,
+  recurrence: string | null | undefined,
+  until: string | null | undefined,
+  fromDateKey: string,
+): string | null {
+  if (!isDateKey(eventDate) || !isDateKey(fromDateKey)) return null;
+  const rec: CrewEventRecurrence = isCrewEventRecurrence(recurrence) ? recurrence : "none";
+  if (rec === "none") return eventDate >= fromDateKey ? eventDate : null;
+  const start = fromDateKey > eventDate ? fromDateKey : eventDate;
+  const untilKey = isDateKey(until ?? "") ? (until as string) : null;
+  if (untilKey && untilKey < start) return null;
+  const windowEnd = addDaysToDateKey(start, 400);
+  const dates = expandCrewEventRecurrence(eventDate, rec, untilKey, start, windowEnd);
+  return dates[0] ?? null;
 }
 
 /* ─────────────────────────── 크루 카드 D-Day 설정 ─────────────────────────── */
@@ -199,11 +295,18 @@ export type CrewCalendarEventItem = {
   id: string;
   title: string;
   eventType: CrewEventType;
+  /** 이 달력에 표시되는 날짜(반복 일정이면 그 회차의 날짜) */
   dateKey: string;
+  /** 반복 원본의 시작일 — 수정 폼의 날짜 칸은 이 값 */
+  seriesDateKey: string;
   startTime: string | null;
   location: string | null;
   memo: string | null;
   isPinnedDday: boolean;
+  /** 정기런 체크박스 — 캘린더에 정기런 배지로 표시 */
+  isRegularRun: boolean;
+  recurrence: CrewEventRecurrence;
+  recurrenceUntil: string | null;
   createdByName: string | null;
   createdBy: string | null;
 };
@@ -239,6 +342,7 @@ export type CrewCalendarRegularItem = {
 
 export type CrewCalendarMonth = {
   crewId: string;
+  crewName?: string;
   monthKey: string;
   from: string;
   to: string;
@@ -248,6 +352,8 @@ export type CrewCalendarMonth = {
   regularRuns: CrewCalendarRegularItem[];
   pinnedEventId: string | null;
   canManage: boolean;
+  /** 공개 공유 링크(/cal/{token}) 화면 — 개인정보·대회 참가자 없이 일정과 정기런만 */
+  publicView?: boolean;
 };
 
 export type CrewCalendarDayCell = {

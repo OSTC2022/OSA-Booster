@@ -9,7 +9,9 @@ import {
   CREW_EVENT_MEMO_MAX,
   CREW_EVENT_TIME_REGEX,
   CREW_EVENT_TITLE_MAX,
+  crewEventRecurrenceLabel,
   isCalendarMonthKey,
+  isCrewEventRecurrence,
   isCrewEventType,
   parseCrewDdaySetting,
   type CrewDdaySetting,
@@ -25,10 +27,13 @@ export const dynamic = "force-dynamic";
  * 크루방 캘린더 API — 크루 일정(crew_events) CRUD + 달력 조회
  *  · GET    /api/crew/events?crewId=...&month=YYYY-MM
  *      → { month: { events, races, regularRuns, ... }, ddaySetting, dday }
- *  · POST   /api/crew/events  { crewId, id?, title, eventType, eventDate, startTime?, location?, memo?, pinnedDday? }
+ *  · POST   /api/crew/events  { crewId, id?, title, eventType, eventDate, startTime?, location?, memo?, pinnedDday?,
+ *      recurrence?('none'|'weekly'|'biweekly'|'monthly'), recurrenceUntil?(YYYY-MM-DD), isRegularRun? }
  *      → 등록/수정 (크루장·운영진·플랫폼 관리자) · pinnedDday=true 면 크루 카드 D-Day로 고정
+ *      · 반복 일정은 원본 1행에 규칙을 저장하고 달력 조회 때 회차 날짜로 펼친다(수정·삭제는 반복 전체)
+ *      · isRegularRun=true 면 캘린더에 '정기런' 배지 표시
  *  · DELETE /api/crew/events  { crewId, id }
- *      → 삭제 (고정 일정이었다면 자동 D-Day로 되돌림)
+ *      → 삭제 (반복 일정은 반복 전체 삭제 · 고정 일정이었다면 자동 D-Day로 되돌림)
  */
 
 function revalidateCrewCards(crewId: string) {
@@ -114,6 +119,22 @@ export async function POST(request: Request) {
   const location = str(body.location).slice(0, CREW_EVENT_LOCATION_MAX) || null;
   const memo = str(body.memo).slice(0, CREW_EVENT_MEMO_MAX) || null;
   const pinnedDday = body.pinnedDday === true;
+  const recurrenceRaw = str(body.recurrence) || "none";
+  if (!isCrewEventRecurrence(recurrenceRaw)) {
+    return jsonError("반복은 반복 안 함·매주·격주·매월 중에서 선택해 주세요.", 400);
+  }
+  const recurrenceUntilRaw = str(body.recurrenceUntil);
+  let recurrenceUntil: string | null = null;
+  if (recurrenceRaw !== "none" && recurrenceUntilRaw) {
+    if (!isValidDateKey(recurrenceUntilRaw)) {
+      return jsonError("반복 종료일을 올바르게 선택해 주세요.", 400);
+    }
+    if (recurrenceUntilRaw < eventDate) {
+      return jsonError("반복 종료일은 시작일과 같거나 이후여야 합니다.", 400);
+    }
+    recurrenceUntil = recurrenceUntilRaw;
+  }
+  const isRegularRun = body.isRegularRun === true;
   const id = str(body.id);
 
   const db = getDb();
@@ -130,6 +151,9 @@ export async function POST(request: Request) {
     location: string | null;
     memo: string | null;
     is_pinned_dday: boolean;
+    is_regular_run?: boolean;
+    recurrence?: string;
+    recurrence_until?: string | null;
     created_by: string | null;
   };
 
@@ -159,6 +183,9 @@ export async function POST(request: Request) {
         start_time: startTime,
         location,
         memo,
+        recurrence: recurrenceRaw,
+        recurrence_until: recurrenceUntil,
+        is_regular_run: isRegularRun,
         updated_at: nowIso,
       })
       .eq("id", id)
@@ -182,6 +209,9 @@ export async function POST(request: Request) {
         location,
         memo,
         is_pinned_dday: false,
+        recurrence: recurrenceRaw,
+        recurrence_until: recurrenceUntil,
+        is_regular_run: isRegularRun,
         created_by: member.id,
       })
       .select("*")
@@ -251,6 +281,8 @@ export async function POST(request: Request) {
       const memberIds = await getCrewApprovedMemberIds(crew.id);
       const bodyParts = [
         `[${eventTypeRaw}] ${eventDate}${startTime ? ` ${startTime}` : ""}`,
+        recurrenceRaw !== "none" ? `${crewEventRecurrenceLabel(recurrenceRaw)} 반복` : "",
+        isRegularRun ? "정기런" : "",
         location ? `📍 ${location}` : "",
       ].filter(Boolean);
       await notifyMembers({
@@ -267,7 +299,7 @@ export async function POST(request: Request) {
   }
 
   return jsonOk({
-    event: monthData.events.find((e) => e.id === saved.id) ?? null,
+    event: monthData.events.find((e) => e.id === saved.id && e.dateKey === eventDate) ?? monthData.events.find((e) => e.id === saved.id) ?? null,
     month: monthData,
     ddaySetting: ctx.setting,
     dday: ctx.dday,
