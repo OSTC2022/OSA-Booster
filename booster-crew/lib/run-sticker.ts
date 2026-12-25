@@ -108,9 +108,12 @@ export type StickerAccentDef = {
   onColor: string;
 };
 
+/** 기본 포인트 컬러 — 크루원 브랜드 블루 (배열 1번째 = 기본값) */
+export const STICKER_DEFAULT_ACCENT: StickerAccentId = "blue";
+
 export const STICKER_ACCENTS: readonly StickerAccentDef[] = [
-  { id: "orange", name: "오렌지", color: "#F95D1F", onColor: "#FFFFFF" },
   { id: "blue", name: "블루", color: "#2563EB", onColor: "#FFFFFF" },
+  { id: "orange", name: "오렌지", color: "#F95D1F", onColor: "#FFFFFF" },
   { id: "lime", name: "라임", color: "#A3E635", onColor: "#0F172A" },
 ];
 

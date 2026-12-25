@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { canvasToStickerPngBlob, renderRunSticker } from "@/components/run-sticker-canvas";
 import {
   STICKER_ACCENTS,
+  STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
   STICKER_TEMPLATES,
   STICKER_TEXT_THEMES,
@@ -42,7 +43,7 @@ function triggerDownload(blob: Blob, fileName: string): void {
  *
  *  · 인스타 스토리 9:16(1080×1920) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
  *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○) 템플릿 7종.
- *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(오렌지/블루/라임).
+ *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(블루/오렌지/라임 · 기본 블루).
  *  · 다운로드 · 이미지 클립보드 복사 · Web Share 시트(미지원 시 다운로드 폴백).
  *  · createPortal(document.body) → 스크롤 위치와 무관하게 화면 정중앙 고정.
  */
@@ -61,7 +62,7 @@ export function RunStickerModal({
 }) {
   const [index, setIndex] = useState(0);
   const [theme, setTheme] = useState<StickerTextThemeId>("white");
-  const [accent, setAccent] = useState<StickerAccentId>("orange");
+  const [accent, setAccent] = useState<StickerAccentId>(STICKER_DEFAULT_ACCENT);
   const [busy, setBusy] = useState<null | "download" | "copy" | "share">(null);
   const [message, setMessage] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {
   STICKER_ACCENTS,
   STICKER_BRAND,
+  STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
   STICKER_NO_SPLIT_MESSAGE,
   STICKER_TEMPLATES,
@@ -58,9 +59,12 @@ test("템플릿 7종이 계획서 순서 그대로이고 브랜드는 CREWONE (�
   assert.ok(!all.includes("strava"), "타사 상표 문자열 금지");
 });
 
-test("스타일 토글 — 텍스트 화이트/블랙 · 포인트 오렌지/블루/라임", () => {
+test("스타일 토글 — 텍스트 화이트/블랙 · 포인트 블루(기본)/오렌지/라임", () => {
   assert.deepEqual(STICKER_TEXT_THEMES.map((t) => t.id), ["white", "black"]);
-  assert.deepEqual(STICKER_ACCENTS.map((a) => a.id), ["orange", "blue", "lime"]);
+  assert.deepEqual(STICKER_ACCENTS.map((a) => a.id), ["blue", "orange", "lime"]);
+  assert.equal(STICKER_DEFAULT_ACCENT, "blue");
+  assert.equal(STICKER_ACCENTS[0].id, STICKER_DEFAULT_ACCENT);
+  assert.equal(STICKER_ACCENTS[0].color, "#2563EB");
   assert.equal(stickerThemeById("white").color, "#FFFFFF");
   assert.equal(stickerThemeById("black").color, "#0F172A");
   assert.equal(stickerAccentById("lime").onColor, "#0F172A");
