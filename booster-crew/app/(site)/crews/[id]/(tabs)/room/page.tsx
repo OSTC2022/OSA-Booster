@@ -203,7 +203,10 @@ export default async function CrewRoomPage({
         .eq("status", "attended")
         .gte("attended_date", monthStart)
         .lte("attended_date", monthEnd),
-      db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+      // 가민 연동 표시는 대표 크루(crew_id)가 아니라 이 크루 소속 크루원(member_id) 기준 — 2개 크루 소속 회원도 정상 표시
+      memberIds.length > 0
+        ? db.from("crew_garmin_connections").select("member_id").in("member_id", memberIds)
+        : Promise.resolve({ data: [] as { member_id: string }[], error: null }),
       loadRoomHeroExtras(crew),
       loadCrewBadges(db, crew),
     ]);
@@ -868,7 +871,10 @@ export default async function CrewRoomPage({
         .eq("status", "attended")
         .gte("attended_date", monthStart)
         .lte("attended_date", monthEnd),
-      db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+      // 가민 연동 표시는 대표 크루(crew_id)가 아니라 이 크루 소속 크루원(member_id) 기준 — 2개 크루 소속 회원도 정상 표시
+      memberIds.length > 0
+        ? db.from("crew_garmin_connections").select("member_id").in("member_id", memberIds)
+        : Promise.resolve({ data: [] as { member_id: string }[], error: null }),
       loadRoomHeroExtras(crew),
       loadCrewBadges(db, crew),
     ]);

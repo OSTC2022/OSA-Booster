@@ -86,12 +86,17 @@ export default async function CrewConsolePage({
   }
 
   const db = getDb();
-  // 시즌 · 팀 · 멤버 · 가민 연동 · 가입 신청 · 크루 디렉토리 · 히어로 지표 · 크루 뱃지를 한 번에 병렬 조회
-  const [current, teams, members, connsRes, pendingJoinRequests, directory, heroTask, crewBadgeTask, ddayTask] = await Promise.all([
+  // 이 크루 승인 크루원 — 가민 연동 표시는 대표(competition) 크루가 아니라 이 크루 소속 여부(member_id) 기준으로 판정한다.
+  //  · crew_garmin_connections.crew_id 는 회원의 대표 크루 1곳만 가리키므로 2개 크루 소속 회원이 다른 크루방에서 미연동처럼 보였다.
+  const members = await getMembersByCrew(crew.id);
+  const memberIds = members.map((m) => m.id);
+  // 시즌 · 팀 · 가민 연동 · 가입 신청 · 크루 디렉토리 · 히어로 지표 · 크루 뱃지를 한 번에 병렬 조회
+  const [current, teams, connsRes, pendingJoinRequests, directory, heroTask, crewBadgeTask, ddayTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
-    getMembersByCrew(crew.id),
-    db.from("crew_garmin_connections").select("member_id").eq("crew_id", crew.id),
+    memberIds.length > 0
+      ? db.from("crew_garmin_connections").select("member_id").in("member_id", memberIds)
+      : Promise.resolve({ data: [] as Pick<CrewGarminConnectionRow, "member_id">[], error: null }),
     getPendingJoinRequests(crew.id),
     getCrewDirectory(),
     loadRoomHeroExtras(crew).catch((err) => {
