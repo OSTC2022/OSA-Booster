@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { AdminQuickAccessPanel } from "@/components/admin-quick-access";
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { ProofImageLink } from "@/components/proof-image-link";
 import { SeasonEditModal, type SeasonEditTarget } from "@/components/season-edit-modal";
+import type { QuickSummary } from "@/lib/admin-quick-access";
 import { officialDistanceLabel } from "@/lib/official-records";
 import {
   COUPON_CONDITIONS,
@@ -17,7 +19,7 @@ import {
   type ShopCouponRules,
 } from "@/lib/shop";
 
-type SidebarTab = "battle" | "records" | "shop" | "inquiries" | "links";
+type SidebarTab = "pending" | "members" | "battle" | "records" | "shop" | "inquiries" | "links";
 
 type OverviewCrew = {
   id: string;
@@ -172,6 +174,10 @@ export function AdminSidebar() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // 가입 승인·총회원 탭 배지 (관리자 빠른 메뉴 API 재사용) — 모바일 드로어에서 탭을 다시 누르면 본문을 새로 마운트해 재조회
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [totalMembers, setTotalMembers] = useState<number | null>(null);
+  const [panelKey, setPanelKey] = useState(0);
 
   // 경품 배너 폼
   const [prizeBadge, setPrizeBadge] = useState("");
@@ -197,6 +203,39 @@ export function AdminSidebar() {
     activeDays: "30",
     activeCode: "CREWONE10",
   });
+
+  const loadQuickCounts = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/quick-access/summary", { cache: "no-store" });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        summary?: { pendingCount?: number };
+        totalMembers?: number;
+      };
+      if (!res.ok || json.ok !== true) return;
+      setPendingCount(typeof json.summary?.pendingCount === "number" ? json.summary.pendingCount : 0);
+      setTotalMembers(typeof json.totalMembers === "number" ? json.totalMembers : 0);
+    } catch {
+      // 배지 수 조회 실패는 조용히 — 탭 본문은 그대로 사용할 수 있다
+    }
+  }, []);
+
+  const handleQuickSummary = useCallback((summary: QuickSummary) => {
+    setPendingCount(summary.pendingCount);
+  }, []);
+
+  function selectTab(next: SidebarTab) {
+    setMessage(null);
+    if (next === tab) {
+      if (next === "pending" || next === "members") setPanelKey((k) => k + 1);
+      return;
+    }
+    setTab(next);
+    if (next === "pending" || next === "members") {
+      setPanelKey((k) => k + 1);
+      void loadQuickCounts();
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -376,6 +415,8 @@ export function AdminSidebar() {
         onClick={() => {
           setMessage(null);
           setOpen(true);
+          setPanelKey((k) => k + 1);
+          void loadQuickCounts();
           void load();
         }}
         aria-label="운영자 사이드바 열기"
@@ -423,34 +464,89 @@ export function AdminSidebar() {
                 </button>
               </div>
 
-              {/* 탭 */}
-              <div className="grid grid-cols-5 gap-1 border-b border-sky-100 bg-sky-50/60 px-3 py-2" role="tablist">
-                {(
-                  [
-                    { id: "battle", label: "대항전", testId: "sidebar-tab-battle" },
-                    { id: "records", label: "공식랭킹", testId: "sidebar-tab-records" },
-                    { id: "shop", label: "스토어", testId: "sidebar-tab-shop" },
-                    { id: "inquiries", label: "제휴 문의", testId: "sidebar-tab-inquiries" },
-                    { id: "links", label: "바로가기", testId: "sidebar-tab-links" },
-                  ] as { id: SidebarTab; label: string; testId: string }[]
-                ).map((t) => (
+              {/* 탭 — 1줄: 가입 승인 · 총회원(1탭 접근) / 2줄: 대항전 · 공식랭킹 · 스토어 · 제휴 문의 · 바로가기 */}
+              <div
+                role="tablist"
+                aria-label="운영자 콘솔 탭"
+                className="space-y-1.5 border-b border-sky-100 bg-sky-50/60 px-3 py-2"
+              >
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
-                    key={t.id}
                     type="button"
                     role="tab"
-                    aria-selected={tab === t.id}
-                    data-testid={t.testId}
-                    onClick={() => {
-                      setTab(t.id);
-                      setMessage(null);
-                    }}
-                    className={`rounded-lg px-1 py-2 text-[11.5px] font-extrabold transition-colors ${
-                      tab === t.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
+                    aria-selected={tab === "pending"}
+                    data-testid="sidebar-tab-pending"
+                    onClick={() => selectTab("pending")}
+                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border text-[12.5px] font-extrabold transition-colors ${
+                      tab === "pending"
+                        ? "border-blue-600 bg-blue-600 text-white shadow-[0_8px_18px_-12px_rgba(37,99,235,0.9)]"
+                        : "border-sky-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"
                     }`}
                   >
-                    {t.label}
+                    <span aria-hidden="true">✓</span>
+                    가입 승인
+                    {pendingCount !== null && pendingCount > 0 ? (
+                      <span
+                        data-testid="sidebar-tab-pending-badge"
+                        className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10.5px] leading-4 font-extrabold tabular-nums ${
+                          tab === "pending" ? "bg-white text-blue-700" : "bg-blue-600 text-white"
+                        }`}
+                      >
+                        {pendingCount}
+                      </span>
+                    ) : null}
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "members"}
+                    data-testid="sidebar-tab-members"
+                    onClick={() => selectTab("members")}
+                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border text-[12.5px] font-extrabold transition-colors ${
+                      tab === "members"
+                        ? "border-blue-600 bg-blue-600 text-white shadow-[0_8px_18px_-12px_rgba(37,99,235,0.9)]"
+                        : "border-sky-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"
+                    }`}
+                  >
+                    <span aria-hidden="true">👥</span>
+                    총회원
+                    {totalMembers !== null ? (
+                      <span
+                        data-testid="sidebar-tab-members-badge"
+                        className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10.5px] leading-4 font-extrabold tabular-nums ${
+                          tab === "members" ? "bg-white text-blue-700" : "bg-sky-100 text-slate-600"
+                        }`}
+                      >
+                        {totalMembers}
+                      </span>
+                    ) : null}
+                  </button>
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {(
+                    [
+                      { id: "battle", label: "대항전", testId: "sidebar-tab-battle" },
+                      { id: "records", label: "공식랭킹", testId: "sidebar-tab-records" },
+                      { id: "shop", label: "스토어", testId: "sidebar-tab-shop" },
+                      { id: "inquiries", label: "제휴 문의", testId: "sidebar-tab-inquiries" },
+                      { id: "links", label: "바로가기", testId: "sidebar-tab-links" },
+                    ] as { id: SidebarTab; label: string; testId: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === t.id}
+                      data-testid={t.testId}
+                      onClick={() => selectTab(t.id)}
+                      className={`rounded-lg px-1 py-2 text-[11.5px] font-extrabold transition-colors ${
+                        tab === t.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {message && (
@@ -466,6 +562,24 @@ export function AdminSidebar() {
                 </div>
               )}
 
+              {tab === "pending" || tab === "members" ? (
+                /* ── 가입 승인 · 총회원 — 관리자 빠른 메뉴 패널을 드로어 안에 그대로 임베드 ── */
+                <div
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f2f7ff] px-3.5 py-4"
+                  data-testid="sidebar-quick-scroll"
+                >
+                  <AdminQuickAccessPanel
+                    key={panelKey}
+                    mode="embedded"
+                    tab={tab}
+                    totalMembers={totalMembers}
+                    onTabChange={(next) => setTab(next)}
+                    onClose={() => setOpen(false)}
+                    onSummary={handleQuickSummary}
+                    onChanged={() => void loadQuickCounts()}
+                  />
+                </div>
+              ) : (
               <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-4">
                 {loading && !data ? (
                   <p className="py-10 text-center text-[13px] text-slate-500">불러오는 중…</p>
@@ -1451,6 +1565,7 @@ export function AdminSidebar() {
                   </div>
                 )}
               </div>
+              )}
             </aside>
           </div>,
           document.body,

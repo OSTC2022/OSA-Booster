@@ -58,6 +58,13 @@ export async function loadQuickSummary(db: SupabaseClient): Promise<QuickSummary
   return buildQuickSummary(membersRes.count ?? 0, appsRes.count ?? 0, crewsRes.count ?? 0);
 }
 
+/** 총 회원 수 — 운영자 콘솔 드로어 「총회원」 탭 배지 */
+export async function loadQuickTotalMembers(db: SupabaseClient): Promise<number> {
+  const res = await db.from("crew_members").select("id", { count: "exact", head: true });
+  if (res.error) console.error("[admin-quick-access] total members", res.error.message);
+  return res.count ?? 0;
+}
+
 type PendingMemberRow = {
   id: string;
   name: string;

@@ -379,8 +379,60 @@ function AdminQuickDialog({
   onChanged: () => void;
   onSummary: (summary: QuickSummary) => void;
 }) {
+  return (
+    <AdminQuickAccessPanel
+      mode="dialog"
+      initialTab={initialTab}
+      onClose={onClose}
+      onChanged={onChanged}
+      onSummary={onSummary}
+    />
+  );
+}
+
+type AdminQuickAccessPanelProps = {
+  /** "dialog" — 자체 모달 껍데기·헤더·2탭까지 렌더(관리자 빠른 메뉴) · "embedded" — 운영자 콘솔 드로어 안에 본문만 렌더 */
+  mode?: "dialog" | "embedded";
+  initialTab?: QuickTab;
+  /** embedded 모드에서 상위(운영자 콘솔 드로어)가 제어하는 현재 탭 */
+  tab?: QuickTab;
+  /** embedded 모드에서 상세의 [정보 보기/수정] 등으로 탭이 바뀔 때 상위 탭을 맞춘다 */
+  onTabChange?: (tab: QuickTab) => void;
+  /** 닫기 — dialog: 모달 닫기 · embedded: [관리 페이지] 링크 클릭 시 드로어 닫기 */
+  onClose?: () => void;
+  onChanged?: () => void;
+  onSummary?: (summary: QuickSummary) => void;
+  /** 총회원 수(선택) — 회원 탭 안내 문구에 전체 인원 표시 */
+  totalMembers?: number | null;
+};
+
+/**
+ * 가입 승인·회원 조회/수정 본문 — 관리자 빠른 메뉴 모달(mode="dialog")과
+ * 운영자 콘솔 드로어의 「가입 승인」·「총회원」 탭(mode="embedded")이 같은 상태·API·UI 를 공유한다.
+ */
+export function AdminQuickAccessPanel({
+  mode = "dialog",
+  initialTab = "pending",
+  tab: tabProp,
+  onTabChange,
+  onClose,
+  onChanged,
+  onSummary,
+  totalMembers,
+}: AdminQuickAccessPanelProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<QuickTab>(initialTab);
+  const embedded = mode === "embedded";
+  const [innerTab, setInnerTab] = useState<QuickTab>(initialTab);
+  const tab: QuickTab = embedded ? (tabProp ?? initialTab) : innerTab;
+  const setTab = (next: QuickTab) => {
+    if (embedded) onTabChange?.(next);
+    else setInnerTab(next);
+  };
+  // 상위 콜백이 매 렌더 새 함수여도 가입 대기 재조회가 반복되지 않도록 ref 로 읽는다
+  const onSummaryRef = useRef(onSummary);
+  onSummaryRef.current = onSummary;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
 
   // 가입 대기
   const [pending, setPending] = useState<QuickPendingPayload | null>(null);
@@ -422,19 +474,20 @@ function AdminQuickDialog({
     [],
   );
 
-  // 모달 열림 동안 배경 스크롤 잠금 + ESC 닫기
+  // 모달(dialog) 열림 동안 배경 스크롤 잠금 + ESC 닫기 — embedded(드로어 안)에서는 드로어가 스크롤·ESC 를 관리
   useEffect(() => {
+    if (embedded) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose?.();
     }
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [embedded, onClose]);
 
   const loadPending = useCallback(
     async (silent = false) => {
@@ -446,14 +499,14 @@ function AdminQuickDialog({
         const crews = (data.crews as QuickPendingCrew[] | undefined) ?? [];
         const summary = (data.summary as QuickSummary | undefined) ?? EMPTY_QUICK_SUMMARY;
         setPending({ people, crews, summary });
-        onSummary(summary);
+        onSummaryRef.current?.(summary);
       } catch (error) {
         setPendingError(error instanceof Error ? error.message : "가입 대기 목록을 불러오지 못했습니다.");
       } finally {
         setPendingRefreshing(false);
       }
     },
-    [onSummary],
+    [],
   );
 
   useEffect(() => {
@@ -532,7 +585,7 @@ function AdminQuickDialog({
         }
       }
       void loadPending(true);
-      onChanged();
+      onChangedRef.current?.();
       router.refresh();
     } catch (error) {
       showToast(error instanceof Error ? error.message : "처리 중 오류가 발생했습니다.", "err");
@@ -564,7 +617,7 @@ function AdminQuickDialog({
           : prev,
       );
       void loadPending(true);
-      onChanged();
+      onChangedRef.current?.();
       router.refresh();
     } catch (error) {
       showToast(error instanceof Error ? error.message : "개설 승인 중 오류가 발생했습니다.", "err");
@@ -612,7 +665,7 @@ function AdminQuickDialog({
         setDetailLoading(false);
       }
     },
-    [showToast],
+    [showToast, embedded, onTabChange],
   );
 
   async function handleSave(event?: FormEvent) {
@@ -665,7 +718,7 @@ function AdminQuickDialog({
           : prev,
       );
       void loadPending(true);
-      onChanged();
+      onChangedRef.current?.();
       router.refresh();
     } catch (error) {
       showToast(error instanceof Error ? error.message : "저장 중 오류가 발생했습니다.", "err");
@@ -702,87 +755,8 @@ function AdminQuickDialog({
 
   const sourceKey = pendingSource ? `${pendingSource.kind}:${pendingSource.id}` : null;
 
-  const dialog = (
-    <div
-      className="fixed inset-0 z-[92] flex items-end justify-center bg-slate-900/45 backdrop-blur-sm sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="관리자 빠른 메뉴 — 가입 대기 및 회원 조회·수정"
-        data-testid="admin-quick-dialog"
-        className="animate-pop relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_26px_70px_-22px_rgba(15,23,42,0.6)] sm:max-h-[min(88dvh,860px)] sm:max-w-3xl sm:rounded-3xl"
-      >
-        {/* 헤더 */}
-        <div className="shrink-0 border-b border-sky-100 bg-gradient-to-r from-[#eaf3ff] via-white to-white px-4 pt-4 pb-3 sm:px-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-[0_8px_18px_-10px_rgba(37,99,235,0.9)]">
-                <IconShield className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-[14px] leading-tight font-extrabold text-slate-900">관리자 빠른 메뉴</p>
-                <p className="text-[10.5px] font-semibold text-slate-500">가입 승인 · 회원 조회/수정</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="닫기"
-              data-testid="admin-quick-close"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-500 transition hover:bg-sky-50 hover:text-blue-700"
-            >
-              <IconX className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div role="tablist" aria-label="관리자 빠른 메뉴 탭" className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-sky-100/70 p-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "pending"}
-              data-testid="admin-quick-tab-pending"
-              onClick={() => goTab("pending")}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-extrabold transition-colors ${
-                tab === "pending" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
-              }`}
-            >
-              <IconUserPlus className="h-3.5 w-3.5" />
-              가입 대기
-              <span
-                className={`rounded-full px-1.5 py-px text-[10.5px] font-extrabold tabular-nums ${
-                  tab === "pending"
-                    ? "bg-white/25 text-white"
-                    : pendingCount > 0
-                      ? "bg-blue-600 text-white"
-                      : "bg-white text-slate-500"
-                }`}
-              >
-                {pending === null ? "…" : pendingCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "members"}
-              data-testid="admin-quick-tab-members"
-              onClick={() => goTab("members")}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-extrabold transition-colors ${
-                tab === "members" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
-              }`}
-            >
-              <IconSearch className="h-3.5 w-3.5" />
-              회원 조회·수정
-            </button>
-          </div>
-        </div>
-
-        {/* 본문 */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f2f7ff] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:p-5">
-          {tab === "pending" ? (
+  // 본문(가입 대기 / 회원 상세 / 회원 검색) — 모달과 드로어(embedded)가 똑같이 쓴다
+  const bodyContent = tab === "pending" ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11.5px] font-semibold text-slate-500">
@@ -835,7 +809,13 @@ function AdminQuickDialog({
                             data-testid={`admin-quick-pending-row-${p.kind}-${p.id}`}
                             className="rounded-2xl border border-sky-100 bg-white p-3 shadow-[0_10px_26px_-24px_rgba(37,99,235,0.6)] sm:p-4"
                           >
-                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                            <div
+                              className={
+                                embedded
+                                  ? "flex flex-col gap-2.5"
+                                  : "flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between"
+                              }
+                            >
                               <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="text-[15px] font-extrabold text-slate-900">{p.name}</span>
@@ -952,7 +932,13 @@ function AdminQuickDialog({
                             data-testid={`admin-quick-pending-crew-${c.id}`}
                             className="rounded-2xl border border-amber-200/80 bg-white p-3 sm:p-4"
                           >
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div
+                              className={
+                                embedded
+                                  ? "flex flex-col gap-2"
+                                  : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                              }
+                            >
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="text-[14px] font-extrabold text-slate-900">{c.name}</span>
@@ -980,7 +966,7 @@ function AdminQuickDialog({
                                 </button>
                                 <Link
                                   href="/admin"
-                                  onClick={onClose}
+                                  onClick={() => onClose?.()}
                                   className="inline-flex items-center rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-500 hover:bg-sky-50"
                                 >
                                   관리 페이지
@@ -997,6 +983,7 @@ function AdminQuickDialog({
             </div>
           ) : selectedMemberId ? (
             <MemberDetailPanel
+              embedded={embedded}
               loading={detailLoading}
               detail={detail}
               pendingSource={pendingSource}
@@ -1006,7 +993,7 @@ function AdminQuickDialog({
               saving={saving}
               form={form}
               onBack={closeDetail}
-              onCloseDialog={onClose}
+              onCloseDialog={() => onClose?.()}
               onStartEdit={() => setEditing(true)}
               onCancelEdit={() => {
                 setEditing(false);
@@ -1048,7 +1035,9 @@ function AdminQuickDialog({
               <p className="text-[11px] font-semibold text-slate-500" data-testid="admin-quick-search-summary">
                 {query.trim()
                   ? `'${resultQuery || query.trim()}' 검색 결과 ${results?.length ?? 0}명`
-                  : "최근 가입 회원을 먼저 보여줍니다. 이름·아이디·이메일·전화번호·크루명으로 찾으세요."}
+                  : typeof totalMembers === "number"
+                    ? `전체 ${totalMembers}명 · 최근 가입 회원을 먼저 보여줍니다. 이름·아이디·이메일·전화번호·크루명으로 찾으세요.`
+                    : "최근 가입 회원을 먼저 보여줍니다. 이름·아이디·이메일·전화번호·크루명으로 찾으세요."}
               </p>
               {results === null ? (
                 <div className="flex items-center justify-center gap-2 py-12 text-[12px] font-semibold text-slate-400">
@@ -1117,22 +1106,118 @@ function AdminQuickDialog({
                 </ul>
               )}
             </div>
-          )}
+  );
+
+  const toastEl = toast ? (
+    <div
+      key={toast.seq}
+      role="status"
+      data-testid="admin-quick-toast"
+      className={`animate-pop pointer-events-none left-1/2 -translate-x-1/2 rounded-2xl px-4 py-2.5 text-center text-[12.5px] font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(15,23,42,0.6)] ${
+        embedded
+          ? "fixed bottom-5 z-[95] w-[min(92vw,420px)]"
+          : "absolute bottom-4 z-10 w-[calc(100%-2rem)] max-w-md"
+      } ${toast.tone === "ok" ? "bg-emerald-600" : toast.tone === "err" ? "bg-red-600" : "bg-blue-600"}`}
+    >
+      {toast.text}
+    </div>
+  ) : null;
+
+  // embedded — 운영자 콘솔 드로어 안: 모달 껍데기·헤더·탭 없이 본문만
+  if (embedded) {
+    return (
+      <div data-testid="admin-quick-embedded" data-tab={tab} className="space-y-3">
+        {bodyContent}
+        {toastEl}
+      </div>
+    );
+  }
+
+  const dialog = (
+    <div
+      className="fixed inset-0 z-[92] flex items-end justify-center bg-slate-900/45 backdrop-blur-sm sm:items-center sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="관리자 빠른 메뉴 — 가입 대기 및 회원 조회·수정"
+        data-testid="admin-quick-dialog"
+        className="animate-pop relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_26px_70px_-22px_rgba(15,23,42,0.6)] sm:max-h-[min(88dvh,860px)] sm:max-w-3xl sm:rounded-3xl"
+      >
+        {/* 헤더 */}
+        <div className="shrink-0 border-b border-sky-100 bg-gradient-to-r from-[#eaf3ff] via-white to-white px-4 pt-4 pb-3 sm:px-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-[0_8px_18px_-10px_rgba(37,99,235,0.9)]">
+                <IconShield className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[14px] leading-tight font-extrabold text-slate-900">관리자 빠른 메뉴</p>
+                <p className="text-[10.5px] font-semibold text-slate-500">가입 승인 · 회원 조회/수정</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              aria-label="닫기"
+              data-testid="admin-quick-close"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 bg-white text-slate-500 transition hover:bg-sky-50 hover:text-blue-700"
+            >
+              <IconX className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div role="tablist" aria-label="관리자 빠른 메뉴 탭" className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-sky-100/70 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "pending"}
+              data-testid="admin-quick-tab-pending"
+              onClick={() => goTab("pending")}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-extrabold transition-colors ${
+                tab === "pending" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <IconUserPlus className="h-3.5 w-3.5" />
+              가입 대기
+              <span
+                className={`rounded-full px-1.5 py-px text-[10.5px] font-extrabold tabular-nums ${
+                  tab === "pending"
+                    ? "bg-white/25 text-white"
+                    : pendingCount > 0
+                      ? "bg-blue-600 text-white"
+                      : "bg-white text-slate-500"
+                }`}
+              >
+                {pending === null ? "…" : pendingCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "members"}
+              data-testid="admin-quick-tab-members"
+              onClick={() => goTab("members")}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-extrabold transition-colors ${
+                tab === "members" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <IconSearch className="h-3.5 w-3.5" />
+              회원 조회·수정
+            </button>
+          </div>
+        </div>
+
+        {/* 본문 */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f2f7ff] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:p-5">
+          {bodyContent}
         </div>
 
         {/* 토스트 */}
-        {toast ? (
-          <div
-            key={toast.seq}
-            role="status"
-            data-testid="admin-quick-toast"
-            className={`animate-pop pointer-events-none absolute bottom-4 left-1/2 z-10 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl px-4 py-2.5 text-center text-[12.5px] font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(15,23,42,0.6)] ${
-              toast.tone === "ok" ? "bg-emerald-600" : toast.tone === "err" ? "bg-red-600" : "bg-blue-600"
-            }`}
-          >
-            {toast.text}
-          </div>
-        ) : null}
+        {toastEl}
       </div>
     </div>
   );
@@ -1144,6 +1229,7 @@ function AdminQuickDialog({
 /* ── 회원 상세 (+ 인라인 수정 · 가입 대기 배너) ───────────────────────────── */
 
 function MemberDetailPanel({
+  embedded,
   loading,
   detail,
   pendingSource,
@@ -1163,6 +1249,7 @@ function MemberDetailPanel({
   onConfirmReject,
   onCancelReject,
 }: {
+  embedded: boolean;
   loading: boolean;
   detail: QuickMemberDetail | null;
   pendingSource: QuickPendingPerson | null;
@@ -1226,7 +1313,13 @@ function MemberDetailPanel({
   return (
     <div className="space-y-3" data-testid="admin-quick-detail">
       {/* 회원 헤더 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+      <div
+        className={
+          embedded
+            ? "flex flex-col gap-2"
+            : "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
+        }
+      >
         <div className="flex min-w-0 items-start gap-1.5">
           <button
             type="button"
@@ -1306,7 +1399,13 @@ function MemberDetailPanel({
           data-testid="admin-quick-pending-banner"
           className="rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 p-3 text-white shadow-[0_16px_36px_-22px_rgba(37,99,235,0.9)] sm:p-3.5"
         >
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className={
+              embedded
+                ? "flex flex-col gap-2"
+                : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            }
+          >
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[13px] font-extrabold">
                 <IconUserPlus className="h-4 w-4" />
@@ -1384,7 +1483,7 @@ function MemberDetailPanel({
           data-testid="admin-quick-edit-form"
           className="space-y-3 rounded-2xl border border-blue-200 bg-white p-3.5 shadow-[0_12px_30px_-24px_rgba(37,99,235,0.55)] sm:p-4"
         >
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className={embedded ? "grid gap-2.5" : "grid gap-2.5 sm:grid-cols-2"}>
             <FormField label="이름 *" htmlFor="aq-name">
               <input
                 id="aq-name"
@@ -1425,7 +1524,7 @@ function MemberDetailPanel({
             </FormField>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className={embedded ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
             <FormField label="PB 5K" htmlFor="aq-pb5k">
               <input
                 id="aq-pb5k"
@@ -1460,7 +1559,7 @@ function MemberDetailPanel({
             </FormField>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className={embedded ? "grid gap-2.5" : "grid gap-2.5 sm:grid-cols-2"}>
             <FormField label="크루 역할" htmlFor="aq-crew-role">
               <select
                 id="aq-crew-role"
@@ -1536,7 +1635,7 @@ function MemberDetailPanel({
         </form>
       ) : (
         <div className="rounded-2xl border border-sky-100 bg-white p-3.5 sm:p-4" data-testid="admin-quick-detail-info">
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
+          <dl className={embedded ? "grid grid-cols-2 gap-x-3 gap-y-2.5" : "grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3"}>
             <InfoItem label="아이디" value={m.username ? `@${m.username}` : "-"} />
             <InfoItem label="이메일" value={m.email || "-"} />
             <InfoItem label="전화번호" value={m.phone ? formatQuickPhone(m.phone) : "-"} tabular />
