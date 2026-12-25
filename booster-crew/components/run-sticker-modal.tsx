@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { canvasToStickerPngBlob, preloadRunStickerMap, renderRunSticker } from "@/components/run-sticker-canvas";
+import {
+  canvasToStickerPngBlob,
+  preloadRunStickerEmblem,
+  preloadRunStickerMap,
+  renderRunSticker,
+} from "@/components/run-sticker-canvas";
 import {
   STICKER_ACCENTS,
   STICKER_DEFAULT_ACCENT,
@@ -25,8 +30,8 @@ import {
  *  · 텍스트: 화이트 → 어두운 다크 슬레이트 체크보드 (흰 글자가 밝은 배경에 묻혀 빈 화면처럼 보이지 않게)
  */
 function checkerStyle(dark: boolean): React.CSSProperties {
-  const base = dark ? "#1e2430" : "#f1f5f9";
-  const tile = dark ? "#283142" : "#cbd5e1";
+  const base = dark ? "#2f333a" : "#f1f5f9";
+  const tile = dark ? "#3b4048" : "#cbd5e1";
   return {
     backgroundColor: base,
     backgroundImage: `linear-gradient(45deg,${tile} 25%,transparent 25%),linear-gradient(-45deg,${tile} 25%,transparent 25%),linear-gradient(45deg,transparent 75%,${tile} 75%),linear-gradient(-45deg,transparent 75%,${tile} 75%)`,
@@ -44,9 +49,9 @@ type CarouselSlide = {
 };
 
 /**
- * 무한 순환 캐러셀 — [마지막 복제, 1..9 실제, 첫 복제] 11장.
- *  · 1번에서 왼쪽(‹ · 오른쪽으로 당기기) → 0번 자리(마지막 복제)를 보여 주고, 스냅이 멈추면 실제 9번으로 순간 이동.
- *  · 9번에서 오른쪽(› · 왼쪽으로 밀기) → 10번 자리(첫 복제)를 보여 주고, 실제 1번으로 순간 이동.
+ * 무한 순환 캐러셀 — [마지막 복제, 1..N 실제, 첫 복제] N+2장.
+ *  · 1번에서 왼쪽(‹ · 오른쪽으로 당기기) → 0번 자리(마지막 복제)를 보여 주고, 스냅이 멈추면 실제 N번으로 순간 이동.
+ *  · N번에서 오른쪽(› · 왼쪽으로 밀기) → N+1번 자리(첫 복제)를 보여 주고, 실제 1번으로 순간 이동.
  */
 const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
   { key: "clone-last", template: STICKER_TEMPLATES[SLIDE_COUNT - 1], isClone: true },
@@ -54,7 +59,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
   { key: "clone-first", template: STICKER_TEMPLATES[0], isClone: true },
 ];
 
-/** 캐러셀 위치(0=마지막 복제 · 1..9=실제 · 10=첫 복제) → 템플릿 번호(0..8) */
+/** 캐러셀 위치(0=마지막 복제 · 1..N=실제 · N+1=첫 복제) → 템플릿 번호(0..N-1) */
 function toLogicalIndex(slidePos: number): number {
   if (slidePos < 1) return SLIDE_COUNT - 1;
   if (slidePos > SLIDE_COUNT) return 0;
@@ -76,8 +81,8 @@ function triggerDownload(blob: Blob, fileName: string): void {
  * 크루원 투명 PNG 오버레이 스티커 공유 모달 (순수 클라이언트 Canvas · 추가 비용 0)
  *
  *  · 1080×1920(인스타 스토리 9:16) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
- *  · 체크보드 미리보기(화이트 텍스트=다크 슬레이트 · 블랙 텍스트=밝은 체크) + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○○) 템플릿 9종 — 양 끝은 무한 순환(1↔9).
- *  · 9번「지도 + 기록 카드」는 CartoDB 지도 타일을 비동기 로드해 포스터로 합성(실패 시 자동 폴백 배경).
+ *  · 체크보드 미리보기(화이트 텍스트=다크 슬레이트 #2f333a/#3b4048 · 블랙 텍스트=밝은 체크) + 좌우 스와이프 캐러셀 + 하단 점 인디케이터 — 템플릿 11종, 양 끝은 무한 순환(1↔11).
+ *  · 「지도 + 기록 카드」는 OpenStreetMap 무료 타일을 비동기 로드해 포스터로 합성(실패 시 자동 폴백 배경).
  *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(블루/오렌지/라임 · 기본 블루).
  *  · 다운로드 · 이미지 클립보드 복사 · Web Share 시트(미지원 시 다운로드 폴백).
  *  · createPortal(document.body) → 스크롤 위치와 무관하게 화면 정중앙 고정.
@@ -101,6 +106,9 @@ export function RunStickerModal({
   const [accent, setAccent] = useState<StickerAccentId>(STICKER_DEFAULT_ACCENT);
   const [busy, setBusy] = useState<null | "download" | "copy" | "share">(null);
   const [message, setMessage] = useState<string | null>(null);
+  // 크루원 엠블럼 이미지가 로드되면 다시 그려 미리보기에도 엠블럼이 들어간다
+  const [emblemVersion, setEmblemVersion] = useState(0);
+  const emblemReadyRef = useRef(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   const slidePosRef = useRef(1);
@@ -156,10 +164,16 @@ export function RunStickerModal({
         });
       }
     }
+    if (!emblemReadyRef.current) {
+      void preloadRunStickerEmblem().then(() => {
+        emblemReadyRef.current = true;
+        if (!cancelled) setEmblemVersion((v) => v + 1);
+      });
+    }
     return () => {
       cancelled = true;
     };
-  }, [open, record, slidePos, theme, accent, hrMax]);
+  }, [open, record, slidePos, theme, accent, hrMax, emblemVersion]);
 
   // 열릴 때 0번(마지막 복제)이 아니라 실제 1번 슬라이드에 맞춰 시작
   useEffect(() => {
@@ -294,6 +308,9 @@ export function RunStickerModal({
     const canvas = canvasRefs.current[index + 1];
     if (!canvas) return null;
     // 화면에 덜 그려진 슬라이드여도 내보내기 직전에 현재 옵션으로 한 번 더 그린다
+    // 엠블럼 이미지가 아직 안 왔으면 로드를 기다린 뒤 그려서 다운로드 PNG 에 엠블럼이 빠지지 않게 한다
+    await preloadRunStickerEmblem();
+    emblemReadyRef.current = true;
     const opts = {
       template: STICKER_TEMPLATES[index].id,
       theme,
@@ -415,7 +432,7 @@ export function RunStickerModal({
               📸 스티커 공유
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug font-semibold text-slate-500">
-              사진 위에 얹는 투명 스티커 · 실제 지도 포스터 — 좌우로 넘겨 템플릿 9종을 골라요
+              사진 위에 얹는 투명 스티커 · 실제 지도 포스터 — 좌우로 넘겨 템플릿 {SLIDE_COUNT}종을 골라요
             </p>
           </div>
           <button

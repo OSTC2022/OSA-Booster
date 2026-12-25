@@ -40,20 +40,27 @@ export const STICKER_NO_MAP_MESSAGE = "야외 러닝을 가민으로 뛰면 지�
 /** 지도 타일 저작권 표기 (OpenStreetMap 라이선스 준수) */
 export const STICKER_MAP_ATTRIBUTION = "© OpenStreetMap contributors";
 
+/** 크루원 엠블럼 자산(무한루프 C·O 심볼 · 투명 PNG 512×512) — 캔버스에서 단색 실루엣으로 틴팅해 그린다 */
+export const STICKER_EMBLEM_SRC = "/crewone-symbol.png";
+/** 엠블럼 PNG 안에서 실제 그림이 차지하는 가로 비율(19..494 / 512) — 시각 폭 → drawImage 크기 환산용 */
+export const STICKER_EMBLEM_WIDTH_RATIO = 0.93;
+
 /** [위도, 경도] — 웹훅이 raw_payload.routePoints 에 저장하는 [lat, lng][] 튜플 */
 export type StickerRoutePoint = [number, number];
 
 /** 지도 위에 그릴 최대 경로 점 수 (웹훅 압축 상한과 같음 — 넘치면 균등 리샘플) */
 export const STICKER_ROUTE_MAX_POINTS = 200;
 
-/* ── 템플릿 9종 ─────────────────────────────────────────────── */
+/* ── 템플릿 11종 (스트라바식 공식 스티커풍 7종 + 특화 4종) ─────── */
 
 export type StickerTemplateId =
-  | "vertical"
-  | "minimalBar"
-  | "heroNumber"
-  | "withHr"
-  | "recordCard"
+  | "fullStack"
+  | "leftStats"
+  | "pillCloud"
+  | "classic3"
+  | "receipt"
+  | "leftGrid"
+  | "heroEmblem"
   | "kmSplits"
   | "lapSplits"
   | "route"
@@ -66,13 +73,15 @@ export type StickerTemplateDef = {
   sub: string;
 };
 
-/** 스와이프 순서 그대로 — 점 인디케이터(●○○○○○○○○) 9개 */
+/** 스와이프 순서 그대로 — 점 인디케이터 11개 (스크롤로 넘김) */
 export const STICKER_TEMPLATES: readonly StickerTemplateDef[] = [
-  { id: "vertical", name: "기본 세로형", sub: "한쪽에 얹는 거리 · 페이스 · 시간 미니멀 스택" },
-  { id: "minimalBar", name: "미니멀 하단 바", sub: "셀카·풍경 사진 아래 얇은 가로 1줄" },
-  { id: "heroNumber", name: "큰 숫자 히어로", sub: "거리 숫자 하나만 감성적으로" },
-  { id: "withHr", name: "심박 · 강도 포함", sub: "거리 · 페이스 · 시간 + 심박 · 케이던스 · 칼로리" },
-  { id: "recordCard", name: "날짜 · 타입 기록 카드", sub: "날짜 · 활동 유형 · 핵심 수치 (얇은 구분선)" },
+  { id: "fullStack", name: "Full Vertical Stack", sub: "중앙 정렬 세로 스택 — 거리·페이스·시간·칼로리·심박·케이던스" },
+  { id: "leftStats", name: "Left 3-Stat Row", sub: "왼쪽 정렬 — 엠블럼 + 거리 · 페이스 · 시간 3열" },
+  { id: "pillCloud", name: "Outline Pill Cloud", sub: "얇은 테두리 알약 클라우드 — 날짜 · 기록 · 엠블럼" },
+  { id: "classic3", name: "Classic 3-Stat + Emblem", sub: "중앙 정렬 3스탯 + 포인트 컬러 엠블럼" },
+  { id: "receipt", name: "Receipt Stamp Ticket", sub: "지그재그 톱니 영수증 프레임 — 엠블럼 · 요일 · 날짜" },
+  { id: "leftGrid", name: "Left 3×2 Grid", sub: "왼쪽 정렬 — 엠블럼 + 2행 3열 6지표 그리드" },
+  { id: "heroEmblem", name: "Hero Big Emblem", sub: "큰 포인트 컬러 엠블럼 + 3열 스탯" },
   { id: "kmSplits", name: "KM Splits 구간 막대", sub: "실제 1km별 페이스 가로 막대 그래프" },
   { id: "lapSplits", name: "랩타임 스플릿", sub: "실제 워치 랩별 페이스 가로 막대 그래프" },
   { id: "route", name: "GPS 코스 라인", sub: "지도 없이 뛴 코스 선만 투명하게" },
@@ -583,6 +592,42 @@ export function formatStickerPace(secPerKm: number | null | undefined): string {
   return `${m}'${String(s).padStart(2, "0")}"`;
 }
 
+const MONTHS_UPPER = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] as const;
+
+/** 초/km → 콜론식 "4:31" (스트라바식 페이스 표기) */
+export function formatStickerPaceColon(secPerKm: number | null | undefined): string {
+  if (secPerKm == null || !Number.isFinite(Number(secPerKm)) || Number(secPerKm) <= 0) return "-";
+  const total = Math.round(Number(secPerKm));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** 초 → 컴팩트 "43m 37s" · 1시간 이상은 "1h 27m 3s" */
+export function formatStickerDurationCompact(seconds: number | null | undefined): string {
+  const total = Math.round(Number(seconds ?? 0));
+  if (!Number.isFinite(total) || total <= 0) return "-";
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  return `${m}m ${s}s`;
+}
+
+/** "2026-12-25" → "DEC 25, 2026" */
+export function formatStickerDateUpper(dateKey: string | null | undefined): string {
+  const p = parseStickerDateKey(dateKey);
+  if (!p) return "-";
+  return `${MONTHS_UPPER[p.m - 1] ?? ""} ${p.d}, ${p.y}`;
+}
+
+/** "2026-12-25" → "DEC 25" */
+export function formatStickerMonthDayUpper(dateKey: string | null | undefined): string {
+  const p = parseStickerDateKey(dateKey);
+  if (!p) return "-";
+  return `${MONTHS_UPPER[p.m - 1] ?? ""} ${p.d}`;
+}
+
 /** 초 → 1:00:01 · 45:13 */
 export function formatStickerClock(seconds: number | null | undefined): string {
   const total = Math.round(Number(seconds ?? 0));
@@ -840,6 +885,14 @@ export type StickerViewModel = {
   paceText: string;
   /** "1:00:01" */
   clock: string;
+  /** "4:31 /km" — 콜론식 페이스 (스트라바식) */
+  paceColonText: string;
+  /** "43m 37s" — 컴팩트 시간 */
+  timeCompact: string;
+  /** "DEC 25, 2026" */
+  dateUpper: string;
+  /** "DEC 25" */
+  monthDayUpper: string;
   avgHr: number | null;
   maxHr: number | null;
   /** "128 bpm" */
@@ -918,6 +971,10 @@ export function buildStickerViewModel(
     pace,
     paceText: pace === "-" ? "-" : `${pace}/km`,
     clock,
+    paceColonText: pace === "-" ? "-" : `${formatStickerPaceColon(record.paceSecPerKm)} /km`,
+    timeCompact: formatStickerDurationCompact(record.durationSec),
+    dateUpper: formatStickerDateUpper(record.dateKey),
+    monthDayUpper: formatStickerMonthDayUpper(record.dateKey),
     avgHr: record.avgHr,
     maxHr: record.maxHr,
     avgHrText: record.avgHr != null ? `${record.avgHr} bpm` : null,
@@ -1057,6 +1114,40 @@ export function computeSplitColumns(maxLabelW: number): StickerSplitColumns {
   };
 }
 
+/* ── 스트라바식 스탯 행 (값이 없는 항목은 자동 생략) ─────────── */
+
+export type StickerStatPair = { label: string; value: string };
+
+type StickerStatSource = Pick<
+  StickerViewModel,
+  "distanceText" | "paceColonText" | "timeCompact" | "caloriesKcal" | "avgHr" | "cadenceSpm"
+>;
+
+/** Full Vertical Stack 행 순서 — Distance · Pace · Time · Cal · Avg HR · Avg Cadence (값 없는 항목 생략) */
+export function stickerStatRows(vm: StickerStatSource): StickerStatPair[] {
+  const rows: StickerStatPair[] = [
+    { label: "Distance", value: vm.distanceText },
+    { label: "Pace", value: vm.paceColonText },
+    { label: "Time", value: vm.timeCompact },
+  ];
+  if (vm.caloriesKcal != null) rows.push({ label: "Cal", value: `${vm.caloriesKcal} Cal` });
+  if (vm.avgHr != null) rows.push({ label: "Avg HR", value: `${vm.avgHr} bpm` });
+  if (vm.cadenceSpm != null) rows.push({ label: "Avg Cadence", value: `${vm.cadenceSpm} spm` });
+  return rows;
+}
+
+/** 3×2 그리드 6칸 — [Distance, Pace, Avg HR, Time, Cal, Avg Cadence] (값 없는 칸은 null) */
+export function stickerGridCells(vm: StickerStatSource): Array<StickerStatPair | null> {
+  return [
+    { label: "Distance", value: vm.distanceText },
+    { label: "Pace", value: vm.paceColonText },
+    vm.avgHr != null ? { label: "Avg HR", value: `${vm.avgHr} bpm` } : null,
+    { label: "Time", value: vm.timeCompact },
+    vm.caloriesKcal != null ? { label: "Cal", value: `${vm.caloriesKcal} Cal` } : null,
+    vm.cadenceSpm != null ? { label: "Avg Cadence", value: `${vm.cadenceSpm} spm` } : null,
+  ];
+}
+
 /** 템플릿이 데이터 부족으로 안내 상태를 그려야 할 때의 문구 (없으면 null) */
 export function stickerTemplateNotice(
   templateId: StickerTemplateId,
@@ -1064,7 +1155,6 @@ export function stickerTemplateNotice(
 ): string | null {
   if (templateId === "kmSplits" && vm.kmSplits.length === 0) return STICKER_NO_SPLIT_MESSAGE;
   if (templateId === "lapSplits" && vm.lapSplits.length === 0) return STICKER_NO_SPLIT_MESSAGE;
-  if (templateId === "withHr" && !vm.hasHr) return STICKER_NO_HR_MESSAGE;
   if (templateId === "route" && !vm.hasRoute) return STICKER_NO_ROUTE_MESSAGE;
   if (templateId === "mapPoster" && !vm.hasRoute) return STICKER_NO_MAP_MESSAGE;
   return null;

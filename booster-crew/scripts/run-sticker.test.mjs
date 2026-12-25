@@ -50,16 +50,22 @@ import {
   extractStickerMetricsFromRaw,
   formatStickerClock,
   formatStickerDateDot,
+  formatStickerDateUpper,
+  formatStickerDurationCompact,
   formatStickerKm,
+  formatStickerMonthDayUpper,
   formatStickerPace,
+  formatStickerPaceColon,
   formatStickerWeekdayEn,
   formatStickerWeekdayFullEn,
   projectStickerRoute,
   splitPaceText,
   stickerAccentById,
   stickerFileName,
+  stickerGridCells,
   stickerMapStyle,
   stickerMapTileUrl,
+  stickerStatRows,
   stickerTemplateNotice,
   stickerThemeById,
 } from "../lib/run-sticker.ts";
@@ -81,22 +87,44 @@ const REAL_LAPS = [
   { index: 14, distanceKm: 0.225, durationSeconds: 58, paceSecPerKm: 259.65 },
 ];
 
-test("템플릿 9종이 계획서 순서 그대로이고 맨 끝이 지도 + 기록 카드 · 브랜드는 CREWONE (타사 로고 없음)", () => {
+test("템플릿 11종 — 스트라바식 공식 스티커풍 7종 + 특화 4종(스플릿 · GPS · 지도) 순서 · CREWONE 브랜드(타사 로고 없음)", () => {
   assert.deepEqual(
     STICKER_TEMPLATES.map((t) => t.id),
-    ["vertical", "minimalBar", "heroNumber", "withHr", "recordCard", "kmSplits", "lapSplits", "route", "mapPoster"],
+    [
+      "fullStack",
+      "leftStats",
+      "pillCloud",
+      "classic3",
+      "receipt",
+      "leftGrid",
+      "heroEmblem",
+      "kmSplits",
+      "lapSplits",
+      "route",
+      "mapPoster",
+    ],
   );
-  assert.equal(STICKER_TEMPLATES.length, 9);
-  assert.equal(STICKER_TEMPLATES[7].id, "route");
-  assert.equal(STICKER_TEMPLATES[7].name, "GPS 코스 라인");
-  assert.equal(STICKER_TEMPLATES[7].sub, "지도 없이 뛴 코스 선만 투명하게");
-  assert.equal(STICKER_TEMPLATES[8].id, "mapPoster");
-  assert.equal(STICKER_TEMPLATES[8].name, "지도 + 기록 카드");
+  assert.equal(STICKER_TEMPLATES.length, 11);
+  assert.equal(STICKER_TEMPLATES[0].name, "Full Vertical Stack");
+  assert.equal(STICKER_TEMPLATES[1].name, "Left 3-Stat Row");
+  assert.equal(STICKER_TEMPLATES[2].name, "Outline Pill Cloud");
+  assert.equal(STICKER_TEMPLATES[3].name, "Classic 3-Stat + Emblem");
+  assert.equal(STICKER_TEMPLATES[4].name, "Receipt Stamp Ticket");
+  assert.equal(STICKER_TEMPLATES[5].name, "Left 3×2 Grid");
+  assert.equal(STICKER_TEMPLATES[6].name, "Hero Big Emblem");
+  assert.equal(STICKER_TEMPLATES[7].id, "kmSplits");
+  assert.equal(STICKER_TEMPLATES[8].id, "lapSplits");
+  assert.equal(STICKER_TEMPLATES[9].id, "route");
+  assert.equal(STICKER_TEMPLATES[9].name, "GPS 코스 라인");
+  assert.equal(STICKER_TEMPLATES[9].sub, "지도 없이 뛴 코스 선만 투명하게");
+  assert.equal(STICKER_TEMPLATES[10].id, "mapPoster");
+  assert.equal(STICKER_TEMPLATES[10].name, "지도 + 기록 카드");
   assert.equal(STICKER_BRAND, "CREWONE");
   assert.equal(STICKER_WIDTH, 1080);
   assert.equal(STICKER_HEIGHT, 1920);
   const all = JSON.stringify([...STICKER_TEMPLATES, ...STICKER_TEXT_THEMES, ...STICKER_ACCENTS]).toLowerCase();
   assert.ok(!all.includes("strava"), "타사 상표 문자열 금지");
+  assert.ok(!all.includes("shoe"), "타사 신발 아이콘 문자열 금지");
 });
 
 test("스타일 토글 — 텍스트 화이트/블랙 · 포인트 블루(기본)/오렌지/라임", () => {
@@ -205,7 +233,8 @@ test("스플릿 데이터가 없으면 빈 배열 + 계획서 고정 안내 문�
   assert.equal(vm.hasLapSplits, false);
   assert.equal(stickerTemplateNotice("kmSplits", vm), STICKER_NO_SPLIT_MESSAGE);
   assert.equal(stickerTemplateNotice("lapSplits", vm), STICKER_NO_SPLIT_MESSAGE);
-  assert.equal(stickerTemplateNotice("vertical", vm), null);
+  assert.equal(stickerTemplateNotice("fullStack", vm), null);
+  assert.equal(stickerTemplateNotice("pillCloud", vm), null);
   assert.equal(STICKER_NO_SPLIT_TITLE, "이 기록엔 구간/랩 상세 데이터가 없어요");
   assert.equal(
     STICKER_NO_SPLIT_MESSAGE,
@@ -241,10 +270,50 @@ test("뷰모델 — 실데이터(13.22km · 1:00:01 · 평균 128bpm)로 스플�
   assert.equal(stickerTemplateNotice("kmSplits", vm), null);
   assert.equal(stickerTemplateNotice("lapSplits", vm), null);
 
-  // 심박 없는 기록 → withHr 템플릿은 안내 문구
+  // 심박 없는 기록 → 존 배지 없음 · 스트라바식 스탯 행은 심박/케이던스/칼로리 행을 자동 생략
   const noHr = buildStickerViewModel(buildStickerRecord({ id: "b", dateKey: "2026-12-21", distanceKm: 10.59, durationSec: 2778 }));
   assert.equal(noHr.zone, null);
-  assert.equal(stickerTemplateNotice("withHr", noHr), "이 기록엔 심박 데이터가 없어요");
+  assert.equal(noHr.avgHr, null);
+  assert.deepEqual(stickerStatRows(noHr).map((r) => r.label), ["Distance", "Pace", "Time"]);
+  assert.deepEqual(stickerGridCells(noHr), [
+    { label: "Distance", value: "10.59 km" },
+    { label: "Pace", value: "4:22 /km" },
+    null,
+    { label: "Time", value: "46m 18s" },
+    null,
+    null,
+  ]);
+  // 값이 있는 항목은 순서대로 모두 붙는다
+  const full = buildStickerViewModel(
+    buildStickerRecord({
+      id: "c",
+      dateKey: "2026-12-25",
+      distanceKm: 9.66,
+      durationSec: 2617,
+      avgHr: 142,
+      cadenceSpm: 174,
+      caloriesKcal: 552,
+    }),
+  );
+  assert.deepEqual(stickerStatRows(full), [
+    { label: "Distance", value: "9.66 km" },
+    { label: "Pace", value: "4:31 /km" },
+    { label: "Time", value: "43m 37s" },
+    { label: "Cal", value: "552 Cal" },
+    { label: "Avg HR", value: "142 bpm" },
+    { label: "Avg Cadence", value: "174 spm" },
+  ]);
+  assert.deepEqual(
+    stickerGridCells(full).map((c) => (c ? `${c.label}=${c.value}` : null)),
+    [
+      "Distance=9.66 km",
+      "Pace=4:31 /km",
+      "Avg HR=142 bpm",
+      "Time=43m 37s",
+      "Cal=552 Cal",
+      "Avg Cadence=174 spm",
+    ],
+  );
 });
 
 test("스플릿 행 레이아웃 — 13행은 행 피치를 33% 좁히고 상·하 대칭으로 세로 중앙에 모은다", () => {
@@ -777,6 +846,30 @@ test("케이던스 · 칼로리 · 오르내리막 — 뷰모델 extraChips / ex
 
 const HAS_HANGUL = /[\uAC00-\uD7A3]/;
 
+test("스트라바식 포맷 — 콜론 페이스 · 컴팩트 시간 · 대문자 날짜", () => {
+  assert.equal(formatStickerPaceColon(271.2), "4:31");
+  assert.equal(formatStickerPaceColon(300), "5:00");
+  assert.equal(formatStickerPaceColon(0), "-");
+  assert.equal(formatStickerPaceColon(null), "-");
+  assert.equal(formatStickerDurationCompact(2617), "43m 37s");
+  assert.equal(formatStickerDurationCompact(5223), "1h 27m 3s");
+  assert.equal(formatStickerDurationCompact(0), "-");
+  assert.equal(formatStickerDateUpper("2026-12-25"), "DEC 25, 2026");
+  assert.equal(formatStickerMonthDayUpper("2026-12-25"), "DEC 25");
+  assert.equal(formatStickerMonthDayUpper("2026-01-05"), "JAN 5");
+  // 스트라바식 뷰모델 문구 — 전부 영문(한글 0자)
+  const vm = buildStickerViewModel(
+    buildStickerRecord({ id: "s", dateKey: "2026-12-25", distanceKm: 9.66, durationSec: 2617 }),
+  );
+  assert.equal(vm.paceColonText, "4:31 /km");
+  assert.equal(vm.timeCompact, "43m 37s");
+  assert.equal(vm.dateUpper, "DEC 25, 2026");
+  assert.equal(vm.monthDayUpper, "DEC 25");
+  for (const t of [vm.paceColonText, vm.timeCompact, vm.dateUpper, vm.monthDayUpper, ...stickerStatRows(vm).flatMap((r) => [r.label, r.value])]) {
+    assert.ok(!HAS_HANGUL.test(t), `한글: ${t}`);
+  }
+});
+
 test("포맷터 — 요일 영문 약어/풀네임 · 한글 없음", () => {
   assert.equal(formatStickerWeekdayEn("2026-12-22"), "TUE");
   assert.equal(formatStickerWeekdayFullEn("2026-12-22"), "TUESDAY");
@@ -811,7 +904,13 @@ test("캔버스(이미지) 안 문구 · 빈 상태 안내 · 훈련 존 라벨 
     vm.activityLabel,
     vm.distanceText,
     vm.paceText,
+    vm.paceColonText,
     vm.clock,
+    vm.timeCompact,
+    vm.dateUpper,
+    vm.monthDayUpper,
+    ...stickerStatRows(vm).flatMap((r) => [r.label, r.value]),
+    ...stickerGridCells(vm).filter(Boolean).flatMap((c) => [c.label, c.value]),
     vm.avgHrText,
     vm.maxHrText,
     vm.cadenceText,
