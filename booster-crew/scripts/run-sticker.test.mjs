@@ -54,6 +54,7 @@ import {
   formatStickerDurationCompact,
   formatStickerKm,
   formatStickerMonthDayUpper,
+  formatStickerPassNo,
   formatStickerPace,
   formatStickerPaceColon,
   formatStickerWeekdayEn,
@@ -66,6 +67,7 @@ import {
   stickerMapStyle,
   stickerMapTileUrl,
   stickerStatRows,
+  stickerTagCloudRows,
   stickerTemplateNotice,
   stickerThemeById,
 } from "../lib/run-sticker.ts";
@@ -87,7 +89,7 @@ const REAL_LAPS = [
   { index: 14, distanceKm: 0.225, durationSeconds: 58, paceSecPerKm: 259.65 },
 ];
 
-test("템플릿 11종 — 스트라바식 공식 스티커풍 7종 + 특화 4종(스플릿 · GPS · 지도) 순서 · CREWONE 브랜드(타사 로고 없음)", () => {
+test("템플릿 11종 — 크루원 오리지널 미니멀 7종 + 특화 4종(스플릿 · GPS · 지도) 순서 · CREWONE 브랜드(타사 로고 없음)", () => {
   assert.deepEqual(
     STICKER_TEMPLATES.map((t) => t.id),
     [
@@ -95,7 +97,7 @@ test("템플릿 11종 — 스트라바식 공식 스티커풍 7종 + 특화 4종
       "leftStats",
       "pillCloud",
       "classic3",
-      "receipt",
+      "racePass",
       "leftGrid",
       "heroEmblem",
       "kmSplits",
@@ -108,8 +110,10 @@ test("템플릿 11종 — 스트라바식 공식 스티커풍 7종 + 특화 4종
   assert.equal(STICKER_TEMPLATES[0].name, "Full Vertical Stack");
   assert.equal(STICKER_TEMPLATES[1].name, "Left 3-Stat Row");
   assert.equal(STICKER_TEMPLATES[2].name, "Outline Pill Cloud");
+  assert.equal(STICKER_TEMPLATES[2].sub, "좌측 정렬 태그 클라우드 — 엠블럼 · 날짜 · 기록");
   assert.equal(STICKER_TEMPLATES[3].name, "Classic 3-Stat + Emblem");
-  assert.equal(STICKER_TEMPLATES[4].name, "Receipt Stamp Ticket");
+  assert.equal(STICKER_TEMPLATES[4].name, "Race Pass Ticket");
+  assert.equal(STICKER_TEMPLATES[4].sub, "좌우 펀칭 레이스 패스 — 엠블럼·날짜·거리");
   assert.equal(STICKER_TEMPLATES[5].name, "Left 3×2 Grid");
   assert.equal(STICKER_TEMPLATES[6].name, "Hero Big Emblem");
   assert.equal(STICKER_TEMPLATES[7].id, "kmSplits");
@@ -125,6 +129,56 @@ test("템플릿 11종 — 스트라바식 공식 스티커풍 7종 + 특화 4종
   const all = JSON.stringify([...STICKER_TEMPLATES, ...STICKER_TEXT_THEMES, ...STICKER_ACCENTS]).toLowerCase();
   assert.ok(!all.includes("strava"), "타사 상표 문자열 금지");
   assert.ok(!all.includes("shoe"), "타사 신발 아이콘 문자열 금지");
+  // 5번(Race Pass Ticket)은 네모+지그재그 영수증 프레임을 완전히 폐기했다
+  assert.ok(!all.includes("receipt"), "옛 영수증 템플릿 제거");
+  assert.ok(!all.includes("지그재그") && !all.includes("톱니"));
+});
+
+test("5번 Race Pass Ticket — 티켓 번호 · 3번 태그 클라우드 3줄 좌측 정렬 데이터", () => {
+  assert.equal(formatStickerPassNo("2026-12-25"), "NO. 1225");
+  assert.equal(formatStickerPassNo("2026-01-05"), "NO. 0105");
+  assert.equal(formatStickerPassNo("bad"), "NO. ----");
+
+  // 12/25 9.66km · 43m 37s · 4:31/km · 142bpm · 156spm · 552kcal (스펙 예시 그대로)
+  const vm = buildStickerViewModel(
+    buildStickerRecord({
+      id: "t",
+      dateKey: "2026-12-25",
+      distanceKm: 9.66,
+      durationSec: 2617,
+      avgHr: 142,
+      cadenceSpm: 156,
+      caloriesKcal: 552,
+    }),
+  );
+  assert.equal(vm.passNo, "NO. 1225");
+  const rows = stickerTagCloudRows(vm);
+  assert.equal(rows.length, 3);
+  // 1줄 [∞ CREWONE] [DEC 25] — 맨 앞 태그는 포인트 컬러 엠블럼 태그
+  assert.deepEqual(rows[0], [
+    { emblem: true, accent: true, bold: true, text: "CREWONE" },
+    { text: "DEC 25" },
+  ]);
+  // 2줄 [9.66 KM] [4:31 /KM] [43M 37S]
+  assert.deepEqual(rows[1].map((p) => p.text), ["9.66 KM", "4:31 /KM", "43M 37S"]);
+  // 3줄 [142 BPM] [156 SPM] [552 CAL]
+  assert.deepEqual(rows[2].map((p) => p.text), ["142 BPM", "156 SPM", "552 CAL"]);
+  // 옛 긴 "DISTANCE 9.66 KM" 알약·4줄 계단식 배열 탈피
+  const flat = rows.flatMap((r) => r.map((p) => p.text ?? ""));
+  assert.ok(!flat.some((t) => /^(DISTANCE|PACE|TIME|AVG HR|AVG CADENCE|CAL)\b/.test(t)));
+  assert.ok(flat.every((t) => !/[\uAC00-\uD7A3]/.test(t)));
+
+  // 값이 없는 태그는 사라진다 (심박·케이던스·칼로리 없는 기록 → 2줄 · 가짜 0 금지)
+  const bare = buildStickerViewModel(
+    buildStickerRecord({ id: "b", dateKey: "2026-12-25", distanceKm: 5, durationSec: 1500 }),
+  );
+  assert.equal(stickerTagCloudRows(bare).length, 2);
+  assert.deepEqual(stickerTagCloudRows(bare)[1].map((p) => p.text), ["5 KM", "5:00 /KM", "25M 0S"]);
+  // 오르내리막이 있으면 3줄에 ELEV/LOSS 태그가 붙는다
+  const hills = buildStickerViewModel(
+    buildStickerRecord({ id: "h", dateKey: "2026-12-25", distanceKm: 10.02, durationSec: 2910, elevationGainM: 42, elevationLossM: 38 }),
+  );
+  assert.deepEqual(stickerTagCloudRows(hills)[2].map((p) => p.text), ["ELEV +42 M", "LOSS -38 M"]);
 });
 
 test("스타일 토글 — 텍스트 화이트/블랙 · 포인트 블루(기본)/오렌지/라임", () => {
@@ -909,6 +963,8 @@ test("캔버스(이미지) 안 문구 · 빈 상태 안내 · 훈련 존 라벨 
     vm.timeCompact,
     vm.dateUpper,
     vm.monthDayUpper,
+    vm.passNo,
+    ...stickerTagCloudRows(vm).flatMap((r) => r.map((p) => p.text ?? STICKER_BRAND)),
     ...stickerStatRows(vm).flatMap((r) => [r.label, r.value]),
     ...stickerGridCells(vm).filter(Boolean).flatMap((c) => [c.label, c.value]),
     vm.avgHrText,

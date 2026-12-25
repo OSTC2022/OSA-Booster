@@ -3,9 +3,9 @@
  *
  *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·코스 선만 그린다 → 배경 α=0.
  *  · 사진 위에 얹는 스티커라서 사진·그라데이션 배경을 절대 칠하지 않는다.
- *  · 디자인: 스트라바 공식 스티커 감성의 깔끔·미니멀 영문 스티커 7종(Full Vertical Stack · Left 3-Stat Row ·
- *    Outline Pill Cloud · Classic 3-Stat + Emblem · Receipt Stamp Ticket · Left 3×2 Grid · Hero Big Emblem) +
- *    특화 4종(KM Splits · Lap Splits · GPS Route · Map Poster).
+ *  · 디자인: 크루원 오리지널 감성의 깔끔·미니멀 영문 스티커 7종(Full Vertical Stack · Left 3-Stat Row ·
+ *    Outline Pill Cloud 태그 클라우드 · Classic 3-Stat + Emblem · Race Pass Ticket(좌우 펀칭 가로 패스) ·
+ *    Left 3×2 Grid · Hero Big Emblem) + 특화 4종(KM Splits · Lap Splits · GPS Route · Map Poster).
  *  · 브랜드 마크 자리에는 크루원 엠블럼(/crewone-symbol.png)을 오프스크린 캔버스 source-in 으로
  *    테마색(화이트/블랙) 또는 포인트 컬러 단색 실루엣으로 틴팅해 그린다. (타사 상표·신발 모양 없음)
  *  · 예외: 「지도 + 기록 카드」(mapPoster)는 사진 위 스티커가 아니라 그 자체로 완성된 포스터 —
@@ -32,10 +32,12 @@ import {
   stickerAccentById,
   stickerGridCells,
   stickerStatRows,
+  stickerTagCloudRows,
   stickerThemeById,
   type StickerAccentId,
   type StickerRunRecord,
   type StickerStatPair,
+  type StickerTagPill,
   type StickerTemplateId,
   type StickerTextThemeId,
   type StickerViewModel,
@@ -481,48 +483,35 @@ function drawLeftStats(d: Draw): void {
   });
 }
 
-/* ── 3) Outline Pill Cloud — 얇은 테두리 알약 클라우드 (채우기 없음) ── */
-
-type StickerPill = { text?: string; emblem?: boolean; bold?: boolean; spacing?: number };
+/* ── 3) Outline Pill Cloud — 좌측 정렬 3줄 컴팩트 태그 클라우드 (채우기 없음) ──
+ *      맨 앞 [∞ CREWONE] 태그만 포인트 컬러 테두리·엠블럼 · 나머지는 테마색 얇은 알약 */
 
 function drawPillCloud(d: Draw): void {
   const { ctx } = d;
-  const cx = d.W / 2;
-  const rows: StickerPill[][] = [];
-  rows.push([
-    { text: STICKER_BRAND, bold: true, spacing: 6 },
-    { text: d.vm.dateUpper },
-    { emblem: true },
-  ]);
-  rows.push([
-    { text: `DISTANCE ${d.vm.distanceText}`.toUpperCase() },
-    { text: `PACE ${d.vm.paceColonText}`.toUpperCase() },
-  ]);
-  const row3: StickerPill[] = [{ text: `TIME ${d.vm.timeCompact}`.toUpperCase() }];
-  if (d.vm.caloriesKcal != null) row3.push({ text: `CAL ${d.vm.caloriesKcal} CAL` });
-  rows.push(row3);
-  if (d.vm.avgHr != null || d.vm.cadenceSpm != null) {
-    const row4: StickerPill[] = [{ emblem: true }];
-    if (d.vm.avgHr != null) row4.push({ text: `AVG HR ${d.vm.avgHr} BPM` });
-    if (d.vm.cadenceSpm != null) row4.push({ text: `AVG CADENCE ${d.vm.cadenceSpm} SPM` });
-    rows.push(row4);
-  }
+  const x0 = 96;
+  const rows: StickerTagPill[][] = stickerTagCloudRows(d.vm);
 
-  const maxRowW = 1000;
-  const measureRow = (row: StickerPill[], f: number) => {
-    const gap = Math.round(18 * f);
-    const padX = Math.round(34 * f);
+  const emblemDim = (h: number) => Math.round(h * 0.5);
+  const emblemGap = (h: number) => Math.round(h * 0.16);
+  const fontFor = (p: StickerTagPill, f: number) =>
+    `${p.bold ? 800 : 600} ${Math.round((p.bold ? 34 : 30) * f)}px ${d.body}`;
+
+  const measureRow = (row: StickerTagPill[], f: number) => {
+    const gap = Math.round(16 * f);
+    const padX = Math.round(30 * f);
     const h = Math.round(68 * f);
     const widths = row.map((p) => {
-      if (p.emblem) return h;
-      const font = `${p.bold ? 800 : 600} ${Math.round((p.bold ? 34 : 30) * f)}px ${d.body}`;
-      const sp = Math.round((p.spacing ?? 1.5) * f);
-      return Math.ceil(measure(ctx, p.text ?? "", font, sp)) + padX * 2;
+      const textW = p.text ? Math.ceil(measure(ctx, p.text, fontFor(p, f), Math.round(3 * f))) : 0;
+      let w = textW + padX * 2;
+      if (p.emblem) w += emblemDim(h) + (p.text ? emblemGap(h) : 0);
+      return w;
     });
     const total = widths.reduce((a, b) => a + b, 0) + gap * (row.length - 1);
     return { widths, gap, h, total };
   };
 
+  // 좌우 여백 96px 동일 — 가장 긴 줄이 넘치면 전체를 균등 축소
+  const maxRowW = d.W - x0 * 2;
   let f = 1;
   let metrics = rows.map((r) => measureRow(r, f));
   while (Math.max(...metrics.map((m) => m.total)) > maxRowW && f > 0.5) {
@@ -536,7 +525,7 @@ function drawPillCloud(d: Draw): void {
 
   rows.forEach((row, ri) => {
     const m = metrics[ri];
-    let x = Math.round(cx - m.total / 2);
+    let x = x0;
     row.forEach((p, pi) => {
       const w = m.widths[pi];
       // 알약 테두리만 — 채우기는 없다(투명) · 화이트 테마는 사진 위 가독성용 옅은 그림자
@@ -547,18 +536,36 @@ function drawPillCloud(d: Draw): void {
         ctx.shadowOffsetY = 2;
       }
       ctx.lineWidth = Math.max(2.5, 3 * f);
-      ctx.strokeStyle = alphaFg(d, 0.9);
+      ctx.strokeStyle = p.accent ? d.accent : alphaFg(d, 0.9);
       roundRectPath(ctx, x, y, w, h, h / 2);
       ctx.stroke();
       ctx.restore();
-      if (p.emblem) {
-        drawEmblem(d, x + w / 2, y + h / 2, h * 0.52, themeEmblemColor(d), { shadow: false });
+
+      const font = fontFor(p, f);
+      const emblemColor = p.accent ? d.accent : themeEmblemColor(d);
+      if (p.emblem && p.text) {
+        // 엠블럼 + 글자가 한 알약 안 — 엠블럼 왼쪽 · 글자 오른쪽
+        const ew = emblemDim(h);
+        const eg = emblemGap(h);
+        const tw = measure(ctx, p.text, font, Math.round(3 * f));
+        const startX = x + (w - (ew + eg + tw)) / 2;
+        drawEmblem(d, startX + ew / 2, y + h / 2, ew, emblemColor, { shadow: false });
+        drawText(d, p.text, startX + ew + eg, y + h / 2 + 1, {
+          font,
+          color: d.fg,
+          align: "left",
+          baseline: "middle",
+          spacing: Math.round(3 * f),
+          shadow: false,
+        });
+      } else if (p.emblem) {
+        drawEmblem(d, x + w / 2, y + h / 2, emblemDim(h), emblemColor, { shadow: false });
       } else {
         drawText(d, p.text ?? "", x + w / 2, y + h / 2 + 1, {
-          font: `${p.bold ? 800 : 600} ${Math.round((p.bold ? 34 : 30) * f)}px ${d.body}`,
+          font,
           color: d.fg,
           baseline: "middle",
-          spacing: Math.round((p.spacing ?? 1.5) * f),
+          spacing: Math.round(3 * f),
           shadow: false,
         });
       }
@@ -594,54 +601,96 @@ function drawClassic3(d: Draw): void {
   drawWordmark(d, cx, y + 44, { size: 40 });
 }
 
-/* ── 5) Receipt Stamp Ticket — 지그재그 톱니 영수증 프레임 (투명) ── */
+/* ── 5) Race Pass Ticket — 좌우 반원 펀칭 가로형 레이스 패스 (네모·지그재그 프레임 없음) ──
+ *      왼쪽 스텁: NO. 1225 · 포인트 컬러 ∞ 엠블럼 + CREWONE  |  점선 절취선  |  오른쪽: FRIDAY · DEC 25 · 거리 · 페이스 */
 
-function drawReceipt(d: Draw): void {
+function drawRacePass(d: Draw): void {
   const { ctx } = d;
   const cx = d.W / 2;
-  const w = 470;
-  const h = 660;
-  const toothH = 24;
-  const teeth = 12;
+  const cy = d.H / 2;
+  const w = 880;
+  const h = 460;
+  const r = 76;
+  const notch = 32;
   const left = cx - w / 2;
   const right = cx + w / 2;
-  const top = Math.round(d.H / 2 - h / 2);
-  const bottom = top + h;
-  const toothW = w / teeth;
+  const top = cy - h / 2;
+  const bottom = cy + h / 2;
+  const splitX = left + 316;
 
+  // 가로형 둥근 패스 외곽 — 좌·우 중앙에 반원 펀칭 홈(안쪽으로 파인 호)
   ctx.save();
   if (d.theme === "white") {
     ctx.shadowColor = d.shadow;
     ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 2;
   }
-  ctx.lineWidth = 4;
-  ctx.lineJoin = "miter";
+  ctx.lineWidth = 4.5;
+  ctx.lineJoin = "round";
   ctx.strokeStyle = alphaFg(d, 0.92);
   ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(right, top);
-  ctx.lineTo(right, bottom - toothH);
-  for (let i = 0; i < teeth; i += 1) {
-    const x0 = right - i * toothW;
-    ctx.lineTo(x0 - toothW / 2, bottom);
-    ctx.lineTo(x0 - toothW, bottom - toothH);
-  }
+  ctx.moveTo(left + r, top);
+  ctx.lineTo(right - r, top);
+  ctx.arcTo(right, top, right, top + r, r);
+  ctx.lineTo(right, cy - notch);
+  ctx.arc(right, cy, notch, -Math.PI / 2, Math.PI / 2, true);
+  ctx.lineTo(right, bottom - r);
+  ctx.arcTo(right, bottom, right - r, bottom, r);
+  ctx.lineTo(left + r, bottom);
+  ctx.arcTo(left, bottom, left, bottom - r, r);
+  ctx.lineTo(left, cy + notch);
+  ctx.arc(left, cy, notch, Math.PI / 2, Math.PI * 1.5, false);
+  ctx.lineTo(left, top + r);
+  ctx.arcTo(left, top, left + r, top, r);
   ctx.closePath();
   ctx.stroke();
   ctx.restore();
 
-  // CREWONE → 포인트 컬러 엠블럼 → FRIDAY / DEC 25
-  drawWordmark(d, cx, top + 118, { size: 38 });
-  drawEmblem(d, cx, top + 262, 176, d.accent);
-  const wd = d.vm.weekdayFullEn;
-  const wdSize = fitSize(ctx, wd, 700, 62, d.body, w - 80, 30);
-  drawText(d, wd, cx, top + 470, { font: `700 ${wdSize}px ${d.body}`, spacing: 2 });
-  drawText(d, d.vm.monthDayUpper, cx, top + 536, {
-    font: `500 38px ${d.body}`,
-    color: alphaFg(d, 0.86),
-    spacing: 2,
+  // 절취선 — 얇은 세로 점선 (스텁 | 본문)
+  ctx.save();
+  ctx.setLineDash([12, 14]);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = alphaFg(d, 0.46);
+  ctx.beginPath();
+  ctx.moveTo(splitX, top + 46);
+  ctx.lineTo(splitX, bottom - 46);
+  ctx.stroke();
+  ctx.restore();
+
+  // 왼쪽 스텁 — NO. 1225 · 포인트 컬러 ∞ 엠블럼 + CREWONE
+  const stubCx = (left + splitX) / 2;
+  drawText(d, d.vm.passNo, stubCx, top + 98, {
+    font: `600 30px ${d.body}`,
+    color: alphaFg(d, 0.76),
+    spacing: 5,
   });
+  drawEmblem(d, stubCx, cy, 148, d.accent);
+  drawWordmark(d, stubCx, top + 374, { size: 34 });
+
+  // 오른쪽 본문 — FRIDAY · DEC 25 · 거리 · 페이스
+  const bodyCx = (splitX + right) / 2;
+  const bodyW = right - splitX - 96;
+  const wd = d.vm.weekdayFullEn;
+  const wdSize = fitSize(ctx, wd, 700, 68, d.body, bodyW, 34);
+  drawText(d, wd, bodyCx, top + 128, { font: `700 ${wdSize}px ${d.body}`, spacing: 3 });
+  drawText(d, d.vm.monthDayUpper, bodyCx, top + 190, {
+    font: `500 40px ${d.body}`,
+    color: alphaFg(d, 0.86),
+    spacing: 4,
+  });
+  fillBar(d, bodyCx - 28, top + 222, 56, 5, d.accent, 0.95);
+  const distStr = `${d.vm.distance.toUpperCase()} KM`;
+  const distSize = fitSize(ctx, distStr, 700, 64, d.body, bodyW, 34);
+  drawText(d, distStr, bodyCx, top + 322, { font: `700 ${distSize}px ${d.body}`, spacing: 2 });
+  if (d.vm.paceColonText !== "-") {
+    const paceStr = d.vm.paceColonText.toUpperCase();
+    const paceSize = fitSize(ctx, paceStr, 600, 42, d.body, bodyW, 28);
+    drawText(d, paceStr, bodyCx, top + 388, {
+      font: `600 ${paceSize}px ${d.body}`,
+      color: alphaFg(d, 0.88),
+      spacing: 2,
+    });
+  }
 }
 
 /* ── 6) Left 3×2 Grid — 왼쪽 엠블럼 + 2행 3열 6지표 그리드 ── */
@@ -1152,8 +1201,8 @@ export function renderRunSticker(canvas: HTMLCanvasElement, options: RunStickerR
     case "classic3":
       drawClassic3(d);
       break;
-    case "receipt":
-      drawReceipt(d);
+    case "racePass":
+      drawRacePass(d);
       break;
     case "leftGrid":
       drawLeftGrid(d);

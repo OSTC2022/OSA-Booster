@@ -51,14 +51,14 @@ export type StickerRoutePoint = [number, number];
 /** 지도 위에 그릴 최대 경로 점 수 (웹훅 압축 상한과 같음 — 넘치면 균등 리샘플) */
 export const STICKER_ROUTE_MAX_POINTS = 200;
 
-/* ── 템플릿 11종 (스트라바식 공식 스티커풍 7종 + 특화 4종) ─────── */
+/* ── 템플릿 11종 (크루원 오리지널 미니멀 7종 + 특화 4종) ─────── */
 
 export type StickerTemplateId =
   | "fullStack"
   | "leftStats"
   | "pillCloud"
   | "classic3"
-  | "receipt"
+  | "racePass"
   | "leftGrid"
   | "heroEmblem"
   | "kmSplits"
@@ -77,9 +77,9 @@ export type StickerTemplateDef = {
 export const STICKER_TEMPLATES: readonly StickerTemplateDef[] = [
   { id: "fullStack", name: "Full Vertical Stack", sub: "중앙 정렬 세로 스택 — 거리·페이스·시간·칼로리·심박·케이던스" },
   { id: "leftStats", name: "Left 3-Stat Row", sub: "왼쪽 정렬 — 엠블럼 + 거리 · 페이스 · 시간 3열" },
-  { id: "pillCloud", name: "Outline Pill Cloud", sub: "얇은 테두리 알약 클라우드 — 날짜 · 기록 · 엠블럼" },
+  { id: "pillCloud", name: "Outline Pill Cloud", sub: "좌측 정렬 태그 클라우드 — 엠블럼 · 날짜 · 기록" },
   { id: "classic3", name: "Classic 3-Stat + Emblem", sub: "중앙 정렬 3스탯 + 포인트 컬러 엠블럼" },
-  { id: "receipt", name: "Receipt Stamp Ticket", sub: "지그재그 톱니 영수증 프레임 — 엠블럼 · 요일 · 날짜" },
+  { id: "racePass", name: "Race Pass Ticket", sub: "좌우 펀칭 레이스 패스 — 엠블럼·날짜·거리" },
   { id: "leftGrid", name: "Left 3×2 Grid", sub: "왼쪽 정렬 — 엠블럼 + 2행 3열 6지표 그리드" },
   { id: "heroEmblem", name: "Hero Big Emblem", sub: "큰 포인트 컬러 엠블럼 + 3열 스탯" },
   { id: "kmSplits", name: "KM Splits 구간 막대", sub: "실제 1km별 페이스 가로 막대 그래프" },
@@ -628,6 +628,13 @@ export function formatStickerMonthDayUpper(dateKey: string | null | undefined): 
   return `${MONTHS_UPPER[p.m - 1] ?? ""} ${p.d}`;
 }
 
+/** "2026-12-25" → "NO. 1225" — 레이스 패스 티켓 번호 (월 2자리 + 일 2자리) */
+export function formatStickerPassNo(dateKey: string | null | undefined): string {
+  const p = parseStickerDateKey(dateKey);
+  if (!p) return "NO. ----";
+  return `NO. ${String(p.m).padStart(2, "0")}${String(p.d).padStart(2, "0")}`;
+}
+
 /** 초 → 1:00:01 · 45:13 */
 export function formatStickerClock(seconds: number | null | undefined): string {
   const total = Math.round(Number(seconds ?? 0));
@@ -893,6 +900,8 @@ export type StickerViewModel = {
   dateUpper: string;
   /** "DEC 25" */
   monthDayUpper: string;
+  /** "NO. 1225" — Race Pass Ticket 티켓 번호 */
+  passNo: string;
   avgHr: number | null;
   maxHr: number | null;
   /** "128 bpm" */
@@ -975,6 +984,7 @@ export function buildStickerViewModel(
     timeCompact: formatStickerDurationCompact(record.durationSec),
     dateUpper: formatStickerDateUpper(record.dateKey),
     monthDayUpper: formatStickerMonthDayUpper(record.dateKey),
+    passNo: formatStickerPassNo(record.dateKey),
     avgHr: record.avgHr,
     maxHr: record.maxHr,
     avgHrText: record.avgHr != null ? `${record.avgHr} bpm` : null,
@@ -1146,6 +1156,60 @@ export function stickerGridCells(vm: StickerStatSource): Array<StickerStatPair |
     vm.caloriesKcal != null ? { label: "Cal", value: `${vm.caloriesKcal} Cal` } : null,
     vm.cadenceSpm != null ? { label: "Avg Cadence", value: `${vm.cadenceSpm} spm` } : null,
   ];
+}
+
+/* ── 3번 Outline Pill Cloud — 좌측 정렬 3줄 컴팩트 태그 클라우드 ── */
+
+export type StickerTagPill = {
+  /** 표시 문구 (영문 대문자) — 엠블럼만 있는 태그면 생략 */
+  text?: string;
+  /** 크루원 ∞ 엠블럼 */
+  emblem?: boolean;
+  /** 포인트 컬러 강조 태그 (맨 앞 엠블럼 태그) */
+  accent?: boolean;
+  /** 굵은 강조 글자 */
+  bold?: boolean;
+};
+
+export type StickerTagCloudSource = Pick<
+  StickerViewModel,
+  | "distance"
+  | "paceColonText"
+  | "timeCompact"
+  | "monthDayUpper"
+  | "avgHr"
+  | "cadenceSpm"
+  | "caloriesKcal"
+  | "elevationGainM"
+  | "elevationLossM"
+>;
+
+/**
+ * Outline Pill Cloud 3줄 태그 (좌측 정렬 · 계단식 중앙 배열 탈피):
+ *   1줄  [∞ CREWONE]  [DEC 25]
+ *   2줄  [9.66 KM]  [4:31 /KM]  [43M 37S]
+ *   3줄  [142 BPM]  [156 SPM]  [552 CAL]  (+ 오르내리막이 있으면 ELEV/LOSS 태그)
+ * 값이 없는 태그는 자동 생략한다 (가짜 0 금지).
+ */
+export function stickerTagCloudRows(vm: StickerTagCloudSource): StickerTagPill[][] {
+  const rows: StickerTagPill[][] = [];
+  rows.push([
+    { emblem: true, accent: true, bold: true, text: STICKER_BRAND },
+    { text: vm.monthDayUpper },
+  ]);
+  const row2: StickerTagPill[] = [];
+  if (vm.distance && vm.distance !== "-") row2.push({ text: `${vm.distance.toUpperCase()} KM` });
+  if (vm.paceColonText && vm.paceColonText !== "-") row2.push({ text: vm.paceColonText.toUpperCase() });
+  if (vm.timeCompact && vm.timeCompact !== "-") row2.push({ text: vm.timeCompact.toUpperCase() });
+  if (row2.length > 0) rows.push(row2);
+  const row3: StickerTagPill[] = [];
+  if (vm.avgHr != null) row3.push({ text: `${vm.avgHr} BPM` });
+  if (vm.cadenceSpm != null) row3.push({ text: `${vm.cadenceSpm} SPM` });
+  if (vm.caloriesKcal != null) row3.push({ text: `${vm.caloriesKcal} CAL` });
+  if (vm.elevationGainM != null) row3.push({ text: `ELEV +${vm.elevationGainM} M` });
+  if (vm.elevationLossM != null) row3.push({ text: `LOSS -${vm.elevationLossM} M` });
+  if (row3.length > 0) rows.push(row3);
+  return rows;
 }
 
 /** 템플릿이 데이터 부족으로 안내 상태를 그려야 할 때의 문구 (없으면 null) */
