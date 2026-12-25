@@ -22,7 +22,7 @@ import {
   type StickerTextThemeId,
   type StickerViewModel,
 } from "@/lib/run-sticker";
-import { STICKER_NO_SPLIT_MESSAGE } from "@/lib/run-sticker";
+import { STICKER_NO_SPLIT_MESSAGE, STICKER_NO_SPLIT_TITLE } from "@/lib/run-sticker";
 
 export type RunStickerRenderOptions = {
   template: StickerTemplateId;
@@ -478,8 +478,8 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
     ctx.restore();
     fillBar(d, cx - 36, by + 74, 72, 10, d.accent);
 
-    const [line1, rest] = STICKER_NO_SPLIT_MESSAGE.split(" (");
-    const line2 = rest ? `(${rest}` : "";
+    const line1 = STICKER_NO_SPLIT_TITLE;
+    const line2 = STICKER_NO_SPLIT_MESSAGE;
     const fit1 = fitSize(ctx, line1, 800, 40, d.body, bw - 90, 24);
     drawText(d, line1, cx, by + 182, { font: `800 ${fit1}px ${d.body}`, shadow: false });
     const fit2 = fitSize(ctx, line2, 700, 28, d.body, bw - 90, 18);

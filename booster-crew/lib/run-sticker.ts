@@ -12,9 +12,10 @@ export const STICKER_HEIGHT = 1920;
 /** 하단 워드마크 — 타 브랜드 로고·이름은 절대 쓰지 않는다 */
 export const STICKER_BRAND = "CREWONE";
 
-/** 구간/랩 상세 데이터가 없는 기록에 그대로 보여 주는 안내 문구 (계획서 고정 문구) */
-export const STICKER_NO_SPLIT_MESSAGE =
-  "이 기록엔 구간/랩 상세 데이터가 없어요 (가민 activityDetails 수신 시 자동 활성화)";
+/** 구간/랩 상세 데이터가 없는 기록 — 캔버스 안내 제목 */
+export const STICKER_NO_SPLIT_TITLE = "이 기록엔 구간/랩 상세 데이터가 없어요";
+/** 캔버스 보조 문구 · 하단 안내 배너 */
+export const STICKER_NO_SPLIT_MESSAGE = "앞으로 새로 뛰는 가민 러닝부터 자동으로 채워져요";
 
 export const STICKER_NO_HR_MESSAGE = "이 기록엔 심박 데이터가 없어요";
 

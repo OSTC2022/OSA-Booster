@@ -11,6 +11,7 @@ import {
   STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
   STICKER_NO_SPLIT_MESSAGE,
+  STICKER_NO_SPLIT_TITLE,
   STICKER_SPLIT_AREA_BOTTOM,
   STICKER_SPLIT_AREA_BOTTOM_OVERFLOW,
   STICKER_SPLIT_AREA_TOP,
@@ -158,10 +159,12 @@ test("스플릿 데이터가 없으면 빈 배열 + 계획서 고정 안내 문�
   assert.equal(stickerTemplateNotice("kmSplits", vm), STICKER_NO_SPLIT_MESSAGE);
   assert.equal(stickerTemplateNotice("lapSplits", vm), STICKER_NO_SPLIT_MESSAGE);
   assert.equal(stickerTemplateNotice("vertical", vm), null);
+  assert.equal(STICKER_NO_SPLIT_TITLE, "이 기록엔 구간/랩 상세 데이터가 없어요");
   assert.equal(
     STICKER_NO_SPLIT_MESSAGE,
-    "이 기록엔 구간/랩 상세 데이터가 없어요 (가민 activityDetails 수신 시 자동 활성화)",
+    "앞으로 새로 뛰는 가민 러닝부터 자동으로 채워져요",
   );
+  assert.ok(!`${STICKER_NO_SPLIT_TITLE}${STICKER_NO_SPLIT_MESSAGE}`.includes("activityDetails"));
 });
 
 test("뷰모델 — 실데이터(13.22km · 1:00:01 · 평균 128bpm)로 스플릿 · 존 배지가 켜진다", () => {
