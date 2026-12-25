@@ -18,6 +18,7 @@ import {
   STICKER_DEFAULT_ACCENT,
   STICKER_HEIGHT,
   STICKER_MAP_ATTRIBUTION,
+  STICKER_MAP_DARK_FILTER,
   STICKER_MAP_ROUTE_BOX,
   STICKER_MAP_TILE_SIZE,
   STICKER_NO_MAP_MESSAGE,
@@ -468,14 +469,18 @@ const ROUTE_10K = [
 test("지도 포스터 — 빈 상태 문구(계획서 고정) · 테마→지도 스타일 자동 매칭 · 크레딧 · 타사 로고 없음", () => {
   assert.equal(STICKER_NO_MAP_TITLE, "이 기록엔 GPS 지도 데이터가 없어요");
   assert.equal(STICKER_NO_MAP_MESSAGE, "야외 러닝을 가민으로 뛰면 지도 포스터가 자동으로 만들어져요");
-  assert.equal(STICKER_MAP_ATTRIBUTION, "© OpenStreetMap · CARTO");
-  // 화이트 글자 = 다크 지도(dark_all) · 블랙 글자 = 라이트 지도(light_all)
-  assert.equal(stickerMapStyle("white"), "dark_all");
-  assert.equal(stickerMapStyle("black"), "light_all");
-  // 무료 CartoDB 래스터 타일 URL (@2x = 512px 선명한 타일 · a~d 서브도메인)
-  const url = stickerMapTileUrl(3400, 1550, 12, "dark_all");
-  assert.match(url, /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/dark_all\/12\/3400\/1550@2x\.png$/);
-  assert.match(stickerMapTileUrl(1, 1, 2, "light_all"), /light_all\/2\/1\/1@2x\.png$/);
+  assert.equal(STICKER_MAP_ATTRIBUTION, "© OpenStreetMap contributors");
+  // 화이트 글자 = 다크 지도 · 블랙 글자 = 라이트 지도 (같은 OSM 타일 + 드로잉 필터)
+  assert.equal(stickerMapStyle("white"), "dark");
+  assert.equal(stickerMapStyle("black"), "light");
+  // OpenStreetMap 표준 무료 타일 URL — API 키 없음 · CORS 허용
+  const url = stickerMapTileUrl(3400, 1550, 12);
+  assert.equal(url, "https://tile.openstreetmap.org/12/3400/1550.png");
+  assert.match(url, /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
+  // 다크 지도 필터 — OSM 타일을 잉크 인버전
+  assert.ok(STICKER_MAP_DARK_FILTER.includes("invert(1)") && STICKER_MAP_DARK_FILTER.includes("hue-rotate(180deg)"));
+  // 더 이상 API 키가 필요한 CartoDB 타일을 쓰지 않는다
+  assert.ok(!url.includes("cartocdn") && !STICKER_MAP_ATTRIBUTION.includes("CARTO"));
 
   // GPS 좌표 없는 기록(트레드밀) → 안내 상태 · 가짜 지도 금지
   const tm = buildStickerViewModel(
@@ -503,7 +508,7 @@ test("지도 포스터 — 빈 상태 문구(계획서 고정) · 테마→지�
 });
 
 test("computeStickerMapLayout — 10km 코스에 맞는 줌 · 1080×1920 타일 전체 커버 · routeBox 중앙 배치", () => {
-  assert.equal(STICKER_MAP_TILE_SIZE, 512);
+  assert.equal(STICKER_MAP_TILE_SIZE, 256);
   assert.deepEqual(STICKER_MAP_ROUTE_BOX, { x: 120, y: 440, w: 840, h: 960 });
 
   const layout = computeStickerMapLayout(ROUTE_10K, "white");
@@ -540,7 +545,7 @@ test("computeStickerMapLayout — 10km 코스에 맞는 줌 · 1080×1920 타일
   for (const t of layout.tiles) {
     assert.equal(t.z, layout.zoom);
     assert.equal(t.y >= 0 && t.y < 2 ** layout.zoom, true);
-    assert.match(t.url, new RegExp(`/dark_all/${layout.zoom}/\\d+/\\d+@2x\\.png$`));
+    assert.match(t.url, new RegExp(`^https://tile\\.openstreetmap\\.org/${layout.zoom}/\\d+/\\d+\\.png$`));
   }
   let minDx = Infinity, minDy = Infinity, maxRight = -Infinity, maxBottom = -Infinity;
   for (const t of layout.tiles) {
@@ -554,9 +559,9 @@ test("computeStickerMapLayout — 10km 코스에 맞는 줌 · 1080×1920 타일
   assert.ok(maxRight >= STICKER_WIDTH - 0.01, `maxRight=${maxRight}`);
   assert.ok(maxBottom >= STICKER_HEIGHT - 0.01, `maxBottom=${maxBottom}`);
 
-  // 블랙 테마는 라이트 지도(light_all)
+  // 같은 타일 세트(OSM)를 쓰므로 테마와 무관하게 줌·타일은 같다
   const light = computeStickerMapLayout(ROUTE_10K, "black");
-  assert.ok(light && light.tiles.every((t) => t.url.includes("/light_all/")));
+  assert.ok(light && light.tiles.every((t) => t.url.startsWith("https://tile.openstreetmap.org/")));
   assert.equal(light.zoom, layout.zoom);
 });
 

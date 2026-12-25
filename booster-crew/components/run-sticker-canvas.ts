@@ -4,7 +4,8 @@
  *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·배지·코스 선만 그린다 → 배경 α=0.
  *  · 사진 위에 얹는 스티커라서 사진·그라데이션 배경을 절대 칠하지 않는다.
  *  · 예외: 9번 「지도 + 기록 카드」(mapPoster)는 사진 위 스티커가 아니라 그 자체로 완성된 포스터 —
- *    CartoDB 무료 지도 타일을 1080×1920 전체에 합성한다(타일 실패 시 테마 그라데이션 + 미세 격자로 자동 폴백).
+ *    OpenStreetMap 무료 표준 타일을 1080×1920 전체에 합성한다(화이트 글자=다크 지도 필터 · 블랙 글자=라이트 지도 ·
+ *    타일 실패 시 테마 그라데이션 + 미세 격자로 자동 폴백).
  *  · 텍스트 테마(화이트/블랙) × 포인트 컬러(오렌지/블루/라임) × 템플릿 9종.
  *  · 타 브랜드 상표·로고·이름 없이 CREWONE 워드마크만 찍는다.
  */
@@ -13,6 +14,7 @@ import {
   STICKER_BRAND,
   STICKER_HEIGHT,
   STICKER_MAP_ATTRIBUTION,
+  STICKER_MAP_DARK_FILTER,
   STICKER_SPLIT_MAX_ROWS,
   STICKER_WIDTH,
   buildStickerViewModel,
@@ -744,6 +746,9 @@ function drawMapPoster(d: Draw): void {
   }
 
   // 1) 로드된 지도 타일 — 이음매가 생기지 않게 픽셀 경계로 정렬해 그린다
+  //    화이트 글자 테마는 OSM 타일을 잉크 인버전 필터로 다크 맵으로 바꿔 그린다 (블랙 글자 = 라이트 맵 원본)
+  ctx.save();
+  if (d.theme === "white") ctx.filter = STICKER_MAP_DARK_FILTER;
   for (const t of layout.tiles) {
     const entry = stickerTileCache.get(t.url);
     if (!entry || entry.status !== "loaded" || !entry.img) continue;
@@ -753,6 +758,7 @@ function drawMapPoster(d: Draw): void {
     const y1 = Math.ceil(t.dy + layout.tileSize);
     ctx.drawImage(entry.img, x0, y0, x1 - x0, y1 - y0);
   }
+  ctx.restore();
 
   // 2) 상단·하단 가독성 그라데이션
   const topFade = ctx.createLinearGradient(0, 0, 0, 560);

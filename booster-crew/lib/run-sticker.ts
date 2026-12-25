@@ -37,8 +37,8 @@ export const STICKER_CANVAS_NO_MAP_SUB = "Outdoor runs on Garmin build the map p
 export const STICKER_NO_MAP_TITLE = "이 기록엔 GPS 지도 데이터가 없어요";
 /** 지도 포스터 보조 문구 · 하단 안내 배너 */
 export const STICKER_NO_MAP_MESSAGE = "야외 러닝을 가민으로 뛰면 지도 포스터가 자동으로 만들어져요";
-/** 지도 타일 저작권 표기 (OpenStreetMap · CARTO 라이선스 준수) */
-export const STICKER_MAP_ATTRIBUTION = "© OpenStreetMap · CARTO";
+/** 지도 타일 저작권 표기 (OpenStreetMap 라이선스 준수) */
+export const STICKER_MAP_ATTRIBUTION = "© OpenStreetMap contributors";
 
 /** [위도, 경도] — 웹훅이 raw_payload.routePoints 에 저장하는 [lat, lng][] 튜플 */
 export type StickerRoutePoint = [number, number];
@@ -328,26 +328,27 @@ export function projectStickerRoute(
   return { points: out, width, height };
 }
 
-/* ── 지도 포스터 — CartoDB 무료 래스터 타일 배치 (비용 0원) ──── */
+/* ── 지도 포스터 — OpenStreetMap 무료 표준 타일 (비용 0원 · API 키 없음 · CORS 허용) ──── */
 
-/** 한 타일이 1080×1920 캔버스에서 차지하는 표시 크기 — @2x 타일(512px 원본)을 1:1로 그려 선명하게 */
-export const STICKER_MAP_TILE_SIZE = 512;
+/** 한 타일(256px)이 1080×1920 캔버스에서 차지하는 표시 크기 — 1:1 원본 픽셀로 선명하게 */
+export const STICKER_MAP_TILE_SIZE = 256;
 export const STICKER_MAP_MIN_ZOOM = 2;
 export const STICKER_MAP_MAX_ZOOM = 18;
-/** 지도 위에 코스를 담는 영역 — 상단 헤더(y≈300) 아래 · 하단 유리 스탯 바(y≈1512) 위 */
+/** 지도 위에 코스를 담는 영역 — 상단 헤더(y≈300) 아래 · 하단 유리 스탯 바(y≈1450) 위 */
 export const STICKER_MAP_ROUTE_BOX: StickerRouteBox = { x: 120, y: 440, w: 840, h: 960 };
+/** 화이트 글자(다크 지도)용 타일 필터 — OSM 표준 타일을 다크 맵으로(잉크 인버전) */
+export const STICKER_MAP_DARK_FILTER = "invert(1) hue-rotate(180deg) brightness(0.86) contrast(1.08) saturate(0.5)";
 
-export type StickerMapStyleId = "dark_all" | "light_all";
+export type StickerMapStyleId = "dark" | "light";
 
-/** 텍스트 테마 → 지도 타일 스타일 (화이트 글자 = 다크 지도 · 블랙 글자 = 라이트 지도) */
+/** 텍스트 테마 → 지도 스타일 (화이트 글자 = 다크 지도 · 블랙 글자 = 라이트 지도) */
 export function stickerMapStyle(theme: StickerTextThemeId): StickerMapStyleId {
-  return theme === "white" ? "dark_all" : "light_all";
+  return theme === "white" ? "dark" : "light";
 }
 
-/** CartoDB 무료 래스터 타일 URL — a~d 서브도메인 분산 · @2x(512px) 원본 */
-export function stickerMapTileUrl(x: number, y: number, z: number, style: StickerMapStyleId): string {
-  const sub = "abcd"[Math.abs(x + y) % 4];
-  return `https://${sub}.basemaps.cartocdn.com/${style}/${z}/${x}/${y}@2x.png`;
+/** OpenStreetMap 표준 무료 타일 URL — API 키 불필요 · CORS 허용 · 다크/라이트는 드로잉 필터로 구분 */
+export function stickerMapTileUrl(x: number, y: number, z: number): string {
+  return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 }
 
 export type StickerMapTile = {
@@ -452,7 +453,6 @@ export function computeStickerMapLayout(
   const originY = centerMy * world - (box.y + box.h / 2);
 
   const tileCount = 2 ** zoom;
-  const style = stickerMapStyle(theme);
   const tiles: StickerMapTile[] = [];
   const tx0 = Math.floor(originX / tileSize);
   const tx1 = Math.floor((originX + W) / tileSize);
@@ -467,7 +467,7 @@ export function computeStickerMapLayout(
         z: zoom,
         dx: tx * tileSize - originX,
         dy: ty * tileSize - originY,
-        url: stickerMapTileUrl(wrappedX, ty, zoom, style),
+        url: stickerMapTileUrl(wrappedX, ty, zoom),
       });
     }
   }
