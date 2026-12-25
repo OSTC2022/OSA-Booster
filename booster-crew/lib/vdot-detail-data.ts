@@ -65,6 +65,8 @@ export type VdotDetailData = {
   defaultHrMax: number;
   /** 본인 가민 기록 중 최고 최대심박수(max_hr) — HRmax 1탭 제안용 (타인 기록 절대 미포함) */
   garminMaxHr: number | null;
+  /** 로그인한 본인이 가민 연동을 마쳤는지 (crew_garmin_connections · 본인 행만) */
+  isGarminConnected: boolean;
 };
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -123,7 +125,7 @@ export async function loadVdotDetailData(member: CrewMemberRow): Promise<VdotDet
   const db = getDb();
   const today = todayKstDateKey();
 
-  const [logsRes, vdotSource] = await Promise.all([
+  const [logsRes, vdotSource, garminConnRes] = await Promise.all([
     db
       .from("crew_mileage_logs")
       .select("id, activity_date, distance_km, duration_seconds, activity_type, raw_activity_type, memo, source, raw_payload")
@@ -132,7 +134,11 @@ export async function loadVdotDetailData(member: CrewMemberRow): Promise<VdotDet
       .order("activity_date", { ascending: false })
       .limit(200),
     loadVdotGarminLogs(db, member),
+    // 가민 연동 여부 — 로그인한 본인(member.id) 행만 조회한다 (타인 연결 정보 절대 미포함)
+    db.from("crew_garmin_connections").select("id").eq("member_id", member.id).maybeSingle(),
   ]);
+
+  const isGarminConnected = Boolean(garminConnRes.data);
 
   type LogRow = {
     id: string;
@@ -243,6 +249,7 @@ export async function loadVdotDetailData(member: CrewMemberRow): Promise<VdotDet
     defaultRunId,
     defaultHrMax: 175,
     garminMaxHr: maxObservedHr,
+    isGarminConnected,
     checklist: {
       pb5k: member.pb_5k ?? null,
       pb10k: member.pb_10k ?? null,

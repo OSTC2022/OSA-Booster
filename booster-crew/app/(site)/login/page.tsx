@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { LoginView } from "@/components/login-view";
@@ -37,6 +38,9 @@ export default async function LoginPage({
       ? "signup"
       : "login";
   const notice = sp.reset === "1" ? "비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요." : "";
+  // 카카오톡 인앱 브라우저(KAKAOTALK UA)로 /login?next=/pace 를 열었을 때만 짧은 「브라우저에서 열기」 안내 1줄
+  const userAgent = (await headers()).get("user-agent") ?? "";
+  const kakaoHint = /KAKAOTALK/i.test(userAgent) && (nextPath === "/pace" || nextPath.startsWith("/pace?"));
 
   return (
     <div className="mx-auto max-w-xl py-4">
@@ -46,6 +50,7 @@ export default async function LoginPage({
         initialTab={initialTab}
         initialMode={initialMode}
         notice={notice}
+        kakaoHint={kakaoHint}
       />
     </div>
   );

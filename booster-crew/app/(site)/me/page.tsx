@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { MeView, type MyMarathonItem, type MyRecord } from "@/components/me-view";
@@ -52,6 +53,24 @@ export default async function MePage({
   searchParams: Promise<{ garmin?: string; reason?: string; bf?: string; suunto?: string; coros?: string; tab?: string; focus?: string; from?: string; returnTo?: string }>;
 }) {
   const sp = await searchParams;
+  // /pace(트레이닝 랩)에서 가민 연동을 시작한 회원 — 원스텝 가민 콜백이 /me?garmin=... 으로 돌려보내면
+  // 허용 목록(/pace)을 통과한 복귀 쿠키가 있을 때만 /api/me/garmin/return 중계를 거쳐 /pace 로 되돌린다.
+  if (sp.garmin) {
+    const rawReturn = (await cookies()).get("crew_garmin_return")?.value ?? "";
+    let garminReturn = rawReturn;
+    try {
+      garminReturn = decodeURIComponent(rawReturn);
+    } catch {
+      // malformed encoding — 원문 그대로 비교
+    }
+    if (garminReturn === "/pace") {
+      const q = new URLSearchParams();
+      q.set("garmin", sp.garmin);
+      if (sp.bf) q.set("bf", sp.bf);
+      if (sp.reason) q.set("reason", sp.reason);
+      redirect(`/api/me/garmin/return?${q.toString()}`);
+    }
+  }
   // MY CARD 3칸 링크로 들어온 포커스 모드(상단 요약·뱃지·시계 카드 숨김 · 목적 페이지만)
   //  · /me?tab=vdot&focus=1 (VDOT) · /me?tab=logs&focus=1 (러닝 기록) · /me?tab=badges&focus=1 (내 뱃지)
   //  · 일반 헤더 [내 기록] (/me) 은 기존 전체 화면 유지

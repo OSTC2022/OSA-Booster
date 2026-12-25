@@ -39,12 +39,15 @@ export function LoginView({
   initialTab = "login",
   initialMode = "solo",
   notice = "",
+  kakaoHint = false,
 }: {
   initialCode: string;
   nextPath: string;
   initialTab?: "login" | "signup";
   initialMode?: "solo" | "join" | "create";
   notice?: string;
+  /** 카카오톡 인앱 브라우저로 /login?next=/pace 를 열었을 때 보여 주는 보조 안내 1줄 */
+  kakaoHint?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"login" | "signup">(initialTab);
@@ -400,6 +403,14 @@ export function LoginView({
             ? "아이디와 비밀번호로 내 크루원에 들어가세요."
             : "계정을 만들고 크루에 합류하거나 새 크루를 개설하세요."}
         </p>
+        {kakaoHint ? (
+          <p
+            data-testid="login-kakao-hint"
+            className="mt-2 rounded-lg bg-sky-50 px-3 py-1.5 text-[11.5px] leading-snug font-semibold text-slate-600"
+          >
+            카톡에서 여셨다면 오른쪽 위 ⋮ → 브라우저에서 열기 후 로그인해 주세요.
+          </p>
+        ) : null}
       </div>
 
       <div className="relative mt-5 grid grid-cols-2 gap-1 rounded-xl bg-sky-100/70 p-1" role="tablist">

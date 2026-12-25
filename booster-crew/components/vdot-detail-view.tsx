@@ -50,6 +50,12 @@ export type VdotDetailViewProps = {
   defaultHrMax?: number;
   /** 본인 가민 기록 중 최고 심박수 — HRmax 1탭 제안용 */
   garminMaxHr?: number | null;
+  /** 로그인한 본인이 가민 연동을 마쳤는지 (연동 완료 + 기록 0건이면 대기 안내 배지) */
+  isGarminConnected?: boolean;
+  /** 카카오톡 인앱 브라우저(KAKAOTALK UA)로 열렸는지 — 짧은 브라우저 열기 안내 1줄 */
+  isKakaoTalk?: boolean;
+  /** 가민 연동 복귀 결과 (?garmin=connected | error) */
+  garminResult?: "connected" | "error" | null;
 };
 
 /** localStorage 는 외부 저장소 — 구독 이벤트 없이 하이드레이션 후 스냅샷만 읽는다 */
@@ -392,10 +398,15 @@ export function VdotDetailView({
   defaultRunId,
   defaultHrMax = DEFAULT_HR_MAX,
   garminMaxHr = null,
+  isGarminConnected = false,
+  isKakaoTalk = false,
+  garminResult = null,
 }: VdotDetailViewProps) {
   const initialRun = runs.find((r) => r.id === defaultRunId) ?? runs.find((r) => r.avgHr != null) ?? runs[0] ?? null;
   // 가민 기록이 없는 회원은 「직접 입력」 탭을 기본으로 열고 예시값(10.01km · 46:13 · 121bpm)으로 시작한다
   const hasGarminRuns = runs.length > 0;
+  // 연동은 돼 있는데 아직 러닝 기록이 0건 — "연동이 안 됐다"고 오해하지 않도록 대기 안내 배지를 띄운다
+  const garminConnectedWaiting = isGarminConnected && !hasGarminRuns;
 
   const [mode, setMode] = useState<"garmin" | "manual">(hasGarminRuns ? "garmin" : "manual");
   const [runId, setRunId] = useState<string>(initialRun?.id ?? "");
@@ -685,6 +696,33 @@ export function VdotDetailView({
         </ul>
       </header>
 
+      {/* ── 가민 연동 복귀 결과 (연동 후 /pace 로 돌아왔을 때) ── */}
+      {garminResult === "connected" ? (
+        <p
+          data-testid="vdot-garmin-result"
+          className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[12px] font-bold text-emerald-700"
+        >
+          가민 연동이 완료됐어요.
+        </p>
+      ) : garminResult === "error" ? (
+        <p
+          data-testid="vdot-garmin-result"
+          className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-[12px] font-bold text-red-600"
+        >
+          가민 연동에 실패했어요. 잠시 후 다시 시도해 주세요.
+        </p>
+      ) : null}
+
+      {/* ── 카카오톡 인앱 브라우저 보조 안내 (KAKAOTALK UA 에서만 · 1줄) ── */}
+      {isKakaoTalk ? (
+        <p
+          data-testid="vdot-kakaotalk-hint"
+          className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2 text-[11.5px] leading-snug font-semibold text-slate-600"
+        >
+          카톡에서 여셨다면 오른쪽 위 ⋮ → 브라우저에서 열기 후 로그인해 주세요.
+        </p>
+      ) : null}
+
       {/* ── 1. 최근 러닝 기록 분석 ───────────────────────────── */}
       <section className="space-y-2.5" data-testid="vdot-section-run">
         <SectionTitle no="1" title="최근 러닝 기록 분석" />
@@ -723,7 +761,21 @@ export function VdotDetailView({
             </span>
           </div>
 
-          {!hasGarminRuns ? (
+          {!hasGarminRuns && isGarminConnected ? (
+            <div
+              className="mt-2.5 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5"
+              data-testid="vdot-garmin-connected-badge"
+            >
+              <span aria-hidden="true" className="mt-[1px] text-[12px] font-extrabold text-emerald-600">
+                ✓
+              </span>
+              <p className="min-w-0 text-[11.5px] leading-snug font-bold text-emerald-800">
+                가민 연동 완료 · 연동 이후 새로 뛴 러닝부터 자동으로 올라와요.
+              </p>
+            </div>
+          ) : null}
+
+          {!hasGarminRuns && !isGarminConnected ? (
             <div
               className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5"
               data-testid="vdot-garmin-cta"
@@ -731,7 +783,10 @@ export function VdotDetailView({
               <p className="min-w-0 text-[11.5px] leading-snug font-semibold text-slate-600">
                 가민을 연동하면 최근 러닝 기록으로 VDOT·훈련 페이스를 자동으로 계산해.
               </p>
-              <a href="/api/me/garmin/start" className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]">
+              <a
+                href="/api/me/garmin/start?next=%2Fpace"
+                className="btn-primary shrink-0 !px-3 !py-1.5 !text-[11.5px]"
+              >
                 ⌚ 가민 연동하기
               </a>
             </div>
@@ -768,7 +823,9 @@ export function VdotDetailView({
             <div className="mt-2.5 grid grid-cols-2 gap-2" data-testid="vdot-manual-inputs">
               {!hasGarminRuns ? (
                 <p className="col-span-2 rounded-lg bg-blue-50/70 px-2.5 py-1.5 text-[11px] leading-snug font-semibold text-blue-700" data-testid="vdot-manual-sample-note">
-                  가민 기록이 없어 예시값으로 시작했어. 거리·시간·심박수를 내 기록으로 바꿔 입력하면 바로 계산돼.
+                  {garminConnectedWaiting
+                    ? "아직 가민 러닝 기록이 없어 예시값으로 시작했어. 거리·시간·심박수를 내 기록으로 바꿔 입력하면 바로 계산돼."
+                    : "가민 기록이 없어 예시값으로 시작했어. 거리·시간·심박수를 내 기록으로 바꿔 입력하면 바로 계산돼."}
                 </p>
               ) : null}
               <label className="block">
