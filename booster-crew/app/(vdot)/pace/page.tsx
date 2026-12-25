@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "CrewOne 트레이닝 랩 · 역치·심박·페이스 계산기",
   description:
-    "역치 · 심박 · 페이스 실전 훈련 설계 — LT1·LT2 구분, Sub-Threshold 빌드업, 트레드밀 심박 드리프트 체크와 심박 7구간·VDOT 참고 페이스·역치 세션 처방.",
+    "역치 · 심박 · 페이스 실전 훈련 설계 — LT1·LT2 구분, Sub-Threshold 빌드업, 트레드밀 심박 드리프트 체크와 심박 7구간·VDOT 참고 페이스·E·M·T·I·R 훈련 세션 처방.",
   // 로그인 회원 전용(비회원 미공개) 페이지 — 검색엔진에는 수집하지 않는다
   robots: { index: false, follow: false },
 };

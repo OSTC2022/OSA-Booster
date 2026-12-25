@@ -5,27 +5,31 @@ import { useMemo, useState } from "react";
 import type { VdotChecklistData, VdotDetailRun } from "@/lib/vdot-detail-data";
 import {
   DEFAULT_HR_MAX,
+  DEFAULT_SESSION_TAB,
   HR_MAX_MAX,
   HR_MAX_MIN,
   HR_REST_MAX,
   HR_REST_MIN,
   LT_MID_PCT,
   LACTATE_DOMAIN,
-  SESSION_SET_OPTIONS,
+  SESSION_TABS,
   buildHrZones,
   buildLactateCurve,
   buildLtRanges,
-  buildThresholdSession,
+  buildSessionForTab,
   clampHrMax,
   computeRunIntensity,
   estimateZoneLabel,
+  formatMinuteLabel,
   formatPaceMinSec,
   formatPaceRange,
+  getSessionTab,
   isValidHrRest,
   karvonenActive,
   type ChecklistState,
   type LactatePoint,
-  type SessionSetCount,
+  type SessionPaces,
+  type SessionTabKey,
 } from "@/lib/vdot-hr-zones";
 import { buildVdotResultFromVdot } from "@/lib/vdot";
 
@@ -46,6 +50,22 @@ type PaceInfo = { fast: number; slow: number; name: string; purpose: string };
 
 function fmtKm(value: number): string {
   return value.toFixed(2).replace(/\.?0+$/, "");
+}
+
+/** 코치 팁 문자열의 **굵게** 마크업을 <b> 로 바꾼다 */
+function renderEmphasis(text: string): React.ReactNode[] {
+  return text
+    .split(/(\*\*[^*]+\*\*)/g)
+    .filter(Boolean)
+    .map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        <b key={i} className="font-extrabold text-slate-800">
+          {part.slice(2, -2)}
+        </b>
+      ) : (
+        <span key={i}>{part}</span>
+      ),
+    );
 }
 
 /** 운동 시간 — 초 2자리 고정 (예: "46분 08초") */
@@ -333,7 +353,11 @@ export function VdotDetailView({
   const [hrMax, setHrMax] = useState<number>(clampHrMax(defaultHrMax));
   const [hrRestStr, setHrRestStr] = useState<string>("");
   const [useKarvonen, setUseKarvonen] = useState<boolean>(false);
-  const [setCount, setSetCount] = useState<SessionSetCount>(3);
+  // 4번 섹션 E·M·T·I·R 가로 탭 — 기본은 기존 T(역치) 탭
+  const [sessionTab, setSessionTab] = useState<SessionTabKey>(DEFAULT_SESSION_TAB);
+  const [sessionOptions, setSessionOptions] = useState<Record<SessionTabKey, number>>(
+    () => Object.fromEntries(SESSION_TABS.map((t) => [t.key, t.defaultValue])) as Record<SessionTabKey, number>,
+  );
 
   const hrRest = hrRestStr.trim() === "" ? null : Number(hrRestStr);
   const hrRestValid = isValidHrRest(hrRest, hrMax);
@@ -388,10 +412,6 @@ export function VdotDetailView({
   const zones = useMemo(() => buildHrZones({ hrMax, hrRest, useKarvonen: karv }), [hrMax, hrRest, karv]);
   const lt = useMemo(() => buildLtRanges({ hrMax, hrRest, useKarvonen: karv }), [hrMax, hrRest, karv]);
   const intensity = computeRunIntensity({ avgHr: activeRun.avgHr, hrMax, hrRest, useKarvonen: karv });
-  const session = useMemo(
-    () => buildThresholdSession({ hrMax, hrRest, useKarvonen: karv, sets: setCount }),
-    [hrMax, hrRest, karv, setCount],
-  );
 
   const vdotResult = useMemo(() => (vdot != null ? buildVdotResultFromVdot(vdot) : null), [vdot]);
   const paceMap: Record<string, PaceInfo> = {};
@@ -400,6 +420,22 @@ export function VdotDetailView({
       paceMap[z.key] = { fast: z.fastSecPerKm, slow: z.slowSecPerKm, name: z.name, purpose: z.purpose };
     }
   }
+
+  // 본인 VDOT 참고 페이스(E·M·T·I·R)를 선택 탭 세션에 실시간 연동
+  const sessionPaces: SessionPaces = {};
+  for (const key of ["E", "M", "T", "I", "R"] as const) {
+    const info = paceMap[key];
+    if (info) sessionPaces[key] = { fast: info.fast, slow: info.slow };
+  }
+  const sessionTabDef = getSessionTab(sessionTab);
+  const sessionOption = sessionOptions[sessionTab];
+  const session = buildSessionForTab(sessionTab, {
+    hrMax,
+    hrRest,
+    useKarvonen: karv,
+    value: sessionOption,
+    paces: sessionPaces,
+  });
 
   const paceText = activeRun.paceSecPerKm != null ? `${formatPaceMinSec(activeRun.paceSecPerKm)}/km` : "—";
   const durationText = activeRun.durationSec != null ? formatRunDuration(activeRun.durationSec) : "—";
@@ -497,9 +533,6 @@ export function VdotDetailView({
             역치 · 심박 · 페이스 실전 훈련 설계
           </p>
         </div>
-        <p className="text-[12.5px] leading-relaxed text-slate-500" data-testid="vdot-coach-line">
-          전 국가대표 · 현장 코칭 노하우로 디테일하게 설계
-        </p>
         <ul className="flex flex-wrap gap-1.5" data-testid="vdot-highlights" aria-label="트레이닝 랩 핵심">
           {TRAINING_LAB_HIGHLIGHTS.map((label, i) => (
             <li
@@ -959,43 +992,113 @@ export function VdotDetailView({
         </div>
       </section>
 
-      {/* ── 4. 역치 훈련 세션 처방 ──────────────────────────── */}
+      {/* ── 4. 실전 훈련 세션 처방 (E·M·T·I·R 가로 탭) ───────── */}
       <section className="space-y-2.5" data-testid="vdot-section-session">
-        <SectionTitle no="4" title="12분짜리 역치 훈련을 한다면">
-          앞에서 이야기한 엘리트 마라톤 선수들의 훈련 방식을 응용한다면 처음부터 LT2 상단까지 올리기보다는 역치 이하에서 시작하는 것을 추천해.
+        <SectionTitle no="4" title="실전 훈련 세션 처방">
+          <span data-testid="vdot-session-subtitle">{sessionTabDef.sectionSubtitle}</span>
         </SectionTitle>
+
+        {/* E · M · T · I · R 가로 카테고리 탭 — 한 줄 가로 스크롤 */}
+        <div className="rounded-2xl border border-sky-100 bg-sky-100/70 p-1" data-testid="vdot-session-tabs-wrap">
+          <div
+            role="tablist"
+            aria-label="훈련 세션 유형"
+            data-testid="vdot-session-tabs"
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              e.preventDefault();
+              const idx = SESSION_TABS.findIndex((t) => t.key === sessionTab);
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : SESSION_TABS.length - 1)) % SESSION_TABS.length;
+              const next = SESSION_TABS[nextIdx];
+              setSessionTab(next.key);
+              document.getElementById(`vdot-session-tab-btn-${next.key}`)?.focus();
+            }}
+            className="flex items-center gap-0.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {SESSION_TABS.map((tab) => {
+              const selected = tab.key === sessionTab;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  id={`vdot-session-tab-btn-${tab.key}`}
+                  aria-selected={selected}
+                  aria-controls="vdot-session-panel"
+                  tabIndex={selected ? 0 : -1}
+                  data-testid={`vdot-session-tab-${tab.key}`}
+                  onClick={() => setSessionTab(tab.key)}
+                  className={`shrink-0 rounded-xl px-2 py-2 text-[11.5px] font-extrabold whitespace-nowrap transition-all ${
+                    selected
+                      ? "bg-white text-blue-700 shadow-[0_6px_16px_-12px_rgba(37,99,235,0.65)]"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <p className="px-1 text-[12.5px] font-extrabold text-slate-800" data-testid="vdot-session-hrmax-note">
           최대심박수 {hrMax}가 실제 값일 경우에 한정한 구성이야.
         </p>
 
-        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-session-card">
+        <div
+          id="vdot-session-panel"
+          role="tabpanel"
+          aria-labelledby={`vdot-session-tab-btn-${sessionTab}`}
+          className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]"
+          data-testid="vdot-session-card"
+          data-tab={sessionTab}
+        >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-[15.5px] font-extrabold tracking-tight text-slate-900" data-testid="vdot-session-title">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-extrabold tracking-tight text-blue-600" data-testid="vdot-session-tagline">
+                {sessionTabDef.tagline}
+              </p>
+              <h3 className="mt-0.5 text-[15.5px] font-extrabold tracking-tight text-slate-900" data-testid="vdot-session-title">
                 {session.title}
               </h3>
-              <p className="mt-0.5 text-[11.5px] font-semibold text-slate-400">{session.subtitle}</p>
+              <p className="mt-0.5 text-[11.5px] font-semibold text-slate-400" data-testid="vdot-session-card-subtitle">
+                {session.subtitle}
+              </p>
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
-              <span className="text-[10.5px] font-bold text-slate-400">세트</span>
-              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5" role="group" aria-label="세트 수">
-              {SESSION_SET_OPTIONS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  data-testid={`vdot-set-count-${n}`}
-                  aria-pressed={setCount === n}
-                  onClick={() => setSetCount(n)}
-                  className={`rounded-[10px] px-2 py-1 text-[11.5px] font-extrabold transition-colors ${
-                    setCount === n ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
+              <span className="text-[10.5px] font-bold text-slate-400">{sessionTabDef.optionLabel}</span>
+              <div
+                className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5"
+                role="group"
+                aria-label={`${sessionTabDef.optionLabel} 선택`}
+                data-testid="vdot-session-options"
+              >
+                {sessionTabDef.options.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    data-testid={sessionTab === "T" ? `vdot-set-count-${n}` : `vdot-session-opt-${sessionTab}-${n}`}
+                    aria-pressed={sessionOption === n}
+                    onClick={() => setSessionOptions((prev) => ({ ...prev, [sessionTab]: n }))}
+                    className={`rounded-[10px] px-2 py-1 text-[11.5px] font-extrabold transition-colors ${
+                      sessionOption === n ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
+
+          {session.banner ? (
+            <p
+              className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed font-semibold text-amber-800 ring-1 ring-amber-100"
+              data-testid="vdot-session-banner"
+            >
+              {renderEmphasis(session.banner)}
+            </p>
+          ) : null}
 
           <div className="mt-3.5 space-y-3">
             {session.blocks.map((b) => (
@@ -1004,9 +1107,25 @@ export function VdotDetailView({
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-extrabold leading-tight text-slate-900">{b.name}</div>
                   <div className="mt-1 text-[11.5px] font-semibold tabular-nums text-slate-500">{b.detail}</div>
+                  {b.paceLabel ? (
+                    <div
+                      className="mt-1 inline-flex items-center rounded-lg bg-blue-50 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-blue-700"
+                      data-testid={`vdot-session-pace-${b.id}`}
+                    >
+                      {b.paceLabel}
+                    </div>
+                  ) : null}
+                  {b.note ? (
+                    <div
+                      className="mt-1 text-[11px] leading-snug font-semibold text-slate-400"
+                      data-testid={`vdot-session-note-${b.id}`}
+                    >
+                      {b.note}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="ml-auto shrink-0 self-center text-[13.5px] font-extrabold tabular-nums text-slate-900">
-                  {b.minutes}분
+                <div className="ml-auto shrink-0 self-center text-right text-[13.5px] font-extrabold tabular-nums text-slate-900">
+                  {b.timeLabel}
                 </div>
               </div>
             ))}
@@ -1016,27 +1135,31 @@ export function VdotDetailView({
             <div>
               <div className="text-[11px] font-bold text-slate-500">총 운동시간</div>
               <div className="mt-0.5 text-[20px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-session-total">
-                {session.totalMinutes}분
+                {formatMinuteLabel(session.totalMinutes)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-bold text-slate-500">역치 본훈련</div>
-              <div className="mt-0.5 text-[20px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-session-main">
-                {session.mainMinutes}분
+              <div className="text-[11px] font-bold text-slate-500" data-testid="vdot-session-main-label">
+                {session.mainLabelText}
               </div>
+              <div className="mt-0.5 text-[20px] font-extrabold tabular-nums text-slate-900" data-testid="vdot-session-main">
+                {session.mainValue}
+              </div>
+              {session.mainCaption ? (
+                <div className="mt-0.5 text-[10.5px] font-semibold text-slate-400" data-testid="vdot-session-main-caption">
+                  {session.mainCaption}
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
 
-        <div className="space-y-2 px-1 text-[13px] leading-[1.7] text-slate-600">
-          <p>
-            처음 시도할 때는 <b className="font-extrabold text-slate-800">12분 × 2세트</b>만 진행해도 충분해. 각 세트 초반에는 심박수가 늦게
-            올라오기 때문에 목표 심박수를 맞추려고 급격하게 속도를 높이면 안 돼.
-          </p>
-          <p>
-            또한 트레드밀에서는 체온 상승과 냉각 부족으로 <b className="font-extrabold text-slate-800">심박 드리프트</b>가 발생할 수 있으니
-            선풍기를 사용하고, 동일한 속도에서 후반 심박수가 얼마나 상승하는지도 확인하는 게 좋아.
-          </p>
+        <div className="space-y-2 px-1 text-[13px] leading-[1.7] text-slate-600" data-testid="vdot-session-tips">
+          {session.coachTips.map((tip, i) => (
+            <p key={i} data-testid={`vdot-session-tip-${i + 1}`}>
+              {renderEmphasis(tip)}
+            </p>
+          ))}
         </div>
       </section>
 
@@ -1094,7 +1217,7 @@ export function VdotDetailView({
       >
         <p className="text-[11px] leading-relaxed text-slate-400">
           {
-            "페이스 기준값은 공개된 Daniels' Running Formula를 참고했습니다 (VDOT®는 The Run SMART Project, LLC의 등록상표). 심박 구간·LT1/LT2·역치 세션 구성은 전 국가대표 및 현장 코칭 노하우를 바탕으로 설계했습니다."
+            "페이스 기준값은 공개된 Daniels' Running Formula를 참고했습니다 (VDOT®는 The Run SMART Project, LLC의 등록상표). 심박 구간·LT1/LT2·E·M·T·I·R 훈련 세션 구성은 전 국가대표 및 현장 코칭 노하우를 바탕으로 설계했습니다."
           }
         </p>
         <p className="text-[10.5px] leading-relaxed text-slate-400">
