@@ -20,9 +20,11 @@ import {
   STICKER_SPLIT_MAX_ROWS,
   STICKER_WIDTH,
   buildStickerViewModel,
+  computeSplitColumns,
   computeSplitLayout,
   computeStickerMapLayout,
   projectStickerRoute,
+  splitPaceText,
   stickerAccentById,
   stickerThemeById,
   type StickerAccentId,
@@ -599,6 +601,7 @@ function drawRecordCard(d: Draw): void {
 /* ── 템플릿 6·7: KM Splits · 랩타임 스플릿 ─────────────────── */
 
 function drawSplits(d: Draw, kind: "km" | "lap"): void {
+  const { ctx } = d;
   const cx = d.W / 2;
   const splits = kind === "km" ? d.vm.kmSplits : d.vm.lapSplits;
   const title = kind === "km" ? "KM SPLITS" : "LAP SPLITS";
@@ -629,27 +632,35 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
   const hasOverflow = splits.length > STICKER_SPLIT_MAX_ROWS;
   const layout = computeSplitLayout(shown.length, { hasOverflow });
   const { rowH, barH, labelSize, paceSize, startY, overflowNoteY } = layout;
-  const barX = 236;
-  const barMaxW = 584; // 236 → 820
-  const paceX = 1012;
+
+  // 오른쪽 라벨이 길어도(4'08" · 0.05km 등) 막대 끝과 절대 겹치지 않게 실측 폭으로 컬럼을 동적 계산
+  const paceFont = `600 ${paceSize}px ${d.body}`;
+  const paceStrs = shown.map((s) => splitPaceText(s));
+  const maxLabelW = Math.max(...paceStrs.map((t) => measure(ctx, t, paceFont)));
+  const cols = computeSplitColumns(maxLabelW);
+  const barX = cols.barX;
+  const barMaxW = cols.barMaxW;
+  const paceX = cols.rightEdge;
+  const labelX = barX - 32;
 
   shown.forEach((s, i) => {
     const cy = startY + i * rowH + rowH / 2;
     const isPartial = s.isPartial;
-    // 행 라벨 (1 · LAP 1)
-    drawText(d, s.label, barX - 32, cy + 1, {
-      font: `500 ${labelSize}px ${d.body}`,
+    // 행 라벨 (1 · LAP 1) — 막대 왼쪽에 우맞춤, 왼쪽 여백(96px) 안에 들어오게 자동 축소
+    const lblSize = fitSize(ctx, s.label, 500, labelSize, d.body, labelX - 96, 18);
+    drawText(d, s.label, labelX, cy + 1, {
+      font: `500 ${lblSize}px ${d.body}`,
       color: alphaFg(d, isPartial ? 0.5 : 0.78),
       align: "right",
       baseline: "middle",
     });
     // 얇은 막대 — 트랙·박스 없이 포인트 컬러 막대만
     const barW = Math.max(barH, (barMaxW * s.barPct) / 100);
-    fillBar(d, barX, cy - barH / 2, barW, barH, d.accent, isPartial ? 0.42 : 0.94, barH / 2);
-    // 페이스
-    const paceStr = isPartial ? `${s.paceLabel} · ${s.distanceKm}km` : s.paceLabel;
+    fillBar(d, barX, cy - barH / 2, Math.min(barW, barMaxW), barH, d.accent, isPartial ? 0.42 : 0.94, barH / 2);
+    // 페이스 — 오른쪽 정렬, 가장 긴 라벨도 막대 끝에서 32px 이상 떨어짐
+    const paceStr = paceStrs[i];
     drawText(d, paceStr, paceX, cy + 1, {
-      font: `600 ${paceSize}px ${d.body}`,
+      font: paceFont,
       color: alphaFg(d, isPartial ? 0.55 : 0.94),
       align: "right",
       baseline: "middle",

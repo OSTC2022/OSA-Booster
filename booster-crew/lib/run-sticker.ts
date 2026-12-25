@@ -1008,6 +1008,55 @@ export function computeSplitLayout(rowCount: number, opts?: { hasOverflow?: bool
   };
 }
 
+/* ── 스플릿 가로 컬럼 — 막대와 오른쪽 페이스 라벨이 절대 겹치지 않게 동적 계산 ── */
+
+/** 막대 시작 x */
+export const STICKER_SPLIT_BAR_X = 236;
+/** 오른쪽 페이스 라벨의 오른끝 x */
+export const STICKER_SPLIT_RIGHT_EDGE = 1012;
+/** 막대 끝과 라벨 왼끝 사이 최소 여백(px) */
+export const STICKER_SPLIT_LABEL_GAP = 32;
+/** 라벨이 짧을 때 막대 최대 폭 */
+export const STICKER_SPLIT_BAR_MAX_W = 584;
+
+/** 스플릿 오른쪽 라벨 문구 — 부분 랩은 거리(0.05km)까지 붙인다 */
+export function splitPaceText(split: Pick<StickerSplit, "paceLabel" | "distanceKm" | "isPartial">): string {
+  return split.isPartial ? `${split.paceLabel} · ${split.distanceKm}km` : split.paceLabel;
+}
+
+export type StickerSplitColumns = {
+  barX: number;
+  rightEdge: number;
+  /** 표시된 행 중 가장 긴 라벨의 실측 폭 */
+  maxLabelW: number;
+  labelGap: number;
+  /** 막대가 쓸 수 있는 최대 폭 */
+  barMaxW: number;
+  /** 가장 긴 막대의 오른쪽 끝 x */
+  barRightMax: number;
+  /** 가장 긴 라벨의 왼쪽 끝 x */
+  labelLeftMin: number;
+};
+
+/**
+ * 가장 긴 라벨 실측 폭(maxLabelW)에 맞춰 막대 최대 폭을 줄여
+ * `barRightMax <= labelLeftMin - labelGap` 을 항상 보장한다.
+ */
+export function computeSplitColumns(maxLabelW: number): StickerSplitColumns {
+  const labelW = Math.max(0, Number.isFinite(Number(maxLabelW)) ? Number(maxLabelW) : 0);
+  const available = STICKER_SPLIT_RIGHT_EDGE - labelW - STICKER_SPLIT_LABEL_GAP - STICKER_SPLIT_BAR_X;
+  const barMaxW = Math.max(0, Math.min(STICKER_SPLIT_BAR_MAX_W, Math.floor(available)));
+  return {
+    barX: STICKER_SPLIT_BAR_X,
+    rightEdge: STICKER_SPLIT_RIGHT_EDGE,
+    maxLabelW: labelW,
+    labelGap: STICKER_SPLIT_LABEL_GAP,
+    barMaxW,
+    barRightMax: STICKER_SPLIT_BAR_X + barMaxW,
+    labelLeftMin: STICKER_SPLIT_RIGHT_EDGE - labelW,
+  };
+}
+
 /** 템플릿이 데이터 부족으로 안내 상태를 그려야 할 때의 문구 (없으면 null) */
 export function stickerTemplateNotice(
   templateId: StickerTemplateId,

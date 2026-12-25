@@ -34,11 +34,13 @@ import {
   STICKER_SPLIT_CENTER_Y,
   STICKER_SPLIT_MAX_ROWS,
   STICKER_SPLIT_MAX_ROW_STEP,
+  STICKER_SPLIT_LABEL_GAP,
   STICKER_TEMPLATES,
   STICKER_TEXT_THEMES,
   STICKER_WIDTH,
   buildStickerRecord,
   buildStickerViewModel,
+  computeSplitColumns,
   computeSplitLayout,
   computeStickerMapLayout,
   computeStickerZone,
@@ -53,6 +55,7 @@ import {
   formatStickerWeekdayEn,
   formatStickerWeekdayFullEn,
   projectStickerRoute,
+  splitPaceText,
   stickerAccentById,
   stickerFileName,
   stickerMapStyle,
@@ -303,6 +306,30 @@ test("스플릿 행 레이아웃 — 20행·20행+ 오버플로에서도 겹침�
   assert.equal(computeSplitLayout(3).rowH, 56);
   // 0 이하 입력도 안전
   assert.equal(computeSplitLayout(0).rowH, 56);
+});
+
+test("스플릿 가로 컬럼 — 긴 부분 랩 라벨(4'08\" · 0.05km)도 막대와 겹치지 않는다", () => {
+  // 7번 LAP SPLITS 실제 부분 랩 문구 — 거리까지 붙는 가장 긴 라벨들
+  assert.equal(splitPaceText({ paceLabel: "4'08\"", distanceKm: 0.05, isPartial: true }), "4'08\" · 0.05km");
+  assert.equal(splitPaceText({ paceLabel: "55'00\"", distanceKm: 0.08, isPartial: true }), "55'00\" · 0.08km");
+  assert.equal(splitPaceText({ paceLabel: "3'53\"", distanceKm: 1, isPartial: false }), "3'53\"");
+  // 30px 600 기준 보수적 글자폭(한 글자 0.66em)으로 실측 폭을 흉내 낸다
+  const labels = ["3'53\"", "4'08\" · 0.05km", "55'00\" · 0.08km", "3'48\" · 0.11km", "13'20\" · 0.24km", "3'39\" · 0.17km"];
+  const widths = labels.map((t) => t.length * 30 * 0.66);
+  const cols = computeSplitColumns(Math.max(...widths));
+  // barRightX < labelLeftX - 16 — 32px 여백 보장
+  assert.equal(cols.labelGap, STICKER_SPLIT_LABEL_GAP);
+  assert.ok(cols.barRightMax < cols.labelLeftMin - 16, `barRight=${cols.barRightMax} labelLeft=${cols.labelLeftMin}`);
+  assert.equal(cols.barRightMax, cols.barX + cols.barMaxW);
+  assert.ok(cols.barMaxW >= 300 && cols.barMaxW <= 584, `barMaxW=${cols.barMaxW}`);
+  // 라벨이 짧으면 기본 최대 폭(584px) 그대로
+  assert.equal(computeSplitColumns(80).barMaxW, 584);
+  // 현실적인 라벨 폭 범위에서는 겹침 0 보장, 비정상적으로 긴 폭은 막대 0으로 수렴
+  for (const w of [0, 50, 150, 250, 400, 480]) {
+    const c = computeSplitColumns(w);
+    assert.ok(c.barRightMax <= c.labelLeftMin - c.labelGap + 0.001, `w=${w}`);
+  }
+  assert.equal(computeSplitColumns(1000).barMaxW, 0);
 });
 
 /* ── 8번 GPS 코스 라인 ──────────────────────────────────────── */
