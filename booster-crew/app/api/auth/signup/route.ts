@@ -15,6 +15,8 @@ import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { validateCustomCrewCode } from "@/lib/crew-code";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { inviteSlugFromCookieHeader } from "@/lib/invite-links";
+import { recordInviteSignup } from "@/lib/invite-links-server";
 import { hashPassword } from "@/lib/password";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD, getPlan } from "@/lib/plans";
@@ -88,6 +90,8 @@ export async function POST(request: Request) {
   const name = str(body.name);
   const phone = normalizePhone(str(body.phone));
   const remember = body.remember !== false;
+  // 초대 링크(?from=) 첫 유입 슬러그 — proxy.ts 가 저장한 crewone_from 쿠키(없으면 null)
+  const inviteSlug = inviteSlugFromCookieHeader(request.headers.get("cookie"));
 
   if (!isValidUsername(username)) return jsonError(usernameRuleText());
   if (!isValidPassword(password)) return jsonError(passwordRuleText());
@@ -187,6 +191,7 @@ export async function POST(request: Request) {
       return jsonError(error?.message ?? "회원가입에 실패했습니다.", 500);
     }
     await consumeVerification();
+    await recordInviteSignup(db, created.id, inviteSlug);
     const response = jsonOk({
       member: { id: created.id, name },
       crew: null,
@@ -303,6 +308,7 @@ export async function POST(request: Request) {
       }
     }
     await consumeVerification();
+    await recordInviteSignup(db, created.id, inviteSlug);
 
     const response = jsonOk({
       member: { id: created.id, name },
@@ -412,6 +418,7 @@ export async function POST(request: Request) {
   }
   await db.from("crews").update({ owner_member_id: created.id }).eq("id", crew.id);
   await consumeVerification();
+  await recordInviteSignup(db, created.id, inviteSlug);
 
   await db.from("crew_subscription_events").insert({
     crew_id: crew.id,

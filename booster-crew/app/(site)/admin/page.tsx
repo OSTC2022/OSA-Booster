@@ -10,6 +10,7 @@ import { getAllApprovedMemberships } from "@/lib/crew-memberships";
 import { buildMemberCrewsMap, simpleMileageCrewIds } from "@/lib/crew-mileage-scope";
 import { getCurrentSeason, getSeasonLogs } from "@/lib/data";
 import { resetPasswordUrl, siteUrlFromEnv } from "@/lib/password-reset";
+import { getInviteLinkStats } from "@/lib/invite-links-server";
 import { todayKstDateKey } from "@/lib/kst";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { seasonPhase, seasonWindow, toKstLocalInput } from "@/lib/season";
@@ -96,7 +97,7 @@ export default async function AdminPage() {
   const recentCutoffIso = new Date(now.getTime() - 28 * 86_400_000).toISOString();
 
   // 현재 시즌·베타 스위치도 같은 병렬 단계로 (기존: 순차 await 2회)
-  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval, membershipRows, allMembershipsRes] = await Promise.all([
+  const [current, crewsRes, membersRes, seasonsRes, eventsRes, resetRes, garminRes, logsRes, betaInstantCrewApproval, membershipRows, allMembershipsRes, inviteLinks] = await Promise.all([
     getCurrentSeason(),
     db.from("crews").select("*").order("created_at", { ascending: true }),
     db
@@ -126,6 +127,8 @@ export default async function AdminPage() {
       .from("crew_memberships")
       .select("id, member_id, crew_id, role, join_status, is_primary, is_competition_crew")
       .order("is_primary", { ascending: false }),
+    // 초대 링크(?from=) 유입 집계 — 슬러그별 방문수·가입수·전환율·최근 방문 시각 (실패해도 [] 로 안전)
+    getInviteLinkStats(db),
   ]);
   const season = current?.season ?? null;
   const crews = (crewsRes.data as CrewRow[]) ?? [];
@@ -300,6 +303,7 @@ export default async function AdminPage() {
     <AdminConsole
       crewRows={crewRows}
       memberRows={memberRows}
+      inviteLinks={inviteLinks}
       betaInstantCrewApproval={betaInstantCrewApproval}
       myCrewId={session.member.crew_id}
       seasons={seasonRows}

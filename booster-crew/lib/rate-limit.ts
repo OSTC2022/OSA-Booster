@@ -199,6 +199,8 @@ export const RATE_LIMIT_POLICIES = {
   "shop:inquiry": { limit: 10, windowMs: 60_000 },
   // 공개 캘린더(/cal/{token}) 비로그인 간편 참여 체크(RSVP) — 등록·취소
   "public:rsvp": { limit: 20, windowMs: 60_000 },
+  // 초대 링크(?from=) 방문 기록 — InviteTracker 가 방문당 1회만 보낸다
+  "invite:track": { limit: 30, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitBucket = keyof typeof RATE_LIMIT_POLICIES;

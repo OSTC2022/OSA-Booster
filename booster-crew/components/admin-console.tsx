@@ -10,6 +10,7 @@ import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { MemberProfileModal } from "@/components/member-profile-modal";
 import { formatBirthGender, genderDigitLabel } from "@/lib/account";
 import { formatKm, formatPhone } from "@/lib/format";
+import { formatInviteConversionRate, inviteLinkUrl, type InviteLinkStat } from "@/lib/invite-links";
 import { formatKstDateTime, formatKoreanDate } from "@/lib/kst";
 import {
   CREW_APPROVAL_THRESHOLD,
@@ -120,6 +121,7 @@ type ResetRequestView = {
 type Props = {
   crewRows: CrewRowView[];
   memberRows: MemberRowView[];
+  inviteLinks: InviteLinkStat[];
   betaInstantCrewApproval: boolean;
   myCrewId: string;
   seasons: SeasonView[];
@@ -140,8 +142,10 @@ type Props = {
 
 const STATUSES: CrewSubscriptionStatus[] = ["trialing", "active", "canceled", "past_due"];
 
-export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetRequests, events, summary, betaInstantCrewApproval }: Props) {
+export function AdminConsole({ crewRows, memberRows, inviteLinks, myCrewId, seasons, resetRequests, events, summary, betaInstantCrewApproval }: Props) {
   const router = useRouter();
+  const inviteTotalVisits = inviteLinks.reduce((sum, link) => sum + link.visits, 0);
+  const inviteTotalSignups = inviteLinks.reduce((sum, link) => sum + link.signups, 0);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [betaMode, setBetaMode] = useState(betaInstantCrewApproval);
@@ -598,6 +602,73 @@ export function AdminConsole({ crewRows, memberRows, myCrewId, seasons, resetReq
           <div className="text-[10px] font-bold text-slate-500">베이직(무료) 크루</div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">{summary.basic}</div>
         </div>
+      </section>
+
+      {/* 초대 링크(?from=) 유입 현황 — 슬러그별 방문·가입·전환율 */}
+      <section className="panel p-5" id="invite-links" data-testid="admin-invite-links">
+        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-extrabold text-slate-900">🔗 초대 링크 유입 현황</h2>
+            <p className="mt-0.5 text-[11.5px] text-slate-500">
+              주소 끝에{" "}
+              <code className="rounded bg-sky-50 px-1 py-0.5 font-mono text-[11px] text-blue-600">?from=슬러그</code>를 붙여
+              공유한 링크의 방문·가입입니다. (첫 유입 기준 30일 쿠키 · 봇·중복 방문 제외)
+            </p>
+          </div>
+          {inviteLinks.length > 0 && (
+            <span className="shrink-0 text-[11px] font-semibold text-slate-500">
+              {inviteLinks.length}개 링크 · 방문 {inviteTotalVisits} · 가입 {inviteTotalSignups}
+            </span>
+          )}
+        </div>
+        {inviteLinks.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-sky-200 bg-sky-50/60 px-4 py-7 text-center">
+            <p className="text-[13px] font-bold text-slate-600">아직 초대 링크 유입이 없어요.</p>
+            <p className="mt-1 text-[11.5px] text-slate-500">
+              예: <code className="font-mono text-blue-600">https://crewone.co.kr/?from=instagram</code>
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-[12px]" data-testid="admin-invite-table">
+              <thead className="text-[11px] text-slate-500">
+                <tr className="border-b border-sky-100">
+                  <th className="py-2 pr-3 font-bold">슬러그</th>
+                  <th className="py-2 pr-3 text-right font-bold">방문수</th>
+                  <th className="py-2 pr-3 text-right font-bold">가입수</th>
+                  <th className="py-2 pr-3 text-right font-bold">전환율</th>
+                  <th className="py-2 pr-3 text-right font-bold">최근 방문 시각</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inviteLinks.map((link) => (
+                  <tr
+                    key={link.slug}
+                    className="border-b border-sky-100 last:border-b-0"
+                    data-testid={`admin-invite-row-${link.slug}`}
+                  >
+                    <td className="py-2.5 pr-3">
+                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 font-mono text-[11.5px] font-bold text-blue-600">
+                        ?from={link.slug}
+                      </span>
+                      <span className="mt-1 block max-w-[260px] truncate font-mono text-[10px] text-slate-400">
+                        {inviteLinkUrl(link.slug)}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-slate-900">{link.visits}</td>
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-blue-600">{link.signups}</td>
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold text-emerald-700">
+                      {formatInviteConversionRate(link.conversionRate)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right text-slate-500">
+                      {link.lastVisitAt ? formatKstDateTime(link.lastVisitAt) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* 플랫폼 설정 — 베타 모드(새 크루 개설 즉시 승인) ON/OFF */}

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_KR } from "next/font/google";
 
+import { InviteTracker } from "@/components/invite-tracker";
+
 import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -135,6 +137,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang={SITE_LANG} className={`${geistSans.variable} ${geistMono.variable} ${notoSansKr.variable} h-full`}>
       <body className="flex min-h-full flex-col bg-[#f2f7ff] font-sans text-slate-900 antialiased">
+        <InviteTracker />
         {children}
         <script
           type="application/ld+json"

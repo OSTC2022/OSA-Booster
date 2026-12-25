@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { inviteSlugFromCookieHeader } from "@/lib/invite-links";
+import { recordInviteSignup } from "@/lib/invite-links-server";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { notifyCrewJoinRequest } from "@/lib/social";
 import { getDb } from "@/lib/supabase";
@@ -76,6 +78,9 @@ export async function POST(request: Request) {
   if (error || !created) {
     return jsonError(error?.message ?? "크루 합류에 실패했습니다.", 500);
   }
+
+  // 초대 링크(?from=) 유입 회원가입 기록 — best-effort
+  await recordInviteSignup(db, (created as CrewMemberRow).id, inviteSlugFromCookieHeader(request.headers.get("cookie")));
 
   // 가입 승인제 — 코드로 신청한 크루원은 크루장·운영진 승인 후 정식 합류
   const approvedNow = false;

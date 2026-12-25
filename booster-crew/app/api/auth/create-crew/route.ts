@@ -5,6 +5,8 @@ import { jsonError, jsonOk, readJsonBody, str } from "@/lib/api";
 import { validateCustomCrewCode } from "@/lib/crew-code";
 import { issueSession, setSessionCookie } from "@/lib/auth";
 import { isValidPhone, normalizePhone } from "@/lib/format";
+import { inviteSlugFromCookieHeader } from "@/lib/invite-links";
+import { recordInviteSignup } from "@/lib/invite-links-server";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { CREW_APPROVAL_THRESHOLD } from "@/lib/plans";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -127,6 +129,9 @@ export async function POST(request: Request) {
     await db.from("crews").delete().eq("id", crew.id);
     return jsonError(memberError?.message ?? "크루 개설에 실패했습니다.", 500);
   }
+
+  // 초대 링크(?from=) 유입 회원가입 기록 — best-effort
+  await recordInviteSignup(db, memberData.id, inviteSlugFromCookieHeader(request.headers.get("cookie")));
 
   await db.from("crew_subscription_events").insert({
     crew_id: crew.id,
