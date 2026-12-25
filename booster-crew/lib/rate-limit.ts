@@ -179,7 +179,7 @@ export const RATE_LIMIT_MESSAGE = "요청이 너무 많습니다. 잠시 후 다
 /**
  * 라우트별 한도 — 모두 1분(60,000ms) 슬라이딩 윈도, 정상 사용자를 막지 않을 만큼 넉넉하게.
  *  · 인증 민감 API: 로그인·간편 입장 20회/분, 가입·참여 10회/분, 메일 발송(비번 찾기·인증번호) 5회/분
- *  · 공개 쓰기: 라이브 응원 30회/분, 입점 문의 10회/분, 응원방 개설 10회/분
+ *  · 공개 쓰기: 라이브 응원 30회/분, 입점 문의 10회/분, 응원방 개설 10회/분, 공개 캘린더 참여 체크 20회/분
  */
 export const RATE_LIMIT_POLICIES = {
   // 인증 민감 API (비로그인 호출 가능)
@@ -197,6 +197,8 @@ export const RATE_LIMIT_POLICIES = {
   "live:cheer": { limit: 30, windowMs: 60_000 },
   "live:create-room": { limit: 10, windowMs: 60_000 },
   "shop:inquiry": { limit: 10, windowMs: 60_000 },
+  // 공개 캘린더(/cal/{token}) 비로그인 간편 참여 체크(RSVP) — 등록·취소
+  "public:rsvp": { limit: 20, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitBucket = keyof typeof RATE_LIMIT_POLICIES;

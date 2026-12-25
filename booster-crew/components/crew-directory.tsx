@@ -87,11 +87,20 @@ function sortEntries(entries: CrewDirectoryEntry[], sort: SortKey): CrewDirector
   });
 }
 
-export function CrewDirectory({ data, viewer }: { data: CrewDirectoryData; viewer?: CrewDirectoryViewer }) {
+export function CrewDirectory({
+  data,
+  viewer,
+  initialSelectedCrewId = null,
+}: {
+  data: CrewDirectoryData;
+  viewer?: CrewDirectoryViewer;
+  /** 공개 캘린더·라이브 CTA 딥링크(/lounge?tab=crews&crew={id}) — 처음부터 그 크루 소개 모달을 연다 */
+  initialSelectedCrewId?: string | null;
+}) {
   const [region, setRegion] = useState<RegionFilter>("전체");
   const [sort, setSort] = useState<SortKey>("score");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedCrewId);
   // ⚙ 크루 설정 저장 직후 서버 refresh 를 기다리지 않고 그리드 타일·상세 모달에 즉시 반영하는 로컬 오버라이드
   const [customOverrides, setCustomOverrides] = useState<Record<string, CrewCardCustomization>>({});
   const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string | null>>({});

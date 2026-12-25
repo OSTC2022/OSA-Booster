@@ -309,7 +309,12 @@ export type CrewCalendarEventItem = {
   recurrenceUntil: string | null;
   createdByName: string | null;
   createdBy: string | null;
+  /** 공개 캘린더(/cal/{token}) 비로그인 참여 체크 명단(닉네임만) — 크루원 캘린더에서만 채운다 */
+  guestRsvps: CrewGuestRsvp[];
 };
+
+/** 공개 캘린더 비로그인 간편 참여 체크 1건 — 닉네임만(개인정보 없음) */
+export type CrewGuestRsvp = { id: string; nickname: string };
 
 export type CrewCalendarRaceParticipant = {
   id: string;
@@ -338,6 +343,8 @@ export type CrewCalendarRegularItem = {
   time: string | null;
   location: string | null;
   targetDistance: string | null;
+  /** 공개 캘린더 비로그인 참여 체크 명단(닉네임만) — 크루원 캘린더에서만 채운다 */
+  guestRsvps: CrewGuestRsvp[];
 };
 
 export type CrewCalendarMonth = {

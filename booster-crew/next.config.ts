@@ -18,6 +18,14 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // 앱(배포) 버전 — 클라이언트 번들과 GET /api/version 이 같은 값을 비교해 새 배포를 감지한다.
+  //  Vercel Git 연결 배포면 커밋 SHA, 아니면 배포 ID, 로컬은 빌드/개발 서버 시작 시각 기반 값.
+  env: {
+    NEXT_PUBLIC_APP_VERSION:
+      process.env.VERCEL_GIT_COMMIT_SHA?.trim() ||
+      process.env.VERCEL_DEPLOYMENT_ID?.trim() ||
+      `dev-${Date.now().toString(36)}`,
+  },
   // 빌드 머신 메모리 제한(4GB 컨테이너 등)에서 페이지 데이터 수집 워커가 OOM 나지 않게 1개 프로세스로 제한
   experimental: {
     cpus: 1,
@@ -33,6 +41,11 @@ const nextConfig: NextConfig = {
         // 서비스 워커(웹 푸시)는 새 버전이 즉시 반영되도록 항상 재검증 — CDN·브라우저에 오래 캐시 금지
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
+      {
+        // 버전 확인 API — CDN·브라우저 캐시 금지 (새 배포 감지용)
+        source: "/api/version",
+        headers: [{ key: "Cache-Control", value: "no-store, no-cache, must-revalidate, max-age=0" }],
       },
     ];
   },
