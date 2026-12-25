@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_HR_MAX,
   DEFAULT_SESSION_TAB,
+  HR_MAX_MAX,
+  HR_MAX_MIN,
   SESSION_TABS,
   buildEasySession,
   buildHrZones,
@@ -17,6 +19,7 @@ import {
   buildMarathonSession,
   buildRepetitionSession,
   buildSessionForTab,
+  buildSessionShareText,
   buildThresholdSession,
   clampHrMax,
   computeRunIntensity,
@@ -25,11 +28,17 @@ import {
   formatPaceMinSec,
   formatPaceRange,
   getSessionTab,
+  hrSettingsStorageKey,
   isValidHrRest,
   karvonenActive,
   lactateAtPct,
+  normalizeGarminMaxHr,
+  parseStoredHrSettings,
   pickSessionOption,
+  plainCoachText,
+  serializeHrSettings,
 } from "../lib/vdot-hr-zones.ts";
+import { buildVdotResultFromVdot, formatRaceTime } from "../lib/vdot.ts";
 
 const PACES = {
   E: { fast: 274, slow: 328 },
@@ -405,4 +414,119 @@ test("buildSessionForTab 은 각 탭 빌더와 같은 결과를 낸다", () => {
   assert.deepEqual(buildSessionForTab("T", { ...base, value: 3 }), buildThresholdSession({ ...base, sets: 3 }));
   assert.deepEqual(buildSessionForTab("I", { ...base, value: 5 }), buildIntervalSession({ ...base, sets: 5 }));
   assert.deepEqual(buildSessionForTab("R", { ...base, value: 8 }), buildRepetitionSession({ ...base, sets: 8 }));
+});
+
+/* ───────────── 내 심박 설정 저장 · 가민 최고 심박 · 세션 복사 · 예상 기록 ───────────── */
+
+test("심박 설정 localStorage 키는 회원 id 를 포함하고 계정별로 다르다", () => {
+  const a = hrSettingsStorageKey("1170bb8e-4ce5-4e8e-b4c5-fd445d34779e");
+  const b = hrSettingsStorageKey("b68c0b91-77dc-40af-9481-db131602aa4a");
+  assert.ok(a && a.includes("crewone.pace.hr.v1") && a.includes("1170bb8e-4ce5-4e8e-b4c5-fd445d34779e"));
+  assert.ok(b && b !== a);
+  assert.equal(hrSettingsStorageKey(""), null);
+  assert.equal(hrSettingsStorageKey(null), null);
+});
+
+test("심박 설정 저장 · 복원 — HRmax·HRrest·카르보넨이 왕복한다", () => {
+  const raw = serializeHrSettings({ hrMax: 188, hrRestStr: "52", useKarvonen: true });
+  assert.deepEqual(parseStoredHrSettings(raw), { hrMax: 188, hrRestStr: "52", useKarvonen: true });
+
+  // 저장값 없음·깨진 JSON·hrMax 누락 → null (기본값 175 유지)
+  assert.equal(parseStoredHrSettings(null), null);
+  assert.equal(parseStoredHrSettings(""), null);
+  assert.equal(parseStoredHrSettings("{not json"), null);
+  assert.equal(parseStoredHrSettings(JSON.stringify({ hrRest: "50" })), null);
+
+  // 범위 밖 HRmax 는 140~210 으로 클램프
+  assert.equal(parseStoredHrSettings(JSON.stringify({ hrMax: 260, hrRest: "50" })).hrMax, HR_MAX_MAX);
+  assert.equal(parseStoredHrSettings(JSON.stringify({ hrMax: 90 })).hrMax, HR_MAX_MIN);
+
+  // 유효하지 않은 HRrest·카르보넨은 무시
+  assert.deepEqual(parseStoredHrSettings(JSON.stringify({ hrMax: 175, hrRest: 150, useKarvonen: true })), {
+    hrMax: 175,
+    hrRestStr: "",
+    useKarvonen: false,
+  });
+  assert.deepEqual(parseStoredHrSettings(JSON.stringify({ hrMax: 175, hrRest: "" , useKarvonen: true })), {
+    hrMax: 175,
+    hrRestStr: "",
+    useKarvonen: false,
+  });
+});
+
+test("가민 최고 심박 제안 — 140~210 범위 정수만 허용", () => {
+  assert.equal(normalizeGarminMaxHr(199), 199);
+  assert.equal(normalizeGarminMaxHr(HR_MAX_MIN), HR_MAX_MIN);
+  assert.equal(normalizeGarminMaxHr(HR_MAX_MAX), HR_MAX_MAX);
+  assert.equal(normalizeGarminMaxHr(139), null);
+  assert.equal(normalizeGarminMaxHr(211), null);
+  assert.equal(normalizeGarminMaxHr(null), null);
+  assert.equal(normalizeGarminMaxHr(undefined), null);
+  assert.equal(normalizeGarminMaxHr(Number.NaN), null);
+});
+
+test("세션 공유 텍스트 — T 역치 기본 세션(페이스·요약·코치 팁·출처 링크)", () => {
+  const session = buildThresholdSession({ hrMax: 175, sets: 3, paces: PACES });
+  const text = buildSessionShareText({ tab: "T", session, hrMax: 175 });
+  assert.equal(
+    text,
+    [
+      "[CrewOne 트레이닝 랩] T · 역치 · Sub-Threshold 12분 × 3",
+      "기준: HRmax 175 bpm",
+      "",
+      "• 워밍업 15분 (114~131 bpm)",
+      "• 1세트 12분 (145~150 bpm · T 3'58\"~4'09\"/km)",
+      "• 회복 조깅 2분 (편안한 강도)",
+      "• 2세트 12분 (148~153 bpm · T 3'58\"~4'09\"/km)",
+      "• 회복 조깅 2분 (편안한 강도)",
+      "• 3세트 12분 (150~155 bpm · T 3'58\"~4'09\"/km)",
+      "• 쿨다운 10분 (편안한 강도)",
+      "",
+      "총 65분 · 본훈련 36분",
+      "코치 팁: 처음 시도할 때는 12분 × 2세트만 진행해도 충분해. 각 세트 초반에는 심박수가 늦게 올라오기 때문에 목표 심박수를 맞추려고 급격하게 속도를 높이면 안 돼.",
+      "https://crewone.co.kr/pace",
+    ].join("\n"),
+  );
+  assert.ok(!text.includes("**"), "굵게 마크업은 빠진다");
+  assert.ok(text.trim().endsWith("https://crewone.co.kr/pace"));
+});
+
+test("세션 공유 텍스트 — 카르보넨 활성 시 안정시 심박 병기 + 탭·선택값 반영", () => {
+  const easy = buildEasySession({ hrMax: 175, minutes: 30, paces: PACES });
+  const text = buildSessionShareText({ tab: "E", session: easy, hrMax: 175, hrRest: 50, useKarvonen: true });
+  assert.ok(text.startsWith("[CrewOne 트레이닝 랩] E · 이지런 · 이지런 30분\n기준: HRmax 175 bpm + 안정시 50 bpm (카르보넨 %HRR)"));
+  assert.ok(text.includes("• 워밍업 조깅 5분 (96~114 bpm · Z1)"));
+  assert.ok(text.includes("• 이지런 20분 (96~131 bpm · Z1~Z2 (55~75%) · E 4'34\"~5'28\"/km)"));
+  assert.ok(text.includes("총 30분 · 본훈련 20분"));
+
+  // 안정시 값이 없으면 카르보넨 플래그가 켜져 있어도 %HRmax 기준 그대로
+  const noRest = buildSessionShareText({ tab: "E", session: easy, hrMax: 175, hrRest: null, useKarvonen: true });
+  assert.ok(noRest.includes("기준: HRmax 175 bpm\n"));
+});
+
+test("세션 공유 텍스트 — R 스피드(심박 아닌 페이스·자세 기준)도 그대로 담긴다", () => {
+  const r = buildRepetitionSession({ hrMax: 175, sets: 6, paces: PACES });
+  const text = buildSessionShareText({ tab: "R", session: r, hrMax: 175 });
+  assert.ok(text.includes("스피드 45초 × 6"));
+  assert.ok(text.includes("• 스피드 45초(약 200m) × 6 4분 30초 (R 페이스 · 착지 자세 · 완전 회복 기준 · R 3'05\"~3'26\"/km)"));
+  assert.ok(text.includes("총 38분 30초 · 본훈련 4분 30초"));
+});
+
+test("plainCoachText 는 **굵게** 마크업과 연속 공백을 정리한다", () => {
+  assert.equal(plainCoachText("**처음 5~10분**은  느리게"), "처음 5~10분은 느리게");
+});
+
+test("VDOT 54.6 예상 완주 기록 — 5K 18:29 · 10K 38:20 · 하프 1:24:48 · 풀 2:57:00", () => {
+  const result = buildVdotResultFromVdot(54.6);
+  assert.equal(result.vdotLabel, "54.6");
+  assert.deepEqual(
+    result.predictions.map((p) => [p.key, formatRaceTime(p.seconds)]),
+    [
+      ["5k", "18:29"],
+      ["10k", "38:20"],
+      ["half", "1:24:48"],
+      ["full", "2:57:00"],
+    ],
+  );
+  assert.equal(formatRaceTime(3600 + 2 * 60 + 5), "1:02:05");
 });

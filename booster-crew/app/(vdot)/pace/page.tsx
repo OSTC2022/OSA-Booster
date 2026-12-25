@@ -30,12 +30,14 @@ export default async function PacePage() {
 
   return (
     <VdotDetailView
+      memberId={session.member.id}
       runs={data.runs}
       vdot={data.vdot}
       vdotHint={data.vdotHint}
       checklist={data.checklist}
       defaultRunId={data.defaultRunId}
       defaultHrMax={data.defaultHrMax}
+      garminMaxHr={data.garminMaxHr}
     />
   );
 }

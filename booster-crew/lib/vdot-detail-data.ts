@@ -63,6 +63,8 @@ export type VdotDetailData = {
   /** 최신 기록 중 심박이 있는 첫 기록 id (기본 선택) */
   defaultRunId: string | null;
   defaultHrMax: number;
+  /** 본인 가민 기록 중 최고 최대심박수(max_hr) — HRmax 1탭 제안용 (타인 기록 절대 미포함) */
+  garminMaxHr: number | null;
 };
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -240,6 +242,7 @@ export async function loadVdotDetailData(member: CrewMemberRow): Promise<VdotDet
     vdotHint,
     defaultRunId,
     defaultHrMax: 175,
+    garminMaxHr: maxObservedHr,
     checklist: {
       pb5k: member.pb_5k ?? null,
       pb10k: member.pb_10k ?? null,

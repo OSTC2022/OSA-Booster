@@ -851,3 +851,113 @@ export function buildLactateCurve(step = 1): LactatePoint[] {
 
 /** DevOps 체크리스트 상태 */
 export type ChecklistState = "ok" | "partial" | "missing";
+
+/* ─────────────────────────────────────────────────────────────
+ * 내 심박 설정 기기 저장 · 가민 실측 최고 심박 제안 · 세션 공유 텍스트
+ * ───────────────────────────────────────────────────────────── */
+
+/** localStorage 키 접두사 — 같은 기기에서 계정 간 섞이지 않게 키 끝에 회원 id 를 붙인다 */
+export const HR_SETTINGS_STORAGE_PREFIX = "crewone.pace.hr.v1";
+
+export type StoredHrSettings = {
+  hrMax: number;
+  /** 안정시 심박수 입력 문자열 (빈 문자열이면 미입력) */
+  hrRestStr: string;
+  useKarvonen: boolean;
+};
+
+/** 회원별 localStorage 키 — 비어 있으면 null(저장하지 않음) */
+export function hrSettingsStorageKey(memberId: string | null | undefined): string | null {
+  const id = String(memberId ?? "").trim();
+  if (!id) return null;
+  return `${HR_SETTINGS_STORAGE_PREFIX}:${encodeURIComponent(id)}`;
+}
+
+/** 저장된 JSON 문자열 → 검증된 심박 설정. 없거나 깨졌으면 null(기본값 유지) */
+export function parseStoredHrSettings(raw: string | null | undefined): StoredHrSettings | null {
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    if (!obj || typeof obj !== "object") return null;
+    const hrMaxNum = Number(obj.hrMax);
+    if (!Number.isFinite(hrMaxNum)) return null;
+    const hrMax = clampHrMax(hrMaxNum);
+    const restRaw = obj.hrRest ?? obj.hrRestStr;
+    const restText =
+      typeof restRaw === "number" ? String(restRaw) : typeof restRaw === "string" ? restRaw.trim() : "";
+    const restNum = restText === "" ? null : Number(restText);
+    const hrRestStr =
+      restNum != null && Number.isFinite(restNum) && isValidHrRest(restNum, hrMax)
+        ? String(Math.round(restNum))
+        : "";
+    return {
+      hrMax,
+      hrRestStr,
+      useKarvonen: Boolean(obj.useKarvonen) && hrRestStr !== "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 심박 설정 → localStorage 저장 문자열 */
+export function serializeHrSettings(settings: StoredHrSettings): string {
+  const hrMax = clampHrMax(settings.hrMax);
+  const restText = String(settings.hrRestStr ?? "").trim().slice(0, 6);
+  const restNum = restText === "" ? null : Number(restText);
+  return JSON.stringify({
+    v: 1,
+    hrMax,
+    hrRest: restNum != null && Number.isFinite(restNum) ? restText : "",
+    useKarvonen: Boolean(settings.useKarvonen),
+  });
+}
+
+/** 가민 기록 최고 심박수 → HRmax 슬라이더 범위(HR_MAX_MIN~HR_MAX_MAX) 안일 때만 적용값 반환 */
+export function normalizeGarminMaxHr(value: number | null | undefined): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n);
+  if (rounded < HR_MAX_MIN || rounded > HR_MAX_MAX) return null;
+  return rounded;
+}
+
+/** 코치 팁의 **굵게** 마크업을 걷어 낸 평문 */
+export function plainCoachText(text: string): string {
+  return String(text ?? "")
+    .replace(/\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * 4번 섹션 처방 세션을 카톡·크루방·메모에 붙여넣기 좋은 공유 텍스트로 만든다.
+ *  · [CrewOne 트레이닝 랩] 탭 · 세션 제목 / 기준 HRmax(+ 카르보넨 안정시)
+ *  · 단계 타임라인(심박·페이스 병기) / 총 시간·본훈련 / 핵심 코치 팁 1줄 / 출처 링크
+ */
+export function buildSessionShareText(input: {
+  tab: SessionTabKey;
+  session: TrainingSession;
+  hrMax: number;
+  hrRest?: number | null;
+  useKarvonen?: boolean;
+}): string {
+  const tabDef = getSessionTab(input.tab);
+  const session = input.session;
+  const hrMax = clampHrMax(input.hrMax);
+  const karv = karvonenActive(hrMax, input.hrRest, Boolean(input.useKarvonen));
+  const basis = karv
+    ? `기준: HRmax ${hrMax} bpm + 안정시 ${Math.round(Number(input.hrRest))} bpm (카르보넨 %HRR)`
+    : `기준: HRmax ${hrMax} bpm`;
+  const lines: string[] = [`[CrewOne 트레이닝 랩] ${tabDef.label} · ${session.title}`, basis, ""];
+  for (const b of session.blocks) {
+    const detail = [b.detail, b.paceLabel].filter((v): v is string => Boolean(v && v.trim())).join(" · ");
+    lines.push(`• ${b.name} ${b.timeLabel}${detail ? ` (${detail})` : ""}`);
+  }
+  lines.push("", `총 ${formatMinuteLabel(session.totalMinutes)} · 본훈련 ${session.mainValue}`);
+  const tip = session.coachTips[0] ? plainCoachText(session.coachTips[0]) : "";
+  if (tip) lines.push(`코치 팁: ${tip}`);
+  lines.push("https://crewone.co.kr/pace");
+  return lines.join("\n");
+}

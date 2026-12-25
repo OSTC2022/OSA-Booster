@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { VdotChecklistData, VdotDetailRun } from "@/lib/vdot-detail-data";
 import {
@@ -17,6 +17,7 @@ import {
   buildLactateCurve,
   buildLtRanges,
   buildSessionForTab,
+  buildSessionShareText,
   clampHrMax,
   computeRunIntensity,
   estimateZoneLabel,
@@ -24,23 +25,74 @@ import {
   formatPaceMinSec,
   formatPaceRange,
   getSessionTab,
+  hrSettingsStorageKey,
   isValidHrRest,
   karvonenActive,
+  normalizeGarminMaxHr,
+  parseStoredHrSettings,
+  serializeHrSettings,
   type ChecklistState,
   type LactatePoint,
   type SessionPaces,
   type SessionTabKey,
+  type StoredHrSettings,
 } from "@/lib/vdot-hr-zones";
-import { buildVdotResultFromVdot } from "@/lib/vdot";
+import { buildVdotResultFromVdot, formatRaceTime } from "@/lib/vdot";
 
 export type VdotDetailViewProps = {
+  /** 로그인한 회원 id — localStorage 심박 설정을 계정별로 분리하는 데 쓴다 */
+  memberId: string;
   runs: VdotDetailRun[];
   vdot: number | null;
   vdotHint: string | null;
   checklist: VdotChecklistData;
   defaultRunId: string | null;
   defaultHrMax?: number;
+  /** 본인 가민 기록 중 최고 심박수 — HRmax 1탭 제안용 */
+  garminMaxHr?: number | null;
 };
+
+/** localStorage 는 외부 저장소 — 구독 이벤트 없이 하이드레이션 후 스냅샷만 읽는다 */
+const subscribeHrStorage = () => () => {};
+
+function readStoredHrSettingsRaw(key: string | null): string | null {
+  if (!key) return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** 클립보드 복사 — navigator.clipboard 실패 시 textarea + execCommand (구형·삼성 인터넷 폴백) */
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "0";
+    area.style.left = "0";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 /** 가민 기록이 없는 로그인 회원의 직접 입력 시작값 — 예시값 그대로 두고 거리·시간·심박수를 바로 수정할 수 있다 */
 const SAMPLE_MANUAL_INPUT = { dist: "10.01", min: "46", sec: "13", hr: "121" } as const;
@@ -332,12 +384,14 @@ function LactateChartSvg({
 }
 
 export function VdotDetailView({
+  memberId,
   runs,
   vdot,
   vdotHint,
   checklist,
   defaultRunId,
   defaultHrMax = DEFAULT_HR_MAX,
+  garminMaxHr = null,
 }: VdotDetailViewProps) {
   const initialRun = runs.find((r) => r.id === defaultRunId) ?? runs.find((r) => r.avgHr != null) ?? runs[0] ?? null;
   // 가민 기록이 없는 회원은 「직접 입력」 탭을 기본으로 열고 예시값(10.01km · 46:13 · 121bpm)으로 시작한다
@@ -350,13 +404,65 @@ export function VdotDetailView({
   const [manualSec, setManualSec] = useState<string>(initialRun ? String(initialRun.durationSec % 60) : SAMPLE_MANUAL_INPUT.sec);
   const [manualHr, setManualHr] = useState<string>(initialRun?.avgHr != null ? String(initialRun.avgHr) : SAMPLE_MANUAL_INPUT.hr);
 
-  const [hrMax, setHrMax] = useState<number>(clampHrMax(defaultHrMax));
-  const [hrRestStr, setHrRestStr] = useState<string>("");
-  const [useKarvonen, setUseKarvonen] = useState<boolean>(false);
   // 4번 섹션 E·M·T·I·R 가로 탭 — 기본은 기존 T(역치) 탭
   const [sessionTab, setSessionTab] = useState<SessionTabKey>(DEFAULT_SESSION_TAB);
   const [sessionOptions, setSessionOptions] = useState<Record<SessionTabKey, number>>(
     () => Object.fromEntries(SESSION_TABS.map((t) => [t.key, t.defaultValue])) as Record<SessionTabKey, number>,
+  );
+
+  // 내 심박 설정(HRmax·HRrest·카르보넨) — 회원 id 별 localStorage 에 자동 저장/복원.
+  // · 서버·하이드레이션 첫 렌더는 기본값(175) → 하이드레이션 후 저장값 스냅샷으로 전환(불일치 없음)
+  // · 사용자가 값을 바꾸면 override 에 반영하고 그 자리에서 localStorage 에 저장한다
+  const memberStorageKey = hrSettingsStorageKey(memberId);
+  const storedHrRaw = useSyncExternalStore(
+    subscribeHrStorage,
+    () => readStoredHrSettingsRaw(memberStorageKey),
+    () => null,
+  );
+  const storedHrSettings = useMemo(() => parseStoredHrSettings(storedHrRaw), [storedHrRaw]);
+  const [hrSettingsOverride, setHrSettingsOverride] = useState<StoredHrSettings | null>(null);
+  const hrSettings: StoredHrSettings = hrSettingsOverride ??
+    storedHrSettings ?? { hrMax: clampHrMax(defaultHrMax), hrRestStr: "", useKarvonen: false };
+  const hrMax = hrSettings.hrMax;
+  const hrRestStr = hrSettings.hrRestStr;
+  const useKarvonen = hrSettings.useKarvonen;
+  const persistHrSettings = (next: StoredHrSettings) => {
+    setHrSettingsOverride(next);
+    if (!memberStorageKey) return;
+    try {
+      window.localStorage.setItem(memberStorageKey, serializeHrSettings(next));
+    } catch {
+      // 저장 실패는 무시 — 이번 세션 입력값은 그대로 동작한다
+    }
+  };
+  const handleHrMaxChange = (value: number) => {
+    const nextHrMax = clampHrMax(value);
+    persistHrSettings({
+      hrMax: nextHrMax,
+      hrRestStr,
+      useKarvonen: isValidHrRest(hrRest, nextHrMax) ? useKarvonen : false,
+    });
+  };
+  const handleHrRestChange = (value: string) => {
+    const nextRest = value.trim() === "" ? null : Number(value);
+    persistHrSettings({
+      hrMax,
+      hrRestStr: value,
+      useKarvonen: isValidHrRest(nextRest, hrMax) ? useKarvonen : false,
+    });
+  };
+  const handleKarvonenToggle = () => {
+    persistHrSettings({ hrMax, hrRestStr, useKarvonen: !useKarvonen });
+  };
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const garminMaxHrSuggest = normalizeGarminMaxHr(garminMaxHr);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
   );
 
   const hrRest = hrRestStr.trim() === "" ? null : Number(hrRestStr);
@@ -436,6 +542,36 @@ export function VdotDetailView({
     value: sessionOption,
     paces: sessionPaces,
   });
+
+  // VDOT 예상 완주 기록 4종 (5K · 10K · 하프 · 풀) — 기존 buildVdotResultFromVdot.predictions 재사용
+  const racePredictions = vdotResult
+    ? vdotResult.predictions.map((p) => ({
+        key: p.key,
+        label: p.key === "full" ? "풀" : p.label,
+        time: formatRaceTime(p.seconds),
+      }))
+    : [];
+
+  const handleCopySession = async () => {
+    const text = buildSessionShareText({
+      tab: sessionTab,
+      session,
+      hrMax,
+      hrRest,
+      useKarvonen: karv,
+    });
+    const copied = await copyTextToClipboard(text);
+    setCopyState(copied ? "copied" : "failed");
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopyState("idle");
+      copyTimerRef.current = null;
+    }, 2000);
+  };
+
+  const applyGarminMaxHr = (value: number) => {
+    handleHrMaxChange(value);
+  };
 
   const paceText = activeRun.paceSecPerKm != null ? `${formatPaceMinSec(activeRun.paceSecPerKm)}/km` : "—";
   const durationText = activeRun.durationSec != null ? formatRunDuration(activeRun.durationSec) : "—";
@@ -763,9 +899,7 @@ export function VdotDetailView({
             step={1}
             value={hrMax}
             onChange={(e) => {
-              const next = clampHrMax(Number(e.target.value));
-              setHrMax(next);
-              if (!isValidHrRest(hrRest, next)) setUseKarvonen(false);
+              handleHrMaxChange(Number(e.target.value));
             }}
             className="mt-3 h-2 w-full cursor-pointer accent-blue-600"
           />
@@ -773,6 +907,33 @@ export function VdotDetailView({
             <span>{HR_MAX_MIN}</span>
             <span>{HR_MAX_MAX}</span>
           </div>
+
+          {garminMaxHrSuggest != null ? (
+            <div
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2"
+              data-testid="vdot-garmin-hrmax-box"
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-blue-700">내 가민 기록 최고 심박</div>
+                <div className="text-[10.5px] font-semibold text-slate-500">최근 가민 기록에서 확인된 최고값</div>
+              </div>
+              <button
+                type="button"
+                data-testid="vdot-garmin-hrmax-apply"
+                aria-pressed={hrMax === garminMaxHrSuggest}
+                onClick={() => applyGarminMaxHr(garminMaxHrSuggest)}
+                className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11.5px] font-extrabold tabular-nums transition-colors ${
+                  hrMax === garminMaxHrSuggest
+                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                    : "bg-blue-600 text-white hover:bg-blue-700"
+                }`}
+              >
+                {hrMax === garminMaxHrSuggest
+                  ? `가민 실측 최고 ${garminMaxHrSuggest} bpm 적용됨 ✓`
+                  : `가민 실측 최고 ${garminMaxHrSuggest} bpm 적용`}
+              </button>
+            </div>
+          ) : null}
 
           <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3">
             <div className="flex items-center justify-between gap-2">
@@ -790,9 +951,7 @@ export function VdotDetailView({
                   placeholder="예: 50"
                   value={hrRestStr}
                   onChange={(e) => {
-                    setHrRestStr(e.target.value);
-                    const next = e.target.value.trim() === "" ? null : Number(e.target.value);
-                    if (!isValidHrRest(next, hrMax)) setUseKarvonen(false);
+                    handleHrRestChange(e.target.value);
                   }}
                   className="w-[78px] rounded-lg border border-sky-100 bg-white px-2 py-1.5 text-right text-[13px] font-extrabold tabular-nums text-slate-900 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
                 />
@@ -809,7 +968,7 @@ export function VdotDetailView({
                 aria-checked={karv}
                 disabled={!hrRestValid}
                 data-testid="vdot-karvonen-toggle"
-                onClick={() => setUseKarvonen((v) => !v)}
+                onClick={handleKarvonenToggle}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   karv ? "bg-blue-600 text-white" : "bg-white text-slate-500 ring-1 ring-sky-200"
                 }`}
@@ -879,48 +1038,92 @@ export function VdotDetailView({
 
         {/* VDOT 페이스 매칭 */}
         {vdotResult ? (
-          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-pace-card">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-[13.5px] font-extrabold text-slate-900">VDOT 페이스 (E · M · T · I · R)</h3>
-              <span
-                className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-100"
-                data-testid="vdot-badge"
-              >
-                <span data-testid="vdot-pace-vdot">
-                  VDOT {vdotResult.vdotLabel} · {vdotResult.level}
+          <>
+            <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]" data-testid="vdot-pace-card">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-[13.5px] font-extrabold text-slate-900">VDOT 페이스 (E · M · T · I · R)</h3>
+                <span
+                  className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-100"
+                  data-testid="vdot-badge"
+                >
+                  <span data-testid="vdot-pace-vdot">
+                    VDOT {vdotResult.vdotLabel} · {vdotResult.level}
+                  </span>
                 </span>
-              </span>
+              </div>
+              <div className="mt-3 space-y-2">
+                {paceOrder.map((p) => {
+                  const info = paceMap[p.key];
+                  if (!info) return null;
+                  const range = `${formatPaceRange(info.fast, info.slow)}/km`;
+                  return (
+                    <div key={p.key} className="flex items-center gap-2.5" data-testid={`vdot-pace-row-${p.key}`}>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[11px] font-extrabold text-blue-700">
+                        {p.key}
+                      </span>
+                      <span className="text-[12px] font-extrabold text-slate-800">{p.label}</span>
+                      <span
+                        className="ml-auto shrink-0 text-right text-[12px] font-extrabold tabular-nums text-slate-900"
+                        data-testid={`vdot-pace-value-${p.key}`}
+                      >
+                        {range}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+                심박 구간 옆의 VDOT 페이스는 같은 강도의 짝(회복·유산소→E, 지속주→M, Sub-Threshold·역치→T, 10km·VO₂max→I)으로 맞춰 둔 참고값이야.
+                {vdotHint ? ` ${vdotHint}.` : ""}
+              </p>
             </div>
-            <div className="mt-3 space-y-2">
-              {paceOrder.map((p) => {
-                const info = paceMap[p.key];
-                if (!info) return null;
-                const range = `${formatPaceRange(info.fast, info.slow)}/km`;
-                return (
-                  <div key={p.key} className="flex items-center gap-2.5" data-testid={`vdot-pace-row-${p.key}`}>
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[11px] font-extrabold text-blue-700">
-                      {p.key}
-                    </span>
-                    <span className="text-[12px] font-extrabold text-slate-800">{p.label}</span>
-                    <span
-                      className="ml-auto shrink-0 text-right text-[12px] font-extrabold tabular-nums text-slate-900"
-                      data-testid={`vdot-pace-value-${p.key}`}
+
+            {/* VDOT 예상 완주 기록 — 기존 buildVdotResultFromVdot.predictions 재사용 */}
+            <div
+              className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[var(--shadow-soft)]"
+              data-testid="vdot-race-predictions"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-[13.5px] font-extrabold text-slate-900">VDOT 예상 완주 기록</h3>
+                <span className="shrink-0 text-[11px] font-extrabold text-emerald-700" data-testid="vdot-race-basis">
+                  VDOT {vdotResult.vdotLabel} 기준
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-1.5" data-testid="vdot-race-grid">
+                {racePredictions.map((p) => (
+                  <div
+                    key={p.key}
+                    className="min-w-0 rounded-xl bg-sky-50/70 px-1 py-2 text-center"
+                    data-testid={`vdot-race-pred-${p.key}`}
+                  >
+                    <div className="text-[10.5px] font-bold text-slate-500">{p.label}</div>
+                    <div
+                      className="mt-0.5 whitespace-nowrap text-[13px] font-extrabold leading-tight tracking-tight tabular-nums text-slate-900"
+                      data-testid={`vdot-race-time-${p.key}`}
                     >
-                      {range}
-                    </span>
+                      {p.time}
+                    </div>
                   </div>
-                );
-              })}
+                ))}
+              </div>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
+                충분한 주간 마일리지와 30km 이상 장거리주(LSD)를 소화했을 때의 기준치야. 지구력 베이스가 부족하면 목표 페이스를 5~10초/km 보수적으로 잡아.
+              </p>
             </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-              심박 구간 옆의 VDOT 페이스는 같은 강도의 짝(회복·유산소→E, 지속주→M, Sub-Threshold·역치→T, 10km·VO₂max→I)으로 맞춰 둔 참고값이야.
-              {vdotHint ? ` ${vdotHint}.` : ""}
+          </>
+        ) : (
+          <div
+            className="rounded-2xl border border-dashed border-sky-200 bg-white/60 px-4 py-3"
+            data-testid="vdot-race-predictions-empty"
+          >
+            <div className="text-[12.5px] font-extrabold text-slate-700">VDOT 예상 완주 기록</div>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate-500" data-testid="vdot-race-empty-note">
+              기록을 입력하거나 가민을 연동하면 예상 완주 기록이 계산돼요.
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              가민 러닝 기록이 부족해 VDOT 페이스도 산출하지 못했어. 가민 기록이 쌓이면 E/M/T/I/R 페이스를 나란히 보여 줄게.
             </p>
           </div>
-        ) : (
-          <p className="rounded-2xl border border-dashed border-sky-200 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
-            가민 러닝 기록이 부족해 VDOT 페이스를 산출하지 못했어. 가민 기록이 쌓이면 E/M/T/I/R 페이스를 나란히 보여 줄게.
-          </p>
         )}
       </section>
 
@@ -1044,6 +1247,9 @@ export function VdotDetailView({
         <p className="px-1 text-[12.5px] font-extrabold text-slate-800" data-testid="vdot-session-hrmax-note">
           최대심박수 {hrMax}가 실제 값일 경우에 한정한 구성이야.
         </p>
+        <p className="px-1 text-[11px] leading-snug font-semibold text-slate-400" data-testid="vdot-session-treadmill-note">
+          트레드밀은 기기 속도 숫자보다 심박·호흡·체감 강도(RPE) 기준으로 맞춰.
+        </p>
 
         <div
           id="vdot-session-panel"
@@ -1151,6 +1357,25 @@ export function VdotDetailView({
                 </div>
               ) : null}
             </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-sky-50 pt-3.5">
+            <span className="text-[11px] leading-snug font-semibold text-slate-400">크루방·카톡에 바로 붙여넣기</span>
+            <button
+              type="button"
+              data-testid="vdot-session-copy"
+              onClick={handleCopySession}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-[12px] font-extrabold transition-colors ${
+                copyState === "copied"
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                  : "bg-blue-50 text-blue-700 ring-1 ring-blue-100 hover:bg-blue-100"
+              }`}
+            >
+              {copyState === "copied" ? "복사됨 ✓" : copyState === "failed" ? "복사 실패 · 다시 시도" : "세션 복사"}
+            </button>
+            <span role="status" aria-live="polite" className="sr-only">
+              {copyState === "copied" ? "세션을 클립보드에 복사했어요" : ""}
+            </span>
           </div>
         </div>
 
