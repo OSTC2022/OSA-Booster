@@ -1,9 +1,9 @@
 /**
  * 크루원 투명 PNG 오버레이 스티커 — 순수 Canvas 2D 렌더러 (클라이언트 전용, React 무관)
  *
- *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·배지만 그린다 → 배경 α=0.
+ *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·배지·코스 선만 그린다 → 배경 α=0.
  *  · 사진 위에 얹는 스티커라서 사진·그라데이션 배경을 절대 칠하지 않는다.
- *  · 텍스트 테마(화이트/블랙) × 포인트 컬러(오렌지/블루/라임) × 템플릿 7종.
+ *  · 텍스트 테마(화이트/블랙) × 포인트 컬러(오렌지/블루/라임) × 템플릿 8종.
  *  · 타 브랜드 상표·로고·이름 없이 CREWONE 워드마크만 찍는다.
  */
 
@@ -14,6 +14,7 @@ import {
   STICKER_WIDTH,
   buildStickerViewModel,
   computeSplitLayout,
+  projectStickerRoute,
   stickerAccentById,
   stickerThemeById,
   type StickerAccentId,
@@ -22,7 +23,12 @@ import {
   type StickerTextThemeId,
   type StickerViewModel,
 } from "@/lib/run-sticker";
-import { STICKER_NO_SPLIT_MESSAGE, STICKER_NO_SPLIT_TITLE } from "@/lib/run-sticker";
+import {
+  STICKER_NO_ROUTE_MESSAGE,
+  STICKER_NO_ROUTE_TITLE,
+  STICKER_NO_SPLIT_MESSAGE,
+  STICKER_NO_SPLIT_TITLE,
+} from "@/lib/run-sticker";
 
 export type RunStickerRenderOptions = {
   template: StickerTemplateId;
@@ -445,10 +451,36 @@ function drawRecordCard(d: Draw): void {
   drawBrand(d, y + h - 54, { x: x + w - pad, align: "right", size: 26, color: d.sub });
 }
 
+/* ── 공통: 데이터 없음 안내 박스 ───────────────────────────── */
+
+/** 투명 배경 위 점선 안내 박스 — 스플릿·GPS 코스 공용 */
+function drawNoticeBox(d: Draw, title: string, message: string): void {
+  const { ctx } = d;
+  const cx = d.W / 2;
+  const bx = 90;
+  const by = 740;
+  const bw = 900;
+  const bh = 360;
+  ctx.save();
+  roundRectPath(ctx, bx, by, bw, bh, 44);
+  ctx.fillStyle = d.panel;
+  ctx.fill();
+  ctx.setLineDash([16, 12]);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = d.panelStroke;
+  ctx.stroke();
+  ctx.restore();
+  fillBar(d, cx - 36, by + 74, 72, 10, d.accent);
+  const fit1 = fitSize(ctx, title, 800, 40, d.body, bw - 90, 24);
+  drawText(d, title, cx, by + 182, { font: `800 ${fit1}px ${d.body}`, shadow: false });
+  const fit2 = fitSize(ctx, message, 700, 28, d.body, bw - 90, 18);
+  drawText(d, message, cx, by + 246, { font: `700 ${fit2}px ${d.body}`, color: d.sub, shadow: false });
+  drawBrand(d, 1600);
+}
+
 /* ── 템플릿 6·7: KM Splits · 랩타임 스플릿 ─────────────────── */
 
 function drawSplits(d: Draw, kind: "km" | "lap"): void {
-  const { ctx } = d;
   const cx = d.W / 2;
   const splits = kind === "km" ? d.vm.kmSplits : d.vm.lapSplits;
   const title = kind === "km" ? "KM SPLITS" : "LAP SPLITS";
@@ -463,28 +495,7 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
 
   if (splits.length === 0) {
     // 데이터가 없으면 가짜 숫자를 만들지 않는다 — 안내 상태만 깔끔하게
-    const bx = 120;
-    const by = 760;
-    const bw = 840;
-    const bh = 360;
-    ctx.save();
-    roundRectPath(ctx, bx, by, bw, bh, 44);
-    ctx.fillStyle = d.panel;
-    ctx.fill();
-    ctx.setLineDash([16, 12]);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = d.panelStroke;
-    ctx.stroke();
-    ctx.restore();
-    fillBar(d, cx - 36, by + 74, 72, 10, d.accent);
-
-    const line1 = STICKER_NO_SPLIT_TITLE;
-    const line2 = STICKER_NO_SPLIT_MESSAGE;
-    const fit1 = fitSize(ctx, line1, 800, 40, d.body, bw - 90, 24);
-    drawText(d, line1, cx, by + 182, { font: `800 ${fit1}px ${d.body}`, shadow: false });
-    const fit2 = fitSize(ctx, line2, 700, 28, d.body, bw - 90, 18);
-    drawText(d, line2, cx, by + 246, { font: `700 ${fit2}px ${d.body}`, color: d.sub, shadow: false });
-    drawBrand(d, 1500);
+    drawNoticeBox(d, STICKER_NO_SPLIT_TITLE, STICKER_NO_SPLIT_MESSAGE);
     return;
   }
 
@@ -527,6 +538,91 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
     });
   }
   drawBrand(d, 1672);
+}
+
+/* ── 템플릿 8: GPS 코스 라인 (지도 없이 코스 선만) ─────────── */
+
+/** 코스 선이 놓이는 세로 영역 — 상단 부제(y≈400) 아래 · 하단 CREWONE(y≈1600) 위 */
+const ROUTE_AREA = { x: 110, y: 470, w: 860, h: 980 } as const;
+
+function strokeRoutePath(ctx: Ctx, pts: Array<{ x: number; y: number }>): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+}
+
+function drawRoute(d: Draw): void {
+  const { ctx } = d;
+  const cx = d.W / 2;
+
+  drawText(d, "GPS COURSE", cx, 300, { font: `900 48px ${d.body}`, spacing: 10 });
+  fillBar(d, cx - 70, 330, 140, 10, d.accent);
+  const sub = `${d.vm.distanceText} · ${d.vm.pace} · ${d.vm.dateShort}`;
+  drawText(d, sub, cx, 400, { font: `800 30px ${d.body}`, color: d.sub, spacing: 1 });
+
+  const shape = projectStickerRoute(d.vm.routePoints, ROUTE_AREA);
+  if (!shape) {
+    // 트레드밀·좌표 없는 기록 → 가짜 코스를 만들지 않고 안내 상태만
+    drawNoticeBox(d, STICKER_NO_ROUTE_TITLE, STICKER_NO_ROUTE_MESSAGE);
+    return;
+  }
+
+  const pts = shape.points;
+  // 코스 선이 어떤 사진 위에서도 또렷하게 보이도록 테마 대비 외곽(헤일로)을 먼저 깐다
+  const halo = d.theme === "white" ? "rgba(2,6,23,0.42)" : "rgba(255,255,255,0.92)";
+  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.55)" : "rgba(15,23,42,0.32)";
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = halo;
+  ctx.lineWidth = 34;
+  strokeRoutePath(ctx, pts);
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 5;
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = 18;
+  strokeRoutePath(ctx, pts);
+  ctx.restore();
+
+  // 출발점 — 속이 빈 원(링), 도착점 — 포인트 컬러를 채운 원
+  const start = pts[0];
+  const end = pts[pts.length - 1];
+  ctx.save();
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.strokeStyle = halo;
+  ctx.lineWidth = 28;
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = 12;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.shadowColor = lineShadow;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  fillCircle(ctx, end.x, end.y, 25, halo);
+  fillCircle(ctx, end.x, end.y, 17, d.accent);
+  ctx.restore();
+
+  drawBrand(d, 1600);
 }
 
 /* ── 메인 렌더 ─────────────────────────────────────────────── */
@@ -584,6 +680,9 @@ export function renderRunSticker(canvas: HTMLCanvasElement, options: RunStickerR
       break;
     case "lapSplits":
       drawSplits(d, "lap");
+      break;
+    case "route":
+      drawRoute(d);
       break;
     default:
       drawVertical(d);

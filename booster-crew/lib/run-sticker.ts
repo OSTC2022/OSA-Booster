@@ -19,7 +19,18 @@ export const STICKER_NO_SPLIT_MESSAGE = "앞으로 새로 뛰는 가민 러닝�
 
 export const STICKER_NO_HR_MESSAGE = "이 기록엔 심박 데이터가 없어요";
 
-/* ── 템플릿 7종 ─────────────────────────────────────────────── */
+/** GPS 코스 데이터가 없는 기록(트레드밀·실내 러닝 등) — 캔버스 안내 제목 */
+export const STICKER_NO_ROUTE_TITLE = "이 기록엔 GPS 코스 데이터가 없어요";
+/** 캔버스 보조 문구 · 하단 안내 배너 */
+export const STICKER_NO_ROUTE_MESSAGE = "야외 러닝을 가민으로 뛰면 코스 선이 자동으로 그려져요";
+
+/** [위도, 경도] — 웹훅이 raw_payload.routePoints 에 저장하는 [lat, lng][] 튜플 */
+export type StickerRoutePoint = [number, number];
+
+/** 지도 위에 그릴 최대 경로 점 수 (웹훅 압축 상한과 같음 — 넘치면 균등 리샘플) */
+export const STICKER_ROUTE_MAX_POINTS = 200;
+
+/* ── 템플릿 8종 ─────────────────────────────────────────────── */
 
 export type StickerTemplateId =
   | "vertical"
@@ -28,7 +39,8 @@ export type StickerTemplateId =
   | "withHr"
   | "recordCard"
   | "kmSplits"
-  | "lapSplits";
+  | "lapSplits"
+  | "route";
 
 export type StickerTemplateDef = {
   id: StickerTemplateId;
@@ -37,7 +49,7 @@ export type StickerTemplateDef = {
   sub: string;
 };
 
-/** 스와이프 순서 그대로 — 점 인디케이터(●○○○○○○) 7개 */
+/** 스와이프 순서 그대로 — 점 인디케이터(●○○○○○○○) 8개 */
 export const STICKER_TEMPLATES: readonly StickerTemplateDef[] = [
   { id: "vertical", name: "기본 세로형", sub: "거리 · 페이스 · 시간 + 날짜 + CREWONE" },
   { id: "minimalBar", name: "미니멀 하단 바", sub: "셀카·풍경 사진 아래 얇은 가로 1줄" },
@@ -46,6 +58,7 @@ export const STICKER_TEMPLATES: readonly StickerTemplateDef[] = [
   { id: "recordCard", name: "날짜 · 타입 기록 카드", sub: "날짜 · 활동 유형(러닝/트레드밀) · 핵심 수치" },
   { id: "kmSplits", name: "KM Splits 구간 막대", sub: "실제 1km별 페이스 가로 막대 그래프" },
   { id: "lapSplits", name: "랩타임 스플릿", sub: "실제 워치 랩별 페이스 가로 막대 그래프" },
+  { id: "route", name: "GPS 코스 라인", sub: "지도 없이 뛴 코스 선만 투명하게" },
 ];
 
 export function stickerTemplateById(id: StickerTemplateId): StickerTemplateDef {
@@ -203,6 +216,100 @@ export function extractLapSplits(laps: StickerLap[] | null | undefined): Sticker
   );
 }
 
+/* ── GPS 코스 라인 — raw_payload.routePoints 추출 · 투영 ────── */
+
+function isValidRoutePoint(p: unknown): p is [unknown, unknown] {
+  if (!Array.isArray(p) || p.length < 2) return false;
+  const lat = Number(p[0]);
+  const lng = Number(p[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+/** [lat, lng] 튜플 배열을 검증 · 5자리 반올림(~1m) · 최대 200점으로 균등 리샘플한다 */
+function normalizeRoutePoints(input: unknown): StickerRoutePoint[] {
+  if (!Array.isArray(input)) return [];
+  const valid: StickerRoutePoint[] = [];
+  for (const item of input) {
+    if (!isValidRoutePoint(item)) continue;
+    valid.push([
+      Math.round(Number(item[0]) * 1e5) / 1e5,
+      Math.round(Number(item[1]) * 1e5) / 1e5,
+    ]);
+  }
+  // 점이 2개 미만이면 선을 그릴 수 없다 — 가짜 좌표를 만들지 않는다
+  if (valid.length < 2) return [];
+  if (valid.length <= STICKER_ROUTE_MAX_POINTS) return valid;
+  const out: StickerRoutePoint[] = [];
+  for (let i = 0; i < STICKER_ROUTE_MAX_POINTS; i += 1) {
+    const idx = Math.round((i * (valid.length - 1)) / (STICKER_ROUTE_MAX_POINTS - 1));
+    out.push(valid[idx]);
+  }
+  return out;
+}
+
+/** raw_payload.routePoints → [lat, lng][] (Array.isArray 검증 · 잘못된 점은 버림) */
+export function extractRoutePointsFromRaw(raw: unknown): StickerRoutePoint[] {
+  if (!raw || typeof raw !== "object") return [];
+  return normalizeRoutePoints((raw as Record<string, unknown>).routePoints);
+}
+
+export type StickerRouteBox = { x: number; y: number; w: number; h: number };
+
+export type StickerRouteShape = {
+  /** box 안에 비율 유지로 중앙 배치된 화면 좌표 */
+  points: Array<{ x: number; y: number }>;
+  /** 실제 경로가 차지한 픽셀 폭 · 높이 */
+  width: number;
+  height: number;
+};
+
+/**
+ * 위경도 코스를 box 안에 그대로 투영한다.
+ *  · 경도 1도는 위도에 따라 좁아지므로 cos(평균 위도)로 동서/남북 비율을 보정한다.
+ *  · 위도가 클수록 화면 위(작은 y)로 간다.
+ */
+export function projectStickerRoute(
+  points: readonly StickerRoutePoint[] | null | undefined,
+  box: StickerRouteBox,
+): StickerRouteShape | null {
+  if (!Array.isArray(points) || points.length < 2) return null;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const p of points) {
+    if (!isValidRoutePoint(p)) continue;
+    const lat = Number(p[0]);
+    const lng = Number(p[1]);
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return null;
+
+  const midLat = (minLat + maxLat) / 2;
+  const midLng = (minLng + maxLng) / 2;
+  const cosLat = Math.max(0.01, Math.cos((midLat * Math.PI) / 180));
+  const spanX = (maxLng - minLng) * cosLat;
+  const spanY = maxLat - minLat;
+  const fitW = spanX > 1e-9 ? box.w / spanX : Infinity;
+  const fitH = spanY > 1e-9 ? box.h / spanY : Infinity;
+  const scale = Number.isFinite(Math.min(fitW, fitH)) ? Math.min(fitW, fitH) : 0;
+  const width = spanX * scale;
+  const height = spanY * scale;
+  const left = box.x + (box.w - width) / 2;
+  const top = box.y + (box.h - height) / 2;
+  const out = points
+    .filter((p): p is StickerRoutePoint => isValidRoutePoint(p))
+    .map((p) => ({
+      x: left + (Number(p[1]) - midLng) * cosLat * scale + width / 2,
+      y: top + (midLat - Number(p[0])) * scale + height / 2,
+    }));
+  return { points: out, width, height };
+}
+
 /* ── 심박 훈련 존 배지 (HRmax 비율 기준, /pace 7구간과 같은 경계) ── */
 
 export type StickerZoneDef = {
@@ -352,6 +459,8 @@ export type StickerRunRecord = {
   activityLabel: string;
   source: "garmin" | "manual" | "suunto" | "coros";
   laps: StickerLap[];
+  /** 가민 활동 상세 웹훅이 저장한 GPS 코스 [lat, lng][] (없으면 빈 배열) */
+  routePoints: StickerRoutePoint[];
 };
 
 export type StickerRecordInput = {
@@ -366,6 +475,7 @@ export type StickerRecordInput = {
   activityRaw?: string | null;
   source?: string | null;
   laps?: StickerLap[] | null;
+  routePoints?: StickerRoutePoint[] | null;
 };
 
 function validHr(v: number | null | undefined): number | null {
@@ -404,6 +514,7 @@ export function buildStickerRecord(input: StickerRecordInput): StickerRunRecord 
     activityLabel: label,
     source,
     laps: Array.isArray(input.laps) ? input.laps : [],
+    routePoints: normalizeRoutePoints(input.routePoints),
   };
 }
 
@@ -437,6 +548,9 @@ export type StickerViewModel = {
   hasKmSplits: boolean;
   hasLapSplits: boolean;
   hasHr: boolean;
+  /** GPS 코스 [lat, lng][] */
+  routePoints: StickerRoutePoint[];
+  hasRoute: boolean;
 };
 
 export function buildStickerViewModel(
@@ -470,6 +584,8 @@ export function buildStickerViewModel(
     hasKmSplits: kmSplits.length > 0,
     hasLapSplits: lapSplits.length > 0,
     hasHr: record.avgHr != null,
+    routePoints: record.routePoints,
+    hasRoute: record.routePoints.length >= 2,
   };
 }
 
@@ -536,10 +652,11 @@ export function computeSplitLayout(rowCount: number, opts?: { hasOverflow?: bool
 /** 템플릿이 데이터 부족으로 안내 상태를 그려야 할 때의 문구 (없으면 null) */
 export function stickerTemplateNotice(
   templateId: StickerTemplateId,
-  vm: Pick<StickerViewModel, "kmSplits" | "lapSplits" | "hasHr">,
+  vm: Pick<StickerViewModel, "kmSplits" | "lapSplits" | "hasHr" | "hasRoute">,
 ): string | null {
   if (templateId === "kmSplits" && vm.kmSplits.length === 0) return STICKER_NO_SPLIT_MESSAGE;
   if (templateId === "lapSplits" && vm.lapSplits.length === 0) return STICKER_NO_SPLIT_MESSAGE;
   if (templateId === "withHr" && !vm.hasHr) return STICKER_NO_HR_MESSAGE;
+  if (templateId === "route" && !vm.hasRoute) return STICKER_NO_ROUTE_MESSAGE;
   return null;
 }

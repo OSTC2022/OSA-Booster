@@ -27,6 +27,32 @@ const CHECKER_STYLE: React.CSSProperties = {
   backgroundPosition: "0 0,0 9px,9px -9px,-9px 0",
 };
 
+const SLIDE_COUNT = STICKER_TEMPLATES.length;
+
+type CarouselSlide = {
+  key: string;
+  template: (typeof STICKER_TEMPLATES)[number];
+  isClone: boolean;
+};
+
+/**
+ * 무한 순환 캐러셀 — [마지막 복제, 1..8 실제, 첫 복제] 10장.
+ *  · 1번에서 왼쪽(‹ · 오른쪽으로 당기기) → 0번 자리(마지막 복제)를 보여 주고, 스냅이 멈추면 실제 8번으로 순간 이동.
+ *  · 8번에서 오른쪽(› · 왼쪽으로 밀기) → 9번 자리(첫 복제)를 보여 주고, 실제 1번으로 순간 이동.
+ */
+const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
+  { key: "clone-last", template: STICKER_TEMPLATES[SLIDE_COUNT - 1], isClone: true },
+  ...STICKER_TEMPLATES.map((t) => ({ key: t.id, template: t, isClone: false })),
+  { key: "clone-first", template: STICKER_TEMPLATES[0], isClone: true },
+];
+
+/** 캐러셀 위치(0=마지막 복제 · 1..8=실제 · 9=첫 복제) → 템플릿 번호(0..7) */
+function toLogicalIndex(slidePos: number): number {
+  if (slidePos < 1) return SLIDE_COUNT - 1;
+  if (slidePos > SLIDE_COUNT) return 0;
+  return slidePos - 1;
+}
+
 function triggerDownload(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -41,8 +67,8 @@ function triggerDownload(blob: Blob, fileName: string): void {
 /**
  * 크루원 투명 PNG 오버레이 스티커 공유 모달 (순수 클라이언트 Canvas · 추가 비용 0)
  *
- *  · 인스타 스토리 9:16(1080×1920) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
- *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○) 템플릿 7종.
+ *  · 1080×1920(인스타 스토리 9:16) — 실제 저장·복사 PNG 는 완전 투명 배경(α=0).
+ *  · 체크보드 미리보기 + 좌우 스와이프 캐러셀 + 하단 점 인디케이터(●○○○○○○○) 템플릿 8종 — 양 끝은 무한 순환(1↔8).
  *  · 텍스트 테마(화이트/블랙) · 포인트 컬러(블루/오렌지/라임 · 기본 블루).
  *  · 다운로드 · 이미지 클립보드 복사 · Web Share 시트(미지원 시 다운로드 폴백).
  *  · createPortal(document.body) → 스크롤 위치와 무관하게 화면 정중앙 고정.
@@ -60,13 +86,18 @@ export function RunStickerModal({
   memberName?: string;
   onClose: () => void;
 }) {
-  const [index, setIndex] = useState(0);
+  // 캐러셀 위치 — 1..8 이 실제 템플릿, 0·9 는 양 끝 복제 슬라이드 (열릴 때 항상 1번에서 시작)
+  const [slidePos, setSlidePos] = useState(1);
   const [theme, setTheme] = useState<StickerTextThemeId>("white");
   const [accent, setAccent] = useState<StickerAccentId>(STICKER_DEFAULT_ACCENT);
   const [busy, setBusy] = useState<null | "download" | "copy" | "share">(null);
   const [message, setMessage] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+  const slidePosRef = useRef(1);
+  const pendingTargetRef = useRef<number | null>(null);
+  const wrapTimerRef = useRef<number | null>(null);
+  const index = toLogicalIndex(slidePos);
 
   // 모달은 부모가 key(기록 id)로 다시 마운트하므로 열릴 때마다 첫 템플릿부터 시작한다
   // (열림 상태에서 setState 하는 effect 없이 초기화)
@@ -91,46 +122,156 @@ export function RunStickerModal({
     [record, hrMax],
   );
 
-  // 활성 템플릿 ±1 슬라이드만 그린다 (7장 전체 렌더 부담 최소화)
+  // 활성 템플릿 ±1 슬라이드 + 복제에서 실제로 넘어갈 자리만 그린다 (8장 전체 렌더 부담 최소화)
   useEffect(() => {
     if (!open || !record) return;
-    for (let i = Math.max(0, index - 1); i <= Math.min(STICKER_TEMPLATES.length - 1, index + 1); i += 1) {
+    const logical = toLogicalIndex(slidePos);
+    const targets = new Set<number>([slidePos - 1, slidePos, slidePos + 1, logical + 1]);
+    for (const i of targets) {
+      if (i < 0 || i > SLIDE_COUNT + 1) continue;
       const canvas = canvasRefs.current[i];
       if (!canvas) continue;
       renderRunSticker(canvas, {
-        template: STICKER_TEMPLATES[i].id,
+        template: CAROUSEL_SLIDES[i].template.id,
         theme,
         accent,
         record,
         hrMax: hrMax ?? 175,
       });
     }
-  }, [open, record, index, theme, accent, hrMax]);
+  }, [open, record, slidePos, theme, accent, hrMax]);
 
-  const goTo = useCallback((next: number) => {
-    const clamped = Math.max(0, Math.min(STICKER_TEMPLATES.length - 1, next));
-    setIndex(clamped);
-    setMessage(null);
+  // 열릴 때 0번(마지막 복제)이 아니라 실제 1번 슬라이드에 맞춰 시작
+  useEffect(() => {
+    if (!open) return;
+    slidePosRef.current = 1;
+    pendingTargetRef.current = null;
+    const align = () => {
+      const el = scrollerRef.current;
+      if (el && el.clientWidth > 0) el.scrollLeft = el.clientWidth;
+    };
+    align();
+    const raf = window.requestAnimationFrame(align);
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  // 창 너비가 바뀌면 현재 슬라이드 위치를 유지하도록 다시 맞춘다
+  useEffect(() => {
+    if (!open) return;
+    const onResize = () => {
+      const el = scrollerRef.current;
+      if (el && el.clientWidth > 0) el.scrollLeft = slidePosRef.current * el.clientWidth;
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (wrapTimerRef.current != null) window.clearTimeout(wrapTimerRef.current);
+    };
+  }, [open]);
+
+  // 버튼·점 이동 — 중간 스크롤 값이 점·템플릿 이름을 깜빡이지 않게 목표에 닿기 전에는 무시한다
+  const scrollToPos = useCallback((pos: number, smooth: boolean) => {
     const el = scrollerRef.current;
-    if (!el) return;
-    const left = clamped * el.clientWidth;
-    if (typeof el.scrollTo === "function") el.scrollTo({ left, behavior: "smooth" });
-    else el.scrollLeft = left;
+    if (!el || el.clientWidth <= 0) return;
+    slidePosRef.current = pos;
+    setSlidePos(pos);
+    if (!smooth) {
+      pendingTargetRef.current = null;
+      el.scrollLeft = pos * el.clientWidth;
+      return;
+    }
+    pendingTargetRef.current = pos;
+    if (typeof el.scrollTo === "function") el.scrollTo({ left: pos * el.clientWidth, behavior: "smooth" });
+    else el.scrollLeft = pos * el.clientWidth;
+    window.setTimeout(() => {
+      if (pendingTargetRef.current === pos) pendingTargetRef.current = null;
+    }, 900);
+  }, []);
+
+  // 양 끝 복제 슬라이드(0=마지막 복제 · 9=첫 복제)에서 멈추면 소리 없이 진짜 슬라이드로 순간 이동
+  const snapToReal = useCallback((pos: number) => {
+    const el = scrollerRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    if (pos !== 0 && pos !== SLIDE_COUNT + 1) return;
+    const real = pos === 0 ? SLIDE_COUNT : 1;
+    pendingTargetRef.current = null;
+    el.scrollLeft = real * el.clientWidth;
+    slidePosRef.current = real;
+    setSlidePos(real);
   }, []);
 
   const onScroll = useCallback(() => {
     const el = scrollerRef.current;
     if (!el || el.clientWidth <= 0) return;
-    const next = Math.max(
-      0,
-      Math.min(STICKER_TEMPLATES.length - 1, Math.round(el.scrollLeft / el.clientWidth)),
-    );
-    setIndex((prev) => (prev === next ? prev : next));
+    const pos = Math.max(0, Math.min(SLIDE_COUNT + 1, Math.round(el.scrollLeft / el.clientWidth)));
+    if (pendingTargetRef.current != null && pos !== pendingTargetRef.current) return;
+    pendingTargetRef.current = null;
+    slidePosRef.current = pos;
+    setSlidePos((prev) => (prev === pos ? prev : pos));
+    if (wrapTimerRef.current != null) window.clearTimeout(wrapTimerRef.current);
+    if (pos === 0 || pos === SLIDE_COUNT + 1) {
+      // 터치 드래그 중에는 건드리지 않고, 스냅이 멈춘 뒤에만 복제 → 실제 슬라이드로 순간 이동
+      wrapTimerRef.current = window.setTimeout(() => {
+        const e2 = scrollerRef.current;
+        if (!e2 || e2.clientWidth <= 0) return;
+        if (Math.round(e2.scrollLeft / e2.clientWidth) !== pos) return;
+        snapToReal(pos);
+      }, 150);
+    }
+  }, [snapToReal]);
+
+  // 사용자가 직접 드래그를 시작하면 진행 중이던 프로그램 이동·복제 정리 예약을 물린다
+  const onCarouselInteract = useCallback(() => {
+    if (wrapTimerRef.current != null) {
+      window.clearTimeout(wrapTimerRef.current);
+      wrapTimerRef.current = null;
+    }
+    pendingTargetRef.current = null;
   }, []);
+
+  /** 복제 자리(0·9)에 머무는 중이면 먼저 실제 자리로 조용히 옮기고 그 위치를 돌려준다 */
+  const settleClone = useCallback((): number => {
+    const cur = slidePosRef.current;
+    if (cur >= 1 && cur <= SLIDE_COUNT) return cur;
+    const real = cur < 1 ? SLIDE_COUNT : 1;
+    const el = scrollerRef.current;
+    if (el && el.clientWidth > 0) el.scrollLeft = real * el.clientWidth;
+    slidePosRef.current = real;
+    setSlidePos(real);
+    return real;
+  }, []);
+
+  const goTo = useCallback(
+    (next: number) => {
+      const target = Math.max(0, Math.min(SLIDE_COUNT - 1, next));
+      setMessage(null);
+      const cur = settleClone();
+      // 현재 위치에서 가장 가까운 자리로 — 1 ↔ 8 도 옆의 복제 슬라이드를 거쳐 한 칸만 넘는다
+      const candidates = [target + 1];
+      if (target === SLIDE_COUNT - 1) candidates.push(0);
+      if (target === 0) candidates.push(SLIDE_COUNT + 1);
+      let best = candidates[0];
+      for (const c of candidates) {
+        if (Math.abs(c - cur) < Math.abs(best - cur)) best = c;
+      }
+      scrollToPos(best, true);
+    },
+    [scrollToPos, settleClone],
+  );
+
+  const goStep = useCallback(
+    (dir: -1 | 1) => {
+      setMessage(null);
+      const cur = settleClone();
+      const target = Math.max(0, Math.min(SLIDE_COUNT + 1, cur + dir));
+      scrollToPos(target, true);
+    },
+    [scrollToPos, settleClone],
+  );
 
   const buildBlob = useCallback(async (): Promise<{ blob: Blob; fileName: string } | null> => {
     if (!record) return null;
-    const canvas = canvasRefs.current[index];
+    const canvas = canvasRefs.current[index + 1];
     if (!canvas) return null;
     // 화면에 덜 그려진 슬라이드여도 내보내기 직전에 현재 옵션으로 한 번 더 그린다
     renderRunSticker(canvas, {
@@ -245,7 +386,7 @@ export function RunStickerModal({
               📸 스티커 공유
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug font-semibold text-slate-500">
-              사진 위에 얹는 투명 PNG · 좌우로 넘겨 템플릿 7종을 골라요
+              사진 위에 얹는 투명 PNG · 좌우로 넘겨 템플릿 8종을 골라요
             </p>
           </div>
           <button
@@ -264,41 +405,46 @@ export function RunStickerModal({
           <div
             ref={scrollerRef}
             onScroll={onScroll}
+            onTouchStart={onCarouselInteract}
+            onPointerDown={onCarouselInteract}
             data-testid="sticker-carousel"
             className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl"
           >
-            {STICKER_TEMPLATES.map((t, i) => (
-              <div
-                key={t.id}
-                data-testid={`sticker-slide-${t.id}`}
-                className="w-full shrink-0 snap-center px-0.5"
-              >
+            {CAROUSEL_SLIDES.map((s, i) => {
+              const t = s.template;
+              return (
                 <div
-                  className="relative mx-auto aspect-[9/16] w-full max-w-[282px] overflow-hidden rounded-2xl ring-1 ring-slate-200"
-                  style={CHECKER_STYLE}
-                  data-testid={`sticker-preview-${t.id}`}
+                  key={`${s.key}-${i}`}
+                  data-testid={s.isClone ? `sticker-clone-slide-${t.id}` : `sticker-slide-${t.id}`}
+                  className="w-full shrink-0 snap-center px-0.5"
                 >
-                  <canvas
-                    ref={(el) => {
-                      canvasRefs.current[i] = el;
-                    }}
-                    width={STICKER_WIDTH}
-                    height={STICKER_HEIGHT}
-                    className="block h-full w-full"
-                    data-testid={`sticker-canvas-${t.id}`}
-                    aria-label={`${t.name} 투명 스티커 미리보기`}
-                  />
+                  <div
+                    className="relative mx-auto aspect-[9/16] w-full max-w-[282px] overflow-hidden rounded-2xl ring-1 ring-slate-200"
+                    style={CHECKER_STYLE}
+                    data-testid={s.isClone ? `sticker-clone-preview-${t.id}` : `sticker-preview-${t.id}`}
+                  >
+                    <canvas
+                      ref={(el) => {
+                        canvasRefs.current[i] = el;
+                      }}
+                      width={STICKER_WIDTH}
+                      height={STICKER_HEIGHT}
+                      className="block h-full w-full"
+                      data-testid={s.isClone ? `sticker-clone-canvas-${t.id}` : `sticker-canvas-${t.id}`}
+                      aria-label={`${t.name} 투명 스티커 미리보기`}
+                      aria-hidden={s.isClone ? true : undefined}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <button
             type="button"
             data-testid="sticker-prev"
             aria-label="이전 템플릿"
-            disabled={index === 0}
-            onClick={() => goTo(index - 1)}
-            className="absolute top-1/2 left-0.5 -translate-y-1/2 rounded-full border border-sky-100 bg-white/90 px-2 py-1 text-[16px] leading-none font-bold text-blue-700 shadow-sm disabled:opacity-30"
+            onClick={() => goStep(-1)}
+            className="absolute top-1/2 left-0.5 -translate-y-1/2 rounded-full border border-sky-100 bg-white/90 px-2 py-1 text-[16px] leading-none font-bold text-blue-700 shadow-sm"
           >
             ‹
           </button>
@@ -306,15 +452,14 @@ export function RunStickerModal({
             type="button"
             data-testid="sticker-next"
             aria-label="다음 템플릿"
-            disabled={index === STICKER_TEMPLATES.length - 1}
-            onClick={() => goTo(index + 1)}
-            className="absolute top-1/2 right-0.5 -translate-y-1/2 rounded-full border border-sky-100 bg-white/90 px-2 py-1 text-[16px] leading-none font-bold text-blue-700 shadow-sm disabled:opacity-30"
+            onClick={() => goStep(1)}
+            className="absolute top-1/2 right-0.5 -translate-y-1/2 rounded-full border border-sky-100 bg-white/90 px-2 py-1 text-[16px] leading-none font-bold text-blue-700 shadow-sm"
           >
             ›
           </button>
         </div>
 
-        {/* 하단 점 인디케이터 ●○○○○○○ */}
+        {/* 하단 점 인디케이터 ●○○○○○○○ */}
         <div className="mt-2 flex items-center justify-center gap-1.5" data-testid="sticker-dots">
           {STICKER_TEMPLATES.map((t, i) => (
             <button
@@ -333,7 +478,7 @@ export function RunStickerModal({
 
         <div className="mt-1.5 text-center">
           <div className="text-[12.5px] font-extrabold text-slate-800" data-testid="sticker-template-name">
-            {index + 1}/7 · {active.name}
+            {index + 1}/8 · {active.name}
           </div>
           <div className="text-[11px] font-semibold text-slate-500">{active.sub}</div>
           {notice ? (

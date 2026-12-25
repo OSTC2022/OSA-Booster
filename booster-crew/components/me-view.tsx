@@ -21,7 +21,7 @@ import {
   categoryLabel,
 } from "@/lib/rules";
 import { buildShareRecord, type ShareLap, type ShareRecord } from "@/lib/share-card";
-import { buildStickerRecord } from "@/lib/run-sticker";
+import { buildStickerRecord, type StickerRoutePoint } from "@/lib/run-sticker";
 import {
   GARMIN_BACKFILL_TONE_CLASS,
   garminBackfillStatusInfo,
@@ -36,6 +36,8 @@ export type MyRecord = CrewMileageLogRow & {
   max_hr?: number | null;
   /** 가민 raw_payload 에서 추출한 랩타임(없으면 빈 배열) */
   laps?: ShareLap[] | null;
+  /** 가민 raw_payload.routePoints — GPS 코스 [lat, lng][] (없으면 빈 배열) */
+  route_points?: StickerRoutePoint[] | null;
 };
 
 export type MyMarathonItem = {
@@ -291,6 +293,7 @@ export function MeView({
       activityRaw: r.activity_type ?? "",
       source: r.source ?? null,
       laps: r.laps ?? [],
+      routePoints: r.route_points ?? [],
     });
   }, [records, stickerRecordId]);
 

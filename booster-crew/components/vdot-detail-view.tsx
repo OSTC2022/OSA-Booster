@@ -499,6 +499,7 @@ export function VdotDetailView({
             maxHr: garminRun.maxHr,
             activityLabel: garminRun.activityLabel,
             laps: garminRun.laps ?? [],
+            routePoints: garminRun.routePoints ?? [],
           })
         : null,
     [garminRun],

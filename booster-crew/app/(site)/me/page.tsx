@@ -10,6 +10,7 @@ import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
 import { resolveReturnTo } from "@/lib/return-to";
 import { extractAvgHrFromRaw, extractLapsFromRaw, extractMaxHrFromRaw, type ShareLap } from "@/lib/share-card";
+import { extractRoutePointsFromRaw } from "@/lib/run-sticker";
 import { buildMemberStats } from "@/lib/stats";
 import { loadVdotGarminLogs } from "@/lib/garmin-vdot-source";
 import { getSuuntoConfig } from "@/lib/suunto";
@@ -295,6 +296,7 @@ export default async function MePage({
         avg_hr: extractAvgHrFromRaw(raw_payload),
         max_hr: extractMaxHrFromRaw(raw_payload),
         laps,
+        route_points: extractRoutePointsFromRaw(raw_payload),
       };
     },
   );
