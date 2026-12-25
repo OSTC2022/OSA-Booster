@@ -68,11 +68,11 @@ export type StickerTemplateDef = {
 
 /** 스와이프 순서 그대로 — 점 인디케이터(●○○○○○○○○) 9개 */
 export const STICKER_TEMPLATES: readonly StickerTemplateDef[] = [
-  { id: "vertical", name: "기본 세로형", sub: "거리 · 페이스 · 시간 + 날짜 + CREWONE" },
+  { id: "vertical", name: "기본 세로형", sub: "한쪽에 얹는 거리 · 페이스 · 시간 미니멀 스택" },
   { id: "minimalBar", name: "미니멀 하단 바", sub: "셀카·풍경 사진 아래 얇은 가로 1줄" },
-  { id: "heroNumber", name: "큰 숫자 히어로", sub: "초대형 km 숫자 포스터형" },
-  { id: "withHr", name: "심박 · 강도 포함", sub: "거리 · 페이스 · 시간 + 평균 심박 + 훈련 존 배지" },
-  { id: "recordCard", name: "날짜 · 타입 기록 카드", sub: "날짜 · 활동 유형(러닝/트레드밀) · 핵심 수치" },
+  { id: "heroNumber", name: "큰 숫자 히어로", sub: "거리 숫자 하나만 감성적으로" },
+  { id: "withHr", name: "심박 · 강도 포함", sub: "거리 · 페이스 · 시간 + 심박 · 케이던스 · 칼로리" },
+  { id: "recordCard", name: "날짜 · 타입 기록 카드", sub: "날짜 · 활동 유형 · 핵심 수치 (얇은 구분선)" },
   { id: "kmSplits", name: "KM Splits 구간 막대", sub: "실제 1km별 페이스 가로 막대 그래프" },
   { id: "lapSplits", name: "랩타임 스플릿", sub: "실제 워치 랩별 페이스 가로 막대 그래프" },
   { id: "route", name: "GPS 코스 라인", sub: "지도 없이 뛴 코스 선만 투명하게" },
@@ -988,10 +988,11 @@ export function computeSplitLayout(rowCount: number, opts?: { hasOverflow?: bool
   const hasOverflow = Boolean(opts?.hasOverflow);
   const areaBottom = hasOverflow ? STICKER_SPLIT_AREA_BOTTOM_OVERFLOW : STICKER_SPLIT_AREA_BOTTOM;
   const rowH = Math.min(STICKER_SPLIT_MAX_ROW_STEP, Math.floor((areaBottom - STICKER_SPLIT_AREA_TOP) / count));
-  const barH = Math.max(16, Math.min(38, rowH - 22));
-  const fontFloor = Math.max(24, rowH - 22);
-  const labelSize = Math.min(34, fontFloor);
-  const paceSize = Math.min(34, fontFloor);
+  // 미니멀 리디자인 — 두꺼운 막대 대신 얇은 막대(≈20px)와 넉넉한 여백, 글자는 단정한 30px
+  const barH = Math.max(10, Math.min(20, rowH - 36));
+  const fontFloor = Math.max(22, rowH - 24);
+  const labelSize = Math.min(30, fontFloor);
+  const paceSize = Math.min(30, fontFloor);
   const blockH = rowH * count;
   const centered = Math.round(STICKER_SPLIT_CENTER_Y - blockH / 2);
   const startY = Math.max(STICKER_SPLIT_AREA_TOP, Math.min(areaBottom - blockH, centered));

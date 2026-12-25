@@ -1,8 +1,10 @@
 /**
  * 크루원 투명 PNG 오버레이 스티커 — 순수 Canvas 2D 렌더러 (클라이언트 전용, React 무관)
  *
- *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·배지·코스 선만 그린다 → 배경 α=0.
+ *  · 1080×1920(인스타 스토리 9:16) 캔버스를 완전히 지우고(clearRect) 글자·막대·코스 선만 그린다 → 배경 α=0.
  *  · 사진 위에 얹는 스티커라서 사진·그라데이션 배경을 절대 칠하지 않는다.
+ *  · 디자인: 사진이 주인공 — 거대한 제목·무거운 유리 박스·굵은 알약 배지 없이
+ *    작은 대문자 라벨 + 또렷한 수치 + 얇은 포인트 라인만 조용히 한쪽에 얹는 미니멀 스타일.
  *  · 예외: 9번 「지도 + 기록 카드」(mapPoster)는 사진 위 스티커가 아니라 그 자체로 완성된 포스터 —
  *    OpenStreetMap 무료 표준 타일을 1080×1920 전체에 합성한다(화이트 글자=다크 지도 필터 · 블랙 글자=라이트 지도 ·
  *    타일 실패 시 테마 그라데이션 + 미세 격자로 자동 폴백).
@@ -79,6 +81,37 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
   ctx.closePath();
 }
 
+/** 테마 글자색의 투명도 버전 — 라벨·구분선용 */
+function alphaFg(d: Draw, a: number): string {
+  return d.theme === "white" ? `rgba(255,255,255,${a})` : `rgba(15,23,42,${a})`;
+}
+
+function tracked(ctx: Ctx, spacing: number, fn: () => void): void {
+  const c = ctx as Ctx & { letterSpacing?: string };
+  const prev = c.letterSpacing;
+  c.letterSpacing = `${spacing}px`;
+  try {
+    fn();
+  } finally {
+    c.letterSpacing = prev ?? "0px";
+  }
+}
+
+function measure(ctx: Ctx, text: string, font: string, spacing = 0): number {
+  let w = 0;
+  ctx.save();
+  ctx.font = font;
+  if (spacing) {
+    tracked(ctx, spacing, () => {
+      w = ctx.measureText(text).width;
+    });
+  } else {
+    w = ctx.measureText(text).width;
+  }
+  ctx.restore();
+  return w;
+}
+
 function fitSize(
   ctx: Ctx,
   text: string,
@@ -97,17 +130,6 @@ function fitSize(
   }
   ctx.restore();
   return size;
-}
-
-function tracked(ctx: Ctx, spacing: number, fn: () => void): void {
-  const c = ctx as Ctx & { letterSpacing?: string };
-  const prev = c.letterSpacing;
-  c.letterSpacing = `${spacing}px`;
-  try {
-    fn();
-  } finally {
-    c.letterSpacing = prev ?? "0px";
-  }
 }
 
 const bodyFontCache = new WeakMap<Ctx, string>();
@@ -129,20 +151,22 @@ type TextOpts = {
   baseline?: CanvasTextBaseline;
   spacing?: number;
   shadow?: boolean;
+  alpha?: number;
 };
 
 /** 테마 그림자(어두운 사진=검정, 밝은 사진=흰색)가 붙은 글자 — 폭을 돌려준다 */
 function drawText(d: Draw, text: string, x: number, y: number, opts: TextOpts): number {
   const { ctx } = d;
   ctx.save();
+  if (opts.alpha != null) ctx.globalAlpha *= opts.alpha;
   ctx.font = opts.font;
   ctx.textAlign = opts.align ?? "center";
   ctx.textBaseline = opts.baseline ?? "alphabetic";
   ctx.fillStyle = opts.color ?? d.fg;
   if (opts.shadow !== false) {
     ctx.shadowColor = d.shadow;
-    ctx.shadowBlur = d.theme === "white" ? 22 : 16;
-    ctx.shadowOffsetY = d.theme === "white" ? 5 : 0;
+    ctx.shadowBlur = d.theme === "white" ? 16 : 12;
+    ctx.shadowOffsetY = d.theme === "white" ? 3 : 0;
   }
   let width = 0;
   if (opts.spacing) {
@@ -158,11 +182,29 @@ function drawText(d: Draw, text: string, x: number, y: number, opts: TextOpts): 
   return width;
 }
 
-function fillBar(d: Draw, x: number, y: number, w: number, h: number, color: string, alpha = 1): void {
+/** 작은 대문자 라벨 (DISTANCE · PACE · TIME) — 넉넉한 자간 · 옅은 투명도 */
+function drawLabel(
+  d: Draw,
+  text: string,
+  x: number,
+  y: number,
+  opts?: { size?: number; align?: CanvasTextAlign; alpha?: number; spacing?: number; shadow?: boolean },
+): void {
+  const size = opts?.size ?? 24;
+  drawText(d, text, x, y, {
+    font: `600 ${size}px ${d.body}`,
+    color: alphaFg(d, opts?.alpha ?? 0.7),
+    align: opts?.align ?? "left",
+    spacing: opts?.spacing ?? Math.round(size * 0.2),
+    shadow: opts?.shadow ?? true,
+  });
+}
+
+function fillBar(d: Draw, x: number, y: number, w: number, h: number, color: string, alpha = 1, r?: number): void {
   const { ctx } = d;
   ctx.save();
   ctx.globalAlpha = alpha;
-  roundRectPath(ctx, x, y, w, h, h / 2);
+  roundRectPath(ctx, x, y, w, h, r ?? h / 2);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
@@ -177,321 +219,381 @@ function fillCircle(ctx: Ctx, cx: number, cy: number, r: number, color: string):
   ctx.restore();
 }
 
-function drawPill(
-  d: Draw,
-  text: string,
-  cx: number,
-  cy: number,
-  opts: { font: string; fill: string; color: string; h?: number; padX?: number; stroke?: string },
-): number {
+/** 얇은 구분선 (1px hairline 느낌) */
+function hairline(d: Draw, x1: number, x2: number, y: number, alpha = 0.26, width = 2): void {
   const { ctx } = d;
-  const h = opts.h ?? 58;
-  const padX = opts.padX ?? 30;
   ctx.save();
-  ctx.font = opts.font;
-  const textW = ctx.measureText(text).width;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = d.theme === "white" ? "#FFFFFF" : "#0F172A";
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x1, y);
+  ctx.lineTo(x2, y);
+  ctx.stroke();
   ctx.restore();
-  const w = Math.min(d.W - 80, textW + padX * 2);
-  ctx.save();
-  roundRectPath(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
-  ctx.fillStyle = opts.fill;
-  ctx.fill();
-  if (opts.stroke) {
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = opts.stroke;
-    ctx.stroke();
-  }
-  ctx.font = opts.font;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = opts.color;
-  ctx.fillText(text, cx, cy + 2);
-  ctx.restore();
-  return w;
 }
 
-function drawBrand(d: Draw, y: number, opts?: { x?: number; align?: CanvasTextAlign; color?: string; size?: number }): void {
+/** 포인트 컬러 짧은 강조선 — 절제된 유일한 장식 */
+function accentDash(d: Draw, cx: number, y: number, w = 48, h = 4, alpha = 0.95): void {
+  fillBar(d, cx - w / 2, y, w, h, d.accent, alpha);
+}
+
+/** 아주 작고 절제된 브랜드 마크 */
+function drawBrand(
+  d: Draw,
+  y: number,
+  opts?: { x?: number; align?: CanvasTextAlign; size?: number; alpha?: number; shadow?: boolean },
+): void {
+  const size = opts?.size ?? 24;
   drawText(d, STICKER_BRAND, opts?.x ?? d.W / 2, y, {
-    font: `800 ${opts?.size ?? 34}px ${d.body}`,
-    color: opts?.color ?? d.sub,
+    font: `600 ${size}px ${d.body}`,
+    color: alphaFg(d, opts?.alpha ?? 0.6),
     align: opts?.align ?? "center",
-    spacing: 12,
+    spacing: Math.round(size * 0.32),
+    shadow: opts?.shadow ?? true,
   });
 }
 
-/** 초대형 거리 숫자 + km 단위 — 한 줄 가운데 정렬, 폭에 맞춰 자동 축소 */
-function drawDistanceHero(d: Draw, baseline: number, baseSize: number, unitSize: number, maxWidth: number): void {
+/** 거리 숫자 + 작은 km 단위 — 한 줄, 폭에 맞춰 숫자 크기 자동 축소 */
+function drawDistanceValue(
+  d: Draw,
+  x: number,
+  baseline: number,
+  opts: {
+    valueSize: number;
+    unitSize: number;
+    align: "left" | "center";
+    maxWidth?: number;
+    weight?: number;
+    alpha?: number;
+  },
+): number {
   const { ctx } = d;
   const value = d.vm.distance;
   const unit = "km";
-  ctx.save();
-  ctx.font = `800 ${unitSize}px ${d.body}`;
-  const unitW = ctx.measureText(unit).width;
-  ctx.restore();
-  const gap = Math.round(unitSize * 0.28);
-  const size = fitSize(ctx, value, 900, baseSize, d.body, maxWidth - unitW - gap, 56);
-  ctx.save();
-  ctx.font = `900 ${size}px ${d.body}`;
-  const valueW = ctx.measureText(value).width;
-  ctx.restore();
+  const weight = opts.weight ?? 700;
+  const unitW = measure(ctx, unit, `500 ${opts.unitSize}px ${d.body}`);
+  const gap = Math.round(opts.valueSize * 0.1);
+  const maxValueW = (opts.maxWidth ?? 880) - unitW - gap;
+  const size = fitSize(ctx, value, weight, opts.valueSize, d.body, maxValueW, 40);
+  const valueW = measure(ctx, value, `${weight} ${size}px ${d.body}`);
   const total = valueW + gap + unitW;
-  const startX = d.W / 2 - total / 2;
-  drawText(d, value, startX, baseline, { font: `900 ${size}px ${d.body}`, align: "left" });
-  drawText(d, unit, startX + valueW + gap, baseline, { font: `800 ${unitSize}px ${d.body}`, align: "left" });
+  const startX = opts.align === "center" ? x - total / 2 : x;
+  drawText(d, value, startX, baseline, {
+    font: `${weight} ${size}px ${d.body}`,
+    align: "left",
+    alpha: opts.alpha,
+  });
+  drawText(d, unit, startX + valueW + gap, baseline, {
+    font: `500 ${opts.unitSize}px ${d.body}`,
+    color: alphaFg(d, 0.82),
+    align: "left",
+    alpha: opts.alpha,
+  });
+  return total;
 }
 
-/* ── 템플릿 1: 기본 세로형 ─────────────────────────────────── */
+type InlineItem = { text: string; weight: number; size: number; color: string; spacing?: number };
+
+/** "16.25 km · 5'21"/km · 1:27:03" 처럼 가운뎃점으로 이어지는 한 줄 — 가운데 정렬 */
+function drawInlineRow(
+  d: Draw,
+  items: InlineItem[],
+  cx: number,
+  baseline: number,
+  opts?: { gap?: number; maxW?: number; shadow?: boolean; dotAlpha?: number },
+): void {
+  const { ctx } = d;
+  const maxW = opts?.maxW ?? 900;
+  const shadow = opts?.shadow ?? true;
+  const widths = items.map((it) =>
+    measure(ctx, it.text, `${it.weight} ${it.size}px ${d.body}`, it.spacing ?? 0),
+  );
+  const dotSize = Math.round(Math.max(...items.map((i) => i.size)) * 0.56);
+  const dotW = measure(ctx, "·", `600 ${dotSize}px ${d.body}`);
+  let gap = opts?.gap ?? 20;
+  const total = () => widths.reduce((a, b) => a + b, 0) + Math.max(0, items.length - 1) * (dotW + gap * 2);
+  while (total() > maxW && gap > 4) gap -= 2;
+  let x = cx - total() / 2;
+  items.forEach((it, i) => {
+    if (i > 0) {
+      drawText(d, "·", x + gap + dotW / 2, baseline, {
+        font: `600 ${dotSize}px ${d.body}`,
+        color: alphaFg(d, opts?.dotAlpha ?? 0.45),
+        shadow,
+      });
+      x += dotW + gap * 2;
+    }
+    drawText(d, it.text, x, baseline, {
+      font: `${it.weight} ${it.size}px ${d.body}`,
+      color: it.color,
+      align: "left",
+      spacing: it.spacing ?? 0,
+      shadow,
+    });
+    x += widths[i];
+  });
+}
+
+/** 데이터 없음 안내 — 무거운 점선 박스 없이 조용한 문구만 */
+function drawQuietNotice(d: Draw, title: string, message: string): void {
+  const { ctx } = d;
+  const cx = d.W / 2;
+  accentDash(d, cx, 946, 48, 4);
+  const fit1 = fitSize(ctx, title, 600, 34, d.body, 880, 22);
+  drawText(d, title, cx, 1026, { font: `600 ${fit1}px ${d.body}`, spacing: 8 });
+  const fit2 = fitSize(ctx, message, 500, 26, d.body, 880, 18);
+  drawText(d, message, cx, 1082, { font: `500 ${fit2}px ${d.body}`, color: alphaFg(d, 0.72) });
+  drawBrand(d, 1690);
+}
+
+/* ── 템플릿 1: 기본 세로형 (좌측 하단 미니멀 스택) ─────────────── */
 
 function drawVertical(d: Draw): void {
-  const cx = d.W / 2;
-  drawText(d, `${d.vm.dateDot} · ${d.vm.activityLabel}`, cx, 744, {
-    font: `800 30px ${d.body}`,
-    color: d.sub,
-    spacing: 2,
+  const x = 96;
+  const date = d.vm.dateDot;
+  drawText(d, date, x, 884, {
+    font: `500 26px ${d.body}`,
+    color: alphaFg(d, 0.72),
+    align: "left",
+    spacing: 3,
   });
-  drawDistanceHero(d, 1000, 250, 64, 900);
-  fillBar(d, cx - 60, 1034, 120, 12, d.accent);
 
-  drawText(d, "PACE", cx - 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
-  drawText(d, d.vm.paceText, cx - 192, 1196, { font: `900 52px ${d.body}` });
-  drawText(d, "TIME", cx + 192, 1128, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
-  drawText(d, d.vm.clock, cx + 192, 1196, { font: `900 52px ${d.body}` });
+  drawLabel(d, "DISTANCE", x, 952);
+  drawDistanceValue(d, x, 1074, { valueSize: 116, unitSize: 44, align: "left", maxWidth: 760 });
 
-  drawBrand(d, 1500);
+  accentDash(d, x + 28, 1116, 56, 4);
+
+  drawLabel(d, "PACE", x, 1200);
+  drawText(d, d.vm.paceText, x, 1268, { font: `600 58px ${d.body}`, align: "left" });
+
+  drawLabel(d, "TIME", x, 1352);
+  drawText(d, d.vm.clock, x, 1420, { font: `600 58px ${d.body}`, align: "left" });
+
+  drawBrand(d, 1520, { x, align: "left" });
 }
 
-/* ── 템플릿 2: 미니멀 하단 바 ──────────────────────────────── */
+/* ── 템플릿 2: 미니멀 하단 바 (초슬림 1줄 스트립 · 판 없음) ──── */
 
 function drawMinimalBar(d: Draw): void {
   const { ctx } = d;
-  const x = 54;
-  const y = 1528;
-  const w = 972;
-  const h = 120;
-  ctx.save();
-  ctx.shadowColor = d.theme === "white" ? "rgba(2,6,23,0.35)" : "rgba(2,6,23,0.18)";
-  ctx.shadowBlur = 26;
-  ctx.shadowOffsetY = 8;
-  roundRectPath(ctx, x, y, w, h, h / 2);
-  ctx.fillStyle = d.panel;
-  ctx.fill();
-  ctx.restore();
+  const cx = d.W / 2;
 
-  fillCircle(ctx, x + 58, y + h / 2, 11, d.accent);
+  accentDash(d, cx, 1492, 40, 4, 0.95);
 
-  const main = `${d.vm.distanceText} · ${d.vm.pace} · ${d.vm.clock}`;
-  const brandLeft = x + w - 46 - 176;
-  const maxMainW = Math.max(200, brandLeft - (x + 88) - 18);
-  const size = fitSize(ctx, main, 900, 40, d.body, maxMainW, 22);
-  drawText(d, main, x + 88, y + h / 2 + 1, {
-    font: `900 ${size}px ${d.body}`,
-    align: "left",
-    baseline: "middle",
-    shadow: false,
+  const items: Array<{ label: string; value: string }> = [
+    { label: "DISTANCE", value: d.vm.distanceText },
+    { label: "PACE", value: d.vm.paceText },
+    { label: "TIME", value: d.vm.clock },
+  ];
+  let valueSize = 46;
+  const labelFont = (s: number) => `600 ${Math.round(s * 0.44)}px ${d.body}`;
+  const valueFont = (s: number) => `600 ${s}px ${d.body}`;
+  const sepW = 2;
+  const padX = 34;
+  const measureRow = (s: number) => {
+    let total = 0;
+    for (const it of items) {
+      const wv = measure(ctx, it.value, valueFont(s));
+      const wl = measure(ctx, it.label, labelFont(s), Math.round(s * 0.1));
+      total += Math.max(wv, wl) + padX * 2;
+    }
+    return total + sepW * (items.length - 1);
+  };
+  while (measureRow(valueSize) > 920 && valueSize > 26) valueSize -= 2;
+  const widths = items.map((it) =>
+    Math.max(measure(ctx, it.value, valueFont(valueSize)), measure(ctx, it.label, labelFont(valueSize), Math.round(valueSize * 0.1))) +
+    padX * 2,
+  );
+  const total = widths.reduce((a, b) => a + b, 0) + sepW * (items.length - 1);
+  let x = cx - total / 2;
+  items.forEach((it, i) => {
+    const colCx = x + widths[i] / 2;
+    drawText(d, it.label, colCx, 1552, {
+      font: labelFont(valueSize),
+      color: alphaFg(d, 0.68),
+      spacing: Math.round(valueSize * 0.1),
+    });
+    const vsize = fitSize(ctx, it.value, 600, valueSize, d.body, widths[i] - padX * 2, 24);
+    drawText(d, it.value, colCx, 1614, { font: `600 ${vsize}px ${d.body}` });
+    x += widths[i];
+    if (i < items.length - 1) {
+      const sx = x + sepW / 2;
+      d.ctx.save();
+      d.ctx.globalAlpha = 0.28;
+      d.ctx.strokeStyle = d.theme === "white" ? "#FFFFFF" : "#0F172A";
+      d.ctx.lineWidth = sepW;
+      d.ctx.beginPath();
+      d.ctx.moveTo(sx, 1538);
+      d.ctx.lineTo(sx, 1616);
+      d.ctx.stroke();
+      d.ctx.restore();
+      x += sepW;
+    }
   });
-  drawText(d, STICKER_BRAND, x + w - 46, y + h / 2 + 1, {
-    font: `800 22px ${d.body}`,
-    color: d.sub,
-    align: "right",
-    baseline: "middle",
-    spacing: 5,
-    shadow: false,
-  });
+
+  drawBrand(d, 1688, { size: 22, alpha: 0.58 });
 }
 
-/* ── 템플릿 3: 큰 숫자 히어로 ──────────────────────────────── */
+/* ── 템플릿 3: 큰 숫자 히어로 (거리 하나만 감성적으로) ───────── */
 
 function drawHeroNumber(d: Draw): void {
   const cx = d.W / 2;
-  drawText(d, d.vm.dateDot, cx, 620, { font: `800 32px ${d.body}`, color: d.sub, spacing: 4 });
-  drawDistanceHero(d, 1040, 420, 96, 940);
-  fillBar(d, cx - 80, 1082, 160, 14, d.accent);
-  drawText(d, `PACE ${d.vm.paceText} · ${d.vm.clock}`, cx, 1190, { font: `800 46px ${d.body}` });
-  drawText(d, d.vm.activityLabel, cx, 1256, { font: `700 30px ${d.body}`, color: d.sub, spacing: 2 });
-  drawBrand(d, 1500);
+  drawDistanceValue(d, cx, 1016, {
+    valueSize: 310,
+    unitSize: 72,
+    align: "center",
+    maxWidth: 940,
+    weight: 700,
+  });
+  accentDash(d, cx, 1068, 64, 5, 0.95);
+  const sub = `${d.vm.paceText} · ${d.vm.clock}`;
+  drawText(d, sub, cx, 1150, {
+    font: `500 44px ${d.body}`,
+    color: alphaFg(d, 0.92),
+    spacing: 1.5,
+  });
+  drawBrand(d, 1690, { alpha: 0.56 });
 }
 
-/* ── 템플릿 4: 심박 · 강도 포함 ─────────────────────────────── */
+/* ── 템플릿 4: 심박 · 강도 포함 (알약 배지 없이 얇은 라인·텍스트) ── */
 
 function drawWithHr(d: Draw): void {
   const { ctx } = d;
-  const cx = d.W / 2;
-  drawText(d, `${d.vm.dateDot} · ${d.vm.activityLabel}`, cx, 620, {
-    font: `800 30px ${d.body}`,
-    color: d.sub,
-    spacing: 2,
+  const x = 96;
+
+  drawText(d, d.vm.dateDot, x, 704, {
+    font: `500 26px ${d.body}`,
+    color: alphaFg(d, 0.72),
+    align: "left",
+    spacing: 3,
   });
-  drawDistanceHero(d, 872, 220, 60, 900);
-  fillBar(d, cx - 54, 906, 108, 12, d.accent);
+  drawLabel(d, "DISTANCE", x, 768);
+  drawDistanceValue(d, x, 884, { valueSize: 104, unitSize: 40, align: "left", maxWidth: 760 });
+  accentDash(d, x + 28, 924, 56, 4);
 
-  drawText(d, "PACE", cx - 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
-  drawText(d, d.vm.paceText, cx - 192, 1062, { font: `900 52px ${d.body}` });
-  drawText(d, "TIME", cx + 192, 996, { font: `700 26px ${d.body}`, color: d.sub, spacing: 3 });
-  drawText(d, d.vm.clock, cx + 192, 1062, { font: `900 52px ${d.body}` });
+  for (const col of [
+    { label: "PACE", value: d.vm.paceText, cx: x },
+    { label: "TIME", value: d.vm.clock, cx: 520 },
+  ]) {
+    drawLabel(d, col.label, col.cx, 1006);
+    const size = fitSize(ctx, col.value, 600, 54, d.body, 380, 30);
+    drawText(d, col.value, col.cx, 1068, { font: `600 ${size}px ${d.body}`, align: "left" });
+  }
 
+  hairline(d, x, d.W - x, 1110, 0.24);
+
+  let y = 1172;
   if (d.vm.zone && d.vm.avgHrText) {
-    drawPill(d, `${d.vm.zone.label} · ${d.vm.zone.percent}%`, cx, 1176, {
-      font: `800 30px ${d.body}`,
-      fill: d.accent,
-      color: d.onAccent,
-      h: 62,
-      padX: 34,
+    const zoneText = `${d.vm.zone.label} · ${d.vm.zone.percent}%`;
+    fillCircle(ctx, x + 8, y - 10, 7, d.accent);
+    drawText(d, zoneText, x + 30, y, {
+      font: `600 28px ${d.body}`,
+      align: "left",
+      spacing: 2.5,
     });
     const hrLine = d.vm.maxHrText
       ? `AVG HR ${d.vm.avgHrText} · ${d.vm.maxHrText}`
       : `AVG HR ${d.vm.avgHrText}`;
-    drawText(d, hrLine, cx, 1256, { font: `800 34px ${d.body}` });
-  } else {
-    drawPill(d, STICKER_CANVAS_NO_HR_TITLE, cx, 1196, {
-      font: `800 30px ${d.body}`,
-      fill: d.panel,
-      color: d.fg,
-      h: 62,
-      padX: 34,
-      stroke: d.panelStroke,
+    drawText(d, hrLine, x, y + 54, {
+      font: `500 29px ${d.body}`,
+      color: alphaFg(d, 0.86),
+      align: "left",
     });
+    y += 108;
+  } else {
+    drawText(d, STICKER_CANVAS_NO_HR_TITLE, x, y, {
+      font: `600 28px ${d.body}`,
+      color: alphaFg(d, 0.8),
+      align: "left",
+      spacing: 4,
+    });
+    y += 54;
   }
-  // 케이던스 · 칼로리 · ↑오르막 / ↓내리막 — 값이 있는 것만 깔끔하게 한 줄 (트레드밀에서도 표시)
   if (d.vm.extraChips.length > 0) {
     const extra = d.vm.extraChips.join(" · ");
-    const extraSize = fitSize(ctx, extra, 700, 30, d.body, 920, 20);
-    drawText(d, extra, cx, 1326, { font: `700 ${extraSize}px ${d.body}`, color: d.sub });
+    const extraSize = fitSize(ctx, extra, 500, 28, d.body, d.W - x * 2, 18);
+    drawText(d, extra, x, y, {
+      font: `500 ${extraSize}px ${d.body}`,
+      color: alphaFg(d, 0.7),
+      align: "left",
+    });
+    y += 54;
   }
-  drawBrand(d, 1500);
+
+  drawBrand(d, Math.max(y + 70, 1460), { x, align: "left" });
 }
 
-/* ── 템플릿 5: 날짜 · 타입 기록 카드 ──────────────────────── */
+/* ── 템플릿 5: 날짜 · 타입 기록 블록 (판 없이 hairline 으로만) ── */
 
 function drawRecordCard(d: Draw): void {
   const { ctx } = d;
-  const x = 84;
-  const y = 556;
-  const w = 912;
-  const h = 760;
-  const r = 56;
+  const x = 96;
+  const right = d.W - x;
 
-  ctx.save();
-  ctx.shadowColor = d.theme === "white" ? "rgba(2,6,23,0.35)" : "rgba(2,6,23,0.18)";
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 10;
-  roundRectPath(ctx, x, y, w, h, r);
-  ctx.fillStyle = d.panel;
-  ctx.fill();
-  ctx.restore();
-  ctx.save();
-  roundRectPath(ctx, x, y, w, h, r);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = d.panelStroke;
-  ctx.stroke();
-  ctx.restore();
-
-  const pad = 58;
-
-  // 큰 날짜 12.22 + 요일
-  const dateSize = 96;
-  drawText(d, d.vm.monthDay, x + pad, y + 152, {
-    font: `900 ${dateSize}px ${d.body}`,
+  // 연도 · 날짜 · 요일
+  const year = /^(\d{4})/.exec(d.vm.dateDot)?.[1] ?? "";
+  if (year) {
+    drawLabel(d, year, x, 724, { size: 24, alpha: 0.64, spacing: 5 });
+  }
+  drawText(d, d.vm.monthDay, x, 806, {
+    font: `600 76px ${d.body}`,
     align: "left",
-    shadow: false,
   });
-  ctx.save();
-  ctx.font = `900 ${dateSize}px ${d.body}`;
-  const dateW = ctx.measureText(d.vm.monthDay).width;
-  ctx.restore();
-  drawText(d, d.vm.weekdayFullEn, x + pad + dateW + 22, y + 144, {
-    font: `800 40px ${d.body}`,
-    color: d.sub,
+  const mw = measure(ctx, d.vm.monthDay, `600 76px ${d.body}`);
+  drawText(d, d.vm.weekdayFullEn, x + mw + 22, 800, {
+    font: `600 26px ${d.body}`,
+    color: alphaFg(d, 0.72),
     align: "left",
-    shadow: false,
+    spacing: 7,
+  });
+  // 활동 유형 — 배지 없이 조용한 대문자 텍스트
+  const actSize = fitSize(ctx, d.vm.activityLabel, 600, 26, d.body, 360, 16);
+  drawText(d, d.vm.activityLabel, right, 760, {
+    font: `600 ${actSize}px ${d.body}`,
+    color: alphaFg(d, 0.88),
+    align: "right",
+    spacing: 6,
   });
 
-  // 활동 유형 배지 (러닝/트레드밀)
-  const pillFont = `800 28px ${d.body}`;
-  ctx.save();
-  ctx.font = pillFont;
-  const pillW = Math.min(430, ctx.measureText(d.vm.activityLabel).width + 52);
-  ctx.restore();
-  drawPill(d, d.vm.activityLabel, x + w - pad - pillW / 2, y + 98, {
-    font: pillFont,
-    fill: d.accent,
-    color: d.onAccent,
-    h: 52,
-    padX: 26,
-  });
+  hairline(d, x, right, 848, 0.3);
 
-  // 구분선
-  ctx.save();
-  ctx.strokeStyle = d.panelStroke;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.75;
-  ctx.beginPath();
-  ctx.moveTo(x + pad, y + 230);
-  ctx.lineTo(x + w - pad, y + 230);
-  ctx.stroke();
-  ctx.restore();
-
-  // 핵심 수치 3칸
-  const cols: { label: string; value: string; dx: number; maxW: number }[] = [
-    { label: "DISTANCE", value: d.vm.distanceText, dx: 0, maxW: 280 },
-    { label: "PACE", value: d.vm.paceText, dx: 292, maxW: 250 },
-    { label: "TIME", value: d.vm.clock, dx: 566, maxW: 230 },
+  const cols: Array<{ label: string; value: string; cx: number; maxW: number }> = [
+    { label: "DISTANCE", value: d.vm.distanceText, cx: x, maxW: 320 },
+    { label: "PACE", value: d.vm.paceText, cx: 456, maxW: 260 },
+    { label: "TIME", value: d.vm.clock, cx: 742, maxW: 250 },
   ];
   for (const c of cols) {
-    drawText(d, c.label, x + pad + c.dx, y + 320, {
-      font: `700 26px ${d.body}`,
-      color: d.sub,
-      align: "left",
-      spacing: 2,
-      shadow: false,
-    });
-    const size = fitSize(ctx, c.value, 900, 52, d.body, c.maxW, 26);
-    drawText(d, c.value, x + pad + c.dx, y + 396, {
-      font: `900 ${size}px ${d.body}`,
-      align: "left",
-      shadow: false,
-    });
+    drawLabel(d, c.label, c.cx, 912, { size: 22, alpha: 0.66, spacing: 4.5 });
+    const size = fitSize(ctx, c.value, 600, 54, d.body, c.maxW, 28);
+    drawText(d, c.value, c.cx, 984, { font: `600 ${size}px ${d.body}`, align: "left" });
   }
 
+  let y = 1048;
   if (d.vm.hasHr && d.vm.avgHrText) {
     const hrLine = d.vm.maxHrText
       ? `AVG HR ${d.vm.avgHrText} · ${d.vm.maxHrText}`
       : `AVG HR ${d.vm.avgHrText}`;
-    drawText(d, hrLine, x + pad, y + 506, {
-      font: `800 30px ${d.body}`,
-      color: d.sub,
+    drawText(d, hrLine, x, y, {
+      font: `500 27px ${d.body}`,
+      color: alphaFg(d, 0.82),
       align: "left",
-      shadow: false,
     });
+    y += 50;
+  }
+  if (d.vm.extraChips.length > 0) {
+    const extra = d.vm.extraChips.join(" · ");
+    const extraSize = fitSize(ctx, extra, 500, 26, d.body, right - x, 18);
+    drawText(d, extra, x, y, {
+      font: `500 ${extraSize}px ${d.body}`,
+      color: alphaFg(d, 0.68),
+      align: "left",
+    });
+    y += 50;
   }
 
-  drawBrand(d, y + h - 54, { x: x + w - pad, align: "right", size: 26, color: d.sub });
-}
-
-/* ── 공통: 데이터 없음 안내 박스 ───────────────────────────── */
-
-/** 투명 배경 위 점선 안내 박스 — 스플릿·GPS 코스 공용 */
-function drawNoticeBox(d: Draw, title: string, message: string): void {
-  const { ctx } = d;
-  const cx = d.W / 2;
-  const bx = 90;
-  const by = 740;
-  const bw = 900;
-  const bh = 360;
-  ctx.save();
-  roundRectPath(ctx, bx, by, bw, bh, 44);
-  ctx.fillStyle = d.panel;
-  ctx.fill();
-  ctx.setLineDash([16, 12]);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = d.panelStroke;
-  ctx.stroke();
-  ctx.restore();
-  fillBar(d, cx - 36, by + 74, 72, 10, d.accent);
-  const fit1 = fitSize(ctx, title, 800, 40, d.body, bw - 90, 24);
-  drawText(d, title, cx, by + 182, { font: `800 ${fit1}px ${d.body}`, shadow: false });
-  const fit2 = fitSize(ctx, message, 700, 28, d.body, bw - 90, 18);
-  drawText(d, message, cx, by + 246, { font: `700 ${fit2}px ${d.body}`, color: d.sub, shadow: false });
-  drawBrand(d, 1600);
+  hairline(d, x, right, y + 14, 0.18);
+  drawBrand(d, y + 86, { x, align: "left", size: 22, alpha: 0.6 });
 }
 
 /* ── 템플릿 6·7: KM Splits · 랩타임 스플릿 ─────────────────── */
@@ -501,47 +603,54 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
   const splits = kind === "km" ? d.vm.kmSplits : d.vm.lapSplits;
   const title = kind === "km" ? "KM SPLITS" : "LAP SPLITS";
 
-  drawText(d, title, cx, 300, { font: `900 48px ${d.body}`, spacing: 10 });
-  fillBar(d, cx - 70, 330, 140, 10, d.accent);
+  drawText(d, title, cx, 296, {
+    font: `600 30px ${d.body}`,
+    color: alphaFg(d, 0.9),
+    spacing: 12,
+  });
+  accentDash(d, cx, 326, 44, 4, 0.95);
   const sub =
     kind === "km"
       ? `${d.vm.distanceText} · ${d.vm.dateShort} · ${d.vm.activityLabel}`
       : `${splits.length > 0 ? `${splits.length} LAPS` : "LAPS"} · ${d.vm.distanceText} · ${d.vm.dateShort}`;
-  drawText(d, sub, cx, 400, { font: `800 30px ${d.body}`, color: d.sub, spacing: 1 });
+  drawText(d, sub, cx, 384, {
+    font: `500 24px ${d.body}`,
+    color: alphaFg(d, 0.68),
+    spacing: 2,
+  });
 
   if (splits.length === 0) {
     // 데이터가 없으면 가짜 숫자를 만들지 않는다 — 안내 상태만 깔끔하게
-    drawNoticeBox(d, STICKER_CANVAS_NO_SPLIT_TITLE, STICKER_CANVAS_NO_SPLIT_SUB);
+    drawQuietNotice(d, STICKER_CANVAS_NO_SPLIT_TITLE, STICKER_CANVAS_NO_SPLIT_SUB);
     return;
   }
 
   const shown = splits.length > STICKER_SPLIT_MAX_ROWS ? splits.slice(0, STICKER_SPLIT_MAX_ROWS) : splits;
-  // 막대 간격을 좁혀(행 피치 ≈33% 축소) 블록 전체를 제목과 로고 사이 세로 중앙에 모은다
   const hasOverflow = splits.length > STICKER_SPLIT_MAX_ROWS;
   const layout = computeSplitLayout(shown.length, { hasOverflow });
   const { rowH, barH, labelSize, paceSize, startY, overflowNoteY } = layout;
   const barX = 236;
   const barMaxW = 584; // 236 → 820
-  const trackColor = d.theme === "white" ? "#FFFFFF" : "#0F172A";
+  const paceX = 1012;
 
   shown.forEach((s, i) => {
     const cy = startY + i * rowH + rowH / 2;
     const isPartial = s.isPartial;
-    // 행 라벨 (1 · 1랩)
-    drawText(d, s.label, barX - 34, cy + 2, {
-      font: `800 ${labelSize}px ${d.body}`,
-      color: isPartial ? d.sub : d.fg,
+    // 행 라벨 (1 · LAP 1)
+    drawText(d, s.label, barX - 32, cy + 1, {
+      font: `500 ${labelSize}px ${d.body}`,
+      color: alphaFg(d, isPartial ? 0.5 : 0.78),
       align: "right",
       baseline: "middle",
     });
-    // 트랙 + 막대
-    fillBar(d, barX, cy - barH / 2, barMaxW, barH, trackColor, d.theme === "white" ? 0.16 : 0.12);
-    fillBar(d, barX, cy - barH / 2, Math.max(barH, (barMaxW * s.barPct) / 100), barH, d.accent, isPartial ? 0.62 : 1);
+    // 얇은 막대 — 트랙·박스 없이 포인트 컬러 막대만
+    const barW = Math.max(barH, (barMaxW * s.barPct) / 100);
+    fillBar(d, barX, cy - barH / 2, barW, barH, d.accent, isPartial ? 0.42 : 0.94, barH / 2);
     // 페이스
     const paceStr = isPartial ? `${s.paceLabel} · ${s.distanceKm}km` : s.paceLabel;
-    drawText(d, paceStr, 1012, cy + 2, {
-      font: `800 ${paceSize}px ${d.body}`,
-      color: isPartial ? d.sub : d.fg,
+    drawText(d, paceStr, paceX, cy + 1, {
+      font: `600 ${paceSize}px ${d.body}`,
+      color: alphaFg(d, isPartial ? 0.55 : 0.94),
       align: "right",
       baseline: "middle",
     });
@@ -549,17 +658,17 @@ function drawSplits(d: Draw, kind: "km" | "lap"): void {
 
   if (hasOverflow && overflowNoteY != null) {
     drawText(d, `… +${splits.length - STICKER_SPLIT_MAX_ROWS} LAPS`, cx, overflowNoteY, {
-      font: `700 26px ${d.body}`,
-      color: d.sub,
+      font: `500 24px ${d.body}`,
+      color: alphaFg(d, 0.62),
     });
   }
-  drawBrand(d, 1672);
+  drawBrand(d, 1690, { alpha: 0.56 });
 }
 
 /* ── 템플릿 8: GPS 코스 라인 (지도 없이 코스 선만) ─────────── */
 
-/** 코스 선이 놓이는 세로 영역 — 상단 부제(y≈400) 아래 · 하단 CREWONE(y≈1600) 위 */
-const ROUTE_AREA = { x: 110, y: 470, w: 860, h: 980 } as const;
+/** 코스 선이 놓이는 세로 영역 */
+const ROUTE_AREA = { x: 120, y: 360, w: 840, h: 900 } as const;
 
 function strokeRoutePath(ctx: Ctx, pts: Array<{ x: number; y: number }>): void {
   ctx.beginPath();
@@ -570,31 +679,25 @@ function strokeRoutePath(ctx: Ctx, pts: Array<{ x: number; y: number }>): void {
 
 function drawRoute(d: Draw): void {
   const { ctx } = d;
-  const cx = d.W / 2;
-
-  drawText(d, "GPS COURSE", cx, 300, { font: `900 48px ${d.body}`, spacing: 10 });
-  fillBar(d, cx - 70, 330, 140, 10, d.accent);
-  const sub = `${d.vm.distanceText} · ${d.vm.pace} · ${d.vm.dateShort}`;
-  drawText(d, sub, cx, 400, { font: `800 30px ${d.body}`, color: d.sub, spacing: 1 });
 
   const shape = projectStickerRoute(d.vm.routePoints, ROUTE_AREA);
   if (!shape) {
     // 트레드밀·좌표 없는 기록 → 가짜 코스를 만들지 않고 안내 상태만
-    drawNoticeBox(d, STICKER_CANVAS_NO_ROUTE_TITLE, STICKER_CANVAS_NO_ROUTE_SUB);
+    drawQuietNotice(d, STICKER_CANVAS_NO_ROUTE_TITLE, STICKER_CANVAS_NO_ROUTE_SUB);
     return;
   }
 
   const pts = shape.points;
-  // 코스 선이 어떤 사진 위에서도 또렷하게 보이도록 테마 대비 외곽(헤일로)을 먼저 깐다
-  const halo = d.theme === "white" ? "rgba(2,6,23,0.42)" : "rgba(255,255,255,0.92)";
-  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.55)" : "rgba(15,23,42,0.32)";
+  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.42)" : "rgba(15,23,42,0.28)";
+  const halo = d.theme === "white" ? "rgba(2,6,23,0.34)" : "rgba(255,255,255,0.9)";
 
+  // 얇고 유려한 코스 선 — 과한 네온 글로우 없이 아주 얇은 헤일로만
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.globalAlpha = 0.9;
+  ctx.globalAlpha = 0.55;
   ctx.strokeStyle = halo;
-  ctx.lineWidth = 34;
+  ctx.lineWidth = 19;
   strokeRoutePath(ctx, pts);
   ctx.restore();
 
@@ -602,43 +705,53 @@ function drawRoute(d: Draw): void {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 5;
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
   ctx.strokeStyle = d.accent;
-  ctx.lineWidth = 18;
+  ctx.lineWidth = 11;
   strokeRoutePath(ctx, pts);
   ctx.restore();
 
-  // 출발점 — 속이 빈 원(링), 도착점 — 포인트 컬러를 채운 원
+  // 출발점 — 작은 빈 링 · 도착점 — 작은 점
   const start = pts[0];
   const end = pts[pts.length - 1];
   ctx.save();
-  ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
   ctx.beginPath();
-  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.arc(start.x, start.y, 12, 0, Math.PI * 2);
   ctx.strokeStyle = halo;
-  ctx.lineWidth = 28;
+  ctx.lineWidth = 9;
   ctx.stroke();
-  ctx.restore();
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
   ctx.strokeStyle = d.accent;
-  ctx.lineWidth = 12;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.restore();
 
   ctx.save();
   ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
-  fillCircle(ctx, end.x, end.y, 25, halo);
-  fillCircle(ctx, end.x, end.y, 17, d.accent);
+  ctx.shadowBlur = 8;
+  fillCircle(ctx, end.x, end.y, 11, halo);
+  fillCircle(ctx, end.x, end.y, 8, d.accent);
   ctx.restore();
 
-  drawBrand(d, 1600);
+  // 바로 아래 감성적인 1줄: 16.25 km · 5'21"/km · 1:27:03
+  drawInlineRow(
+    d,
+    [
+      { text: d.vm.distanceText, weight: 600, size: 46, color: d.fg },
+      { text: d.vm.paceText, weight: 500, size: 42, color: alphaFg(d, 0.9) },
+      { text: d.vm.clock, weight: 500, size: 42, color: alphaFg(d, 0.9) },
+    ],
+    d.W / 2,
+    1368,
+    { gap: 18, maxW: 900 },
+  );
+  drawText(d, d.vm.dateDot, d.W / 2, 1424, {
+    font: `500 24px ${d.body}`,
+    color: alphaFg(d, 0.62),
+    spacing: 3,
+  });
+
+  drawBrand(d, 1690, { alpha: 0.55 });
 }
 
 /* ── 템플릿 9: 지도 + 기록 카드 (포스터 · 실제 지도 타일) ──────── */
@@ -734,6 +847,7 @@ function drawMapPoster(d: Draw): void {
   const W = d.W;
   const H = d.H;
   const cx = W / 2;
+  const pad = 72;
 
   // 0) 폴백 배경 먼저 — 타일이 로드되면 위에 덮이고, 로딩 중·실패(CORS)·타일 없음에도 절대 깨지지 않는다
   paintMapFallback(d);
@@ -741,7 +855,7 @@ function drawMapPoster(d: Draw): void {
   const layout = computeStickerMapLayout(d.vm.routePoints, d.theme);
   if (!layout) {
     // 트레드밀·좌표 없는 기록 → 가짜 지도를 만들지 않고 안내 상태만
-    drawNoticeBox(d, STICKER_CANVAS_NO_MAP_TITLE, STICKER_CANVAS_NO_MAP_SUB);
+    drawQuietNotice(d, STICKER_CANVAS_NO_MAP_TITLE, STICKER_CANVAS_NO_MAP_SUB);
     return;
   }
 
@@ -760,62 +874,58 @@ function drawMapPoster(d: Draw): void {
   }
   ctx.restore();
 
-  // 2) 상단·하단 가독성 그라데이션
-  const topFade = ctx.createLinearGradient(0, 0, 0, 560);
-  topFade.addColorStop(0, d.theme === "white" ? "rgba(2,6,23,0.86)" : "rgba(248,250,255,0.94)");
+  // 2) 상단·하단 가독성 그라데이션 — 미니멀 헤더·스탯을 위한 은은한 페이드
+  const topFade = ctx.createLinearGradient(0, 0, 0, 420);
+  topFade.addColorStop(0, d.theme === "white" ? "rgba(2,6,23,0.82)" : "rgba(248,250,255,0.92)");
   topFade.addColorStop(1, d.theme === "white" ? "rgba(2,6,23,0)" : "rgba(248,250,255,0)");
   ctx.fillStyle = topFade;
-  ctx.fillRect(0, 0, W, 560);
-  const botFade = ctx.createLinearGradient(0, 1180, 0, H);
+  ctx.fillRect(0, 0, W, 420);
+  const botFade = ctx.createLinearGradient(0, 1160, 0, H);
   botFade.addColorStop(0, d.theme === "white" ? "rgba(2,6,23,0)" : "rgba(248,250,255,0)");
-  botFade.addColorStop(0.62, d.theme === "white" ? "rgba(2,6,23,0.72)" : "rgba(248,250,255,0.86)");
-  botFade.addColorStop(1, d.theme === "white" ? "rgba(2,6,23,0.94)" : "rgba(248,250,255,0.96)");
+  botFade.addColorStop(0.55, d.theme === "white" ? "rgba(2,6,23,0.58)" : "rgba(248,250,255,0.8)");
+  botFade.addColorStop(1, d.theme === "white" ? "rgba(2,6,23,0.95)" : "rgba(248,250,255,0.97)");
   ctx.fillStyle = botFade;
-  ctx.fillRect(0, 1180, W, H - 1180);
+  ctx.fillRect(0, 1160, W, H - 1160);
 
-  // 3) 상단 — 날짜 · 러닝 타입 · CREWONE 워터마크 · 훈련 존 배지
-  drawText(d, d.vm.dateDot, 64, 128, { font: `800 30px ${d.body}`, color: d.sub, align: "left", spacing: 2 });
-  const actSize = fitSize(ctx, d.vm.activityLabel, 900, 68, d.body, 520, 40);
-  drawText(d, d.vm.activityLabel, 64, 214, { font: `900 ${actSize}px ${d.body}`, align: "left" });
-  drawBrand(d, 126, { x: 1016, align: "right", size: 28 });
+  // 3) 상단 — 작은 날짜 · 활동 유형 · 절제된 CREWONE · 얇은 존 텍스트
+  drawText(d, d.vm.dateDot, pad, 112, {
+    font: `500 24px ${d.body}`,
+    color: alphaFg(d, 0.78),
+    align: "left",
+    spacing: 2.5,
+  });
+  const actSize = fitSize(ctx, d.vm.activityLabel, 600, 34, d.body, 560, 22);
+  drawText(d, d.vm.activityLabel, pad, 166, {
+    font: `600 ${actSize}px ${d.body}`,
+    color: alphaFg(d, 0.95),
+    align: "left",
+    spacing: 6,
+  });
+  drawBrand(d, 112, { x: W - pad, align: "right", size: 22, alpha: 0.72 });
   if (d.vm.zone && d.vm.avgHrText) {
     const zoneLabel = `${d.vm.zone.label} · ${d.vm.zone.percent}%`;
-    ctx.save();
-    ctx.font = `800 27px ${d.body}`;
-    const tw = ctx.measureText(zoneLabel).width;
-    ctx.restore();
-    const pw = Math.min(W - 128, tw + 60);
-    drawPill(d, zoneLabel, 1016 - pw / 2, 212, {
-      font: `800 27px ${d.body}`,
-      fill: d.accent,
-      color: d.onAccent,
-      h: 56,
-      padX: 30,
+    const zFont = `600 23px ${d.body}`;
+    const tw = measure(ctx, zoneLabel, zFont, 2);
+    drawText(d, zoneLabel, W - pad, 164, {
+      font: zFont,
+      color: alphaFg(d, 0.9),
+      align: "right",
+      spacing: 2,
     });
+    fillCircle(ctx, W - pad - tw - 16, 156, 6, d.accent);
   }
 
-  // 4) 코스 — 글로우 + 헤일로 + 크루원 블루 본선 (Web Mercator → cos(위도) 보정 자동)
+  // 4) 코스 — 얇은 헤일로 + 크루원 포인트 컬러 본선 (과한 글로우 없이)
   const pts = layout.points;
-  const halo = d.theme === "white" ? "rgba(226,232,240,0.9)" : "rgba(255,255,255,0.96)";
-  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.65)" : "rgba(15,23,42,0.35)";
+  const halo = d.theme === "white" ? "rgba(226,232,240,0.85)" : "rgba(255,255,255,0.96)";
+  const lineShadow = d.theme === "white" ? "rgba(2,6,23,0.55)" : "rgba(15,23,42,0.3)";
 
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.globalAlpha = 0.5;
-  ctx.shadowColor = d.accent;
-  ctx.shadowBlur = 40;
-  ctx.strokeStyle = d.accent;
-  ctx.lineWidth = 26;
-  strokeRoutePath(ctx, pts);
-  ctx.restore();
-
-  ctx.save();
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  ctx.globalAlpha = 0.96;
+  ctx.globalAlpha = 0.9;
   ctx.strokeStyle = halo;
-  ctx.lineWidth = 34;
+  ctx.lineWidth = 19;
   strokeRoutePath(ctx, pts);
   ctx.restore();
 
@@ -823,119 +933,62 @@ function drawMapPoster(d: Draw): void {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 4;
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
   ctx.strokeStyle = d.accent;
-  ctx.lineWidth = 17;
+  ctx.lineWidth = 10;
   strokeRoutePath(ctx, pts);
   ctx.restore();
 
-  // 출발점 — 속이 빈 원(링), 도착점 — 포인트 컬러를 채운 원
+  // 출발점 — 작은 빈 링, 도착점 — 작은 점
   const start = pts[0];
   const end = pts[pts.length - 1];
   ctx.save();
-  ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
   ctx.beginPath();
-  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
+  ctx.arc(start.x, start.y, 12, 0, Math.PI * 2);
   ctx.strokeStyle = halo;
-  ctx.lineWidth = 28;
+  ctx.lineWidth = 9;
   ctx.stroke();
-  ctx.restore();
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(start.x, start.y, 22, 0, Math.PI * 2);
   ctx.strokeStyle = d.accent;
-  ctx.lineWidth = 12;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.restore();
   ctx.save();
   ctx.shadowColor = lineShadow;
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
-  fillCircle(ctx, end.x, end.y, 27, halo);
-  fillCircle(ctx, end.x, end.y, 18, d.accent);
+  ctx.shadowBlur = 8;
+  fillCircle(ctx, end.x, end.y, 11, halo);
+  fillCircle(ctx, end.x, end.y, 8, d.accent);
   ctx.restore();
 
-  // 5) 하단 플로팅 유리(Glass) 스탯 카드 — 1줄: 거리 · 평균 페이스 · 시간  /  컴팩트 줄: 평균 심박 · 케이던스 · 칼로리 · ↑오르막 / ↓내리막
-  const extraLine = d.vm.extraLine;
-  const barX = 54;
-  const barW = 972;
-  const barH = extraLine ? 276 : 210;
-  const barR = 46;
-  const barBottom = 1722;
-  const barY = barBottom - barH;
-  ctx.save();
-  ctx.shadowColor = "rgba(2,6,23,0.35)";
-  ctx.shadowBlur = 34;
-  ctx.shadowOffsetY = 12;
-  roundRectPath(ctx, barX, barY, barW, barH, barR);
-  ctx.fillStyle = d.theme === "white" ? "rgba(15,23,42,0.66)" : "rgba(255,255,255,0.88)";
-  ctx.fill();
-  ctx.restore();
-  ctx.save();
-  roundRectPath(ctx, barX, barY, barW, barH, barR);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = d.theme === "white" ? "rgba(255,255,255,0.24)" : "rgba(15,23,42,0.10)";
-  ctx.stroke();
-  ctx.restore();
-
+  // 5) 하단 스탯 — 무거운 유리 박스 없이 hairline + 조용한 타이포
+  hairline(d, pad, W - pad, 1500, 0.3);
   const stats: Array<{ label: string; value: string }> = [
     { label: "DISTANCE", value: d.vm.distanceText },
     { label: "AVG PACE", value: d.vm.paceText },
     { label: "TIME", value: d.vm.clock },
   ];
-
-  const padX = 42;
-  const colW = (barW - padX * 2) / stats.length;
+  const colW = (W - pad * 2) / stats.length;
   stats.forEach((s, i) => {
-    const colCx = barX + padX + colW * i + colW / 2;
-    if (i > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.4;
-      ctx.strokeStyle = d.panelStroke;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(barX + padX + colW * i, barY + 48);
-      ctx.lineTo(barX + padX + colW * i, barY + barH - 48);
-      ctx.stroke();
-      ctx.restore();
-    }
-    drawText(d, s.label, colCx, barY + 68, {
-      font: `700 25px ${d.body}`,
-      color: d.sub,
-      spacing: 1.5,
-      shadow: false,
-    });
-    const size = fitSize(ctx, s.value, 900, 46, d.body, colW - 18, 24);
-    drawText(d, s.value, colCx, barY + 150, { font: `900 ${size}px ${d.body}`, shadow: false });
+    const colCx = pad + colW * i + colW / 2;
+    drawLabel(d, s.label, colCx, 1556, { size: 22, align: "center", alpha: 0.68, spacing: 4.5 });
+    const size = fitSize(ctx, s.value, 600, 48, d.body, colW - 24, 26);
+    drawText(d, s.value, colCx, 1626, { font: `600 ${size}px ${d.body}` });
   });
 
-  if (extraLine) {
-    // 컴팩트 줄 — 구분선 아래 한 줄, 폭에 맞춰 글자 크기 자동 축소
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.strokeStyle = d.panelStroke;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(barX + padX, barY + 190);
-    ctx.lineTo(barX + barW - padX, barY + 190);
-    ctx.stroke();
-    ctx.restore();
-    const extraSize = fitSize(ctx, extraLine, 700, 27, d.body, barW - padX * 2 - 8, 18);
-    drawText(d, extraLine, cx, barY + 240, {
-      font: `700 ${extraSize}px ${d.body}`,
-      color: d.sub,
-      shadow: false,
+  if (d.vm.extraLine) {
+    const extraSize = fitSize(ctx, d.vm.extraLine, 500, 24, d.body, W - pad * 2, 18);
+    drawText(d, d.vm.extraLine, cx, 1702, {
+      font: `500 ${extraSize}px ${d.body}`,
+      color: alphaFg(d, 0.72),
     });
   }
 
   // 6) 지도 타일 크레딧 — 아주 작고 단정하게
-  drawText(d, STICKER_MAP_ATTRIBUTION, cx, 1808, {
-    font: `600 22px ${d.body}`,
-    color: d.sub,
+  drawText(d, STICKER_MAP_ATTRIBUTION, cx, 1868, {
+    font: `500 18px ${d.body}`,
+    color: alphaFg(d, 0.55),
     spacing: 1,
+    shadow: false,
   });
 }
 

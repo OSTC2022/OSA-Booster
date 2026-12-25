@@ -250,12 +250,12 @@ test("스플릿 행 레이아웃 — 13행은 행 피치를 33% 좁히고 상·�
   // 기존 13행 피치 82px → 56px (약 31.7% 축소)
   assert.equal(L.rowH, 56);
   assert.ok(L.rowH <= Math.round(82 * 0.68));
-  // 막대는 여전히 두껍고(34px), 행 사이 간격은 기존 42px → 22px
-  assert.equal(L.barH, 34);
-  assert.equal(L.rowH - L.barH, 22);
-  // 라벨·페이스 글자 크기는 34px 유지 (가독성 무변)
-  assert.equal(L.labelSize, 34);
-  assert.equal(L.paceSize, 34);
+  // 미니멀 리디자인 — 얇고 단정한 막대(20px) + 넉넉한 행 사이 여백(36px)
+  assert.equal(L.barH, 20);
+  assert.equal(L.rowH - L.barH, 36);
+  // 라벨·페이스 글자 크기는 30px — 작고 또렷하게
+  assert.equal(L.labelSize, 30);
+  assert.equal(L.paceSize, 30);
   // 상단 부제(y≈410)와 하단 로고(y≈1646) 사이 중앙: 양쪽 여백 동일
   assert.equal(L.startY, 664);
   assert.equal(L.endY, 1392);
@@ -270,7 +270,7 @@ test("스플릿 행 레이아웃 — 20행·20행+ 오버플로에서도 겹침�
   assert.ok(L20.rowH <= STICKER_SPLIT_MAX_ROW_STEP && L20.rowH >= 54, `rowH=${L20.rowH}`);
   assert.ok(L20.startY >= STICKER_SPLIT_AREA_TOP);
   assert.ok(L20.endY <= STICKER_SPLIT_AREA_BOTTOM);
-  assert.ok(L20.barH >= 32 && L20.labelSize >= 32, `barH=${L20.barH} font=${L20.labelSize}`);
+  assert.ok(L20.barH >= 16 && L20.barH <= 20 && L20.labelSize >= 28, `barH=${L20.barH} font=${L20.labelSize}`);
   assert.equal(L20.overflowNoteY, null);
 
   // 25행 → 20행만 표시 + "… 외 5랩" 안내
