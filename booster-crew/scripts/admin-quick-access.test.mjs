@@ -10,6 +10,7 @@ import {
   QUICK_MEMBER_MAX_LIMIT,
   QUICK_MEMBER_PAGE_SIZE,
   QUICK_MEMBER_SORT_LABEL,
+  buildQuickCrewCardOptions,
   buildQuickSummary,
   calcQuickAge,
   compareQuickMembers,
@@ -282,4 +283,33 @@ test("인라인 수정 검증 — 총관리자·크루장 보호", () => {
     validateQuickMemberUpdate({ joinStatus: "rejected" }, owner).error,
     "크루장의 가입 상태는 바꿀 수 없습니다.",
   );
+});
+
+test("크루 카드 전환 칩 — 주 크루를 맨 앞으로 · 같은 크루 중복 제거 · 빈 이름/색상 보정", () => {
+  const ms = (id, name, color, isPrimary) => ({
+    crewId: id,
+    crewName: name,
+    crewColor: color,
+    role: "member",
+    joinStatus: "approved",
+    isPrimary,
+    isCompetitionCrew: false,
+    joinedAt: "2026-12-21T00:00:00Z",
+  });
+  const options = buildQuickCrewCardOptions([
+    ms("crew-b", "오산 러닝클럽", "#f97316", false),
+    ms("crew-a", "부스터 러닝크루", "#2563eb", true),
+    ms("crew-b", "오산 러닝클럽", "#f97316", false),
+    ms("", "이름없음", "#000000", false),
+  ]);
+  assert.deepEqual(options, [
+    { crewId: "crew-a", crewName: "부스터 러닝크루", crewColor: "#2563eb" },
+    { crewId: "crew-b", crewName: "오산 러닝클럽", crewColor: "#f97316" },
+  ]);
+  // 주 크루가 없으면 들어온 순서 그대로 · 빈 이름/색상은 기본값
+  assert.deepEqual(buildQuickCrewCardOptions([ms("crew-z", "", "", false)]), [
+    { crewId: "crew-z", crewName: "-", crewColor: "#2563eb" },
+  ]);
+  // 소속 크루 없음 → 빈 목록
+  assert.deepEqual(buildQuickCrewCardOptions([]), []);
 });
