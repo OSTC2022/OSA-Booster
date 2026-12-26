@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { MeView, type MyMarathonItem, type MyRecord } from "@/components/me-view";
 import { getSession, isApprovedMember, isPendingCrewMember, isPlatformAdmin } from "@/lib/auth";
 import { loadMemberBadges } from "@/lib/badges-server";
+import { loadShoeBoard } from "@/lib/member-shoes-server";
 import { getCurrentSeason, getSeasonLogs, getTeamsByCrew } from "@/lib/data";
 import { diffDateKeys, formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import { resolveRules } from "@/lib/rules";
@@ -148,7 +149,7 @@ export default async function MePage({
   const garminBackfillEnabled = process.env.CREWHUB_GARMIN_BACKFILL_UI === "1";
   const db = getDb();
   // 현재 시즌을 포함해 서로 독립인 조회를 1차 병렬로 시작 (기존: getCurrentSeason() 순차 대기)
-  const [current, teams, membersRes, connRes, suuntoRes, corosRes, myLogsRes, signupsRes, vdotSource, badgeTask] = await Promise.all([
+  const [current, teams, membersRes, connRes, suuntoRes, corosRes, myLogsRes, signupsRes, vdotSource, badgeTask, shoeBoardTask] = await Promise.all([
     getCurrentSeason(),
     getTeamsByCrew(crew.id),
     // 랭킹 계산에 필요한 최소 컬럼만 — 아바타 URL 등 무거운 필드 제외
@@ -177,7 +178,7 @@ export default async function MePage({
       .maybeSingle(),
     db
       .from("crew_mileage_logs")
-      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted, garmin_summary_id, raw_payload")
+      .select("id, season_id, team_id, activity_date, distance_km, credited_km, duration_seconds, activity_type, source, verification_status, rule_note, memo, created_at, mileage_counted, garmin_summary_id, shoe_id, raw_payload")
       .eq("member_id", member.id)
       .order("activity_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -192,6 +193,8 @@ export default async function MePage({
     loadVdotGarminLogs(db, member),
     // 크루원 50종 뱃지 판정 — 가민 연동 · 공식 기록 · 마일리지로그 · 출석·게시글·팔로워·챌린지 병렬 조회
     loadMemberBadges(db, { id: member.id, crew_id: crew.id, team_id: member.team_id }, today),
+    // 👟 내 신발장 — 신발 목록 + 연결된 기록 distance_km 합계(원거리 100%) → 수명 게이지
+    loadShoeBoard(db, member.id),
   ]);
   const season = current?.season ?? null;
   const seasonPhase = current?.phase ?? null;
@@ -398,6 +401,7 @@ export default async function MePage({
       initialTab={initialTab}
       focusMode={focusMode}
       returnTo={returnTo}
+      initialShoeBoard={shoeBoardTask}
       pb={{
         featuredPb: member.featured_pb ?? "full",
         pb5k: pbInput.pb5k,

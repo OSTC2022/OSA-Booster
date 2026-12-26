@@ -12,6 +12,8 @@ import { attendanceDateLabel, isDateKeyInRange, resolveAttendancePeriod } from "
 import { CrewAttendancePanel, type AttendanceMemberItem, type AttendanceRunItem } from "@/components/crew-attendance-panel";
 import { CrewAttendanceStats, type AttendanceStatsRow } from "@/components/crew-attendance-stats";
 import { CrewMileagePanel, type CrewMileageMemberItem } from "@/components/crew-mileage-panel";
+import { ShoeCloset } from "@/components/shoe-closet";
+import { loadShoeBoard } from "@/lib/member-shoes-server";
 import { BoardViewSwitch } from "@/components/board-view-mode";
 import { CrewMembersPanel, type RoomMemberItem } from "@/components/crew-members-panel";
 import { HChipStrip } from "@/components/h-scroll-chips";
@@ -566,7 +568,7 @@ export default async function CrewRoomPage({
     // 실제 개인 마일리지(crew_mileage_logs.distance_km 100%) — 이 크루 승인 크루원 기록을 크루원 기준으로 합산
     const membersList = await getMembersByCrew(crew.id);
     const memberIds = membersList.map((m) => m.id);
-    const [directory, logsRes, hero, crewBadgeTask] = await Promise.all([
+    const [directory, logsRes, hero, crewBadgeTask, viewerShoeBoard] = await Promise.all([
       getCrewDirectory(),
       memberIds.length > 0
         ? db
@@ -578,6 +580,8 @@ export default async function CrewRoomPage({
         : Promise.resolve({ data: [] as { member_id: string; distance_km: number | string; activity_date: string }[], error: null }),
       loadRoomHeroExtras(crew),
       loadCrewBadges(db, crew),
+      // 👟 내 신발장 (보는 사람 본인) — 마일리지 탭 상단
+      loadShoeBoard(db, viewerId),
     ]);
     if (logsRes.error) console.error("[room-mileage] logs", logsRes.error.message);
 
@@ -632,6 +636,7 @@ export default async function CrewRoomPage({
             isCompetitionCrew={crewMembership?.isCompetitionCrew ?? false}
           />
         ) : null}
+        <ShoeCloset initialBoard={viewerShoeBoard} />
         <CrewMileagePanel
           crewId={crew.id}
           canManage={canManage}

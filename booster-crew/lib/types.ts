@@ -184,6 +184,8 @@ export type CrewMileageLogRow = {
   memo: string | null;
   source: "garmin" | "manual" | "suunto" | "coros";
   garmin_summary_id: string | null;
+  /** 이 기록에 착용한 러닝화(crew_member_shoes.id) — 미지정이면 null. 기본 신발 자동 누적 */
+  shoe_id?: string | null;
   /** 외부 연동 기록 고유 id — 순토는 workoutKey, 코로스는 labelId (source 와 함께 UNIQUE) */
   external_id?: string | null;
   verification_status: "garmin_verified" | "manual" | "suunto_verified" | "coros_verified";

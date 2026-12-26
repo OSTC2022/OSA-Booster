@@ -10,7 +10,9 @@ import { CrewModal } from "@/components/crew-modal";
 import { MeCardSlider } from "@/components/me-card-slider";
 import { RunStickerModal } from "@/components/run-sticker-modal";
 import { ShareCardStudio } from "@/components/share-card-studio";
+import { ShoeCloset } from "@/components/shoe-closet";
 import type { MemberBadgeResult } from "@/lib/badges";
+import { EMPTY_SHOE_BOARD, type ShoeBoard } from "@/lib/member-shoes";
 import { formatDuration, formatKm, formatKm2 } from "@/lib/format";
 import { formatKstDateTime, formatKoreanDate, isoToKstDateKey } from "@/lib/kst";
 import { FEATURED_PB_OPTIONS, featuredPbLabel, featuredPbValue, normalizeFeaturedPb } from "@/lib/pb";
@@ -147,6 +149,8 @@ type Props = {
   focusMode?: boolean;
   /** from/returnTo 로 확정한 복귀 경로 — 있으면 ← 아이콘 버튼이 그곳으로 이동(없으면 safe router.back · fallback /me) */
   returnTo?: string | null;
+  /** 👟 내 신발장 초기 데이터(SSR) — 신발 목록 · 누적 거리 · 수명 게이지 */
+  initialShoeBoard?: ShoeBoard;
 };
 
 /** 내 훈련 러닝 기록 — 한 번에 펼쳐 보여 주는 개수 (이후 10개씩 '더 보기') */
@@ -184,6 +188,7 @@ export function MeView({
   initialTab = "vdot",
   focusMode = false,
   returnTo = null,
+  initialShoeBoard = EMPTY_SHOE_BOARD,
 }: Props) {
   const router = useRouter();
   // 2장 전환 카드(페이스표·VDOT 0 ↔ 러닝 기록 1) — /me?tab=logs#my-run-logs 로 들어오면 러닝 기록으로 바로 연다
@@ -254,6 +259,57 @@ export function MeView({
   // 직접 입력 기록 삭제 — 서버 새로고침을 기다리지 않고 목록에서 즉시 제거(실패 시 롤백)
   const [deletedIds, setDeletedIds] = useState<Record<string, boolean>>({});
   const records = allRecords.filter((r) => !deletedIds[r.id]);
+
+  // 👟 내 신발장 — 신발 목록·게이지 (SSR 초기값 → API 응답으로 실시간 갱신)
+  //  · SSR 이 새 초기값(initialShoeBoard)을 내려주면(router.refresh 등) 로컬 변경은 자동으로 폐기되고 최신값을 쓴다.
+  const [shoeBoardPatch, setShoeBoardPatch] = useState<{ forBase: ShoeBoard; board: ShoeBoard } | null>(null);
+  const shoeBoard: ShoeBoard =
+    shoeBoardPatch && shoeBoardPatch.forBase === initialShoeBoard ? shoeBoardPatch.board : initialShoeBoard;
+  const setShoeBoard = useCallback(
+    (next: ShoeBoard) => setShoeBoardPatch({ forBase: initialShoeBoard, board: next }),
+    [initialShoeBoard],
+  );
+  // 기록 1건의 착용 신발 — 칩 탭 → 신발 탭 2번으로 즉시 변경 (양쪽 신발 게이지 실시간 재계산)
+  const [recordShoeOverrides, setRecordShoeOverrides] = useState<Record<string, string | null>>({});
+  const [openShoeMenuId, setOpenShoeMenuId] = useState<string | null>(null);
+  const [shoeSavingId, setShoeSavingId] = useState<string | null>(null);
+  const [recordShoeError, setRecordShoeError] = useState<string | null>(null);
+  async function assignRecordShoe(logId: string, shoeId: string | null) {
+    if (shoeSavingId) return;
+    const hadOverride = Object.prototype.hasOwnProperty.call(recordShoeOverrides, logId);
+    const prevValue = recordShoeOverrides[logId];
+    setRecordShoeOverrides((o) => ({ ...o, [logId]: shoeId }));
+    setOpenShoeMenuId(null);
+    setShoeSavingId(logId);
+    setRecordShoeError(null);
+    try {
+      const res = await fetch("/api/me/records", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: logId, shoeId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        tableReady?: boolean;
+        shoes?: ShoeBoard["shoes"];
+      };
+      if (!res.ok || data.ok !== true) throw new Error(data.error || "신발을 바꾸지 못했어요.");
+      if (Array.isArray(data.shoes)) {
+        setShoeBoard({ tableReady: data.tableReady !== false, shoes: data.shoes });
+      }
+    } catch (err) {
+      setRecordShoeOverrides((o) => {
+        const next = { ...o };
+        if (hadOverride) next[logId] = prevValue as string | null;
+        else delete next[logId];
+        return next;
+      });
+      setRecordShoeError(err instanceof Error ? err.message : "신발을 바꾸지 못했어요.");
+    } finally {
+      setShoeSavingId(null);
+    }
+  }
   const [date, setDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -504,6 +560,11 @@ export function MeView({
           {visibilityError}
         </p>
       )}
+      {recordShoeError && (
+        <p data-testid="record-shoe-error" className="mt-1 text-[11px] font-bold text-rose-600">
+          {recordShoeError}
+        </p>
+      )}
     </div>
     {records.length === 0 ? (
       <p className="py-8 text-center text-[13px] text-slate-500">아직 기록이 없습니다.</p>
@@ -514,6 +575,10 @@ export function MeView({
           const garminLog = log.source === "garmin";
           const suuntoLog = log.source === "suunto";
           const corosLog = log.source === "coros";
+          const effectiveShoeId = Object.prototype.hasOwnProperty.call(recordShoeOverrides, log.id)
+            ? recordShoeOverrides[log.id]
+            : (log.shoe_id ?? null);
+          const wornShoe = effectiveShoeId ? (shoeBoard.shoes.find((s) => s.id === effectiveShoeId) ?? null) : null;
           const paceSec =
             log.duration_seconds && Number(log.distance_km) > 0
               ? Number(log.duration_seconds) / Number(log.distance_km)
@@ -523,71 +588,133 @@ export function MeView({
               ? `${Math.floor(paceSec / 60)}'${String(Math.round(paceSec % 60)).padStart(2, "0")}"/km`
               : null;
           return (
-            <li key={log.id} className="flex items-center gap-3 py-3" data-testid="record-item">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-base">
-                {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                  <span className="font-bold whitespace-nowrap text-slate-900">{formatKoreanDate(log.activity_date)}</span>
-                  <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+            <li key={log.id} className="py-3" data-testid="record-item">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-base">
+                  {CATEGORY_EMOJI[log.activity_type as keyof typeof CATEGORY_EMOJI] ?? "🏃"}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                    <span className="font-bold whitespace-nowrap text-slate-900">{formatKoreanDate(log.activity_date)}</span>
+                    <span className="text-[11px] text-slate-500">{categoryLabel(log.activity_type)}</span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        garminLog
+                          ? "bg-emerald-50 text-emerald-700"
+                          : suuntoLog
+                            ? "bg-sky-100 text-sky-700"
+                            : corosLog
+                              ? "bg-orange-100 text-orange-700"
+                              : "bg-amber-50 text-amber-600"
+                      }`}
+                    >
+                      {garminLog ? "⌚ 가민" : suuntoLog ? "⌚ 순토" : corosLog ? "⌚ 코로스" : "✍️ 직접 입력"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {log.duration_seconds ? `${formatDuration(log.duration_seconds)}` : ""}
+                    {paceText ? ` · ${paceText}` : ""}
+                    {log.memo ? ` · ${log.memo}` : ""}
+                  </div>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      garminLog
-                        ? "bg-emerald-50 text-emerald-700"
-                        : suuntoLog
-                          ? "bg-sky-100 text-sky-700"
-                          : corosLog
-                            ? "bg-orange-100 text-orange-700"
-                            : "bg-amber-50 text-amber-600"
-                    }`}
-                  >
-                    {garminLog ? "⌚ 가민" : suuntoLog ? "⌚ 순토" : corosLog ? "⌚ 코로스" : "✍️ 직접 입력"}
-                  </span>
+                <div className="shrink-0 text-right">
+                  <div className="font-mono text-[14px] font-bold text-blue-600">
+                    +{formatKm2(log.distance_km)}km
+                  </div>
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                  {log.duration_seconds ? `${formatDuration(log.duration_seconds)}` : ""}
-                  {paceText ? ` · ${paceText}` : ""}
-                  {log.memo ? ` · ${log.memo}` : ""}
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="font-mono text-[14px] font-bold text-blue-600">
-                  +{formatKm2(log.distance_km)}km
-                </div>
-              </div>
-              <button
-                type="button"
-                data-testid="record-share-button"
-                onClick={() => openShare(log.id)}
-                aria-label="공유 카드 만들기"
-                title="이 기록으로 공유 카드 만들기"
-                className="shrink-0 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-extrabold text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
-              >
-                공유
-              </button>
-              <button
-                type="button"
-                data-testid="record-sticker-button"
-                onClick={() => openSticker(log.id)}
-                aria-label="이 기록을 투명 PNG 스티커로 공유"
-                title="투명 PNG 스티커로 공유"
-                className="shrink-0 rounded-lg border border-sky-200 bg-white px-1.5 py-1 text-[11px] leading-none text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
-              >
-                📸
-              </button>
-              {log.source === "manual" && (
                 <button
                   type="button"
-                  className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
-                  onClick={() => onDeleteRecord(log.id)}
-                  aria-label="기록 삭제"
+                  data-testid="record-share-button"
+                  onClick={() => openShare(log.id)}
+                  aria-label="공유 카드 만들기"
+                  title="이 기록으로 공유 카드 만들기"
+                  className="shrink-0 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-extrabold text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
                 >
-                  삭제
+                  공유
                 </button>
-              )}
+                <button
+                  type="button"
+                  data-testid="record-sticker-button"
+                  onClick={() => openSticker(log.id)}
+                  aria-label="이 기록을 투명 PNG 스티커로 공유"
+                  title="투명 PNG 스티커로 공유"
+                  className="shrink-0 rounded-lg border border-sky-200 bg-white px-1.5 py-1 text-[11px] leading-none text-blue-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
+                >
+                  📸
+                </button>
+                {log.source === "manual" && (
+                  <button
+                    type="button"
+                    className="ml-1 shrink-0 rounded-lg px-2 py-1 text-[11px] text-slate-500 hover:bg-sky-50 hover:text-red-600"
+                    onClick={() => onDeleteRecord(log.id)}
+                    aria-label="기록 삭제"
+                  >
+                    삭제
+                  </button>
+                )}
+              </div>
+              {/* 착용 신발 칩 — 한 줄 전체를 써서 길게 표시 (탭 → 신발 탭 2번 전환) */}
+              {shoeBoard.shoes.length > 0 ? (
+                <div data-testid="record-shoe-row" className="mt-1.5 pl-[48px]">
+                  <button
+                    type="button"
+                    data-testid="record-shoe-chip"
+                    data-shoe-id={effectiveShoeId ?? ""}
+                    aria-expanded={openShoeMenuId === log.id}
+                    disabled={shoeSavingId === log.id}
+                    onClick={() => setOpenShoeMenuId((cur) => (cur === log.id ? null : log.id))}
+                    title="착용한 신발 바꾸기"
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:opacity-60"
+                  >
+                    <span className="truncate">👟 {wornShoe ? wornShoe.displayName : "신발 선택"}</span>
+                    <span className="shrink-0 text-[9px] text-slate-400" aria-hidden="true">
+                      ▾
+                    </span>
+                  </button>
+                  {openShoeMenuId === log.id ? (
+                    <div
+                      data-testid="record-shoe-menu"
+                      className="mt-1.5 flex flex-wrap gap-1 rounded-xl border border-sky-100 bg-sky-50/70 p-1.5"
+                    >
+                      {shoeBoard.shoes.map((s) => {
+                        const active = s.id === effectiveShoeId;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            data-testid={`record-shoe-option-${s.id}`}
+                            disabled={shoeSavingId === log.id}
+                            onClick={() => void assignRecordShoe(log.id, s.id)}
+                            className={`max-w-full truncate rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:opacity-60 ${
+                              active
+                                ? "bg-blue-600 text-white"
+                                : "border border-sky-200 bg-white text-slate-700 hover:border-blue-300"
+                            }`}
+                          >
+                            {s.displayName}
+                            {s.status !== "active" ? " (은퇴)" : ""}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        data-testid="record-shoe-option-none"
+                        disabled={shoeSavingId === log.id}
+                        onClick={() => void assignRecordShoe(log.id, null)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:opacity-60 ${
+                          effectiveShoeId === null
+                            ? "bg-slate-700 text-white"
+                            : "border border-sky-200 bg-white text-slate-600 hover:border-blue-300"
+                        }`}
+                      >
+                        없음(미지정)
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           );
         })}
@@ -1267,17 +1394,27 @@ export function MeView({
 
           {/* 2장 전환 카드 — 1) VDOT 페이스표 ↔ 2) 러닝 기록 (탭 · 스와이프 · 점 인디케이터) */}
           {focusSection === null ? (
-            <MeCardSlider
-              recordCount={records.length}
-              active={activeTab}
-              onActiveChange={onTabChange}
-              recordsCard={recordsCard}
-              vdotCard={vdotCardNode}
-            />
+            <>
+              {activeTab === 1 ? (
+                <div className="mb-4">
+                  <ShoeCloset board={shoeBoard} onBoardChange={setShoeBoard} />
+                </div>
+              ) : null}
+              <MeCardSlider
+                recordCount={records.length}
+                active={activeTab}
+                onActiveChange={onTabChange}
+                recordsCard={recordsCard}
+                vdotCard={vdotCardNode}
+              />
+            </>
           ) : focusSection === "vdot" ? (
             <div data-testid="me-focus-vdot">{vdotCardNode}</div>
           ) : focusSection === "records" ? (
-            <div data-testid="me-focus-records">{recordsCard}</div>
+            <div data-testid="me-focus-records" className="space-y-4">
+              <ShoeCloset board={shoeBoard} onBoardChange={setShoeBoard} />
+              {recordsCard}
+            </div>
           ) : null}
           {/* 직접 입력 (비가민 러너) — 포커스 모드에서는 숨김 */}
           {focusSection === null ? (

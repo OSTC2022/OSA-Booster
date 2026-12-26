@@ -5,6 +5,7 @@ import { getCompetitionMembership } from "@/lib/crew-memberships";
 import { findActiveSeasonForDate, getSeasonEntry } from "@/lib/data";
 import { todayKstDateKey } from "@/lib/kst";
 import { evaluateRules, isActivityCategory, resolveRules } from "@/lib/rules";
+import { assignShoeToLog } from "@/lib/member-shoes-server";
 import { getDb } from "@/lib/supabase";
 import type { CrewMileageLogRow } from "@/lib/types";
 
@@ -103,6 +104,33 @@ export async function POST(request: Request) {
   return jsonOk({
     log: inserted as CrewMileageLogRow,
     evaluation: { accepted: true, creditedKm: distanceRounded, seasonCountedKm },
+  });
+}
+
+/** 기록 1건의 착용 신발 변경 — { id, shoeId: string | null } · null 이면 '없음(미지정)' */
+export async function PATCH(request: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+  const { member } = auth.session;
+
+  const body = await readJsonBody(request);
+  const id = str(body.id);
+  if (!id) return jsonError("변경할 기록을 찾을 수 없습니다.");
+
+  let shoeId: string | null = null;
+  if (typeof body.shoeId === "string" && body.shoeId.trim()) {
+    shoeId = body.shoeId.trim();
+  } else if (body.shoeId !== null && body.shoeId !== undefined && body.shoeId !== "") {
+    return jsonError("선택한 신발을 확인해 주세요.");
+  }
+
+  const db = getDb();
+  const result = await assignShoeToLog(db, member.id, id, shoeId);
+  if (!result.ok) return jsonError(result.error, result.status ?? 400);
+  return jsonOk({
+    log: result.log,
+    tableReady: result.board.tableReady,
+    shoes: result.board.shoes,
   });
 }
 
