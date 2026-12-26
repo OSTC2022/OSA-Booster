@@ -534,6 +534,7 @@ export function CrewIntroModal({
   overlayClassName = "z-[70]",
   hideApply = false,
   switcher = null,
+  onPageLinkClick,
 }: {
   entry: CrewDirectoryEntry;
   seasonName: string | null;
@@ -555,6 +556,8 @@ export function CrewIntroModal({
     activeId: string;
     onSelect: (id: string) => void;
   } | null;
+  /** 「크루 페이지 보기」 클릭 시 처리 — 없으면 모달만 닫는다 (운영자 콘솔은 드로어도 함께 닫기 위해 넘긴다) */
+  onPageLinkClick?: () => void;
 }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -1094,7 +1097,10 @@ export function CrewIntroModal({
               </button>
               <Link
                 href={`/crews/${entry.id}`}
-                onClick={onClose}
+                onClick={() => {
+                  if (onPageLinkClick) onPageLinkClick();
+                  else onClose();
+                }}
                 data-testid="crew-intro-page-link"
                 className="btn-primary flex-1 !py-2.5 !text-[13px]"
               >

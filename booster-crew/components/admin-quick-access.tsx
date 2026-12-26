@@ -1430,6 +1430,11 @@ export function AdminQuickAccessPanel({
               crewCardReqRef.current += 1;
               setCrewCard(null);
             }}
+            onPageNavigate={() => {
+              crewCardReqRef.current += 1;
+              setCrewCard(null);
+              onClose?.();
+            }}
           />
         ) : null}
       </div>
@@ -1546,6 +1551,11 @@ export function AdminQuickAccessPanel({
             crewCardReqRef.current += 1;
             setCrewCard(null);
           }}
+          onPageNavigate={() => {
+            crewCardReqRef.current += 1;
+            setCrewCard(null);
+            onClose?.();
+          }}
         />
       ) : null}
     </>,
@@ -1559,10 +1569,13 @@ function AdminCrewCardModal({
   view,
   onSwitch,
   onClose,
+  onPageNavigate,
 }: {
   view: CrewCardView;
   onSwitch: (crewId: string) => void;
   onClose: () => void;
+  /** 「크루 페이지 보기」 — 크루 카드 모달과 운영자 콘솔 드로어를 함께 닫고 이동 */
+  onPageNavigate: () => void;
 }) {
   const switcher =
     view.options.length > 1
@@ -1584,6 +1597,7 @@ function AdminCrewCardModal({
         hideApply
         overlayClassName="z-[120]"
         switcher={switcher}
+        onPageLinkClick={onPageNavigate}
         onClose={onClose}
       />
     );
