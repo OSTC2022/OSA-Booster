@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildQuickSummary,
   calcQuickAge,
+  compareQuickMembers,
   normalizeQuickMemberPaging,
+  normalizeQuickMemberSort,
   normalizeQuickSearchQuery,
   quickGenderLabel,
   validateQuickMemberUpdate,
@@ -11,6 +13,7 @@ import {
   type QuickMemberDetailMember,
   type QuickMemberListPayload,
   type QuickMemberOption,
+  type QuickMemberSort,
   type QuickMemberUpdateInput,
   type QuickMemberUpdateTarget,
   type QuickMembership,
@@ -18,6 +21,7 @@ import {
   type QuickPendingCrew,
   type QuickPendingPayload,
   type QuickPendingPerson,
+  type QuickSortDir,
   type QuickSummary,
 } from "@/lib/admin-quick-access";
 import { todayKstDateKey } from "@/lib/kst";
@@ -33,10 +37,10 @@ import { notifyCrewApproved, notifyCrewJoinDecision } from "@/lib/social";
 type CrewDir = { id: string; name: string; color: string };
 
 const MEMBER_LIST_COLUMNS =
-  "id, name, username, email, phone, crew_id, crew_role, join_status, platform_role, birth_date6, gender_digit, created_at";
+  "id, name, username, email, phone, crew_id, crew_role, join_status, platform_role, birth_date6, gender_digit, created_at, last_active_at";
 
 const MEMBER_DETAIL_COLUMNS =
-  "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, bio, instagram_handle, crew_role, join_status, platform_role, pb_5k, pb_10k, pb_half, pb_full, featured_pb, avatar_url, records_public, created_at, updated_at";
+  "id, crew_id, name, username, email, phone, birth_date6, gender_digit, address, bio, instagram_handle, crew_role, join_status, platform_role, pb_5k, pb_10k, pb_half, pb_full, featured_pb, avatar_url, records_public, created_at, updated_at, last_active_at";
 
 async function loadCrewDirectory(db: SupabaseClient): Promise<CrewDir[]> {
   const { data, error } = await db.from("crews").select("id, name, color").order("created_at", { ascending: true });
@@ -246,6 +250,7 @@ type MemberListRow = {
   birth_date6: string | null;
   gender_digit: string | null;
   created_at: string;
+  last_active_at: string | null;
 };
 
 function toQuickMemberOption(row: MemberListRow, crewById: Map<string, CrewDir>): QuickMemberOption {
@@ -265,43 +270,104 @@ function toQuickMemberOption(row: MemberListRow, crewById: Map<string, CrewDir>)
     birthDate6: row.birth_date6 ?? null,
     genderDigit: row.gender_digit ?? null,
     createdAt: row.created_at,
+    lastActiveAt: row.last_active_at ?? null,
   };
+}
+
+type MemberPageResult = { rows: MemberListRow[]; count: number; error: string | null };
+
+/**
+ * 회원 목록 한 페이지 조회 — 정렬은 서버(DB 정렬 + name 만 localeCompare('ko') 전체 정렬)에서 끝낸다.
+ *  · orFilter: PostgREST or 필터(검색어 없으면 null)
+ *  · joined: created_at 오름/내림 · active: last_active_at 오름/내림(기록 없음 NULL 은 방향과 무관하게 항상 맨 뒤)
+ *  · name: 전체를 읽어 compareQuickMembers(name, dir) 로 정렬한 뒤 페이지를 잘라 페이지 경계에서도 순서가 유지된다
+ */
+async function queryMemberPage(
+  db: SupabaseClient,
+  orFilter: string | null,
+  sort: QuickMemberSort,
+  dir: QuickSortDir,
+  offset: number,
+  limit: number,
+): Promise<MemberPageResult> {
+  const base = () => {
+    const sel = db.from("crew_members").select(MEMBER_LIST_COLUMNS, { count: "exact" });
+    return orFilter ? sel.or(orFilter) : sel;
+  };
+
+  if (sort === "name") {
+    const all: MemberListRow[] = [];
+    let count = 0;
+    for (let from = 0; ; from += 1000) {
+      const res = await base().range(from, from + 999);
+      if (res.error) return { rows: [], count: 0, error: res.error.message };
+      const chunk = (res.data as MemberListRow[] | null) ?? [];
+      if (typeof res.count === "number") count = res.count;
+      all.push(...chunk);
+      if (chunk.length < 1000) break;
+      if (count > 0 && all.length >= count) break;
+    }
+    if (!count) count = all.length;
+    all.sort((a, b) =>
+      compareQuickMembers(
+        { id: a.id, name: a.name, createdAt: a.created_at, lastActiveAt: a.last_active_at },
+        { id: b.id, name: b.name, createdAt: b.created_at, lastActiveAt: b.last_active_at },
+        sort,
+        dir,
+      ),
+    );
+    return { rows: all.slice(offset, offset + limit), count, error: null };
+  }
+
+  let ordered = base();
+  if (sort === "active") {
+    ordered = ordered
+      .order("last_active_at", { ascending: dir === "asc", nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true });
+  } else {
+    ordered = ordered
+      .order("created_at", { ascending: dir === "asc" })
+      .order("id", { ascending: true });
+  }
+  const res = await ordered.range(offset, offset + limit - 1);
+  if (res.error) return { rows: [], count: 0, error: res.error.message };
+  const rows = (res.data as MemberListRow[] | null) ?? [];
+  return { rows, count: res.count ?? offset + rows.length, error: null };
 }
 
 /**
  * 회원 목록·검색 — 이름·아이디·이메일·전화번호·크루명.
- *  · 빈 검색어면 최근 가입순 전체 회원 (기본 200명까지 한 번에, 그 이상은 offset 으로 「더 보기」)
- *  · 검색어가 있으면 각 항목 ilike + 크루명 일치 회원 합집합 전체 (이름순, 같은 상한·페이지)
- *  · 응답에 매칭 전체 수(matchedTotal) · 전체 회원 수(totalMembers) · 다음 페이지 여부(hasMore) 를 함께 담는다
+ *  · 빈 검색어면 전체 회원 (기본 200명까지 한 번에, 그 이상은 offset 으로 「더 보기」)
+ *  · 검색어가 있으면 각 항목 ilike + 크루명 일치 회원 합집합 전체 (같은 상한·페이지)
+ *  · sort=joined|active|name · dir=asc|desc (기본 joined·desc) — 목록과 검색 결과 모두 같은 정렬
+ *  · 응답에 매칭 전체 수(matchedTotal) · 전체 회원 수(totalMembers) · 다음 페이지 여부(hasMore) · sort · dir 를 함께 담는다
  */
 export async function searchQuickMembers(
   db: SupabaseClient,
   rawQuery: string,
-  options: { limit?: number | string | null; offset?: number | string | null } = {},
+  options: {
+    limit?: number | string | null;
+    offset?: number | string | null;
+    sort?: string | null;
+    dir?: string | null;
+  } = {},
 ): Promise<QuickMemberListPayload> {
   const q = normalizeQuickSearchQuery(rawQuery);
   const { limit, offset } = normalizeQuickMemberPaging(options.limit, options.offset);
-  const dir = await loadCrewDirectory(db);
-  const crewById = new Map(dir.map((c) => [c.id, c]));
+  const { sort, dir } = normalizeQuickMemberSort(options.sort, options.dir);
+  const dir0 = await loadCrewDirectory(db);
+  const crewById = new Map(dir0.map((c) => [c.id, c]));
 
   if (!q) {
-    const [totalRes, listRes] = await Promise.all([
+    const [totalRes, page] = await Promise.all([
       db.from("crew_members").select("id", { count: "exact", head: true }),
-      db
-        .from("crew_members")
-        .select(MEMBER_LIST_COLUMNS)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(offset, offset + limit - 1),
+      queryMemberPage(db, null, sort, dir, offset, limit),
     ]);
     if (totalRes.error) console.error("[admin-quick-access] search total", totalRes.error.message);
-    if (listRes.error) {
-      console.error("[admin-quick-access] search recent", listRes.error.message);
-      const total = totalRes.count ?? 0;
-      return { members: [], count: 0, matchedTotal: total, totalMembers: total, hasMore: false, limit, offset };
-    }
-    const members = ((listRes.data as MemberListRow[] | null) ?? []).map((row) => toQuickMemberOption(row, crewById));
-    const totalMembers = totalRes.count ?? offset + members.length;
+    if (page.error) console.error("[admin-quick-access] search recent", page.error);
+    const totalMembers = totalRes.count ?? page.count;
+    const members = page.error ? [] : page.rows.map((row) => toQuickMemberOption(row, crewById));
     return {
       members,
       count: members.length,
@@ -310,6 +376,8 @@ export async function searchQuickMembers(
       hasMore: offset + members.length < totalMembers,
       limit,
       offset,
+      sort,
+      dir,
     };
   }
 
@@ -328,19 +396,10 @@ export async function searchQuickMembers(
   const crewMatchIds = ((crewMatchRes.data as Array<{ id: string }> | null) ?? []).map((c) => c.id);
   if (crewMatchIds.length > 0) filters.push(`crew_id.in.(${crewMatchIds.join(",")})`);
 
-  const directRes = await db
-    .from("crew_members")
-    .select(MEMBER_LIST_COLUMNS, { count: "exact" })
-    .or(filters.join(","))
-    .order("name", { ascending: true })
-    .range(offset, offset + limit - 1);
-  if (directRes.error) console.error("[admin-quick-access] search direct", directRes.error.message);
-
-  const members = ((directRes.data as MemberListRow[] | null) ?? [])
-    .slice()
-    .sort((a, b) => a.name.localeCompare(b.name, "ko"))
-    .map((row) => toQuickMemberOption(row, crewById));
-  const matchedTotal = directRes.count ?? offset + members.length;
+  const page = await queryMemberPage(db, filters.join(","), sort, dir, offset, limit);
+  if (page.error) console.error("[admin-quick-access] search direct", page.error);
+  const members = page.error ? [] : page.rows.map((row) => toQuickMemberOption(row, crewById));
+  const matchedTotal = page.error ? 0 : page.count;
   const totalMembers = totalRes.count ?? matchedTotal;
   return {
     members,
@@ -350,6 +409,8 @@ export async function searchQuickMembers(
     hasMore: offset + members.length < matchedTotal,
     limit,
     offset,
+    sort,
+    dir,
   };
 }
 
@@ -377,6 +438,7 @@ type MemberDetailRow = {
   records_public: boolean | null;
   created_at: string;
   updated_at: string;
+  last_active_at: string | null;
 };
 
 type MembershipRow = {
@@ -484,6 +546,7 @@ export async function loadQuickMemberDetail(
     recordsPublic: row.records_public !== false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    lastActiveAt: row.last_active_at ?? null,
   };
 
   const todayKey = todayKstDateKey();

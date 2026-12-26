@@ -100,7 +100,108 @@ export type QuickMemberOption = {
   birthDate6: string | null;
   genderDigit: string | null;
   createdAt: string;
+  /** 마지막 접속 시각(ISO) — crew_members.last_active_at, 한 번도 접속한 적 없으면 null */
+  lastActiveAt: string | null;
 };
+
+/** 회원 목록 정렬 기준 — 가입순(joined) · 접속일순(active) · ㄱㄴㄷ순(name) */
+export type QuickMemberSort = "joined" | "active" | "name";
+/** 정렬 방향 — asc(오름차순 ↑) / desc(내림차순 ↓) */
+export type QuickSortDir = "asc" | "desc";
+export type QuickMemberSortState = { sort: QuickMemberSort; dir: QuickSortDir };
+
+export const QUICK_MEMBER_SORT_LABEL: Record<QuickMemberSort, string> = {
+  joined: "가입순",
+  active: "접속일순",
+  name: "ㄱㄴㄷ순",
+};
+
+/** 정렬 기준을 처음 골랐을 때의 기본 방향 — 가입순·접속일순은 최신 먼저(↓), ㄱㄴㄷ순은 가→하(↑) */
+export function quickSortDefaultDir(sort: QuickMemberSort): QuickSortDir {
+  return sort === "name" ? "asc" : "desc";
+}
+
+/** sort · dir 쿼리 정제 — 모르는 값이면 가입순·기본 방향 */
+export function normalizeQuickMemberSort(
+  rawSort?: string | null,
+  rawDir?: string | null,
+): QuickMemberSortState {
+  const sort: QuickMemberSort = rawSort === "active" || rawSort === "name" ? rawSort : "joined";
+  const dir: QuickSortDir =
+    rawDir === "asc" || rawDir === "desc" ? rawDir : quickSortDefaultDir(sort);
+  return { sort, dir };
+}
+
+/** 목록 머리말용 현재 정렬 설명 — 예) 최신 가입순 · 최근 접속순 · ㄱㄴㄷ순 */
+export function quickSortSummaryLabel(state: QuickMemberSortState): string {
+  if (state.sort === "joined") return state.dir === "asc" ? "가입 오래된순" : "최신 가입순";
+  if (state.sort === "active") return state.dir === "asc" ? "접속 오래된순" : "최근 접속순";
+  return state.dir === "asc" ? "ㄱㄴㄷ순" : "ㄱㄴㄷ 역순";
+}
+
+type QuickSortableMember = {
+  id?: string;
+  name: string;
+  createdAt: string;
+  lastActiveAt?: string | null;
+};
+
+/**
+ * 회원 목록 정렬 비교자 — 서버(목록·검색)와 테스트가 같은 규칙을 쓴다.
+ *  · joined: 가입일(createdAt) 오름/내림
+ *  · active: 마지막 접속일(lastActiveAt) 오름/내림 — 접속 기록 없음(null)은 방향과 무관하게 항상 맨 뒤
+ *  · name: localeCompare('ko') 가나다순 오름/내림
+ *  · 동점이면 최신 가입 → id 순으로 고정해 페이지가 바뀌어도 순서가 흔들리지 않는다
+ */
+export function compareQuickMembers(
+  a: QuickSortableMember,
+  b: QuickSortableMember,
+  sort: QuickMemberSort,
+  dir: QuickSortDir,
+): number {
+  const sign = dir === "asc" ? 1 : -1;
+  if (sort === "active") {
+    const at = a.lastActiveAt ? Date.parse(a.lastActiveAt) : Number.NaN;
+    const bt = b.lastActiveAt ? Date.parse(b.lastActiveAt) : Number.NaN;
+    const aHas = Number.isFinite(at);
+    const bHas = Number.isFinite(bt);
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    if (aHas && at !== bt) return (at - bt) * sign;
+  } else if (sort === "name") {
+    const cmp = a.name.localeCompare(b.name, "ko");
+    if (cmp !== 0) return cmp * sign;
+  } else {
+    const at = Date.parse(a.createdAt);
+    const bt = Date.parse(b.createdAt);
+    if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return (at - bt) * sign;
+  }
+  const ac = Date.parse(a.createdAt);
+  const bc = Date.parse(b.createdAt);
+  if (Number.isFinite(ac) && Number.isFinite(bc) && ac !== bc) return bc - ac;
+  return String(a.id ?? "").localeCompare(String(b.id ?? ""));
+}
+
+/**
+ * 마지막 접속일 표시 — KST 기준으로 오늘 HH:mm / 어제 / N일 전 (MM.DD) / YYYY.MM.DD, 기록이 없으면 「접속 기록 없음」
+ *  · 오늘·어제·3일 이내는 상대 표기, 그보다 오래되면 날짜만 표기
+ */
+export function formatQuickLastActive(iso: string | null | undefined, nowMs: number = Date.now()): string {
+  if (!iso) return "접속 기록 없음";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "접속 기록 없음";
+  const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+  const k = new Date(ms + KST_OFFSET_MS);
+  const n = new Date(nowMs + KST_OFFSET_MS);
+  const dayNo = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const diffDays = Math.round((dayNo(n) - dayNo(k)) / 86_400_000);
+  const hh = String(k.getUTCHours()).padStart(2, "0");
+  const mm = String(k.getUTCMinutes()).padStart(2, "0");
+  const md = `${String(k.getUTCMonth() + 1).padStart(2, "0")}.${String(k.getUTCDate()).padStart(2, "0")}`;
+  if (diffDays <= 0) return `오늘 ${hh}:${mm}`;
+  if (diffDays === 1) return "어제";
+  if (diffDays <= 3) return `${diffDays}일 전 (${md})`;
+  return `${k.getUTCFullYear()}.${md}`;
+}
 
 /** 회원 목록 한 번에 불러오는 기본 개수 — 200명까지는 한 목록에 전부 표시(그 이상은 「더 보기」) */
 export const QUICK_MEMBER_PAGE_SIZE = 200;
@@ -121,6 +222,9 @@ export type QuickMemberListPayload = {
   hasMore: boolean;
   limit: number;
   offset: number;
+  /** 적용된 정렬 기준·방향 */
+  sort: QuickMemberSort;
+  dir: QuickSortDir;
 };
 
 /** limit · offset 쿼리 정제 — 기본 200명 · 최대 500명 · 없음/음수/비숫자는 기본값 */
@@ -181,6 +285,8 @@ export type QuickMemberDetailMember = {
   recordsPublic: boolean;
   createdAt: string;
   updatedAt: string;
+  /** 마지막 접속 시각(ISO) — 한 번도 접속한 적 없으면 null */
+  lastActiveAt: string | null;
 };
 
 export type QuickMemberDetail = {

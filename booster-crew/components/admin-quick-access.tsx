@@ -19,20 +19,26 @@ import { createPortal } from "react-dom";
 import { IconShield, IconX } from "@/components/crewone-icons";
 import {
   EMPTY_QUICK_SUMMARY,
+  QUICK_MEMBER_SORT_LABEL,
   QUICK_PENDING_KIND_LABEL,
   buildQuickSummary,
   formatQuickBirth,
+  formatQuickLastActive,
   formatQuickPhone,
   quickActivityLabel,
   quickCrewRoleLabel,
   quickGenderLabel,
   quickJoinStatusLabel,
+  quickSortDefaultDir,
+  quickSortSummaryLabel,
   quickSourceLabel,
   type QuickMemberDetail,
   type QuickMemberOption,
+  type QuickMemberSort,
   type QuickPendingCrew,
   type QuickPendingPayload,
   type QuickPendingPerson,
+  type QuickSortDir,
   type QuickSummary,
   type QuickTab,
 } from "@/lib/admin-quick-access";
@@ -453,6 +459,20 @@ export function AdminQuickAccessPanel({
     hasMore: boolean;
   } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // 정렬 — 가입순(joined) · 접속일순(active) · ㄱㄴㄷ순(name) / 오름↑·내림↓ (활성 기준을 다시 누르면 방향 전환)
+  const [sort, setSort] = useState<QuickMemberSort>("joined");
+  const [dir, setDir] = useState<QuickSortDir>("desc");
+  const changeSort = useCallback(
+    (next: QuickMemberSort) => {
+      if (next === sort) {
+        setDir((prev) => (prev === "asc" ? "desc" : "asc"));
+      } else {
+        setSort(next);
+        setDir(quickSortDefaultDir(next));
+      }
+    },
+    [sort],
+  );
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // 회원 상세
@@ -520,7 +540,7 @@ export function AdminQuickAccessPanel({
     void loadPending();
   }, [loadPending]);
 
-  // 회원 검색 (250ms 디바운스) — 상세를 보고 있지 않을 때만. 빈 검색어면 최근 가입순 전체(기본 200명)
+  // 회원 검색 (250ms 디바운스) — 상세를 보고 있지 않을 때만. 빈 검색어면 전체(기본 200명), 정렬은 서버에서 한다
   useEffect(() => {
     if (tab !== "members" || selectedMemberId) return;
     let cancelled = false;
@@ -530,7 +550,9 @@ export function AdminQuickAccessPanel({
     const timer = window.setTimeout(
       async () => {
         try {
-          const data = await apiJson(`/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=0`);
+          const data = await apiJson(
+            `/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=0&sort=${sort}&dir=${dir}`,
+          );
           if (cancelled) return;
           const list = (data.members as QuickMemberOption[] | undefined) ?? [];
           setResults(list);
@@ -555,7 +577,7 @@ export function AdminQuickAccessPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [tab, query, selectedMemberId, showToast]);
+  }, [tab, query, selectedMemberId, sort, dir, showToast]);
 
   // 「더 보기」 — 200명을 넘길 때만 다음 페이지를 이어 붙인다
   const loadMoreMembers = useCallback(async () => {
@@ -564,7 +586,7 @@ export function AdminQuickAccessPanel({
     setLoadingMore(true);
     try {
       const data = await apiJson(
-        `/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=${results.length}`,
+        `/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=${results.length}&sort=${sort}&dir=${dir}`,
       );
       const more = (data.members as QuickMemberOption[] | undefined) ?? [];
       setResults((prev) => {
@@ -582,16 +604,17 @@ export function AdminQuickAccessPanel({
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, searching, results, query, showToast]);
+  }, [loadingMore, searching, results, query, sort, dir, showToast]);
 
   const people = pending?.people ?? [];
   const crews = pending?.crews ?? [];
   const pendingCount = pending?.summary.pendingCount ?? 0;
   // 전체 회원 수 — API 응답(resultMeta) 우선, 없으면 상위(드로어 배지)가 넘긴 값
   const totalCount = resultMeta?.totalMembers ?? (typeof totalMembers === "number" ? totalMembers : (results?.length ?? 0));
+  const sortSummary = quickSortSummaryLabel({ sort, dir });
   const searchSummary = query.trim()
-    ? `'${resultQuery || query.trim()}' 검색 결과 ${resultMeta?.matchedTotal ?? results?.length ?? 0}명 / 전체 ${totalCount}명`
-    : `전체 ${totalCount}명 (최근 가입순) · 이름·아이디·이메일·전화번호·크루명으로 검색`;
+    ? `'${resultQuery || query.trim()}' 검색 결과 ${resultMeta?.matchedTotal ?? results?.length ?? 0}명 / 전체 ${totalCount}명 · ${sortSummary}`
+    : `전체 ${totalCount}명 (${sortSummary}) · 이름·아이디·이메일·전화번호·크루명으로 검색`;
 
   async function processPending(person: QuickPendingPerson, action: "approve" | "reject") {
     const key = `${person.kind}:${person.id}`;
@@ -1079,6 +1102,39 @@ export function AdminQuickAccessPanel({
                   </span>
                 ) : null}
               </div>
+              {/* 정렬 토글 — 가입순 · 접속일순 · ㄱㄴㄷ순, 활성 기준을 다시 누르면 오름↑/내림↓ 전환 */}
+              <div
+                role="group"
+                aria-label="회원 정렬"
+                data-testid="admin-quick-sort-bar"
+                className="flex items-center gap-1.5"
+              >
+                {(Object.keys(QUICK_MEMBER_SORT_LABEL) as QuickMemberSort[]).map((key) => {
+                  const active = sort === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => changeSort(key)}
+                      aria-pressed={active}
+                      data-testid={`admin-quick-sort-${key}`}
+                      data-dir={active ? dir : ""}
+                      className={`inline-flex h-7 flex-1 items-center justify-center gap-0.5 rounded-full border px-2 text-[11px] font-extrabold whitespace-nowrap transition-colors sm:flex-none ${
+                        active
+                          ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                          : "border-sky-200 bg-white text-slate-600 hover:bg-sky-50 hover:text-blue-700"
+                      }`}
+                    >
+                      {QUICK_MEMBER_SORT_LABEL[key]}
+                      {active ? (
+                        <span aria-label={dir === "asc" ? "오름차순" : "내림차순"} className="text-[11px] leading-none">
+                          {dir === "asc" ? "↑" : "↓"}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
               <p className="text-[11px] font-semibold text-slate-500" data-testid="admin-quick-search-summary">
                 {searchSummary}
               </p>
@@ -1139,6 +1195,16 @@ export function AdminQuickAccessPanel({
                             {m.username ? `@${m.username}` : "아이디 없음"} ·{" "}
                             {m.phone ? formatQuickPhone(m.phone) : "연락처 없음"} · 가입{" "}
                             {formatKstDateTime(m.createdAt).slice(0, 10)}
+                          </span>
+                          <span
+                            className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-slate-500"
+                            data-testid={`admin-quick-member-last-active-${m.id}`}
+                          >
+                            <span aria-hidden="true">🕒</span>
+                            <span className="shrink-0">최근 접속</span>{" "}
+                            <span className={m.lastActiveAt ? "truncate text-blue-700" : "truncate text-slate-400"}>
+                              {formatQuickLastActive(m.lastActiveAt)}
+                            </span>
                           </span>
                         </span>
                         <span className="shrink-0 text-[15px] font-bold text-slate-300" aria-hidden="true">
@@ -1705,6 +1771,11 @@ function MemberDetailPanel({
             <InfoItem label="주소" value={m.address || "-"} />
             <InfoItem label="인스타그램" value={m.instagramHandle ? `@${m.instagramHandle}` : "-"} />
             <InfoItem label="가입일" value={formatKstDateTime(m.createdAt)} tabular />
+            <InfoItem
+              label="마지막 접속"
+              value={m.lastActiveAt ? formatKstDateTime(m.lastActiveAt) : "접속 기록 없음"}
+              tabular
+            />
             <InfoItem label="최근 수정" value={formatKstDateTime(m.updatedAt)} tabular />
             <InfoItem label="플랫폼 역할" value={m.platformRole === "admin" ? "총관리자" : "일반 회원"} />
             <InfoItem label="크루 역할" value={quickCrewRoleLabel(m.crewRole)} />

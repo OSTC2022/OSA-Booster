@@ -145,6 +145,8 @@ export type CrewMemberRow = {
   records_public?: boolean | null;
   /** 알림 종류별 ON/OFF JSONB — lib/notification-shared.ts (기본 '{}'=전부 ON) */
   notification_prefs?: unknown;
+  /** 마지막 접속 시각 — getSession(5분 쓰로틀)·로그인 시 갱신, 운영자 콘솔 접속일 표시·정렬 */
+  last_active_at?: string | null;
   created_at: string;
   updated_at: string;
 };

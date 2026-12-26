@@ -10,6 +10,8 @@ import type { CrewMemberRow, CrewRow } from "@/lib/types";
 export const SESSION_COOKIE = "crew_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 60; // 60일 (로그인 상태 유지)
 const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000; // 슬라이딩 갱신 최소 간격(1시간)
+/** 회원 마지막 접속 시각(crew_members.last_active_at) 갱신 최소 간격 — 5분 쓰로틀 */
+const MEMBER_ACTIVE_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 /** 현재 보고 있는(전환한) 크루 id — 소속 크루 2개 사이 전환용 쿠키 */
 export const ACTIVE_CREW_COOKIE = "crew_active_crew";
 
@@ -110,6 +112,34 @@ export function clearActiveCrewCookie(response: NextResponse): void {
   });
 }
 
+/**
+ * 회원 마지막 접속 시각(last_active_at) 갱신 — 5분 쓰로틀, 응답을 막지 않는 fire-and-forget.
+ *  · 이미 5분 안에 갱신됐으면 DB 에 쓰지 않는다(불필요한 쓰기 부하 방지)
+ *  · 어떤 실패도 삼킨다 — 접속 기록 갱신이 로그인·인증을 절대 막지 않는다
+ */
+function touchMemberLastActive(
+  db: ReturnType<typeof getDb>,
+  memberId: string | null | undefined,
+  lastActiveAt: string | null | undefined,
+  nowMs: number,
+): void {
+  if (!memberId) return;
+  const prevMs = lastActiveAt ? new Date(lastActiveAt).getTime() : 0;
+  if (Number.isFinite(prevMs) && prevMs > 0 && nowMs - prevMs < MEMBER_ACTIVE_TOUCH_INTERVAL_MS) return;
+  try {
+    void db
+      .from("crew_members")
+      .update({ last_active_at: new Date(nowMs).toISOString() })
+      .eq("id", memberId)
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+  } catch {
+    // 무시 — 접속 기록 갱신 실패가 인증 흐름에 영향을 주지 않는다
+  }
+}
+
 type SessionRow = {
   token: string;
   member_id: string;
@@ -137,7 +167,11 @@ export async function issueSession(memberId: string, remember = true): Promise<s
       last_seen_at: nowIso,
       expires_at: expiresIso,
     });
-    if (!error) return token;
+    if (!error) {
+      // 로그인 시각 = 마지막 접속 시각 (실패해도 로그인은 그대로 진행)
+      touchMemberLastActive(db, memberId, null, now.getTime());
+      return token;
+    }
     console.error("[auth] issueSession insert", error.message);
   } catch (error) {
     console.error("[auth] issueSession", error instanceof Error ? error.message : error);
@@ -145,7 +179,7 @@ export async function issueSession(memberId: string, remember = true): Promise<s
   // 폴백: 예전 단일 토큰 컬럼
   try {
     const db = getDb();
-    await db.from("crew_members").update({ session_token: token, updated_at: nowIso }).eq("id", memberId);
+    await db.from("crew_members").update({ session_token: token, updated_at: nowIso, last_active_at: nowIso }).eq("id", memberId);
   } catch {
     // 무시 — 쿠키는 내려가지만 세션이 비어 있을 수 있음
   }
@@ -322,6 +356,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       const joinedRaw = session.crew_members ?? null;
       const joined = Array.isArray(joinedRaw) ? (joinedRaw[0] ?? null) : joinedRaw;
       if (!joined) return loadMemberAndCrew(session.member_id);
+      touchMemberLastActive(db, joined.id, joined.last_active_at, nowMs);
       const { crews: embeddedCrews, ...memberFields } = joined;
       const row = memberFields as CrewMemberRow;
       const crewRow = Array.isArray(embeddedCrews) ? (embeddedCrews[0] ?? null) : (embeddedCrews ?? null);
@@ -333,6 +368,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       const { data: legacy } = await db.from("crew_members").select("*").eq("session_token", token).maybeSingle();
       if (!legacy) return null;
       const row = legacy as CrewMemberRow;
+      touchMemberLastActive(db, row.id, row.last_active_at, Date.now());
       const crew = row.crew_id ? await loadCrewById(row.crew_id) : null;
       return buildSessionContext(row, crew);
     }
@@ -342,6 +378,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     if (!legacy) return null;
     const row = legacy as CrewMemberRow;
     const now = new Date();
+    touchMemberLastActive(db, row.id, row.last_active_at, now.getTime());
     await db
       .from("crew_sessions")
       .upsert(

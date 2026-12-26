@@ -9,17 +9,23 @@ import {
   EMPTY_QUICK_SUMMARY,
   QUICK_MEMBER_MAX_LIMIT,
   QUICK_MEMBER_PAGE_SIZE,
+  QUICK_MEMBER_SORT_LABEL,
   buildQuickSummary,
   calcQuickAge,
+  compareQuickMembers,
   formatQuickBirth,
+  formatQuickLastActive,
   formatQuickPhone,
   normalizeQuickMemberPaging,
+  normalizeQuickMemberSort,
   normalizeQuickPhone,
   normalizeQuickSearchQuery,
   quickActivityLabel,
   quickCrewRoleLabel,
   quickGenderLabel,
   quickJoinStatusLabel,
+  quickSortDefaultDir,
+  quickSortSummaryLabel,
   quickSourceLabel,
   validateQuickMemberUpdate,
 } from "../lib/admin-quick-access.ts";
@@ -67,6 +73,60 @@ test("회원 목록 페이징 정제 — 기본 200명 · 최대 500명 · 없�
   assert.deepEqual(normalizeQuickMemberPaging("abc", "xyz"), { limit: 200, offset: 0 });
   assert.deepEqual(normalizeQuickMemberPaging(0, 12), { limit: 200, offset: 12 });
   assert.deepEqual(normalizeQuickMemberPaging(12.9, 3.7), { limit: 12, offset: 3 });
+});
+
+test("회원 목록 정렬 정제 — 가입순·접속일순 기본 내림↓, ㄱㄴㄷ순 기본 오름↑ · 모르는 값은 가입순", () => {
+  assert.deepEqual(QUICK_MEMBER_SORT_LABEL, { joined: "가입순", active: "접속일순", name: "ㄱㄴㄷ순" });
+  assert.equal(quickSortDefaultDir("joined"), "desc");
+  assert.equal(quickSortDefaultDir("active"), "desc");
+  assert.equal(quickSortDefaultDir("name"), "asc");
+  assert.deepEqual(normalizeQuickMemberSort(undefined, undefined), { sort: "joined", dir: "desc" });
+  assert.deepEqual(normalizeQuickMemberSort(null, null), { sort: "joined", dir: "desc" });
+  assert.deepEqual(normalizeQuickMemberSort("active", null), { sort: "active", dir: "desc" });
+  assert.deepEqual(normalizeQuickMemberSort("active", "asc"), { sort: "active", dir: "asc" });
+  assert.deepEqual(normalizeQuickMemberSort("name", ""), { sort: "name", dir: "asc" });
+  assert.deepEqual(normalizeQuickMemberSort("name", "desc"), { sort: "name", dir: "desc" });
+  assert.deepEqual(normalizeQuickMemberSort("bogus", "up"), { sort: "joined", dir: "desc" });
+  assert.equal(quickSortSummaryLabel({ sort: "joined", dir: "desc" }), "최신 가입순");
+  assert.equal(quickSortSummaryLabel({ sort: "joined", dir: "asc" }), "가입 오래된순");
+  assert.equal(quickSortSummaryLabel({ sort: "active", dir: "desc" }), "최근 접속순");
+  assert.equal(quickSortSummaryLabel({ sort: "name", dir: "asc" }), "ㄱㄴㄷ순");
+});
+
+test("회원 목록 정렬 비교자 — 가입순 · 접속일순(기록 없음은 항상 맨 뒤) · ㄱㄴㄷ순", () => {
+  const rows = [
+    { id: "a", name: "박하늘", createdAt: "2026-12-20T00:00:00Z", lastActiveAt: "2026-12-24T00:00:00Z" },
+    { id: "b", name: "김가람", createdAt: "2026-12-22T00:00:00Z", lastActiveAt: null },
+    { id: "c", name: "강나루", createdAt: "2026-12-21T00:00:00Z", lastActiveAt: "2026-12-26T00:00:00Z" },
+    { id: "d", name: "하루", createdAt: "2026-12-23T00:00:00Z", lastActiveAt: "2026-12-21T00:00:00Z" },
+  ];
+  const ids = (sort, dir) => [...rows].sort((x, y) => compareQuickMembers(x, y, sort, dir)).map((r) => r.id);
+  // 가입순 — 내림(최신 먼저) / 오름(오래된 먼저)
+  assert.deepEqual(ids("joined", "desc"), ["d", "b", "c", "a"]);
+  assert.deepEqual(ids("joined", "asc"), ["a", "c", "b", "d"]);
+  // 접속일순 — 기록 없는 b 는 방향과 무관하게 항상 맨 뒤
+  assert.deepEqual(ids("active", "desc"), ["c", "a", "d", "b"]);
+  assert.deepEqual(ids("active", "asc"), ["d", "a", "c", "b"]);
+  // ㄱㄴㄷ순 — localeCompare('ko') 가나다순 / 역순
+  const ko = (list) => [...list].sort((x, y) => x.localeCompare(y, "ko"));
+  const names = (sort, dir) => [...rows].sort((x, y) => compareQuickMembers(x, y, sort, dir)).map((r) => r.name);
+  assert.deepEqual(names("name", "asc"), ko(rows.map((r) => r.name)));
+  assert.deepEqual(names("name", "desc"), ko(rows.map((r) => r.name)).reverse());
+});
+
+test("마지막 접속일 표시 — KST 기준 오늘 HH:mm / 어제 / N일 전 (MM.DD) / YYYY.MM.DD / 접속 기록 없음", () => {
+  // KST 2026-12-26 09:30
+  const now = Date.UTC(2026, 11, 26, 0, 30);
+  assert.equal(formatQuickLastActive("2026-12-26T00:12:00Z", now), "오늘 09:12");
+  assert.equal(formatQuickLastActive("2026-12-25T05:00:00Z", now), "어제");
+  assert.equal(formatQuickLastActive("2026-12-23T01:00:00Z", now), "3일 전 (12.23)");
+  assert.equal(formatQuickLastActive("2026-12-21T01:00:00Z", now), "2026.12.21");
+  // KST 자정 경계 — 2026-12-25T15:00Z = KST 12-26 00:00(오늘), 14:59Z = KST 12-25 23:59(어제)
+  assert.equal(formatQuickLastActive("2026-12-25T15:00:00Z", now), "오늘 00:00");
+  assert.equal(formatQuickLastActive("2026-12-25T14:59:00Z", now), "어제");
+  assert.equal(formatQuickLastActive(null, now), "접속 기록 없음");
+  assert.equal(formatQuickLastActive(undefined, now), "접속 기록 없음");
+  assert.equal(formatQuickLastActive("not-a-date", now), "접속 기록 없음");
 });
 
 test("전화번호 정규화·표시", () => {
