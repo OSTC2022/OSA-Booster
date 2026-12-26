@@ -656,7 +656,10 @@ export function AdminSidebar() {
                     onTabChange={(next) => setTab(next)}
                     onClose={() => setOpen(false)}
                     onSummary={handleQuickSummary}
-                    onChanged={() => void loadQuickCounts()}
+                    onChanged={() => {
+                      void loadQuickCounts();
+                      void load();
+                    }}
                   />
                 </div>
               ) : (
