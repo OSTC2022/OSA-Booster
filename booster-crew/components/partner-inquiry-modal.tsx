@@ -7,7 +7,12 @@ import { CrewModal } from "@/components/crew-modal";
 const INQUIRY_TYPES = ["입점", "협찬", "할인쿠폰", "광고"] as const;
 
 /** /shop 상단 [🤝 입점·제휴 문의] 버튼 + 접수 모달 */
-export function PartnerInquiryModal() {
+export function PartnerInquiryModal({
+  triggerClassName = "btn-primary !px-3.5 !py-2 !text-[12px]",
+}: {
+  /** 트리거 버튼(🤝 입점·제휴 문의)에 덧붙일 클래스 — 컴팩트 헤더용 크기 조절 */
+  triggerClassName?: string;
+} = {}) {
   const [open, setOpen] = useState(false);
   const [companyName, setCompanyName] = useState("");
   const [contactName, setContactName] = useState("");
@@ -61,7 +66,7 @@ export function PartnerInquiryModal() {
           setError(null);
           setOpen(true);
         }}
-        className="btn-primary !px-3.5 !py-2 !text-[12px]"
+        className={triggerClassName}
       >
         🤝 입점·제휴 문의
       </button>

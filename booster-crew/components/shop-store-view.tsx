@@ -179,57 +179,34 @@ export function ShopStoreView({ products, viewer }: { products: StoreProductView
     category === "all" ? "전체 상품" : (STORE_CATEGORIES.find((c) => c.id === category)?.label ?? "상품");
 
   return (
-    <div className="space-y-5" data-testid="shop-page">
-      {/* ── 히어로 ───────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden rounded-[1.75rem] border border-blue-900/20 bg-gradient-to-br from-[#0b1b3a] via-[#132f6b] to-[#2563eb] p-5 text-white shadow-[0_24px_60px_-30px_rgba(15,23,42,0.75)] sm:p-8">
-        <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-sky-400/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-28 -left-20 h-64 w-64 rounded-full bg-blue-300/20 blur-3xl" />
+    <div className="space-y-3.5 sm:space-y-5" data-testid="shop-page">
+      {/* ── 컴팩트 헤더 (슬림 블루 바) ───────────────────────────────────── */}
+      <section
+        data-testid="shop-compact-header"
+        className="relative overflow-hidden rounded-2xl border border-sky-200/90 bg-gradient-to-r from-[#e6f2ff] via-[#f6faff] to-[#ddebff] px-3 py-2.5 shadow-[0_10px_26px_-22px_rgba(37,99,235,0.5)] sm:rounded-[1.3rem] sm:px-5 sm:py-3.5"
+      >
+        <div className="pointer-events-none absolute -top-20 right-16 h-40 w-64 rounded-full bg-sky-300/25 blur-3xl" />
 
-        <div className="relative">
-          <div className="flex items-start justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.18em] text-sky-200 ring-1 ring-white/15">
+        <div className="relative flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-3 sm:gap-y-2.5">
+          {/* 타이틀 (데스크톱은 좌측 · 액션 버튼은 우측 한 줄) */}
+          <div className="order-1 flex min-w-0 items-center gap-2">
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.16em] text-blue-600 ring-1 ring-sky-200 lg:inline-flex">
               🏁 CREWONE STORE
             </span>
-            <div className="hidden shrink-0 sm:block">
-              <PartnerInquiryModal />
-            </div>
+            <h1 className="truncate text-[17px] leading-none font-extrabold tracking-tight text-slate-900 sm:text-[21px]">
+              크루원 스토어
+            </h1>
+            <span className="hidden text-[12px] font-bold text-slate-500 md:inline">뉴트리션 · 러닝기어</span>
           </div>
 
-          <h1 className="mt-3 text-[20px] leading-tight font-extrabold tracking-tight sm:text-[34px]">
-            러닝 뉴트리션 · 아미노산 · 기어
-            <br />
-            전문 스토어
-          </h1>
-          <p className="mt-2 max-w-xl text-[12px] leading-relaxed text-sky-100/85 sm:text-[13px]">
-            달리는 사람이 직접 고른 아미노산·회복 보충제, 에너지젤, 러닝기어를 한 곳에서. 크루원이 지정한 판매자의
-            정품 상품을 안전하게 주문하세요.
-          </p>
-
-          {/* 검색바 */}
-          <div className="mt-4 flex items-center gap-2">
-            <label className="relative flex-1">
-              <span className="sr-only">상품 검색</span>
-              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px]" aria-hidden="true">
-                🔍
-              </span>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="아미노산 · 에너지젤 · 러닝기어 검색"
-                data-testid="shop-search-input"
-                className="h-11 w-full rounded-2xl border border-white/20 bg-white/95 pr-3 pl-10 text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-400/50"
-              />
-            </label>
-          </div>
-
-          {/* 액션 바 */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <ShopCartButton />
+          {/* 액션 버튼 — 데스크톱은 타이틀 우측 한 줄, 모바일은 검색바 아래 한 줄 */}
+          <div className="order-3 flex flex-wrap items-center gap-1.5 sm:order-2 sm:shrink-0 sm:flex-nowrap">
+            <ShopCartButton className="h-8! gap-0.5! rounded-lg! px-2.5! text-[11.5px]! sm:h-9! sm:gap-1! sm:rounded-xl! sm:px-3! sm:text-[12px]!" />
+            <PartnerInquiryModal triggerClassName="btn-primary h-8! rounded-lg! px-2.5! py-0! text-[11.5px]! shadow-none! sm:h-9! sm:rounded-xl! sm:px-3! sm:text-[12px]!" />
             <Link
               href="/shop/orders"
               data-testid="shop-orders-link"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-[12.5px] font-extrabold text-white transition hover:bg-white/20"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 text-[11.5px] font-extrabold text-slate-700 shadow-sm transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-700 sm:h-9 sm:rounded-xl sm:px-3 sm:text-[12px]"
             >
               📦 내 주문
             </Link>
@@ -237,7 +214,7 @@ export function ShopStoreView({ products, viewer }: { products: StoreProductView
               <Link
                 href="/seller"
                 data-testid="shop-seller-center-link"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-400 px-3.5 text-[12.5px] font-extrabold text-emerald-950 shadow-sm transition hover:bg-emerald-300"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-[11.5px] font-extrabold text-white shadow-sm transition hover:bg-emerald-600 sm:h-9 sm:rounded-xl sm:px-3 sm:text-[12px]"
               >
                 🏪 판매자 센터
               </Link>
@@ -245,15 +222,28 @@ export function ShopStoreView({ products, viewer }: { products: StoreProductView
             {!viewer.isLoggedIn ? (
               <Link
                 href="/login?next=/shop"
-                className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/10 px-3.5 text-[12.5px] font-extrabold text-white transition hover:bg-white/20"
+                className="inline-flex h-8 items-center rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11.5px] font-extrabold text-blue-700 transition hover:bg-blue-100 sm:h-9 sm:rounded-xl sm:px-3 sm:text-[12px]"
               >
                 로그인
               </Link>
             ) : null}
-            <div className="sm:hidden">
-              <PartnerInquiryModal />
-            </div>
           </div>
+
+          {/* 슬림 검색바 */}
+          <label className="relative order-2 block sm:order-3 sm:col-span-2">
+            <span className="sr-only">상품 검색</span>
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[13px]" aria-hidden="true">
+              🔍
+            </span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="아미노산 · 에너지젤 · 러닝기어 검색"
+              data-testid="shop-search-input"
+              className="h-10 w-full rounded-xl border border-sky-200 bg-white pr-3 pl-9 text-[13px] font-semibold text-slate-900 shadow-[0_1px_2px_rgba(37,99,235,0.06)] placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-sky-300/60"
+            />
+          </label>
         </div>
       </section>
 
