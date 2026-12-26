@@ -446,6 +446,13 @@ export function AdminQuickAccessPanel({
   const [results, setResults] = useState<QuickMemberOption[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [resultQuery, setResultQuery] = useState("");
+  /** 목록 머리말·「더 보기」용 — 매칭 전체 수 · 전체 회원 수 · 다음 페이지 여부 */
+  const [resultMeta, setResultMeta] = useState<{
+    matchedTotal: number;
+    totalMembers: number;
+    hasMore: boolean;
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // 회원 상세
@@ -513,22 +520,30 @@ export function AdminQuickAccessPanel({
     void loadPending();
   }, [loadPending]);
 
-  // 회원 검색 (250ms 디바운스) — 상세를 보고 있지 않을 때만
+  // 회원 검색 (250ms 디바운스) — 상세를 보고 있지 않을 때만. 빈 검색어면 최근 가입순 전체(기본 200명)
   useEffect(() => {
     if (tab !== "members" || selectedMemberId) return;
     let cancelled = false;
     const q = query.trim();
     setSearching(true);
+    setLoadingMore(false);
     const timer = window.setTimeout(
       async () => {
         try {
-          const data = await apiJson(`/api/admin/quick-access/members?q=${encodeURIComponent(q)}`);
+          const data = await apiJson(`/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=0`);
           if (cancelled) return;
-          setResults((data.members as QuickMemberOption[] | undefined) ?? []);
+          const list = (data.members as QuickMemberOption[] | undefined) ?? [];
+          setResults(list);
           setResultQuery(typeof data.query === "string" ? data.query : q);
+          setResultMeta({
+            matchedTotal: typeof data.matchedTotal === "number" ? data.matchedTotal : list.length,
+            totalMembers: typeof data.totalMembers === "number" ? data.totalMembers : list.length,
+            hasMore: Boolean(data.hasMore),
+          });
         } catch (error) {
           if (cancelled) return;
           setResults([]);
+          setResultMeta(null);
           showToast(error instanceof Error ? error.message : "회원 검색에 실패했습니다.", "err");
         } finally {
           if (!cancelled) setSearching(false);
@@ -542,9 +557,41 @@ export function AdminQuickAccessPanel({
     };
   }, [tab, query, selectedMemberId, showToast]);
 
+  // 「더 보기」 — 200명을 넘길 때만 다음 페이지를 이어 붙인다
+  const loadMoreMembers = useCallback(async () => {
+    if (loadingMore || searching || !results) return;
+    const q = query.trim();
+    setLoadingMore(true);
+    try {
+      const data = await apiJson(
+        `/api/admin/quick-access/members?q=${encodeURIComponent(q)}&offset=${results.length}`,
+      );
+      const more = (data.members as QuickMemberOption[] | undefined) ?? [];
+      setResults((prev) => {
+        const base = prev ?? [];
+        const seen = new Set(base.map((m) => m.id));
+        return [...base, ...more.filter((m) => !seen.has(m.id))];
+      });
+      setResultMeta((prev) => ({
+        matchedTotal: typeof data.matchedTotal === "number" ? data.matchedTotal : (prev?.matchedTotal ?? 0),
+        totalMembers: typeof data.totalMembers === "number" ? data.totalMembers : (prev?.totalMembers ?? 0),
+        hasMore: Boolean(data.hasMore),
+      }));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "회원을 더 불러오지 못했습니다.", "err");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, searching, results, query, showToast]);
+
   const people = pending?.people ?? [];
   const crews = pending?.crews ?? [];
   const pendingCount = pending?.summary.pendingCount ?? 0;
+  // 전체 회원 수 — API 응답(resultMeta) 우선, 없으면 상위(드로어 배지)가 넘긴 값
+  const totalCount = resultMeta?.totalMembers ?? (typeof totalMembers === "number" ? totalMembers : (results?.length ?? 0));
+  const searchSummary = query.trim()
+    ? `'${resultQuery || query.trim()}' 검색 결과 ${resultMeta?.matchedTotal ?? results?.length ?? 0}명 / 전체 ${totalCount}명`
+    : `전체 ${totalCount}명 (최근 가입순) · 이름·아이디·이메일·전화번호·크루명으로 검색`;
 
   async function processPending(person: QuickPendingPerson, action: "approve" | "reject") {
     const key = `${person.kind}:${person.id}`;
@@ -1033,11 +1080,7 @@ export function AdminQuickAccessPanel({
                 ) : null}
               </div>
               <p className="text-[11px] font-semibold text-slate-500" data-testid="admin-quick-search-summary">
-                {query.trim()
-                  ? `'${resultQuery || query.trim()}' 검색 결과 ${results?.length ?? 0}명`
-                  : typeof totalMembers === "number"
-                    ? `전체 ${totalMembers}명 · 최근 가입 회원을 먼저 보여줍니다. 이름·아이디·이메일·전화번호·크루명으로 찾으세요.`
-                    : "최근 가입 회원을 먼저 보여줍니다. 이름·아이디·이메일·전화번호·크루명으로 찾으세요."}
+                {searchSummary}
               </p>
               {results === null ? (
                 <div className="flex items-center justify-center gap-2 py-12 text-[12px] font-semibold text-slate-400">
@@ -1048,6 +1091,7 @@ export function AdminQuickAccessPanel({
                   검색 결과가 없습니다.
                 </div>
               ) : (
+                <>
                 <ul
                   data-testid="admin-quick-member-list"
                   className="divide-y divide-sky-100 overflow-hidden rounded-2xl border border-sky-100 bg-white"
@@ -1104,6 +1148,19 @@ export function AdminQuickAccessPanel({
                     </li>
                   ))}
                 </ul>
+                {resultMeta?.hasMore ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadMoreMembers()}
+                    disabled={loadingMore || searching}
+                    data-testid="admin-quick-load-more"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-[12px] font-extrabold text-blue-700 transition hover:bg-sky-50 disabled:opacity-60"
+                  >
+                    {loadingMore ? <Spinner className="h-3.5 w-3.5" /> : null}
+                    더 보기 ({results.length} / {resultMeta.matchedTotal}명)
+                  </button>
+                ) : null}
+                </>
               )}
             </div>
   );

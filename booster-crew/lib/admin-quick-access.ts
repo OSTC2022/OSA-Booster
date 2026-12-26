@@ -102,6 +102,40 @@ export type QuickMemberOption = {
   createdAt: string;
 };
 
+/** 회원 목록 한 번에 불러오는 기본 개수 — 200명까지는 한 목록에 전부 표시(그 이상은 「더 보기」) */
+export const QUICK_MEMBER_PAGE_SIZE = 200;
+/** 회원 목록 limit 쿼리 상한 */
+export const QUICK_MEMBER_MAX_LIMIT = 500;
+
+/** 회원 목록·검색 응답 — 검색어 없으면 최근 가입순 전체, 검색어 있으면 매칭 전체(이름순) */
+export type QuickMemberListPayload = {
+  /** 이번 응답에 담긴 회원 */
+  members: QuickMemberOption[];
+  /** 이번 응답에 담긴 수 = members.length */
+  count: number;
+  /** 검색 조건에 맞는 전체 수 (검색어 없으면 전체 회원 수) */
+  matchedTotal: number;
+  /** 검색 조건과 무관한 전체 회원 수 */
+  totalMembers: number;
+  /** 다음 페이지(더 보기)가 남아 있는지 */
+  hasMore: boolean;
+  limit: number;
+  offset: number;
+};
+
+/** limit · offset 쿼리 정제 — 기본 200명 · 최대 500명 · 없음/음수/비숫자는 기본값 */
+export function normalizeQuickMemberPaging(
+  rawLimit?: string | number | null,
+  rawOffset?: string | number | null,
+): { limit: number; offset: number } {
+  const limitNum = Math.trunc(Number(rawLimit));
+  const offsetNum = Math.trunc(Number(rawOffset));
+  const limit =
+    Number.isFinite(limitNum) && limitNum > 0 ? Math.min(limitNum, QUICK_MEMBER_MAX_LIMIT) : QUICK_MEMBER_PAGE_SIZE;
+  const offset = Number.isFinite(offsetNum) && offsetNum > 0 ? offsetNum : 0;
+  return { limit, offset };
+}
+
 export type QuickMembership = {
   crewId: string;
   crewName: string;

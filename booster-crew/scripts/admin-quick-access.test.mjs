@@ -7,10 +7,13 @@ import assert from "node:assert/strict";
 
 import {
   EMPTY_QUICK_SUMMARY,
+  QUICK_MEMBER_MAX_LIMIT,
+  QUICK_MEMBER_PAGE_SIZE,
   buildQuickSummary,
   calcQuickAge,
   formatQuickBirth,
   formatQuickPhone,
+  normalizeQuickMemberPaging,
   normalizeQuickPhone,
   normalizeQuickSearchQuery,
   quickActivityLabel,
@@ -51,6 +54,19 @@ test("검색어 정제 — 공백·제한 길이·PostgREST or 필터 문자 제
   assert.equal(normalizeQuickSearchQuery("x".repeat(100)).length, 60);
   assert.equal(normalizeQuickSearchQuery(null), "");
   assert.equal(normalizeQuickSearchQuery(undefined), "");
+});
+
+test("회원 목록 페이징 정제 — 기본 200명 · 최대 500명 · 없음/음수/비숫자는 기본값", () => {
+  assert.equal(QUICK_MEMBER_PAGE_SIZE, 200);
+  assert.equal(QUICK_MEMBER_MAX_LIMIT, 500);
+  assert.deepEqual(normalizeQuickMemberPaging(undefined, undefined), { limit: 200, offset: 0 });
+  assert.deepEqual(normalizeQuickMemberPaging(null, null), { limit: 200, offset: 0 });
+  assert.deepEqual(normalizeQuickMemberPaging("", ""), { limit: 200, offset: 0 });
+  assert.deepEqual(normalizeQuickMemberPaging("50", "10"), { limit: 50, offset: 10 });
+  assert.deepEqual(normalizeQuickMemberPaging("9999", "-5"), { limit: 500, offset: 0 });
+  assert.deepEqual(normalizeQuickMemberPaging("abc", "xyz"), { limit: 200, offset: 0 });
+  assert.deepEqual(normalizeQuickMemberPaging(0, 12), { limit: 200, offset: 12 });
+  assert.deepEqual(normalizeQuickMemberPaging(12.9, 3.7), { limit: 12, offset: 3 });
 });
 
 test("전화번호 정규화·표시", () => {

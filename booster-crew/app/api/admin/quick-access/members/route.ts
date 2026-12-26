@@ -6,7 +6,7 @@ import { getDb } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-/** 회원 조회·수정 탭 검색 — 이름·아이디·이메일·전화번호·크루명 (빈 검색어면 최근 가입 회원) */
+/** 회원 조회·수정 탭 — 이름·아이디·이메일·전화번호·크루명 검색 (빈 검색어면 최근 가입순 전체 회원, 기본 200명까지 · offset 으로 더 보기) */
 export async function GET(request: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
@@ -16,8 +16,11 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const query = normalizeQuickSearchQuery(url.searchParams.get("q") ?? "");
-    const members = await searchQuickMembers(getDb(), query);
-    return jsonOk({ query, members, count: members.length });
+    const payload = await searchQuickMembers(getDb(), query, {
+      limit: url.searchParams.get("limit"),
+      offset: url.searchParams.get("offset"),
+    });
+    return jsonOk({ query, ...payload });
   } catch (error) {
     console.error("[admin/quick-access/members] GET", error instanceof Error ? error.message : error);
     return jsonError("회원 검색에 실패했습니다.", 500);

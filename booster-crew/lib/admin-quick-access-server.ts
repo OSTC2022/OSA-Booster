@@ -3,11 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildQuickSummary,
   calcQuickAge,
+  normalizeQuickMemberPaging,
   normalizeQuickSearchQuery,
   quickGenderLabel,
   validateQuickMemberUpdate,
   type QuickMemberDetail,
   type QuickMemberDetailMember,
+  type QuickMemberListPayload,
   type QuickMemberOption,
   type QuickMemberUpdateInput,
   type QuickMemberUpdateTarget,
@@ -267,26 +269,48 @@ function toQuickMemberOption(row: MemberListRow, crewById: Map<string, CrewDir>)
 }
 
 /**
- * 회원 검색 — 이름·아이디·이메일·전화번호·크루명.
- *  · 빈 검색어면 최근 가입 회원 12명
- *  · 검색어가 있으면 각 항목 ilike + 크루명 일치 회원 합집합 (최대 30명, 이름순)
+ * 회원 목록·검색 — 이름·아이디·이메일·전화번호·크루명.
+ *  · 빈 검색어면 최근 가입순 전체 회원 (기본 200명까지 한 번에, 그 이상은 offset 으로 「더 보기」)
+ *  · 검색어가 있으면 각 항목 ilike + 크루명 일치 회원 합집합 전체 (이름순, 같은 상한·페이지)
+ *  · 응답에 매칭 전체 수(matchedTotal) · 전체 회원 수(totalMembers) · 다음 페이지 여부(hasMore) 를 함께 담는다
  */
-export async function searchQuickMembers(db: SupabaseClient, rawQuery: string): Promise<QuickMemberOption[]> {
+export async function searchQuickMembers(
+  db: SupabaseClient,
+  rawQuery: string,
+  options: { limit?: number | string | null; offset?: number | string | null } = {},
+): Promise<QuickMemberListPayload> {
   const q = normalizeQuickSearchQuery(rawQuery);
+  const { limit, offset } = normalizeQuickMemberPaging(options.limit, options.offset);
   const dir = await loadCrewDirectory(db);
   const crewById = new Map(dir.map((c) => [c.id, c]));
 
   if (!q) {
-    const { data, error } = await db
-      .from("crew_members")
-      .select(MEMBER_LIST_COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(12);
-    if (error) {
-      console.error("[admin-quick-access] search recent", error.message);
-      return [];
+    const [totalRes, listRes] = await Promise.all([
+      db.from("crew_members").select("id", { count: "exact", head: true }),
+      db
+        .from("crew_members")
+        .select(MEMBER_LIST_COLUMNS)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(offset, offset + limit - 1),
+    ]);
+    if (totalRes.error) console.error("[admin-quick-access] search total", totalRes.error.message);
+    if (listRes.error) {
+      console.error("[admin-quick-access] search recent", listRes.error.message);
+      const total = totalRes.count ?? 0;
+      return { members: [], count: 0, matchedTotal: total, totalMembers: total, hasMore: false, limit, offset };
     }
-    return ((data as MemberListRow[] | null) ?? []).map((row) => toQuickMemberOption(row, crewById));
+    const members = ((listRes.data as MemberListRow[] | null) ?? []).map((row) => toQuickMemberOption(row, crewById));
+    const totalMembers = totalRes.count ?? offset + members.length;
+    return {
+      members,
+      count: members.length,
+      matchedTotal: totalMembers,
+      totalMembers,
+      hasMore: offset + members.length < totalMembers,
+      limit,
+      offset,
+    };
   }
 
   const qNoSpace = q.replace(/\s+/g, "");
@@ -295,36 +319,38 @@ export async function searchQuickMembers(db: SupabaseClient, rawQuery: string): 
   const digits = qNoSpace.replace(/\D/g, "");
   if (digits.length >= 2) filters.push(`phone.ilike.%${digits}%`);
 
-  const [directRes, crewMatchRes] = await Promise.all([
-    db
-      .from("crew_members")
-      .select(MEMBER_LIST_COLUMNS)
-      .or(filters.join(","))
-      .order("name", { ascending: true })
-      .limit(20),
+  const [crewMatchRes, totalRes] = await Promise.all([
     db.from("crews").select("id").ilike("name", `%${q}%`),
+    db.from("crew_members").select("id", { count: "exact", head: true }),
   ]);
+  if (crewMatchRes.error) console.error("[admin-quick-access] search crews", crewMatchRes.error.message);
+  if (totalRes.error) console.error("[admin-quick-access] search total", totalRes.error.message);
+  const crewMatchIds = ((crewMatchRes.data as Array<{ id: string }> | null) ?? []).map((c) => c.id);
+  if (crewMatchIds.length > 0) filters.push(`crew_id.in.(${crewMatchIds.join(",")})`);
+
+  const directRes = await db
+    .from("crew_members")
+    .select(MEMBER_LIST_COLUMNS, { count: "exact" })
+    .or(filters.join(","))
+    .order("name", { ascending: true })
+    .range(offset, offset + limit - 1);
   if (directRes.error) console.error("[admin-quick-access] search direct", directRes.error.message);
 
-  const merged = new Map<string, MemberListRow>();
-  for (const row of (directRes.data as MemberListRow[] | null) ?? []) merged.set(row.id, row);
-
-  const crewMatchIds = ((crewMatchRes.data as Array<{ id: string }> | null) ?? []).map((c) => c.id);
-  if (crewMatchIds.length > 0 && merged.size < 30) {
-    const { data: byCrew, error } = await db
-      .from("crew_members")
-      .select(MEMBER_LIST_COLUMNS)
-      .in("crew_id", crewMatchIds)
-      .order("name", { ascending: true })
-      .limit(30);
-    if (error) console.error("[admin-quick-access] search by crew", error.message);
-    for (const row of (byCrew as MemberListRow[] | null) ?? []) merged.set(row.id, row);
-  }
-
-  return [...merged.values()]
+  const members = ((directRes.data as MemberListRow[] | null) ?? [])
+    .slice()
     .sort((a, b) => a.name.localeCompare(b.name, "ko"))
-    .slice(0, 30)
     .map((row) => toQuickMemberOption(row, crewById));
+  const matchedTotal = directRes.count ?? offset + members.length;
+  const totalMembers = totalRes.count ?? matchedTotal;
+  return {
+    members,
+    count: members.length,
+    matchedTotal,
+    totalMembers,
+    hasMore: offset + members.length < matchedTotal,
+    limit,
+    offset,
+  };
 }
 
 type MemberDetailRow = {

@@ -508,7 +508,13 @@ export function AdminSidebar() {
                         : "border-sky-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"
                     }`}
                   >
-                    <span aria-hidden="true">👥</span>
+                    <span
+                      aria-hidden="true"
+                      data-testid="sidebar-tab-members-icon"
+                      className={tab === "members" ? "brightness-0 invert" : undefined}
+                    >
+                      👥
+                    </span>
                     총회원
                     {totalMembers !== null ? (
                       <span
