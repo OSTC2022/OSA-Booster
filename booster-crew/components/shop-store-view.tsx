@@ -195,9 +195,10 @@ export function ShopStoreView({ products, viewer }: { products: StoreProductView
             </div>
           </div>
 
-          <h1 className="mt-3 text-[22px] leading-tight font-extrabold tracking-tight sm:text-[34px]">
+          <h1 className="mt-3 text-[20px] leading-tight font-extrabold tracking-tight sm:text-[34px]">
             러닝 뉴트리션 · 아미노산 · 기어
-            <br className="hidden sm:block" /> 전문 스토어
+            <br />
+            전문 스토어
           </h1>
           <p className="mt-2 max-w-xl text-[12px] leading-relaxed text-sky-100/85 sm:text-[13px]">
             달리는 사람이 직접 고른 아미노산·회복 보충제, 에너지젤, 러닝기어를 한 곳에서. 크루원이 지정한 판매자의
