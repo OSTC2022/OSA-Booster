@@ -215,6 +215,12 @@ export function LiveRoomDirectory({
                       {formatKoreanDate(room.race_date)} {room.start_time} 출발
                     </span>
                     {room.course_gpx_json ? <span className="text-blue-600">🗺 코스 지도</span> : <span>📏 진행 레일</span>}
+                    <span
+                      data-testid={`live-room-cert-badge-${room.share_code}`}
+                      className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-extrabold text-blue-700"
+                    >
+                      🏅 완주 기록증
+                    </span>
                   </div>
                 </div>
                 <span

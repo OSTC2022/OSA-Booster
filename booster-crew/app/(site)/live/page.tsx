@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { LiveCreateRoom } from "@/components/live-create-room";
+import { RaceCertificateLauncher } from "@/components/race-certificate-modal";
 import { LiveRoomDirectory } from "@/components/live-room-directory";
 import { getSession, isPendingCrewMember } from "@/lib/auth";
 import { todayKstDateKey } from "@/lib/kst";
@@ -76,8 +78,12 @@ export default async function LiveListPage() {
               <b className="text-slate-700">완주 시각</b>을 가족·친구와 함께 보며 응원해요.
             </p>
           </div>
-          <div className="sm:pt-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:flex-col sm:items-stretch sm:pt-1">
             <LiveCreateRoom loggedIn={loggedIn} races={races} />
+            <RaceCertificateLauncher
+              testId="live-cert-launcher"
+              label="🏅 완주 기록증 만들기"
+            />
           </div>
         </div>
 
@@ -101,6 +107,17 @@ export default async function LiveListPage() {
         <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
           <span className="font-bold text-blue-600">실측</span>은 실제 통과 기록,{" "}
           <span className="font-bold text-slate-600">예상</span>은 최근 페이스로 계산한 위치예요. 휴대폰 GPS 실시간 추적은 준비 중이에요.
+        </p>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-400" data-testid="live-cert-entry-note">
+          대회가 끝나면 각 대회방의 <b className="font-bold text-blue-600">🏅 완주 기록 · 기록증</b>에서 공식 기록을 조회하고
+          자랑용 기록증 카드를 만들 수 있어요.{" "}
+          <Link
+            href="/ranking?submit=1"
+            data-testid="live-ranking-entry"
+            className="font-extrabold text-blue-600 hover:underline"
+          >
+            공식랭킹 인증 제출 →
+          </Link>
         </p>
       </section>
 

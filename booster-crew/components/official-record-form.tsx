@@ -19,6 +19,12 @@ type Props = {
   myCardPb?: Partial<Record<OfficialDistanceId, string | null>>;
   /** 이미 공식 랭킹에 등록한 활성 기록 수 — 팝업 헤더 안내에 표시 */
   recordCount?: number;
+  /** 완주 기록증 → 공식랭킹 인증 1탭 연결: 폼을 바로 열고 */
+  autoOpen?: boolean;
+  /** 미리 채워 둘 값 (대회명·기록 시간·날짜) */
+  prefill?: { time?: string; raceName?: string; raceDate?: string } | null;
+  /** 비로그인 안내의 로그인 링크 next (프리필 유지) */
+  loginNext?: string;
 };
 
 /** 공식기록 개인 랭킹 등록 — 상단 [+ 기록 등록] 버튼(crewone:open-official-record)으로 여는 팝업 모달 */
@@ -30,14 +36,18 @@ export function OfficialRecordForm({
   defaultDistance = "full",
   myCardPb,
   recordCount = 0,
+  autoOpen = false,
+  prefill,
+  loginNext,
 }: Props) {
   const router = useRouter();
   const [distance, setDistance] = useState<OfficialDistanceId>(defaultDistance);
   // 기본은 항상 닫힘 — 상단 제목 옆 [+ 기록 등록] 버튼(crewone:open-official-record 이벤트)을 눌렀을 때만 팝업으로 열린다
-  const [formOpen, setFormOpen] = useState(false);
-  const [time, setTime] = useState("");
-  const [raceName, setRaceName] = useState("");
-  const [raceDate, setRaceDate] = useState("");
+  // ?submit=1 로 넘어오면(완주 기록증 → 공식랭킹 인증) 처음부터 열린 상태
+  const [formOpen, setFormOpen] = useState(Boolean(autoOpen));
+  const [time, setTime] = useState(prefill?.time ?? "");
+  const [raceName, setRaceName] = useState(prefill?.raceName ?? "");
+  const [raceDate, setRaceDate] = useState(prefill?.raceDate ?? "");
   const [proofUrl, setProofUrl] = useState("");
   const [proofImages, setProofImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -156,7 +166,7 @@ export function OfficialRecordForm({
               공식 기록을 등록하려면 먼저 로그인해 주세요.{" "}
               <b className="text-slate-800">승인된 크루에 소속된 회원</b>만 등록할 수 있습니다.
             </p>
-            <Link href="/login?next=/ranking" className="btn-primary inline-flex !px-4 !py-2 !text-[12.5px]">
+            <Link href={loginNext ?? "/login?next=/ranking"} className="btn-primary inline-flex !px-4 !py-2 !text-[12.5px]">
               로그인하고 기록 등록하기
             </Link>
           </div>

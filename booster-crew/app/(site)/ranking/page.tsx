@@ -75,6 +75,11 @@ export default async function RankingPage({
     scope?: string;
     page?: string;
     me?: string;
+    /** 완주 기록증에서 1탭으로 넘어오는 인증 제출 프리필 */
+    submit?: string;
+    race?: string;
+    time?: string;
+    date?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -84,6 +89,20 @@ export default async function RankingPage({
   const regionFilter = normalizeRegionFilter(sp.region);
   const scope: "all" | "crew" = sp.scope === "crew" ? "crew" : "all";
   const showMe = sp.me === "1";
+  // 완주 기록증 → 공식랭킹 인증 제출 1탭 연결 — 폼 자동 열림 + 대회명·종목·기록·날짜 미리 채움
+  const submitOpen = sp.submit === "1";
+  const submitRace = submitOpen ? String(sp.race ?? "").trim().slice(0, 80) : "";
+  const submitTime = submitOpen ? String(sp.time ?? "").trim().slice(0, 12) : "";
+  const submitDate = submitOpen && /^\d{4}-\d{2}-\d{2}$/.test(String(sp.date ?? "")) ? String(sp.date) : "";
+  const submitQs = new URLSearchParams();
+  if (submitOpen) {
+    submitQs.set("submit", "1");
+    submitQs.set("event", distance);
+    if (submitRace) submitQs.set("race", submitRace);
+    if (submitTime) submitQs.set("time", submitTime);
+    if (submitDate) submitQs.set("date", submitDate);
+  }
+  const submitLoginNext = submitOpen ? `/login?next=${encodeURIComponent(`/ranking?${submitQs.toString()}`)}` : undefined;
 
   // 로그인 세션과 활성 공식기록 전체를 병렬로 불러와 종목별 필터·카운트를 메모리에서 계산 (추가 쿼리 없음)
   const [session, all] = await Promise.all([getSession(), loadOfficialRecords({ includeDeleted: false })]);
@@ -551,15 +570,20 @@ export default async function RankingPage({
         </p>
       </section>
 
-      {/* 공식 기록 등록 — 기본 닫힘 · 상단 [+ 기록 등록]을 누르면 이 하단 창이 열린다 */}
+      {/* 공식 기록 등록 — 기본 닫힘 · 상단 [+ 기록 등록]을 누르면 이 하단 창이 열린다 · ?submit=1 이면 자동 열림 + 프리필 */}
       <OfficialRecordForm
-        key={distance}
+        key={`${distance}-${submitOpen ? "submit" : "view"}`}
         defaultDistance={distance}
         loggedIn={Boolean(member)}
         canRegister={canRegister}
         blockReason={blockReason}
         crewName={crew?.name ?? null}
         recordCount={myTotalCount}
+        autoOpen={submitOpen}
+        loginNext={submitLoginNext}
+        prefill={
+          submitOpen ? { time: submitTime, raceName: submitRace, raceDate: submitDate } : undefined
+        }
         myCardPb={
           member
             ? {

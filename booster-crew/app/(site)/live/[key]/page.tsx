@@ -7,6 +7,8 @@ import { getSession } from "@/lib/auth";
 import { formatKoreanDate } from "@/lib/kst";
 import { distanceShortLabel, roomStatusLabel } from "@/lib/live-tracking";
 import { canManageLiveRoom, liveNowMs, loadLiveRoomBundle } from "@/lib/live-tracking-data";
+import { loadOfficialRecords } from "@/lib/official-records-data";
+import { officialFinishRecordsForRoom } from "@/lib/race-certificate";
 import {
   SITE_NAME,
   SITE_NAME_EN,
@@ -75,15 +77,34 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function LiveRoomPage({ params }: PageProps) {
   const { key } = await params;
-  const [bundle, session] = await Promise.all([getBundle(key), getSession()]);
+  const [bundle, session, officialAll] = await Promise.all([
+    getBundle(key),
+    getSession(),
+    loadOfficialRecords({ includeDeleted: false, limit: 500 }),
+  ]);
   if (!bundle) notFound();
 
   const viewer = {
     memberId: session?.member.id ?? null,
     memberName: session?.member.name ?? "",
     canManage: canManageLiveRoom(session, bundle.room),
+    crewName: session?.crew?.name ?? null,
   };
   const shareUrl = `${SITE_URL}/live/${bundle.room.share_code}`;
+  // 이 대회방과 매칭되는 공식기록만 골라 완주 기록 · 기록증 섹션에 전달 (실측 골인 기록은 클라이언트에서 합친다)
+  const officialFinishRecords = officialFinishRecordsForRoom(
+    bundle.room,
+    officialAll.map((r) => ({
+      id: r.id,
+      memberId: r.memberId,
+      memberName: r.memberName,
+      crewName: r.crewName,
+      distance: r.distance,
+      recordSeconds: r.recordSeconds,
+      raceName: r.raceName,
+      raceDate: r.raceDate,
+    })),
+  );
 
   return (
     <LiveRoomClient
@@ -91,6 +112,7 @@ export default async function LiveRoomPage({ params }: PageProps) {
       viewer={viewer}
       shareUrl={shareUrl}
       serverNowMs={liveNowMs()}
+      officialFinishRecords={officialFinishRecords}
     />
   );
 }

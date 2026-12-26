@@ -8,7 +8,9 @@ import { createPortal } from "react-dom";
 
 import { ConfirmDeleteModal } from "@/components/confirm-delete-modal";
 import { LiveDistanceChip, LiveStatusPill } from "@/components/live-badges";
+import { LiveFinishRecords } from "@/components/live-finish-records";
 import { PublicGrowthCta } from "@/components/public-growth-cta";
+import type { RaceFinishRecord } from "@/lib/race-certificate";
 import { formatKoreanDate, todayKstDateKey } from "@/lib/kst";
 import {
   LIVE_CHEER_REACTIONS,
@@ -50,6 +52,8 @@ export type LiveRoomViewer = {
   memberId: string | null;
   memberName: string;
   canManage: boolean;
+  /** 로그인 회원의 대표 크루 이름(선택) — 기록증 크루명 프리필용 */
+  crewName?: string | null;
 };
 
 type ApiResult = { ok: boolean; data: Record<string, unknown> };
@@ -79,11 +83,14 @@ export default function LiveRoomClient({
   viewer,
   shareUrl,
   serverNowMs,
+  officialFinishRecords = [],
 }: {
   initialBundle: LiveRoomBundle;
   viewer: LiveRoomViewer;
   shareUrl: string;
   serverNowMs: number;
+  /** 이 대회와 매칭된 공식기록(서버에서 계산) — 완주 기록 · 기록증 섹션에서 합쳐 보여 준다 */
+  officialFinishRecords?: RaceFinishRecord[];
 }) {
   const router = useRouter();
   const [bundle, setBundle] = useState<LiveRoomBundle>(initialBundle);
@@ -855,6 +862,15 @@ export default function LiveRoomClient({
               </ul>
             )}
           </section>
+
+          {/* 🏅 완주 기록 · 기록증 — 공식 기록 조회 · 완주 기록 리스트 · 자랑용 기록증 카드 */}
+          <LiveFinishRecords
+            room={room}
+            runners={runners}
+            splits={splits}
+            officialRecords={officialFinishRecords}
+            viewer={{ memberId: viewer.memberId, memberName: viewer.memberName, crewName: viewer.crewName ?? null }}
+          />
         </div>
 
         {/* 응원 피드 (데스크톱에서는 오른쪽 고정 패널) */}
