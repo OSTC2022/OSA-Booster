@@ -73,7 +73,29 @@ type OverviewProduct = {
   coupon_condition: string | null;
   coupon_code: string | null;
   sort_order: number;
+  /** 060 — 판매자 상품(crew_sellers.id). null 이면 공식 스토어 상품 */
+  seller_id?: string | null;
+  price_krw?: number | null;
+  status?: string | null;
 };
+
+type OverviewSeller = {
+  id: string;
+  memberId: string;
+  memberName: string;
+  memberEmail: string | null;
+  memberPhone: string | null;
+  storeName: string;
+  status: "active" | "suspended";
+  csContact: string | null;
+  bio: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
+  createdAt: string;
+};
+
+type OverviewOfficialBank = { bankName: string; bankAccount: string; bankHolder: string };
 
 type OverviewInquiry = {
   id: string;
@@ -113,6 +135,8 @@ type Overview = {
   couponRules: ShopCouponRules;
   betaInstantCrewApproval: boolean;
   inquiries?: OverviewInquiry[];
+  sellers?: OverviewSeller[];
+  officialBank?: OverviewOfficialBank;
 };
 
 type ProductForm = {
@@ -196,6 +220,14 @@ export function AdminSidebar() {
   const postErrorRef = useRef<string | null>(null);
   // 스토어 상품 폼 + 쿠폰 규칙 폼
   const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT);
+  // 판매자(셀러) 관리 — 상점명·상태 편집 / 회원 검색 후 지정 / 공식 무통장 계좌
+  const [sellerEdits, setSellerEdits] = useState<Record<string, { storeName: string; status: string }>>({});
+  const [sellerQuery, setSellerQuery] = useState("");
+  const [sellerResults, setSellerResults] = useState<
+    { id: string; name: string; username: string; email: string; phone: string }[] | null
+  >(null);
+  const [sellerSearching, setSellerSearching] = useState(false);
+  const [bankForm, setBankForm] = useState<OverviewOfficialBank>({ bankName: "", bankAccount: "", bankHolder: "" });
   const [couponForm, setCouponForm] = useState({
     topCrewCount: "3",
     topCrewCode: "CREWONE20",
@@ -278,6 +310,16 @@ export function AdminSidebar() {
         activeDays: String(next.couponRules.activeDays),
         activeCode: next.couponRules.activeCode,
       });
+      const edits: Record<string, { storeName: string; status: string }> = {};
+      for (const s of next.sellers ?? []) edits[s.id] = { storeName: s.storeName, status: s.status };
+      setSellerEdits(edits);
+      if (next.officialBank) {
+        setBankForm({
+          bankName: next.officialBank.bankName ?? "",
+          bankAccount: next.officialBank.bankAccount ?? "",
+          bankHolder: next.officialBank.bankHolder ?? "",
+        });
+      }
     } catch (err) {
       setMessage({ type: "err", text: err instanceof Error ? err.message : "불러오지 못했습니다." });
     } finally {
@@ -372,6 +414,37 @@ export function AdminSidebar() {
     setMessage(null);
   }
 
+  async function searchSellerCandidates() {
+    setSellerSearching(true);
+    try {
+      const res = await fetch(
+        `/api/admin/quick-access/members?q=${encodeURIComponent(sellerQuery.trim())}&limit=8&offset=0`,
+        { cache: "no-store" },
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        members?: { id: string; name: string; username?: string; email?: string | null; phone?: string | null }[];
+      };
+      if (res.ok && json.ok === true) {
+        setSellerResults(
+          (json.members ?? []).map((m) => ({
+            id: m.id,
+            name: m.name,
+            username: m.username ?? "",
+            email: m.email ?? "",
+            phone: m.phone ?? "",
+          })),
+        );
+      } else {
+        setSellerResults([]);
+      }
+    } catch {
+      setSellerResults([]);
+    } finally {
+      setSellerSearching(false);
+    }
+  }
+
   async function saveProduct() {
     const ok = await post(
       "/api/admin/shop",
@@ -406,6 +479,7 @@ export function AdminSidebar() {
   const products = data?.products ?? [];
   const crews = data?.crews ?? [];
   const inquiries = data?.inquiries ?? [];
+  const sellers = data?.sellers ?? [];
   const inquiryStatusLabel: Record<string, string> = { received: "접수", reviewing: "검토중", done: "완료" };
 
   return (
@@ -1098,6 +1172,209 @@ export function AdminSidebar() {
                       </Link>
                     </div>
 
+                    {/* ── 판매자(셀러) 관리 (060) — 지정/해제 · 상점명·상태 ── */}
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" data-testid="sidebar-sellers">
+                      <div className="text-[12px] font-extrabold text-emerald-800">🏪 판매자 ({sellers.length}명)</div>
+                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-500">
+                        판매자로 지정된 회원은 스토어에 상품을 올리고 판매자 센터(/seller)를 쓸 수 있어요. 판매 정지하면
+                        상품이 스토어에서 숨겨집니다.
+                      </p>
+                      {sellers.length > 0 ? (
+                        <ul className="mt-2 space-y-2">
+                          {sellers.map((s) => {
+                            const edit = sellerEdits[s.id] ?? { storeName: s.storeName, status: s.status };
+                            return (
+                              <li key={s.id} data-testid={`sidebar-seller-row-${s.id}`} className="rounded-xl border border-emerald-100 bg-white p-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="truncate text-[12px] font-extrabold text-slate-900">{s.memberName}</div>
+                                    <div className="truncate text-[10.5px] text-slate-500">{s.memberEmail || s.memberPhone || s.memberId}</div>
+                                  </div>
+                                  <span
+                                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold ${
+                                      edit.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                                    }`}
+                                  >
+                                    {edit.status === "active" ? "판매 중" : "판매 정지"}
+                                  </span>
+                                </div>
+                                <div className="mt-1.5 grid grid-cols-[1fr_92px] gap-1.5">
+                                  <input
+                                    value={edit.storeName}
+                                    onChange={(e) =>
+                                      setSellerEdits((prev) => ({ ...prev, [s.id]: { ...edit, storeName: e.target.value } }))
+                                    }
+                                    placeholder="상점명"
+                                    data-testid={`sidebar-seller-store-${s.id}`}
+                                    className="rounded-lg border border-emerald-100 px-2 py-1 text-[12px] outline-none focus:border-emerald-400"
+                                  />
+                                  <select
+                                    value={edit.status}
+                                    onChange={(e) =>
+                                      setSellerEdits((prev) => ({ ...prev, [s.id]: { ...edit, status: e.target.value } }))
+                                    }
+                                    data-testid={`sidebar-seller-status-${s.id}`}
+                                    className="rounded-lg border border-emerald-100 bg-white px-2 py-1 text-[11.5px] font-bold text-slate-700"
+                                  >
+                                    <option value="active">판매 중</option>
+                                    <option value="suspended">판매 정지</option>
+                                  </select>
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={busy !== null}
+                                    data-testid={`sidebar-seller-save-${s.id}`}
+                                    onClick={() =>
+                                      void post(
+                                        "/api/admin/sellers",
+                                        {
+                                          action: "update",
+                                          sellerId: s.id,
+                                          storeName: edit.storeName,
+                                          status: edit.status,
+                                        },
+                                        `‘${edit.storeName}’ 판매자 정보를 저장했습니다.`,
+                                      )
+                                    }
+                                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  >
+                                    저장
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy !== null}
+                                    data-testid={`sidebar-seller-remove-${s.id}`}
+                                    onClick={() => {
+                                      if (window.confirm(`‘${s.storeName}’ 판매자 지정을 해제할까요? 상품은 전부 숨김 처리됩니다.`)) {
+                                        void post(
+                                          "/api/admin/sellers",
+                                          { action: "remove", sellerId: s.id },
+                                          `‘${s.storeName}’ 판매자 지정을 해제했습니다.`,
+                                        );
+                                      }
+                                    }}
+                                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                  >
+                                    해제
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 rounded-lg bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-500">
+                          아직 지정된 판매자가 없습니다.
+                        </p>
+                      )}
+
+                      {/* 회원 검색 → 판매자 지정 */}
+                      <div className="mt-2 rounded-xl border border-dashed border-emerald-200 bg-white p-2.5">
+                        <div className="text-[11px] font-extrabold text-slate-700">➕ 회원을 판매자로 지정</div>
+                        <div className="mt-1.5 flex gap-1.5">
+                          <input
+                            value={sellerQuery}
+                            onChange={(e) => setSellerQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void searchSellerCandidates();
+                              }
+                            }}
+                            placeholder="이름 · 아이디 · 전화번호 검색"
+                            data-testid="sidebar-seller-search-input"
+                            className="rounded-lg border border-emerald-100 px-2 py-1.5 text-[12px] outline-none focus:border-emerald-400"
+                          />
+                          <button
+                            type="button"
+                            disabled={sellerSearching}
+                            onClick={() => void searchSellerCandidates()}
+                            data-testid="sidebar-seller-search-btn"
+                            className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            {sellerSearching ? "검색 중…" : "검색"}
+                          </button>
+                        </div>
+                        {sellerResults !== null ? (
+                          sellerResults.length === 0 ? (
+                            <p className="mt-1.5 text-[11px] text-slate-500">검색 결과가 없습니다.</p>
+                          ) : (
+                            <ul className="mt-1.5 space-y-1">
+                              {sellerResults.map((m) => (
+                                <li key={m.id} className="flex items-center justify-between gap-2 rounded-lg bg-sky-50/70 px-2 py-1.5">
+                                  <div className="min-w-0">
+                                    <div className="truncate text-[11.5px] font-extrabold text-slate-800">{m.name}</div>
+                                    <div className="truncate text-[10px] text-slate-500">
+                                      {[m.username ? `@${m.username}` : "", m.email || m.phone].filter(Boolean).join(" · ")}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={busy !== null}
+                                    data-testid={`sidebar-seller-assign-${m.id}`}
+                                    onClick={() =>
+                                      void post(
+                                        "/api/admin/sellers",
+                                        { action: "assign", memberId: m.id },
+                                        `${m.name} 님을 판매자로 지정했습니다.`,
+                                      )
+                                    }
+                                    className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  >
+                                    지정
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* ── 공식 무통장 입금 계좌 (판매자 계좌가 없는 주문에 안내) ── */}
+                    <div className="rounded-xl border border-sky-100 bg-white p-3" data-testid="sidebar-official-bank">
+                      <div className="text-[12px] font-extrabold text-slate-900">🏦 공식 무통장 입금 계좌</div>
+                      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                        <input
+                          value={bankForm.bankName}
+                          onChange={(e) => setBankForm((f) => ({ ...f, bankName: e.target.value }))}
+                          placeholder="은행"
+                          data-testid="sidebar-bank-name"
+                          className="rounded-lg border border-sky-100 px-2 py-1 text-[12px] outline-none focus:border-blue-400"
+                        />
+                        <input
+                          value={bankForm.bankAccount}
+                          onChange={(e) => setBankForm((f) => ({ ...f, bankAccount: e.target.value }))}
+                          placeholder="계좌번호"
+                          data-testid="sidebar-bank-account"
+                          className="rounded-lg border border-sky-100 px-2 py-1 text-[12px] tabular-nums outline-none focus:border-blue-400"
+                        />
+                        <input
+                          value={bankForm.bankHolder}
+                          onChange={(e) => setBankForm((f) => ({ ...f, bankHolder: e.target.value }))}
+                          placeholder="예금주"
+                          data-testid="sidebar-bank-holder"
+                          className="rounded-lg border border-sky-100 px-2 py-1 text-[12px] outline-none focus:border-blue-400"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        data-testid="sidebar-bank-save"
+                        onClick={() =>
+                          void post(
+                            "/api/admin/shop",
+                            { action: "savePaymentSettings", ...bankForm },
+                            "공식 무통장 입금 계좌를 저장했습니다.",
+                          )
+                        }
+                        className="mt-2 w-full rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-extrabold text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        계좌 저장
+                      </button>
+                    </div>
+
                     {/* 쿠폰 발급 조건 */}
                     <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
                       <div className="text-[12px] font-extrabold text-blue-700">🎟️ 우수 크루 할인 쿠폰 조건</div>
@@ -1381,6 +1658,9 @@ export function AdminSidebar() {
                                 <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-slate-600">
                                   {shopCategoryLabel(p.category)}
                                 </span>
+                                {p.seller_id ? (
+                                  <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-700">판매자 상품</span>
+                                ) : null}
                                 {p.is_partner && (
                                   <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-blue-700">제휴 특전</span>
                                 )}

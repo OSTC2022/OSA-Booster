@@ -103,6 +103,8 @@ type MemberProfileModalProps = {
   name: string;
   avatarUrl?: string | null;
   onClose: () => void;
+  /** 오버레이 z-index 클래스 — 운영자 콘솔 드로어(z-80)·관리자 빠른 메뉴(z-92) 위에 띄울 때 "z-[110]" 등으로 덮어쓴다 */
+  overlayClassName?: string;
 };
 
 /**
@@ -111,7 +113,7 @@ type MemberProfileModalProps = {
  * 소속 크루 미니 카드 + 대표 PB 하이라이트 + 나머지 PB + 이번 달/누적 마일리지 + 최근 기록.
  * (연락처·주소·생년월일 등 민감정보는 API에서도 내보내지 않는다)
  */
-export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: MemberProfileModalProps) {
+export function MemberProfileModal({ memberId, name, avatarUrl, onClose, overlayClassName = "z-[75]" }: MemberProfileModalProps) {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -277,13 +279,17 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "프로필을 불러오지 못했습니다.");
       });
+    // ESC — 캪처 단계에서 먼저 닫고 전파를 막아 뒤의 드로어·다이얼로그까지 함께 닫히지 않게 한다
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close();
+      }
     };
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [memberId, close]);
 
@@ -316,7 +322,7 @@ export function MemberProfileModal({ memberId, name, avatarUrl, onClose }: Membe
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4"
+      className={`fixed inset-0 ${overlayClassName} flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4`}
       onClick={close}
       role="presentation"
     >

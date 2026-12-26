@@ -9,6 +9,7 @@ import {
   normalizeCouponRules,
 } from "@/lib/shop";
 import { SHOP_COUPON_RULES_KEY } from "@/lib/shop-data";
+import { OFFICIAL_BANK_SETTING_KEY } from "@/lib/shop-store-server";
 import { getDb } from "@/lib/supabase";
 import type { CrewShopProductRow } from "@/lib/types";
 
@@ -34,6 +35,22 @@ export async function POST(request: Request) {
   const action = str(body.action);
   const db = getDb();
   const nowIso = new Date().toISOString();
+
+  if (action === "savePaymentSettings") {
+    // 공식 무통장 입금 계좌 — 판매자 계좌가 없는 주문의 입금 안내에 쓰인다
+    const bankName = str(body.bankName).slice(0, 30);
+    const bankAccount = str(body.bankAccount).slice(0, 60);
+    const bankHolder = str(body.bankHolder).slice(0, 30);
+    const { error } = await db
+      .from("crew_site_settings")
+      .upsert(
+        { key: OFFICIAL_BANK_SETTING_KEY, value: { bankName, bankAccount, bankHolder }, updated_at: nowIso },
+        { onConflict: "key" },
+      );
+    if (error) return jsonError(error.message, 500);
+    revalidatePath("/shop");
+    return jsonOk({ bank: { bankName, bankAccount, bankHolder } });
+  }
 
   if (action === "saveCouponRules") {
     const rules = normalizeCouponRules({

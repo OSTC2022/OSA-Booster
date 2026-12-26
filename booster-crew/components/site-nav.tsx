@@ -27,6 +27,8 @@ export type SiteNavProps = {
   activeCrewId?: string | null;
   /** 새 크루를 더 만들 수 있는 회원(0개 또는 1개 가입 · 최대 2개) — 관리 메뉴·모바일 메뉴에 `+ 크루 생성` 표시 */
   canCreateCrew?: boolean;
+  /** 스토어 판매자(활성) — 프로필 드롭다운·모바일 메뉴에 🏪 판매자 센터 링크 */
+  isSeller?: boolean;
 };
 
 function isActivePath(pathname: string, href: string): boolean {
@@ -49,6 +51,7 @@ export function SiteNav({
   crews = [],
   activeCrewId = null,
   canCreateCrew = false,
+  isSeller = false,
 }: SiteNavProps) {
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -288,6 +291,17 @@ export function SiteNav({
                         🏃 내 기록
                       </Link>
                     ) : null}
+                    {isSeller ? (
+                      <Link
+                        role="menuitem"
+                        href="/seller"
+                        data-testid="header-menu-seller"
+                        onClick={() => window.setTimeout(() => setProfileOpen(false), 0)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-extrabold text-emerald-700 hover:bg-emerald-50"
+                      >
+                        🏪 판매자 센터
+                      </Link>
+                    ) : null}
                     <div className="mt-1 border-t border-sky-100 pt-1">
                       <LogoutButton
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-bold text-slate-600 hover:bg-red-50 hover:text-red-600"
@@ -437,6 +451,18 @@ export function SiteNav({
                   }`}
                 >
                   플랫폼 관리
+                </Link>
+              )}
+              {isSeller && (
+                <Link
+                  href="/seller"
+                  data-testid="mobile-seller-center"
+                  onClick={closeMobileSoon}
+                  className={`rounded-xl px-3.5 py-2.5 text-[13px] font-bold ${
+                    isActivePath(pathname, "/seller") ? "bg-emerald-50 text-emerald-700" : "text-emerald-700 hover:bg-emerald-50"
+                  }`}
+                >
+                  🏪 판매자 센터
                 </Link>
               )}
               {showCreateCrewLink && (

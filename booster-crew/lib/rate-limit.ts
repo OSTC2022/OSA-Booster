@@ -197,6 +197,9 @@ export const RATE_LIMIT_POLICIES = {
   "live:cheer": { limit: 30, windowMs: 60_000 },
   "live:create-room": { limit: 10, windowMs: 60_000 },
   "shop:inquiry": { limit: 10, windowMs: 60_000 },
+  // 스토어 주문 생성 · 비회원 주문 조회(주문번호+연락처)
+  "shop:order": { limit: 15, windowMs: 60_000 },
+  "shop:order-lookup": { limit: 20, windowMs: 60_000 },
   // 공개 캘린더(/cal/{token}) 비로그인 간편 참여 체크(RSVP) — 등록·취소
   "public:rsvp": { limit: 20, windowMs: 60_000 },
   // 초대 링크(?from=) 방문 기록 — InviteTracker 가 방문당 1회만 보낸다

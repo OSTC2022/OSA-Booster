@@ -1,0 +1,392 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import { PartnerInquiryModal } from "@/components/partner-inquiry-modal";
+import { ShopCartButton } from "@/components/shop-cart";
+import {
+  STORE_CATEGORIES,
+  formatWon,
+  storeCategoryEmoji,
+  type StoreCategoryId,
+  type StoreProductView,
+  type StoreSortKey,
+} from "@/lib/shop-store";
+
+export type ShopStoreViewer = { isLoggedIn: boolean; isSeller: boolean };
+
+const SORT_OPTIONS: { id: StoreSortKey; label: string }[] = [
+  { id: "featured", label: "추천순" },
+  { id: "newest", label: "신상품" },
+  { id: "price_asc", label: "낮은 가격" },
+  { id: "price_desc", label: "높은 가격" },
+];
+
+function matchesQuery(p: StoreProductView, terms: string[]): boolean {
+  if (terms.length === 0) return true;
+  const hay = [p.name, p.brand ?? "", p.sellerName, p.summary ?? "", p.categoryLabel, ...p.options.map((o) => o.label)]
+    .join(" ")
+    .toLowerCase();
+  return terms.every((t) => hay.includes(t));
+}
+
+function freeShippingBadge(p: StoreProductView): string | null {
+  if (p.shippingFeeKrw === 0) return "무료배송";
+  if (p.freeShippingOverKrw > 0) return `${formatWon(p.freeShippingOverKrw)} 이상 무료배송`;
+  return null;
+}
+
+export function StoreProductCard({ p }: { p: StoreProductView }) {
+  const badge = freeShippingBadge(p);
+  const soldOut = p.soldOut;
+  return (
+    <Link
+      href={`/shop/${p.id}`}
+      data-testid={`shop-card-${p.id}`}
+      data-category={p.category}
+      data-soldout={soldOut ? "true" : "false"}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03),0_14px_32px_-24px_rgba(37,99,235,0.35)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_2px_4px_rgba(15,23,42,0.04),0_20px_40px_-24px_rgba(37,99,235,0.5)]"
+    >
+      <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-[#eaf4ff] via-white to-[#f2f7ff]">
+        {p.coverImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={p.coverImage}
+            alt={p.name}
+            loading="lazy"
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[radial-gradient(120px_120px_at_30%_20%,rgba(56,189,248,0.22),transparent_70%),radial-gradient(140px_140px_at_80%_80%,rgba(37,99,235,0.16),transparent_70%)]">
+            <span className="text-[46px] leading-none" aria-hidden="true">
+              {p.emoji || storeCategoryEmoji(p.category)}
+            </span>
+            <span className="text-[10px] font-extrabold tracking-widest text-blue-500/70">{p.categoryLabel}</span>
+          </div>
+        )}
+
+        {/* 좌상단 뱃지 */}
+        <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
+          {soldOut ? (
+            <span className="rounded-full bg-slate-900/85 px-2 py-0.5 text-[10px] font-extrabold text-white">품절</span>
+          ) : null}
+          {p.isFeatured && !soldOut ? (
+            <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+              ⭐ 추천
+            </span>
+          ) : null}
+        </div>
+        {p.discountPct > 0 && !soldOut ? (
+          <span className="absolute top-2 right-2 rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-extrabold text-white shadow-sm">
+            {p.discountPct}%
+          </span>
+        ) : null}
+        {badge && !soldOut ? (
+          <span className="absolute bottom-2 left-2 rounded-full bg-white/95 px-2 py-0.5 text-[9.5px] font-extrabold text-emerald-700 shadow-sm ring-1 ring-emerald-100">
+            🚚 {badge}
+          </span>
+        ) : null}
+
+        {soldOut ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/45" data-testid="shop-soldout-overlay">
+            <span className="rounded-full bg-white px-4 py-1.5 text-[13px] font-extrabold text-slate-800 shadow">품절</span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-1 flex-col p-3 sm:p-3.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {p.brand ? <span className="text-[10.5px] font-extrabold tracking-wide text-blue-600">{p.brand}</span> : null}
+          <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-sky-50 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-500">
+            🏪 <span className="truncate">{p.sellerName}</span>
+          </span>
+        </div>
+        <h3 className="mt-1.5 line-clamp-2 text-[13.5px] font-extrabold leading-snug text-slate-900">{p.name}</h3>
+        {p.summary ? <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-slate-500">{p.summary}</p> : null}
+
+        <div className="flex-1" />
+
+        <div className="mt-2.5 flex flex-wrap items-end gap-x-1.5 gap-y-0.5">
+          {p.discountPct > 0 ? (
+            <span className="text-[13px] font-extrabold text-red-500">{p.discountPct}%</span>
+          ) : null}
+          {p.hasPrice ? (
+            <>
+              <span className="text-[15.5px] font-extrabold tracking-tight text-slate-900">{formatWon(p.priceKrw)}</span>
+              {p.originalPriceKrw && p.originalPriceKrw > (p.priceKrw ?? 0) ? (
+                <span className="text-[11px] font-semibold text-slate-400 line-through">{formatWon(p.originalPriceKrw)}</span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-[12.5px] font-extrabold text-slate-600">{p.legacyPriceText || "가격 문의"}</span>
+          )}
+        </div>
+        {p.hasPrice ? (
+          <p className="mt-1 text-[10px] font-semibold text-slate-400">
+            {p.shippingFeeKrw === 0
+              ? "무료배송"
+              : `배송비 ${formatWon(p.shippingFeeKrw)}${p.freeShippingOverKrw > 0 ? ` · ${formatWon(p.freeShippingOverKrw)} 이상 무료배송` : ""}`}
+          </p>
+        ) : null}
+      </div>
+    </Link>
+  );
+}
+
+export function ShopStoreView({ products, viewer }: { products: StoreProductView[]; viewer: ShopStoreViewer }) {
+  const [category, setCategory] = useState<"all" | StoreCategoryId>("all");
+  const [sort, setSort] = useState<StoreSortKey>("featured");
+  const [query, setQuery] = useState("");
+
+  const terms = useMemo(
+    () =>
+      query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    [query],
+  );
+
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of products) map.set(p.category, (map.get(p.category) ?? 0) + 1);
+    return map;
+  }, [products]);
+
+  const visible = useMemo(() => {
+    const list = products.filter((p) => (category === "all" || p.category === category) && matchesQuery(p, terms));
+    const sorted = [...list];
+    if (sort === "newest") sorted.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    else if (sort === "price_asc") {
+      sorted.sort((a, b) => (a.priceKrw ?? Number.MAX_SAFE_INTEGER) - (b.priceKrw ?? Number.MAX_SAFE_INTEGER));
+    } else if (sort === "price_desc") {
+      sorted.sort((a, b) => (b.priceKrw ?? -1) - (a.priceKrw ?? -1));
+    } else {
+      // 추천순: 추천 상품 → 정렬순서 → 최신순
+      sorted.sort(
+        (a, b) =>
+          Number(b.isFeatured) - Number(a.isFeatured) ||
+          a.sortOrder - b.sortOrder ||
+          (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0),
+      );
+    }
+    return sorted;
+  }, [products, category, terms, sort]);
+
+  const activeCategoryLabel =
+    category === "all" ? "전체 상품" : (STORE_CATEGORIES.find((c) => c.id === category)?.label ?? "상품");
+
+  return (
+    <div className="space-y-5" data-testid="shop-page">
+      {/* ── 히어로 ───────────────────────────────────────────────────────── */}
+      <section className="relative overflow-hidden rounded-[1.75rem] border border-blue-900/20 bg-gradient-to-br from-[#0b1b3a] via-[#132f6b] to-[#2563eb] p-5 text-white shadow-[0_24px_60px_-30px_rgba(15,23,42,0.75)] sm:p-8">
+        <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-sky-400/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 -left-20 h-64 w-64 rounded-full bg-blue-300/20 blur-3xl" />
+
+        <div className="relative">
+          <div className="flex items-start justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.18em] text-sky-200 ring-1 ring-white/15">
+              🏁 CREWONE STORE
+            </span>
+            <div className="hidden shrink-0 sm:block">
+              <PartnerInquiryModal />
+            </div>
+          </div>
+
+          <h1 className="mt-3 text-[22px] leading-tight font-extrabold tracking-tight sm:text-[34px]">
+            러닝 뉴트리션 · 아미노산 · 기어
+            <br className="hidden sm:block" /> 전문 스토어
+          </h1>
+          <p className="mt-2 max-w-xl text-[12px] leading-relaxed text-sky-100/85 sm:text-[13px]">
+            달리는 사람이 직접 고른 아미노산·회복 보충제, 에너지젤, 러닝기어를 한 곳에서. 크루원이 지정한 판매자의
+            정품 상품을 안전하게 주문하세요.
+          </p>
+
+          {/* 검색바 */}
+          <div className="mt-4 flex items-center gap-2">
+            <label className="relative flex-1">
+              <span className="sr-only">상품 검색</span>
+              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px]" aria-hidden="true">
+                🔍
+              </span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="아미노산 · 에너지젤 · 러닝기어 검색"
+                data-testid="shop-search-input"
+                className="h-11 w-full rounded-2xl border border-white/20 bg-white/95 pr-3 pl-10 text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+              />
+            </label>
+          </div>
+
+          {/* 액션 바 */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ShopCartButton />
+            <Link
+              href="/shop/orders"
+              data-testid="shop-orders-link"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-[12.5px] font-extrabold text-white transition hover:bg-white/20"
+            >
+              📦 내 주문
+            </Link>
+            {viewer.isSeller ? (
+              <Link
+                href="/seller"
+                data-testid="shop-seller-center-link"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-400 px-3.5 text-[12.5px] font-extrabold text-emerald-950 shadow-sm transition hover:bg-emerald-300"
+              >
+                🏪 판매자 센터
+              </Link>
+            ) : null}
+            {!viewer.isLoggedIn ? (
+              <Link
+                href="/login?next=/shop"
+                className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/10 px-3.5 text-[12.5px] font-extrabold text-white transition hover:bg-white/20"
+              >
+                로그인
+              </Link>
+            ) : null}
+            <div className="sm:hidden">
+              <PartnerInquiryModal />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 카테고리 탭 + 정렬 ──────────────────────────────────────────── */}
+      <section className="space-y-3" data-testid="shop-filter-bar">
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5">
+          <button
+            type="button"
+            onClick={() => setCategory("all")}
+            aria-pressed={category === "all"}
+            data-testid="shop-cat-all"
+            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[12px] font-extrabold whitespace-nowrap transition-colors ${
+              category === "all"
+                ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                : "border-sky-200 bg-white text-slate-600 hover:bg-sky-50 hover:text-blue-700"
+            }`}
+          >
+            전체
+            <span className={`text-[10.5px] tabular-nums ${category === "all" ? "text-white/80" : "text-slate-400"}`}>
+              {products.length}
+            </span>
+          </button>
+          {STORE_CATEGORIES.map((c) => {
+            const active = category === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCategory(c.id)}
+                aria-pressed={active}
+                data-testid={`shop-cat-${c.id}`}
+                className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[12px] font-extrabold whitespace-nowrap transition-colors ${
+                  active
+                    ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                    : "border-sky-200 bg-white text-slate-600 hover:bg-sky-50 hover:text-blue-700"
+                }`}
+              >
+                <span aria-hidden="true">{c.emoji}</span>
+                {c.label}
+                <span className={`text-[10.5px] tabular-nums ${active ? "text-white/80" : "text-slate-400"}`}>
+                  {counts.get(c.id) ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] font-bold text-slate-600" data-testid="shop-result-count">
+            {activeCategoryLabel} · <b className="text-blue-600">{visible.length}개</b>
+            {query.trim() ? ` · ‘${query.trim()}’ 검색` : ""}
+          </p>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as StoreSortKey)}
+            aria-label="정렬"
+            data-testid="shop-sort"
+            className="h-9 rounded-xl border border-sky-200 bg-white px-2.5 text-[12px] font-bold text-slate-700 focus:border-blue-400 focus:outline-none"
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      {/* ── 상품 그리드 ─────────────────────────────────────────────────── */}
+      {visible.length === 0 ? (
+        <section className="panel flex flex-col items-center gap-2 px-6 py-14 text-center" data-testid="shop-empty">
+          <span className="text-[38px]" aria-hidden="true">
+            {query.trim() ? "🔍" : "🛍️"}
+          </span>
+          <p className="text-[13.5px] font-extrabold text-slate-700">
+            {query.trim() ? "검색 결과가 없어요." : products.length === 0 ? "아직 등록된 상품이 없어요." : "이 카테고리에는 아직 상품이 없어요."}
+          </p>
+          <p className="text-[12px] text-slate-500">
+            {query.trim()
+              ? "다른 검색어로 찾아보거나 카테고리를 ‘전체’로 바꿔 보세요."
+              : "판매자가 상품을 등록하면 여기에 바로 표시됩니다."}
+          </p>
+          {query.trim() || category !== "all" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+              }}
+              className="btn-ghost mt-1 !px-4 !py-2 !text-[12px]"
+            >
+              전체 상품 보기
+            </button>
+          ) : null}
+        </section>
+      ) : (
+        <section
+          data-testid="shop-grid"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+        >
+          {visible.map((p) => (
+            <StoreProductCard key={p.id} p={p} />
+          ))}
+        </section>
+      )}
+
+      {/* 카테고리 안내 */}
+      {products.length > 0 && !query.trim() && category === "all" ? (
+        <section className="grid grid-cols-1 gap-2 sm:grid-cols-5" data-testid="shop-category-guide">
+          {STORE_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              className="flex items-center gap-2.5 rounded-2xl border border-sky-100 bg-white px-3.5 py-2.5 text-left transition hover:border-blue-200 hover:bg-sky-50"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef6ff] text-[18px]" aria-hidden="true">
+                {c.emoji}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[12px] font-extrabold text-slate-800">{c.label}</span>
+                <span className="block truncate text-[10.5px] text-slate-500">{c.desc}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+      ) : null}
+
+      {/* 최소 법적 고지 */}
+      <p className="pt-2 text-center text-[10.5px] leading-relaxed text-slate-400" data-testid="shop-disclosure">
+        상품·배송·교환·환불 문의는 각 상품의 판매자 CS 안내를 따라 주세요.
+        <br />
+        크루원은 판매자와 구매자 간 거래를 연결하는 장터이며, 판매자가 지정된 회원만 상품을 등록할 수 있습니다.
+      </p>
+    </div>
+  );
+}

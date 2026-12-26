@@ -484,6 +484,30 @@ export async function loadQuickMemberDetail(
     loadCrewDirectory(db),
   ]);
 
+  // 060 — 판매자(셀러) 지정 정보 (테이블 없으면 에러 → null)
+  type SellerLite = { id: string; store_name: string; status: string; cs_contact: string | null; bio: string | null; created_at: string };
+  let sellerRow: SellerLite | null = null;
+  try {
+    const { data: sellerData } = await db
+      .from("crew_sellers")
+      .select("id, store_name, status, cs_contact, bio, created_at")
+      .eq("member_id", memberId)
+      .maybeSingle();
+    sellerRow = (sellerData as SellerLite | null) ?? null;
+  } catch {
+    sellerRow = null;
+  }
+  const sellerDetail: QuickMemberDetail["seller"] = sellerRow
+    ? {
+        id: sellerRow.id,
+        storeName: sellerRow.store_name,
+        status: sellerRow.status === "suspended" ? "suspended" : "active",
+        csContact: sellerRow.cs_contact,
+        bio: sellerRow.bio,
+        createdAt: sellerRow.created_at,
+      }
+    : null;
+
   if (memberRes.error) console.error("[admin-quick-access] detail member", memberRes.error.message);
   const row = memberRes.data as MemberDetailRow | null;
   if (!row) return null;
@@ -582,6 +606,7 @@ export async function loadQuickMemberDetail(
     totalKm: Math.round(totalKm * 100) / 100,
     monthKm: Math.round(monthKm * 100) / 100,
     recentLogs,
+    seller: sellerDetail,
   };
 }
 

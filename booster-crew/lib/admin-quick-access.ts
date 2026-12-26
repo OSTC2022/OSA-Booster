@@ -298,6 +298,18 @@ export type QuickMemberDetail = {
   totalKm: number;
   monthKm: number;
   recentLogs: QuickMileageLog[];
+  /** 060 — 스토어 판매자(셀러) 지정 정보. 판매자가 아니면 null */
+  seller?: QuickMemberSeller | null;
+};
+
+/** 060 — 판매자 지정 정보 (운영자 콘솔 회원 상세의 판매자 지정/해제용) */
+export type QuickMemberSeller = {
+  id: string;
+  storeName: string;
+  status: "active" | "suspended";
+  csContact: string | null;
+  bio: string | null;
+  createdAt: string;
 };
 
 /** 인라인 수정 폼이 보내는 값 — 전부 선택(바뀐 항목만 반영) */

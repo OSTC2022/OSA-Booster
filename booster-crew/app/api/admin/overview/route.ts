@@ -6,6 +6,8 @@ import { loadOfficialRecords } from "@/lib/official-records-data";
 import { getBetaInstantCrewApproval } from "@/lib/platform-settings";
 import { seasonPhase } from "@/lib/season";
 import { getShopCouponRules, getShopProducts } from "@/lib/shop-data";
+import { getOfficialBank } from "@/lib/shop-store-server";
+import { loadAdminSellers } from "@/lib/seller-server";
 import { getDb } from "@/lib/supabase";
 import type { CrewRow, CrewSeasonRow } from "@/lib/types";
 
@@ -62,7 +64,7 @@ export async function GET() {
       return ra - rb || Number(a.pending) - Number(b.pending) || a.name.localeCompare(b.name);
     });
 
-  const [records, products, couponRules, betaInstantCrewApproval, inquiriesRes, seasonsRes] = await Promise.all([
+  const [records, products, couponRules, betaInstantCrewApproval, inquiriesRes, seasonsRes, sellers, officialBank] = await Promise.all([
     loadOfficialRecords({ includeDeleted: true, limit: 80 }),
     getShopProducts(true),
     getShopCouponRules(),
@@ -76,6 +78,8 @@ export async function GET() {
       .from("crew_seasons")
       .select("id, name, start_date, end_date, starts_at, ends_at, status, is_active, activated_at, ended_at")
       .order("starts_at", { ascending: false }),
+    loadAdminSellers(db),
+    getOfficialBank(db),
   ]);
   // 있던 대항전(종료 시즌 포함) 목록 — 운영자 콘솔 대항전 탭에서 수정·삭제
   const seasonsNow = new Date();
@@ -133,5 +137,7 @@ export async function GET() {
     couponRules,
     betaInstantCrewApproval,
     inquiries,
+    sellers,
+    officialBank,
   });
 }

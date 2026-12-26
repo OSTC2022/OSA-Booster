@@ -401,6 +401,85 @@ export type CrewShopProductRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  /** 060 마이그레이션 — 판매자(crew_sellers.id). NULL 이면 크루원 공식 스토어 상품 */
+  seller_id?: string | null;
+  /** 판매가(원) — 판매자 상품 필수, 공식 상품은 NULL 가능 */
+  price_krw?: number | null;
+  /** 정상가(원) — 할인율 표시용 */
+  original_price_krw?: number | null;
+  /** 재고 수량 — NULL 이면 무제한 */
+  stock_qty?: number | null;
+  /** 옵션 배열 [{label, priceDelta, stock}] */
+  options_json?: unknown;
+  /** 영양·섭취 가이드 {servingSize, timing, ingredients:[{name, amount}], notes} */
+  nutrition_json?: unknown;
+  shipping_fee_krw?: number;
+  free_shipping_over_krw?: number;
+  detail_md?: string | null;
+  images_json?: unknown;
+  /** active 판매 중 | soldout 품절 | hidden 숨김 */
+  status?: "active" | "soldout" | "hidden";
+};
+
+/** 060 — 판매자(셀러) — 총관리자가 지정 */
+export type CrewSellerRow = {
+  id: string;
+  member_id: string;
+  store_name: string;
+  slug: string | null;
+  bio: string | null;
+  cs_contact: string | null;
+  business_no: string | null;
+  bank_name: string | null;
+  bank_account: string | null;
+  bank_holder: string | null;
+  status: "active" | "suspended";
+  created_at: string;
+  updated_at: string;
+};
+
+/** 060 — 스토어 주문 */
+export type CrewShopOrderRow = {
+  id: string;
+  order_no: string;
+  buyer_member_id: string | null;
+  buyer_name: string;
+  buyer_phone: string;
+  buyer_email: string | null;
+  receiver_name: string;
+  receiver_phone: string;
+  zip_code: string | null;
+  address1: string;
+  address2: string | null;
+  delivery_memo: string | null;
+  subtotal_krw: number;
+  shipping_fee_krw: number;
+  total_krw: number;
+  payment_method: "toss_card" | "bank_transfer";
+  payment_status: "pending" | "paid" | "failed" | "canceled" | "refunded";
+  payment_key: string | null;
+  payment_meta_json: unknown;
+  order_status: "placed" | "paid" | "preparing" | "shipped" | "delivered" | "canceled";
+  created_at: string;
+  updated_at: string;
+};
+
+/** 060 — 주문 상품 (판매자별 배송·운송장) */
+export type CrewShopOrderItemRow = {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  seller_id: string | null;
+  title_snapshot: string;
+  option_label: string | null;
+  unit_price_krw: number;
+  qty: number;
+  line_total_krw: number;
+  carrier: string | null;
+  tracking_no: string | null;
+  fulfillment_status: "placed" | "preparing" | "shipped" | "delivered" | "canceled";
+  shipped_at: string | null;
+  created_at: string;
 };
 
 export type CrewChallengeMode = "individual" | "team";

@@ -17,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { IconShield, IconX } from "@/components/crewone-icons";
+import { MemberProfileModal } from "@/components/member-profile-modal";
 import {
   EMPTY_QUICK_SUMMARY,
   QUICK_MEMBER_SORT_LABEL,
@@ -483,6 +484,10 @@ export function AdminQuickAccessPanel({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<MemberFormState | null>(null);
+  // 개인 카드(MY CARD) 모달 — 회원 상세의 [개인 카드] 버튼으로 연다
+  const [cardMember, setCardMember] = useState<{ id: string; name: string; avatarUrl: string | null } | null>(null);
+  // 판매자(셀러) 지정/해제 — 회원 상세 안의 판매자 섹션에서 호출
+  const [sellerBusy, setSellerBusy] = useState(false);
 
   // 토스트
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -805,9 +810,70 @@ export function AdminQuickAccessPanel({
     setEditing(false);
     setForm(null);
     setConfirmRejectKey(null);
+    setCardMember(null);
     if (backToPending) {
       setTab("pending");
       void loadPending(true);
+    }
+  }
+
+  /* ── 판매자(셀러) 지정/해제 — /api/admin/sellers (플랫폼 관리자 전용) ── */
+  async function assignSellerForDetail(memberId: string, storeName: string) {
+    setSellerBusy(true);
+    try {
+      await apiJson("/api/admin/sellers", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ action: "assign", memberId, storeName }),
+      });
+      await reloadDetail(memberId, false);
+      showToast(`‘${storeName}’ — 판매자로 지정했어요.`, "ok");
+      onChangedRef.current?.();
+      router.refresh();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "판매자 지정에 실패했습니다.", "err");
+    } finally {
+      setSellerBusy(false);
+    }
+  }
+
+  async function updateSellerForDetail(sellerId: string, patch: Record<string, unknown>, okText: string) {
+    if (!selectedMemberId) return;
+    setSellerBusy(true);
+    try {
+      await apiJson("/api/admin/sellers", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ action: "update", sellerId, ...patch }),
+      });
+      await reloadDetail(selectedMemberId, false);
+      showToast(okText, "ok");
+      onChangedRef.current?.();
+      router.refresh();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "판매자 정보를 저장하지 못했습니다.", "err");
+    } finally {
+      setSellerBusy(false);
+    }
+  }
+
+  async function removeSellerForDetail(sellerId: string, storeName: string) {
+    if (!selectedMemberId) return;
+    setSellerBusy(true);
+    try {
+      await apiJson("/api/admin/sellers", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ action: "remove", sellerId }),
+      });
+      await reloadDetail(selectedMemberId, false);
+      showToast(`‘${storeName}’ 판매자 지정을 해제했어요.`, "ok");
+      onChangedRef.current?.();
+      router.refresh();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "판매자 해제에 실패했습니다.", "err");
+    } finally {
+      setSellerBusy(false);
     }
   }
 
@@ -1062,8 +1128,13 @@ export function AdminQuickAccessPanel({
               editing={editing}
               saving={saving}
               form={form}
+              sellerBusy={sellerBusy}
               onBack={closeDetail}
               onCloseDialog={() => onClose?.()}
+              onOpenCard={(m) => setCardMember({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })}
+              onAssignSeller={(memberId, storeName) => void assignSellerForDetail(memberId, storeName)}
+              onUpdateSeller={(sellerId, patch, okText) => void updateSellerForDetail(sellerId, patch, okText)}
+              onRemoveSeller={(sellerId, storeName) => void removeSellerForDetail(sellerId, storeName)}
               onStartEdit={() => setEditing(true)}
               onCancelEdit={() => {
                 setEditing(false);
@@ -1252,6 +1323,15 @@ export function AdminQuickAccessPanel({
       <div data-testid="admin-quick-embedded" data-tab={tab} className="space-y-3">
         {bodyContent}
         {toastEl}
+        {cardMember ? (
+          <MemberProfileModal
+            memberId={cardMember.id}
+            name={cardMember.name}
+            avatarUrl={cardMember.avatarUrl}
+            overlayClassName="z-[110]"
+            onClose={() => setCardMember(null)}
+          />
+        ) : null}
       </div>
     );
   }
@@ -1346,7 +1426,21 @@ export function AdminQuickAccessPanel({
   );
 
   if (typeof document === "undefined") return dialog;
-  return createPortal(dialog, document.body);
+  return createPortal(
+    <>
+      {dialog}
+      {cardMember ? (
+        <MemberProfileModal
+          memberId={cardMember.id}
+          name={cardMember.name}
+          avatarUrl={cardMember.avatarUrl}
+          overlayClassName="z-[110]"
+          onClose={() => setCardMember(null)}
+        />
+      ) : null}
+    </>,
+    document.body,
+  );
 }
 
 /* ── 회원 상세 (+ 인라인 수정 · 가입 대기 배너) ───────────────────────────── */
@@ -1361,8 +1455,13 @@ function MemberDetailPanel({
   editing,
   saving,
   form,
+  sellerBusy,
   onBack,
   onCloseDialog,
+  onOpenCard,
+  onAssignSeller,
+  onUpdateSeller,
+  onRemoveSeller,
   onStartEdit,
   onCancelEdit,
   onChangeForm,
@@ -1381,8 +1480,13 @@ function MemberDetailPanel({
   editing: boolean;
   saving: boolean;
   form: MemberFormState | null;
+  sellerBusy: boolean;
   onBack: () => void;
   onCloseDialog: () => void;
+  onOpenCard: (member: QuickMemberDetail["member"]) => void;
+  onAssignSeller: (memberId: string, storeName: string) => void;
+  onUpdateSeller: (sellerId: string, patch: Record<string, unknown>, okText: string) => void;
+  onRemoveSeller: (sellerId: string, storeName: string) => void;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onChangeForm: (patch: Partial<MemberFormState>) => void;
@@ -1494,6 +1598,15 @@ function MemberDetailPanel({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pl-9 sm:pl-0">
+          <button
+            type="button"
+            onClick={() => onOpenCard(m)}
+            data-testid="admin-quick-card-btn"
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-emerald-700 transition hover:bg-emerald-50"
+          >
+            <span aria-hidden="true">🪪</span>
+            개인 카드
+          </button>
           {!editing ? (
             <button
               type="button"
@@ -1811,42 +1924,63 @@ function MemberDetailPanel({
         ) : (
           <ul className="mt-2 space-y-1.5">
             {detail.memberships.map((ms) => (
-              <li
-                key={ms.crewId}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-sky-50/70 px-2.5 py-2 text-[12px]"
-              >
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="rounded-full px-2 py-0.5 text-[11px] font-bold"
-                    style={{ background: `${ms.crewColor}1f`, color: ms.crewColor }}
-                  >
-                    {ms.crewName}
+              <li key={ms.crewId}>
+                <Link
+                  href={`/crews/${ms.crewId}/room`}
+                  onClick={onCloseDialog}
+                  prefetch={false}
+                  title={`${ms.crewName} 크루방으로 이동`}
+                  data-testid={`admin-quick-crew-link-${ms.crewId}`}
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-sky-50/70 px-2.5 py-2 text-[12px] transition hover:bg-sky-100"
+                >
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                      style={{ background: `${ms.crewColor}1f`, color: ms.crewColor }}
+                    >
+                      {ms.crewName}
+                    </span>
+                    <span className="font-bold text-slate-700">{quickCrewRoleLabel(ms.role)}</span>
+                    {ms.isPrimary ? (
+                      <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
+                        주 크루
+                      </span>
+                    ) : null}
+                    {ms.isCompetitionCrew ? (
+                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700">
+                        대항전 대표
+                      </span>
+                    ) : null}
+                    {ms.joinStatus !== "approved" ? (
+                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700">
+                        {quickJoinStatusLabel(ms.joinStatus)}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="font-bold text-slate-700">{quickCrewRoleLabel(ms.role)}</span>
-                  {ms.isPrimary ? (
-                    <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
-                      주 크루
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 tabular-nums">
+                    가입 {formatKstDateTime(ms.joinedAt).slice(0, 10)}
+                    <span aria-hidden="true" className="text-[16px] leading-none font-bold text-blue-500">
+                      ›
                     </span>
-                  ) : null}
-                  {ms.isCompetitionCrew ? (
-                    <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700">
-                      대항전 대표
-                    </span>
-                  ) : null}
-                  {ms.joinStatus !== "approved" ? (
-                    <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700">
-                      {quickJoinStatusLabel(ms.joinStatus)}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="text-[11px] text-slate-500 tabular-nums">
-                  가입 {formatKstDateTime(ms.joinedAt).slice(0, 10)}
-                </span>
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {/* 스토어 판매자 지정/해제 (060) */}
+      <MemberSellerSection
+        key={m.id}
+        memberId={m.id}
+        memberName={m.name}
+        seller={detail.seller ?? null}
+        busy={sellerBusy}
+        onAssign={onAssignSeller}
+        onUpdate={onUpdateSeller}
+        onRemove={onRemoveSeller}
+      />
 
       {/* 최근 러닝 기록 */}
       <div className="rounded-2xl border border-sky-100 bg-white p-3.5 sm:p-4">
@@ -1885,6 +2019,142 @@ function MemberDetailPanel({
             ))}
           </ul>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** 스토어 판매자(셀러) 지정/해제 — 총관리자 1탭 영역 */
+function MemberSellerSection({
+  memberId,
+  memberName,
+  seller,
+  busy,
+  onAssign,
+  onUpdate,
+  onRemove,
+}: {
+  memberId: string;
+  memberName: string;
+  seller: { id: string; storeName: string; status: "active" | "suspended"; csContact: string | null; bio: string | null; createdAt: string } | null;
+  busy: boolean;
+  onAssign: (memberId: string, storeName: string) => void;
+  onUpdate: (sellerId: string, patch: Record<string, unknown>, okText: string) => void;
+  onRemove: (sellerId: string, storeName: string) => void;
+}) {
+  const [storeName, setStoreName] = useState(seller?.storeName ?? "");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  if (!seller) {
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 sm:p-4" data-testid="admin-quick-seller-section">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] font-extrabold text-slate-900">🏪 스토어 판매자</p>
+          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-500">미지정</span>
+        </div>
+        <p className="mt-1 text-[11.5px] text-slate-500">
+          판매자로 지정하면 이 회원에게 판매자 센터(/seller)가 열리고, 스토어에 상품을 올릴 수 있어요.
+        </p>
+        <div className="mt-2 flex gap-1.5">
+          <input
+            value={storeName}
+            onChange={(e) => setStoreName(e.target.value)}
+            placeholder={`${memberName} 스토어`}
+            data-testid="admin-quick-seller-store-input"
+            className="field !py-2 !text-[12.5px]"
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onAssign(memberId, storeName.trim() || `${memberName} 스토어`)}
+            data-testid="admin-quick-seller-assign-btn"
+            className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {busy ? "지정 중…" : "판매자 지정"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const active = seller.status === "active";
+  return (
+    <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 sm:p-4" data-testid="admin-quick-seller-section" data-seller-status={seller.status}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-extrabold text-slate-900">🏪 스토어 판매자</p>
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold ${active ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+          data-testid="admin-quick-seller-status-badge"
+        >
+          {active ? "판매 중" : "판매 정지"}
+        </span>
+      </div>
+      <div className="mt-2 flex gap-1.5">
+        <input
+          value={storeName}
+          onChange={(e) => setStoreName(e.target.value)}
+          placeholder="상점명"
+          data-testid="admin-quick-seller-store-input"
+          className="field !py-2 !text-[12.5px]"
+        />
+        <button
+          type="button"
+          disabled={busy || storeName.trim().length < 1}
+          onClick={() => onUpdate(seller.id, { storeName: storeName.trim() }, "상점명을 저장했어요.")}
+          data-testid="admin-quick-seller-rename-btn"
+          className="shrink-0 rounded-lg border border-blue-200 bg-white px-3 py-2 text-[12px] font-extrabold text-blue-700 transition hover:bg-blue-50 disabled:opacity-50"
+        >
+          상점명 저장
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            onUpdate(
+              seller.id,
+              { status: active ? "suspended" : "active" },
+              active ? "판매를 정지했어요. 상품이 스토어에서 숨겨집니다." : "판매를 다시 시작했어요.",
+            )
+          }
+          data-testid="admin-quick-seller-toggle-btn"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50"
+        >
+          {active ? "판매 정지" : "판매 재개"}
+        </button>
+        {confirmRemove ? (
+          <span className="inline-flex items-center gap-1" data-testid="admin-quick-seller-remove-confirm">
+            <span className="text-[11px] font-bold text-red-600">지정을 해제할까요?</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRemove(seller.id, seller.storeName)}
+              data-testid="admin-quick-seller-remove-confirm-btn"
+              className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11.5px] font-extrabold text-white disabled:opacity-50"
+            >
+              해제
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemove(false)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-slate-600"
+            >
+              취소
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmRemove(true)}
+            data-testid="admin-quick-seller-remove-btn"
+            className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+          >
+            판매자 해제
+          </button>
+        )}
+        <span className="text-[10.5px] text-slate-400">지정 {formatKstDateTime(seller.createdAt).slice(0, 10)}</span>
       </div>
     </div>
   );
