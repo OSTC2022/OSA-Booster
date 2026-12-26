@@ -17,11 +17,14 @@ import {
 import { createPortal } from "react-dom";
 
 import { IconShield, IconX } from "@/components/crewone-icons";
+import { CrewIntroModal } from "@/components/crew-directory";
 import { MemberProfileModal } from "@/components/member-profile-modal";
+import type { CrewDirectoryEntry } from "@/lib/crew-directory";
 import {
   EMPTY_QUICK_SUMMARY,
   QUICK_MEMBER_SORT_LABEL,
   QUICK_PENDING_KIND_LABEL,
+  buildQuickCrewCardOptions,
   buildQuickSummary,
   formatQuickBirth,
   formatQuickLastActive,
@@ -36,6 +39,7 @@ import {
   type QuickMemberDetail,
   type QuickMemberOption,
   type QuickMemberSort,
+  type QuickCrewCardOption,
   type QuickPendingCrew,
   type QuickPendingPayload,
   type QuickPendingPerson,
@@ -375,6 +379,19 @@ function buildMemberForm(detail: QuickMemberDetail): MemberFormState {
 
 type ToastState = { seq: number; tone: "ok" | "err" | "info"; text: string };
 
+/** 운영자 콘솔 회원 상세 [크루 카드] — 크루 카드(광장 CrewIntroModal) 1장 + 전환 칩 상태 */
+type CrewCardView = {
+  memberName: string;
+  options: QuickCrewCardOption[];
+  activeCrewId: string;
+  loading: boolean;
+  error: string | null;
+  entry: CrewDirectoryEntry | null;
+  seasonName: string | null;
+  seasonCrewCount: number;
+  windowDays: number;
+};
+
 function AdminQuickDialog({
   initialTab,
   onClose,
@@ -486,6 +503,9 @@ export function AdminQuickAccessPanel({
   const [form, setForm] = useState<MemberFormState | null>(null);
   // 개인 카드(MY CARD) 모달 — 회원 상세의 [개인 카드] 버튼으로 연다
   const [cardMember, setCardMember] = useState<{ id: string; name: string; avatarUrl: string | null } | null>(null);
+  // 크루 카드(CrewIntroModal) 모달 — 회원 상세의 [크루 카드] 버튼으로 연다 · 소속 크루가 2개 이상이면 칩으로 전환
+  const [crewCard, setCrewCard] = useState<CrewCardView | null>(null);
+  const crewCardReqRef = useRef(0);
   // 판매자(셀러) 지정/해제 — 회원 상세 안의 판매자 섹션에서 호출
   const [sellerBusy, setSellerBusy] = useState(false);
 
@@ -512,14 +532,15 @@ export function AdminQuickAccessPanel({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose?.();
+      // 크루 카드 모달이 위에 떠 있으면 ESC 는 크루 카드만 닫는다
+      if (e.key === "Escape" && !crewCard) onClose?.();
     }
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKey);
     };
-  }, [embedded, onClose]);
+  }, [embedded, onClose, crewCard]);
 
   const loadPending = useCallback(
     async (silent = false) => {
@@ -721,6 +742,9 @@ export function AdminQuickAccessPanel({
       setForm(null);
       setConfirmRejectKey(null);
       setDetailLoading(true);
+      setCardMember(null);
+      setCrewCard(null);
+      crewCardReqRef.current += 1;
       try {
         const data = await apiJson(`/api/admin/quick-access/members/${memberId}`);
         const next = data.detail as QuickMemberDetail | undefined;
@@ -811,6 +835,8 @@ export function AdminQuickAccessPanel({
     setForm(null);
     setConfirmRejectKey(null);
     setCardMember(null);
+    setCrewCard(null);
+    crewCardReqRef.current += 1;
     if (backToPending) {
       setTab("pending");
       void loadPending(true);
@@ -885,9 +911,70 @@ export function AdminQuickAccessPanel({
     setEditing(false);
     setForm(null);
     setConfirmRejectKey(null);
+    setCardMember(null);
+    setCrewCard(null);
+    crewCardReqRef.current += 1;
     setTab(next);
     if (next === "pending") void loadPending(true);
   }
+
+  /* ── 크루 카드(광장 CrewIntroModal) — /api/admin/quick-access/crews/:id/card ── */
+  const fetchCrewCard = useCallback(async (crewId: string) => {
+    const seq = crewCardReqRef.current + 1;
+    crewCardReqRef.current = seq;
+    setCrewCard((prev) => (prev ? { ...prev, activeCrewId: crewId, loading: true, error: null } : prev));
+    try {
+      const data = await apiJson(`/api/admin/quick-access/crews/${encodeURIComponent(crewId)}/card`);
+      if (crewCardReqRef.current !== seq) return;
+      const entry = (data.entry as CrewDirectoryEntry | undefined) ?? null;
+      if (!entry) throw new Error("크루 카드를 불러오지 못했습니다.");
+      setCrewCard((prev) =>
+        prev
+          ? {
+              ...prev,
+              loading: false,
+              error: null,
+              entry,
+              seasonName: typeof data.seasonName === "string" ? data.seasonName : null,
+              seasonCrewCount: typeof data.seasonCrewCount === "number" ? data.seasonCrewCount : 0,
+              windowDays: typeof data.windowDays === "number" ? data.windowDays : 28,
+            }
+          : prev,
+      );
+    } catch (error) {
+      if (crewCardReqRef.current !== seq) return;
+      setCrewCard((prev) =>
+        prev
+          ? {
+              ...prev,
+              loading: false,
+              entry: null,
+              error: error instanceof Error ? error.message : "크루 카드를 불러오지 못했습니다.",
+            }
+          : prev,
+      );
+    }
+  }, []);
+
+  const openCrewCard = useCallback(
+    (memberName: string, memberships: QuickMemberDetail["memberships"]) => {
+      const options = buildQuickCrewCardOptions(memberships);
+      if (options.length === 0) return;
+      setCrewCard({
+        memberName,
+        options,
+        activeCrewId: options[0].crewId,
+        loading: true,
+        error: null,
+        entry: null,
+        seasonName: null,
+        seasonCrewCount: 0,
+        windowDays: 28,
+      });
+      void fetchCrewCard(options[0].crewId);
+    },
+    [fetchCrewCard],
+  );
 
   const sourceKey = pendingSource ? `${pendingSource.kind}:${pendingSource.id}` : null;
 
@@ -1132,6 +1219,9 @@ export function AdminQuickAccessPanel({
               onBack={closeDetail}
               onCloseDialog={() => onClose?.()}
               onOpenCard={(m) => setCardMember({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })}
+              onOpenCrewCard={() => {
+                if (detail) openCrewCard(detail.member.name, detail.memberships);
+              }}
               onAssignSeller={(memberId, storeName) => void assignSellerForDetail(memberId, storeName)}
               onUpdateSeller={(sellerId, patch, okText) => void updateSellerForDetail(sellerId, patch, okText)}
               onRemoveSeller={(sellerId, storeName) => void removeSellerForDetail(sellerId, storeName)}
@@ -1332,6 +1422,21 @@ export function AdminQuickAccessPanel({
             onClose={() => setCardMember(null)}
           />
         ) : null}
+        {crewCard ? (
+          <AdminCrewCardModal
+            view={crewCard}
+            onSwitch={(crewId) => void fetchCrewCard(crewId)}
+            onClose={() => {
+              crewCardReqRef.current += 1;
+              setCrewCard(null);
+            }}
+            onPageNavigate={() => {
+              crewCardReqRef.current += 1;
+              setCrewCard(null);
+              onClose?.();
+            }}
+          />
+        ) : null}
       </div>
     );
   }
@@ -1438,7 +1543,143 @@ export function AdminQuickAccessPanel({
           onClose={() => setCardMember(null)}
         />
       ) : null}
+      {crewCard ? (
+        <AdminCrewCardModal
+          view={crewCard}
+          onSwitch={(crewId) => void fetchCrewCard(crewId)}
+          onClose={() => {
+            crewCardReqRef.current += 1;
+            setCrewCard(null);
+          }}
+          onPageNavigate={() => {
+            crewCardReqRef.current += 1;
+            setCrewCard(null);
+            onClose?.();
+          }}
+        />
+      ) : null}
     </>,
+    document.body,
+  );
+}
+
+/* ── 크루 카드 모달 (운영자 콘솔 회원 상세 → [크루 카드]) ─────────────────── */
+
+function AdminCrewCardModal({
+  view,
+  onSwitch,
+  onClose,
+  onPageNavigate,
+}: {
+  view: CrewCardView;
+  onSwitch: (crewId: string) => void;
+  onClose: () => void;
+  /** 「크루 페이지 보기」 — 크루 카드 모달과 운영자 콘솔 드로어를 함께 닫고 이동 */
+  onPageNavigate: () => void;
+}) {
+  const switcher =
+    view.options.length > 1
+      ? {
+          options: view.options.map((o) => ({ id: o.crewId, name: o.crewName, color: o.crewColor })),
+          activeId: view.activeCrewId,
+          onSelect: (id: string) => onSwitch(id),
+        }
+      : null;
+
+  if (view.entry && !view.loading) {
+    return (
+      <CrewIntroModal
+        key={view.entry.id}
+        entry={view.entry}
+        seasonName={view.seasonName}
+        seasonCrewCount={view.seasonCrewCount}
+        windowDays={view.windowDays}
+        hideApply
+        overlayClassName="z-[120]"
+        switcher={switcher}
+        onPageLinkClick={onPageNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (typeof document === "undefined") return null;
+  const active = view.options.find((o) => o.crewId === view.activeCrewId) ?? null;
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:items-center sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${view.memberName} 님의 크루 카드`}
+      data-testid="admin-crew-card-loading"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="animate-pop w-full max-w-md overflow-hidden rounded-3xl border border-blue-200 bg-white shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)]">
+        {switcher ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-sky-100 bg-sky-50/95 px-4 py-2.5">
+            <span className="text-[10.5px] font-extrabold tracking-wide text-slate-500">🪪 크루 카드</span>
+            {switcher.options.map((opt) => {
+              const on = opt.id === switcher.activeId;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={on}
+                  data-testid={`admin-crew-card-switcher-${opt.id}`}
+                  onClick={() => {
+                    if (!on) onSwitch(opt.id);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11.5px] font-extrabold transition ${
+                    on
+                      ? "text-white shadow-sm"
+                      : "border border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                  }`}
+                  style={on ? { background: opt.color || "#2563eb" } : undefined}
+                >
+                  {opt.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-12 text-center">
+          {view.loading ? (
+            <>
+              <Spinner className="h-5 w-5 text-blue-500" />
+              <p className="text-[12.5px] font-bold text-slate-500">
+                {active ? `‘${active.crewName}’ 크루 카드를 불러오는 중…` : "크루 카드를 불러오는 중…"}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-[12.5px] font-bold text-red-600">
+                {view.error ?? "크루 카드를 불러오지 못했습니다."}
+              </p>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  data-testid="admin-crew-card-retry"
+                  onClick={() => onSwitch(view.activeCrewId)}
+                  className="rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-blue-700 transition hover:bg-blue-50"
+                >
+                  다시 시도
+                </button>
+                <button
+                  type="button"
+                  data-testid="admin-crew-card-close"
+                  onClick={onClose}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 transition hover:bg-slate-50"
+                >
+                  닫기
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
     document.body,
   );
 }
@@ -1459,6 +1700,7 @@ function MemberDetailPanel({
   onBack,
   onCloseDialog,
   onOpenCard,
+  onOpenCrewCard,
   onAssignSeller,
   onUpdateSeller,
   onRemoveSeller,
@@ -1484,6 +1726,7 @@ function MemberDetailPanel({
   onBack: () => void;
   onCloseDialog: () => void;
   onOpenCard: (member: QuickMemberDetail["member"]) => void;
+  onOpenCrewCard: () => void;
   onAssignSeller: (memberId: string, storeName: string) => void;
   onUpdateSeller: (sellerId: string, patch: Record<string, unknown>, okText: string) => void;
   onRemoveSeller: (sellerId: string, storeName: string) => void;
@@ -1597,22 +1840,48 @@ function MemberDetailPanel({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pl-9 sm:pl-0">
+        <div className="grid shrink-0 grid-cols-2 gap-1.5 pl-9 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:pl-0">
           <button
             type="button"
             onClick={() => onOpenCard(m)}
             data-testid="admin-quick-card-btn"
-            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-emerald-700 transition hover:bg-emerald-50"
+            className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-emerald-700 transition hover:bg-emerald-50"
           >
             <span aria-hidden="true">🪪</span>
             개인 카드
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCrewCard}
+            disabled={detail.memberships.length === 0}
+            aria-disabled={detail.memberships.length === 0}
+            title={
+              detail.memberships.length === 0
+                ? "소속 크루가 없어 크루 카드를 열 수 없습니다."
+                : detail.memberships.length > 1
+                  ? `크루 카드 보기 — 소속 크루 ${detail.memberships.length}개 전환 가능`
+                  : "크루 카드 보기"
+            }
+            data-testid="admin-quick-crew-card-btn"
+            className="inline-flex items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white"
+          >
+            <span aria-hidden="true">🛡️</span>
+            크루 카드
+            {detail.memberships.length > 1 ? (
+              <span
+                data-testid="admin-quick-crew-card-count"
+                className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] leading-4 font-extrabold text-white tabular-nums"
+              >
+                {detail.memberships.length}
+              </span>
+            ) : null}
           </button>
           {!editing ? (
             <button
               type="button"
               onClick={onStartEdit}
               data-testid="admin-quick-edit-btn"
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-blue-700 transition hover:bg-blue-50"
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[12px] font-extrabold text-blue-700 transition hover:bg-blue-50"
             >
               <IconPencil className="h-3.5 w-3.5" />
               정보 수정
@@ -1622,7 +1891,7 @@ function MemberDetailPanel({
             href="/admin#all-members"
             onClick={onCloseDialog}
             prefetch={false}
-            className="inline-flex items-center rounded-lg px-2 py-1.5 text-[11.5px] font-bold text-slate-500 underline-offset-2 hover:text-blue-700 hover:underline"
+            className="inline-flex items-center justify-center rounded-lg px-2 py-1.5 text-[11.5px] font-bold text-slate-500 underline-offset-2 hover:text-blue-700 hover:underline"
           >
             관리 페이지
           </Link>

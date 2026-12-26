@@ -531,6 +531,10 @@ export function CrewIntroModal({
   onCardStyleSaved,
   onEmblemFrameSaved,
   onClose,
+  overlayClassName = "z-[70]",
+  hideApply = false,
+  switcher = null,
+  onPageLinkClick,
 }: {
   entry: CrewDirectoryEntry;
   seasonName: string | null;
@@ -542,6 +546,18 @@ export function CrewIntroModal({
   /** 원형 엠블럼 테두리 저장 직후 광장 그리드 타일에도 즉시 반영 */
   onEmblemFrameSaved?: (crewId: string, next: CrewEmblemFrameId) => void;
   onClose: () => void;
+  /** 오버레이 z-index 클래스 — 운영자 콘솔 드로어(z-80)·관리자 빠른 메뉴(z-92) 위에 띄울 때 "z-[120]" 등으로 덮어쓴다 */
+  overlayClassName?: string;
+  /** 크루 가입 신청 박스 숨김 — 운영자 콘솔 회원 관리에서 카드만 미리 볼 때 */
+  hideApply?: boolean;
+  /** 여러 크루 카드 전환 칩 바 — 운영자 콘솔 회원 상세(소속 크루 2개 이상)에서 사용 */
+  switcher?: {
+    options: { id: string; name: string; color: string }[];
+    activeId: string;
+    onSelect: (id: string) => void;
+  } | null;
+  /** 「크루 페이지 보기」 클릭 시 처리 — 없으면 모달만 닫는다 (운영자 콘솔은 드로어도 함께 닫기 위해 넘긴다) */
+  onPageLinkClick?: () => void;
 }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -715,7 +731,7 @@ export function CrewIntroModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:items-center sm:p-6"
+      className={`fixed inset-0 ${overlayClassName} flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:items-center sm:p-6`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="crew-intro-title"
@@ -745,6 +761,38 @@ export function CrewIntroModal({
               photoFlipped ? "pointer-events-none" : ""
             }`}
           >
+            {/* 소속 크루 2개 이상 전환 칩 — 스크롤해도 상단에 붙는다 (운영자 콘솔 회원 상세) */}
+            {switcher && switcher.options.length > 1 ? (
+              <div
+                data-testid="crew-intro-switcher"
+                className="sticky top-0 z-30 flex flex-wrap items-center gap-1.5 border-b border-sky-100 bg-sky-50/95 px-4 py-2.5 backdrop-blur-sm"
+              >
+                <span className="text-[10.5px] font-extrabold tracking-wide text-slate-500">🪪 크루 카드</span>
+                {switcher.options.map((opt) => {
+                  const active = opt.id === switcher.activeId;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`crew-intro-switcher-${opt.id}`}
+                      onClick={() => {
+                        if (!active) switcher.onSelect(opt.id);
+                      }}
+                      className={`rounded-full px-2.5 py-1 text-[11.5px] font-extrabold transition ${
+                        active
+                          ? "text-white shadow-sm"
+                          : "border border-sky-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                      }`}
+                      style={active ? { background: opt.color || "#2563eb" } : undefined}
+                    >
+                      {opt.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             {/* 크루방 히어로 카드 · MY CREW 와 동일한 디자인 언어 — 3D 플립(커버 단체사진) */}
             <article
               data-testid="crew-detail-card"
@@ -1020,7 +1068,7 @@ export function CrewIntroModal({
                 </div>
               ) : null}
 
-              {viewer?.loggedIn && viewer.myCrewId === entry.id ? null : (
+              {hideApply || (viewer?.loggedIn && viewer.myCrewId === entry.id) ? null : (
                 <div>
                   {viewer?.loggedIn ? (
                     <CrewApplyBox
@@ -1049,6 +1097,10 @@ export function CrewIntroModal({
               </button>
               <Link
                 href={`/crews/${entry.id}`}
+                onClick={() => {
+                  if (onPageLinkClick) onPageLinkClick();
+                  else onClose();
+                }}
                 data-testid="crew-intro-page-link"
                 className="btn-primary flex-1 !py-2.5 !text-[13px]"
               >

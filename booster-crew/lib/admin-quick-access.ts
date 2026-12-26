@@ -251,6 +251,34 @@ export type QuickMembership = {
   joinedAt: string;
 };
 
+export type QuickCrewCardOption = {
+  crewId: string;
+  crewName: string;
+  crewColor: string;
+};
+
+/**
+ * 회원 상세의 소속 크루 → 크루 카드 전환 칩 목록
+ *  · 주 크루(isPrimary)를 맨 앞으로, 같은 크루는 한 번만, 색상이 비면 기본 파랑으로 보정
+ */
+export function buildQuickCrewCardOptions(memberships: QuickMembership[]): QuickCrewCardOption[] {
+  const sorted = [...memberships].sort(
+    (a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)),
+  );
+  const seen = new Set<string>();
+  const options: QuickCrewCardOption[] = [];
+  for (const ms of sorted) {
+    if (!ms.crewId || seen.has(ms.crewId)) continue;
+    seen.add(ms.crewId);
+    options.push({
+      crewId: ms.crewId,
+      crewName: ms.crewName || "-",
+      crewColor: ms.crewColor || "#2563eb",
+    });
+  }
+  return options;
+}
+
 export type QuickMileageLog = {
   id: string;
   activityDate: string;
