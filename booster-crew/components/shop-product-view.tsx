@@ -554,7 +554,7 @@ export function ShopProductView({
       {toast ? (
         <div
           data-testid="shop-toast"
-          className="fixed bottom-5 left-1/2 z-[95] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-[12.5px] font-extrabold text-white shadow-lg"
+          className="pointer-events-none fixed bottom-5 left-1/2 z-[95] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-[12.5px] font-extrabold text-white shadow-lg"
         >
           {toast}
         </div>
